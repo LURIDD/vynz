@@ -177,6 +177,8 @@ struct State {
     pending_start: f64,
     /// Açılışta geri yüklenen oturum: oynat'a basınca bu konumdan başlar
     resume_pos: Option<f64>,
+    /// resume_pos hangi parçaya ait: başka parça açılınca o konum ona uygulanmasın
+    resume_key: Option<String>,
     last_session_save: std::time::Instant,
     /// Zevkler ekranı taslak durumu ve tür -> örnek şarkılar önbelleği
     taste_cache: HashMap<String, Vec<TrackInfo>>,
@@ -1402,7 +1404,14 @@ fn play_index(ui: &AppWindow, i: usize) {
         st.loaded = false;
         st.fallback_tried = false;
         st.play_seq += 1;
-        st.pending_start = st.resume_pos.take().unwrap_or(0.0);
+        // Geri yüklenen konum yalnız kendi parçasına: açılışta başka şarkıya tıklanınca
+        // o şarkı eski parçanın kaldığı saniyeden başlıyordu.
+        let resume = st.resume_pos.take();
+        let rkey = st.resume_key.take();
+        st.pending_start = match (resume, rkey) {
+            (Some(p), Some(k)) if k == t.key() => p,
+            _ => 0.0,
+        };
         request_art(st, &t);
         let key = t.key();
         if let Some(path) = cache::lookup(&key) {
@@ -4800,6 +4809,7 @@ fn restore_session(ui: &AppWindow) {
         st.index = Some(s.index);
         st.loaded = false;
         st.resume_pos = Some(s.position);
+        st.resume_key = Some(t.key());
         st.pending_start = s.position;
     });
     ui.set_queue(model);
@@ -5277,6 +5287,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             seek_guard: None,
             pending_start: 0.0,
             resume_pos: None,
+            resume_key: None,
             last_session_save: std::time::Instant::now(),
             taste_cache: HashMap::new(),
             taste_samples: Vec::new(),
