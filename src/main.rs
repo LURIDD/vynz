@@ -6468,6 +6468,31 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
     });
+    // Çerçevesiz pencere (Windows): kenar/köşe tutamacından sistemin kendi boyutlandırması.
+    ui.on_win_resize({
+        let weak = weak.clone();
+        move |d| {
+            if let Some(ui) = weak.upgrade() {
+                use slint::winit_030::winit::window::ResizeDirection as R;
+                use slint::winit_030::WinitWindowAccessor;
+                let dir = match d {
+                    0 => R::North,
+                    1 => R::South,
+                    2 => R::West,
+                    3 => R::East,
+                    4 => R::NorthWest,
+                    5 => R::NorthEast,
+                    6 => R::SouthWest,
+                    _ => R::SouthEast,
+                };
+                ui.window().with_winit_window(|w| {
+                    if !w.is_maximized() {
+                        let _ = w.drag_resize_window(dir);
+                    }
+                });
+            }
+        }
+    });
     ui.on_win_close({
         let weak = weak.clone();
         let fq = force_quit.clone();

@@ -439,6 +439,37 @@ component BgStyleCard inherits VerticalLayout {
     }
 }
 
+// Çerçevesiz Windows penceresinde boyutlandırma tutamaçları: kenar 5 px, köşe 12 px.
+// Yön: 0 K, 1 G, 2 B, 3 D, 4 KB, 5 KD, 6 GB, 7 GD (Rust'ta winit ResizeDirection).
+component ResizeGrips inherits Rectangle {
+    callback resize(int);
+    property <length> e: 5px;
+    property <length> c: 12px;
+    for g in [
+        { d: 0, x: 1, y: 0, w: 1, h: 0, cur: 0 },
+        { d: 1, x: 1, y: 2, w: 1, h: 0, cur: 0 },
+        { d: 2, x: 0, y: 1, w: 0, h: 1, cur: 1 },
+        { d: 3, x: 2, y: 1, w: 0, h: 1, cur: 1 },
+        { d: 4, x: 0, y: 0, w: 2, h: 2, cur: 2 },
+        { d: 5, x: 2, y: 0, w: 2, h: 2, cur: 3 },
+        { d: 6, x: 0, y: 2, w: 2, h: 2, cur: 3 },
+        { d: 7, x: 2, y: 2, w: 2, h: 2, cur: 2 },
+    ]: TouchArea {
+        // w/h: 0 = kenar kalınlığı, 1 = kenar boyu (köşeler hariç), 2 = köşe
+        width: g.w == 0 ? root.e : g.w == 1 ? root.width - 2 * root.c : root.c;
+        height: g.h == 0 ? root.e : g.h == 1 ? root.height - 2 * root.c : root.c;
+        // x/y: 0 = başta, 1 = köşeden sonra, 2 = sonda
+        x: g.x == 0 ? 0 : g.x == 1 ? root.c : root.width - self.width;
+        y: g.y == 0 ? 0 : g.y == 1 ? root.c : root.height - self.height;
+        mouse-cursor: g.cur == 0 ? MouseCursor.ns-resize : g.cur == 1 ? MouseCursor.ew-resize : g.cur == 2 ? MouseCursor.nwse-resize : MouseCursor.nesw-resize;
+        pointer-event(ev) => {
+            if (ev.button == PointerEventButton.left && ev.kind == PointerEventKind.down) {
+                root.resize(g.d);
+            }
+        }
+    }
+}
+
 export component AppWindow inherits Window {
     in property <string> window-title: "vynz";
     title: window-title;
@@ -498,6 +529,7 @@ export component AppWindow inherits Window {
     callback win-drag();
     callback win-minimize();
     callback win-maximize();
+    callback win-resize(int);
     callback win-close();
 
     // Ayarlar
@@ -4578,6 +4610,10 @@ export component AppWindow inherits Window {
             }
         }
     }
+    }
+    if is-windows && !fullscreen: ResizeGrips {
+        width: root.width; height: root.height;
+        resize(d) => { root.win-resize(d); }
     }
     TipLayer { width: root.width; height: root.height; }
 }
