@@ -398,7 +398,10 @@ export component Cover inherits Rectangle {
     in property <image> art;
     in property <bool> has-art;
     in property <length> radius: Theme.r-md;
-    border-radius: radius;
+    // sağ köşeler ayrı: satır kutucuğunda kapak sola yapışık, sağı düz
+    in property <length> radius-r: radius;
+    border-top-left-radius: radius; border-bottom-left-radius: radius;
+    border-top-right-radius: radius-r; border-bottom-right-radius: radius-r;
     clip: true;
     background: @linear-gradient(135deg, Theme.surface-3 0%, Theme.surface-1 100%);
     if !has-art: Icon {
@@ -733,6 +736,7 @@ export component TrackCard inherits Rectangle {
                     x: parent.width - 48px;
                     y: parent.height - (ta.has-hover || root.active ? 48px : 42px);
                     opacity: ta.has-hover || root.active ? 1 : 0;
+                    visible: self.opacity > 0.01;
                     animate opacity, y { duration: Theme.card; easing: ease-out; }
                     background: Theme.text-primary;
                     drop-shadow-blur: 20px; drop-shadow-color: #00000080; drop-shadow-offset-y: 8px;
@@ -907,8 +911,9 @@ export component Tile inherits Rectangle {
     callback menu(length, length);
 
     height: 60px;
+    // clip yok: yuvarlak köşeli kırpma genişlik her değiştiğinde kutucuğu ayrı dokuya çizdiriyordu;
+    // köşeyi kapağın kendi sol yarıçapı karşılıyor
     border-radius: Theme.r-md;
-    clip: true;
     background: ta.has-hover ? Theme.surface-2 : Theme.surface-1;
     animate background { duration: Theme.micro; }
     ta := TouchArea {
@@ -923,7 +928,7 @@ export component Tile inherits Rectangle {
     }
     HorizontalLayout {
         spacing: 12px; padding-right: 12px;
-        Cover { width: 60px; height: 60px; radius: 0; art: root.track.art; has-art: root.track.has-art; }
+        Cover { width: 60px; height: 60px; radius: Theme.r-md; radius-r: 0; art: root.track.art; has-art: root.track.has-art; }
         VerticalLayout {
             alignment: center;
             Text { text: root.track.title; font-size: 13.5px; font-weight: 700; color: root.active ? Theme.accent : Theme.text-primary; overflow: elide; }
@@ -1033,15 +1038,21 @@ export component PagerArrow inherits Rectangle {
     in property <bool> shown;
     out property <bool> hovering: ta.has-hover;
     callback clicked;
-    width: 40px; height: 40px; border-radius: 20px;
-    background: ta.has-hover ? #FFFFFF : Theme.floating;
-    opacity: shown ? 1 : 0;
-    animate opacity, background { duration: Theme.micro; }
-    drop-shadow-blur: 18px; drop-shadow-offset-y: 6px; drop-shadow-color: #00000099;
-    ta := TouchArea { enabled: root.shown; mouse-cursor: pointer; clicked => { root.clicked(); } }
-    Icon {
-        commands: root.left ? Icons.chevron-left : Icons.chevron-right;
-        stroke: ta.has-hover ? Theme.on-primary : Theme.text-primary; stroke-width: 2px;
+    width: 40px; height: 40px;
+    // Gizliyken hiç çizilmesin: opaklığı 0 olan çocuklu öğe Slint'te yine de ayrı dokuya
+    // çiziliyordu (her karuselde iki ok, boyutlandırmada her karede yüzlerce doku).
+    visible: body.opacity > 0.01;
+    body := Rectangle {
+        border-radius: 20px;
+        background: ta.has-hover ? #FFFFFF : Theme.floating;
+        opacity: root.shown ? 1 : 0;
+        animate opacity, background { duration: Theme.micro; }
+        drop-shadow-blur: 18px; drop-shadow-offset-y: 6px; drop-shadow-color: #00000099;
+        ta := TouchArea { enabled: root.shown; mouse-cursor: pointer; clicked => { root.clicked(); } }
+        Icon {
+            commands: root.left ? Icons.chevron-left : Icons.chevron-right;
+            stroke: ta.has-hover ? Theme.on-primary : Theme.text-primary; stroke-width: 2px;
+        }
     }
 }
 
@@ -1082,7 +1093,6 @@ export component Ambience inherits Rectangle {
         x: root.width * (b.bx + b.ax * Math.sin((root.t * b.w + b.o) * 1deg)) - self.d / 2;
         y: root.height * (b.by + b.ay * Math.cos((root.t * b.w * 1.3 + b.o) * 1deg)) - self.d / 2;
         opacity: Math.min(1, root.level * b.a * (1 + root.pulse * 0.35));
-        animate width, height { duration: 110ms; easing: ease-out; }
     }
 
     if root.show-grain: Image {
@@ -1126,25 +1136,35 @@ export component CoverBg inherits Rectangle {
     clip: true;
 
     // Taban katman: bulanık kapak (A/B çapraz solma)
-    if root.has-blur: Rectangle {
-        opacity: root.eff-level;
+    // Opaklık kapsayıcıda değil görüntülerde: kapsayıcı opaklığı her karede pencere boyutunda
+    // ayrı bir doku ayırtıyordu (boyutlandırma ve müzik nabzı sırasında pahalı).
+    if root.has-blur: base := Rectangle {
+        property <float> alpha: root.eff-level;
         property <length> bw: root.width * 1.18;
         property <length> bh: root.height * 1.18;
         property <length> bx: (root.width - self.bw) / 2 + root.width * 0.04 * Math.sin((root.t * 7.5) * 1deg);
         property <length> by: (root.height - self.bh) / 2 + root.height * 0.04 * Math.cos((root.t * 6.0) * 1deg);
-        if root.has-a: Image {
-            x: parent.bx; y: parent.by; width: parent.bw; height: parent.bh;
-            source: root.blur-a; image-fit: cover;
-            opacity: !root.slot-b ? 1 : 0;
-            visible: self.opacity > 0.005;
-            animate opacity { duration: 700ms; easing: ease-in-out; }
+        // görünürlük dış kapta, opaklık görüntüde: ikisi aynı öğedeyse Slint ayrı doku ayırtır
+        if root.has-a: Rectangle {
+            property <float> mix: !root.slot-b ? 1 : 0;
+            animate mix { duration: 700ms; easing: ease-in-out; }
+            visible: self.mix > 0.005;
+            Image {
+                x: base.bx; y: base.by; width: base.bw; height: base.bh;
+                source: root.blur-a; image-fit: cover;
+                opacity: parent.mix * base.alpha;
+            }
         }
-        if root.has-b: Image {
-            x: parent.bx; y: parent.by; width: parent.bw; height: parent.bh;
-            source: root.blur-b; image-fit: cover;
-            opacity: root.slot-b ? 1 : 0;
-            visible: self.opacity > 0.005;
-            animate opacity { duration: 700ms; easing: ease-in-out; }
+        // görünürlük dış kapta, opaklık görüntüde: ikisi aynı öğedeyse Slint ayrı doku ayırtır
+        if root.has-b: Rectangle {
+            property <float> mix: root.slot-b ? 1 : 0;
+            animate mix { duration: 700ms; easing: ease-in-out; }
+            visible: self.mix > 0.005;
+            Image {
+                x: base.bx; y: base.by; width: base.bw; height: base.bh;
+                source: root.blur-b; image-fit: cover;
+                opacity: parent.mix * base.alpha;
+            }
         }
     }
 
@@ -1157,26 +1177,34 @@ export component CoverBg inherits Rectangle {
     }
 
     // Sıvı kapak üst katmanı: 1.4x radyal erimiş blur2, zıt yönde kayar + çok yavaş döner
-    if root.liquid && root.has-blur2: Rectangle {
-        opacity: Math.min(0.85, 0.35 + root.level * 0.25 + root.pulse * 0.12);
+    if root.liquid && root.has-blur2: liq := Rectangle {
+        property <float> alpha: Math.min(0.85, 0.35 + root.level * 0.25 + root.pulse * 0.12);
         property <length> s2: Math.max(root.width, root.height) * 1.4;
         property <length> lx: (root.width - self.s2) / 2 - root.width * 0.05 * Math.sin((root.t * 5.2 + 45) * 1deg);
         property <length> ly: (root.height - self.s2) / 2 - root.height * 0.05 * Math.cos((root.t * 6.8 + 90) * 1deg);
-        if root.has2-a: Image {
-            x: parent.lx; y: parent.ly; width: parent.s2; height: parent.s2;
-            source: root.blur2-a; image-fit: cover;
-            transform-rotation: (root.t * 1.5) * 1deg;
-            opacity: !root.slot2-b ? 1 : 0;
-            visible: self.opacity > 0.005;
-            animate opacity { duration: 700ms; easing: ease-in-out; }
+        // görünürlük dış kapta, opaklık görüntüde: ikisi aynı öğedeyse Slint ayrı doku ayırtır
+        if root.has2-a: Rectangle {
+            property <float> mix: !root.slot2-b ? 1 : 0;
+            animate mix { duration: 700ms; easing: ease-in-out; }
+            visible: self.mix > 0.005;
+            Image {
+                x: liq.lx; y: liq.ly; width: liq.s2; height: liq.s2;
+                source: root.blur2-a; image-fit: cover;
+                transform-rotation: (root.t * 1.5) * 1deg;
+                opacity: parent.mix * liq.alpha;
+            }
         }
-        if root.has2-b: Image {
-            x: parent.lx; y: parent.ly; width: parent.s2; height: parent.s2;
-            source: root.blur2-b; image-fit: cover;
-            transform-rotation: (root.t * 1.5) * 1deg;
-            opacity: root.slot2-b ? 1 : 0;
-            visible: self.opacity > 0.005;
-            animate opacity { duration: 700ms; easing: ease-in-out; }
+        // görünürlük dış kapta, opaklık görüntüde: ikisi aynı öğedeyse Slint ayrı doku ayırtır
+        if root.has2-b: Rectangle {
+            property <float> mix: root.slot2-b ? 1 : 0;
+            animate mix { duration: 700ms; easing: ease-in-out; }
+            visible: self.mix > 0.005;
+            Image {
+                x: liq.lx; y: liq.ly; width: liq.s2; height: liq.s2;
+                source: root.blur2-b; image-fit: cover;
+                transform-rotation: (root.t * 1.5) * 1deg;
+                opacity: parent.mix * liq.alpha;
+            }
         }
     }
 
@@ -1219,35 +1247,46 @@ export component HaloGlow inherits Rectangle {
     animate pulse { duration: 110ms; easing: ease-out; }
     property <float> breath: 1.0 + 0.03 * (1 - Math.cos((root.t * 45.0) * 1deg));
 
-    Rectangle {
+    halo-box := Rectangle {
         width: root.width * root.spread;
         height: root.height * root.spread;
         x: (root.width - self.width) / 2;
         y: (root.height - self.height) / 2;
         transform-scale: root.breath;
-        opacity: Math.min(1, root.level + root.pulse * 0.15);
+        // Opaklık kapsayıcıda değil çocuklarda: kapsayıcı opaklığı Slint'te her değişimde
+        // ayrı bir doku (katman) ayırtıyor, boyutlandırmada ve nabızda pahalıydı.
+        property <float> alpha: Math.min(1, root.level + root.pulse * 0.15);
 
         // Gauss'a yakın sönüm: tek basamaklı geçiş halka gibi kenar bırakıyordu.
         if root.use-tint: Rectangle {
             width: parent.width; height: parent.height;
+            opacity: parent.alpha;
             background: @radial-gradient(circle,
                 root.glow.with-alpha(0.72) 0%, root.glow.with-alpha(0.62) 8%, root.glow.with-alpha(0.47) 16%,
                 root.glow.with-alpha(0.32) 24%, root.glow.with-alpha(0.19) 31%, root.glow.with-alpha(0.10) 37%,
                 root.glow.with-alpha(0.045) 42%, root.glow.with-alpha(0.015) 46%, root.glow.with-alpha(0) 50%);
         }
-        if root.has-a && !root.use-tint: Image {
-            width: parent.width; height: parent.height;
-            source: root.blur2-a; image-fit: cover;
-            opacity: !root.slot-b ? 1 : 0;
-            visible: self.opacity > 0.005;
-            animate opacity { duration: 700ms; easing: ease-in-out; }
+        // görünürlük dış kapta, opaklık görüntüde: ikisi aynı öğedeyse Slint ayrı doku ayırtır
+        if root.has-a && !root.use-tint: Rectangle {
+            property <float> mix: !root.slot-b ? 1 : 0;
+            animate mix { duration: 700ms; easing: ease-in-out; }
+            visible: self.mix > 0.005;
+            Image {
+                width: halo-box.width; height: halo-box.height;
+                source: root.blur2-a; image-fit: cover;
+                opacity: parent.mix * halo-box.alpha;
+            }
         }
-        if root.has-b && !root.use-tint: Image {
-            width: parent.width; height: parent.height;
-            source: root.blur2-b; image-fit: cover;
-            opacity: root.slot-b ? 1 : 0;
-            visible: self.opacity > 0.005;
-            animate opacity { duration: 700ms; easing: ease-in-out; }
+        // görünürlük dış kapta, opaklık görüntüde: ikisi aynı öğedeyse Slint ayrı doku ayırtır
+        if root.has-b && !root.use-tint: Rectangle {
+            property <float> mix: root.slot-b ? 1 : 0;
+            animate mix { duration: 700ms; easing: ease-in-out; }
+            visible: self.mix > 0.005;
+            Image {
+                width: halo-box.width; height: halo-box.height;
+                source: root.blur2-b; image-fit: cover;
+                opacity: parent.mix * halo-box.alpha;
+            }
         }
     }
 }

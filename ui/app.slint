@@ -171,9 +171,11 @@ component ShelfRow inherits VerticalLayout {
             x: -12px; y: -16px; width: parent.width + 24px; height: parent.height + 40px;
             clip: true;
             Rectangle {
-                x: 12px - car.page * (car.width + car.gap);
+                // Animasyon sayfa numarasında; genişlik değişince kayma olmasın
+                property <float> pg: car.page;
+                animate pg { duration: 340ms; easing: ease-in-out; }
+                x: 12px - self.pg * (car.width + car.gap);
                 y: 16px;
-                animate x { duration: 340ms; easing: ease-in-out; }
                 if car.style == 0: Rectangle {
                     for t[i] in root.shelf.items: TrackCard {
                         visible: Math.abs(Math.floor(i / car.per-page) - car.page) <= 1;
@@ -1641,8 +1643,9 @@ export component AppWindow inherits Window {
                             height: 4px; border-radius: 2px; background: Theme.surface-2;
                             Rectangle {
                                 x: 0; height: parent.height; border-radius: 2px; background: Theme.accent;
-                                width: import-total > 0 ? parent.width * import-done / import-total : parent.width * 0.08;
-                                animate width { duration: 200ms; }
+                                property <float> f: import-total > 0 ? import-done / import-total : 0.08;
+                                animate f { duration: 200ms; }
+                                width: parent.width * self.f;
                             }
                         }
                     }
@@ -1713,6 +1716,7 @@ export component AppWindow inherits Window {
                                     border-radius: Theme.r-lg;
                                     background: #000000a0;
                                     opacity: plc-ta.has-hover || plc-x-ta.has-hover ? 1 : 0;
+                                    visible: self.opacity > 0.01;
                                     animate opacity { duration: Theme.micro; }
                                     VerticalLayout {
                                         alignment: center; spacing: 6px;
@@ -1901,6 +1905,7 @@ export component AppWindow inherits Window {
                                     property <bool> hot-d: false;
                                     spacing: 2px; alignment: end;
                                     opacity: (plt-ta.has-hover || self.hot-u || self.hot-d || plx-ta.has-hover) ? 1 : 0;
+                                    visible: self.opacity > 0.01;
                                     animate opacity { duration: Theme.micro; }
                                     if pl-filter == "": Rectangle {
                                         width: 28px; height: 28px; y: 14px; border-radius: 7px;
@@ -1978,7 +1983,7 @@ export component AppWindow inherits Window {
                                 }
                                 Rectangle {
                                     height: 4px; border-radius: 2px; background: Theme.surface-3;
-                                    Rectangle { x: 0; width: parent.width * d.progress; height: 4px; border-radius: 2px; background: Theme.accent; animate width { duration: 300ms; } }
+                                    Rectangle { property <float> f: d.progress; animate f { duration: 300ms; } x: 0; width: parent.width * self.f; height: 4px; border-radius: 2px; background: Theme.accent; }
                                 }
                             }
                         }
@@ -2492,11 +2497,12 @@ export component AppWindow inherits Window {
     // ---------- Üst sayfa (ruh hâli, liste, albüm, sanatçı): ana sayfanın önüne açılır ----------
     // Alttaki sayfa ve kaydırma konumu yerinde kalır; geri/Esc üst sayfayı kapatır.
     sheet-layer := Rectangle {
-        x: sidebar-w + (sheet != "" ? 0 : 24px); y: 60px;
+        property <length> slide: sheet != "" ? 0 : 24px;
+        animate slide, opacity { duration: 180ms; easing: ease-out; }
+        x: sidebar-w + self.slide; y: 60px;
         width: root.width - sidebar-w; height: root.height - 60px;
         opacity: sheet != "" ? 1 : 0;
         visible: self.opacity > 0;
-        animate x, opacity { duration: 180ms; easing: ease-out; }
         if sheet != "": TouchArea { }
 
         coll-flick := Flickable {
@@ -2694,10 +2700,18 @@ export component AppWindow inherits Window {
         property <length> right-pad: (is-windows && !fullscreen) ? 138px + 8px : 16px;
         x: edge ? 0px : 16px;
         width: edge ? root.width : root.width - 32px;
-        height: (lyrics-open && lyrics-mode) ? (edge ? root.height : root.height - 24px) : root.height - Theme.player-clearance - 4px;
-        y: lyrics-open ? (edge ? 0px : 12px) : root.height + 20px;
+        // Animasyon 0..1 katsayılarında; pencere boyutu değişince panel kaymadan yerleşir
+        property <float> open-t: lyrics-open ? 1 : 0;
+        property <float> full-t: (lyrics-open && lyrics-mode) ? 1 : 0;
+        animate open-t, full-t, opacity { duration: 240ms; easing: ease-out; }
+        property <length> full-h: edge ? root.height : root.height - 24px;
+        property <length> base-h: root.height - Theme.player-clearance - 4px;
+        property <length> open-y: edge ? 0px : 12px;
+        height: self.base-h + (self.full-h - self.base-h) * self.full-t;
+        y: root.height + 20px + (self.open-y - root.height - 20px) * self.open-t;
         opacity: lyrics-open ? 1 : 0;
-        animate y, height, opacity { duration: 240ms; easing: ease-out; }
+        // Kapalıyken çizilmesin: opaklık 0 olsa da Slint paneli her karede pencere boyutunda katmana çiziyordu
+        visible: self.opacity > 0;
         drop-shadow-blur: 60px; drop-shadow-offset-y: 20px; drop-shadow-color: #000000aa;
         border-radius: edge ? 0px : Theme.r-xl;
 
@@ -3310,9 +3324,10 @@ export component AppWindow inherits Window {
 
     // ---------- Kenar çubuğu (overlay; lyrics açılınca sola yumuşakça gizlenir) ----------
     Rectangle {
-        x: (!lyrics-open || sidebar-peek) ? 0px : -sidebar-w - 8px;
+        property <float> hide-t: (!lyrics-open || sidebar-peek) ? 0 : 1;
+        animate hide-t { duration: 220ms; easing: ease-out; }
+        x: -(sidebar-w + 8px) * self.hide-t;
         y: 0; width: sidebar-w; height: root.height;
-        animate x { duration: 220ms; easing: ease-out; }
         background: lyrics-open ? Theme.floating : Theme.surface-subtle;
         drop-shadow-blur: lyrics-open && sidebar-peek ? 40px : 0px;
         drop-shadow-color: lyrics-open && sidebar-peek ? #00000099 : transparent;
@@ -3500,6 +3515,7 @@ export component AppWindow inherits Window {
                             if !compact: Rectangle {
                                 width: 24px; height: 24px; y: (parent.height - self.height) / 2; border-radius: 12px;
                                 opacity: (pli-ta.has-hover || pld-ta.has-hover) ? 1 : 0;
+                                visible: self.opacity > 0.01;
                                 animate opacity { duration: Theme.micro; }
                                 background: pld-ta.has-hover ? #FF4E4530 : transparent;
                                 pld-ta := TouchArea {
@@ -3542,9 +3558,11 @@ export component AppWindow inherits Window {
         // söz ekranında üst şerit düğmelerinin altından başlar
         y: (lyrics-open && lyr.edge) ? 48px : 72px;
         height: root.height - self.y - ((lyrics-open && lyrics-mode) ? 16px : Theme.player-clearance - 12px);
-        x: drawer-open ? root.width - self.width - 16px : root.width + 24px;
+        property <float> open-t: drawer-open ? 1 : 0;
+        animate open-t, opacity { duration: Theme.drawer-dur; easing: ease-out; }
+        x: root.width + 24px - (self.width + 40px) * self.open-t;
         opacity: drawer-open ? 1 : 0;
-        animate x, opacity { duration: Theme.drawer-dur; easing: ease-out; }
+        visible: self.opacity > 0;
         border-radius: Theme.r-lg;
         background: Theme.drawer;
         drop-shadow-blur: 48px; drop-shadow-offset-x: -20px; drop-shadow-color: #00000099;
@@ -3716,10 +3734,12 @@ export component AppWindow inherits Window {
     Rectangle {
         x: 20px; width: root.width - 40px;
         height: Theme.player-height;
-        y: (lyrics-open && lyrics-mode) ? root.height + 24px : root.height - self.height - Theme.player-offset;
+        // Gizleme payı animasyonlu; pencere yüksekliği değişince çubuk kaymadan alta yapışır
+        property <length> hide: (lyrics-open && lyrics-mode) ? self.height + Theme.player-offset + 24px : 0px;
+        animate hide, opacity { duration: 220ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+        y: root.height - self.height - Theme.player-offset + self.hide;
         opacity: (lyrics-open && lyrics-mode) ? 0 : 1;
         visible: self.opacity > 0;
-        animate y, opacity { duration: 220ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
         border-radius: Theme.r-lg;
         background: Theme.floating;
         drop-shadow-blur: 48px; drop-shadow-offset-y: 24px; drop-shadow-color: (lyrics-open && lyrics-mode) ? transparent : #000000b8;
@@ -4523,8 +4543,9 @@ export component AppWindow inherits Window {
                     height: 6px; border-radius: 3px; background: Theme.surface-3;
                     Rectangle {
                         x: 0; height: 6px; border-radius: 3px; background: Theme.accent;
-                        width: parent.width * (update-state == 2 ? 1 : update-progress);
-                        animate width { duration: 250ms; }
+                        property <float> f: update-state == 2 ? 1 : update-progress;
+                        animate f { duration: 250ms; }
+                        width: parent.width * self.f;
                     }
                 }
                 if update-state == 1: Text {
