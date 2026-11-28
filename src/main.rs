@@ -85,6 +85,8 @@ struct State {
     /// yoksa eski parçanın arkasına eklenip yeni yüklemede silinirdi.
     loaded: bool,
     fallback_tried: bool,
+    /// Bu parça için önbellek adresi atılıp yeniden çözüldü (bir kez)
+    refreshed: bool,
     search_seq: u64,
     requested: HashSet<String>,
     toast_timer: Timer,
@@ -1403,6 +1405,7 @@ fn play_index(ui: &AppWindow, i: usize) {
         st.appended = None;
         st.loaded = false;
         st.fallback_tried = false;
+        st.refreshed = false;
         st.play_seq += 1;
         // Geri yüklenen konum yalnız kendi parçasına: açılışta başka şarkıya tıklanınca
         // o şarkı eski parçanın kaldığı saniyeden başlıyordu.
@@ -1595,6 +1598,7 @@ fn on_started(ui: &AppWindow, pos: i64) {
         st.play_seq += 1;
         st.loaded = true; // mpv zaten yükledi
         st.fallback_tried = false;
+        st.refreshed = false;
         Some((st.queue[i + 1].clone(), i + 1))
     });
     if let Some((t, i)) = advanced {
@@ -1874,6 +1878,29 @@ fn watchdog_check(ui: &AppWindow) {
 }
 
 fn on_error(ui: &AppWindow, e: String) {
+    // 1) Önbellekteki adres ölmüş olabilir (IP değişti): unut, kendi çözücümüzle yeniden çöz.
+    let refresh = with_state(|st| {
+        if st.refreshed {
+            return None;
+        }
+        let i = st.index?;
+        let key = st.queue.get(i)?.key();
+        let n = st.resolver.invalidate_stale(&key);
+        if n == 0 {
+            return None;
+        }
+        // YouTube ziyaretçi kimliği engellenmiş olabilir (adres çözülür ama 403 verir): yenisini al.
+        crate::ytfast::forget_visitor();
+        dbg(&format!("açılamadı {key} ({e}): {n} önbellek adresi ve ziyaretçi kimliği unutuldu, yeniden çözülüyor"));
+        st.resume_pos = Some(st.pending_start);
+        st.resume_key = Some(key);
+        Some(i)
+    });
+    if let Some(i) = refresh {
+        play_index(ui, i);
+        with_state(|st| st.refreshed = true);
+        return;
+    }
     let retried = with_state(|st| {
         if st.fallback_tried {
             return false;
@@ -5228,6 +5255,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             play_seq: 0,
             loaded: false,
             fallback_tried: false,
+            refreshed: false,
             search_seq: 0,
             requested: HashSet::new(),
             toast_timer: Timer::default(),

@@ -146,6 +146,10 @@ fn make(readahead: u32, ao: &Option<String>, name: &str) -> Result<Inst, String>
         if let Some(ao) = ao {
             i.set_property("ao", ao.as_str())?;
         }
+        // Teşhis: VYNZ_MPV_LOG=dosya mpv'nin kendi kaydını yazar.
+        if let Ok(f) = std::env::var("VYNZ_MPV_LOG") {
+            i.set_property("log-file", f.as_str())?;
+        }
         Ok(())
     })
     .map_err(|e| format!("mpv başlatılamadı: {e}"))?;
@@ -182,6 +186,9 @@ struct Engine {
     fade: Fade,
     /// Kullanıcı duraklattı: geçiş hazırlanmaz/başlamaz.
     paused: bool,
+    /// Parça açılamadı ve durduruldu: mpv'nin hemen ardından açtığı sıradaki dışarı verilmez
+    /// (yoksa bozuk adresler zincirleme "geçildi" sayılıp kuyruk boşa akıyordu).
+    swallow_start: bool,
 }
 
 impl Engine {
@@ -319,6 +326,7 @@ fn run(rx: Receiver<Cmd>, readahead: u32, on_event: impl Fn(Ev), ready: Sender<R
         next: None,
         fade: Fade::None,
         paused: false,
+        swallow_start: false,
     };
     let mut normalize = false;
     let mut eq: Option<[f32; 10]> = None;
@@ -335,6 +343,7 @@ fn run(rx: Receiver<Cmd>, readahead: u32, on_event: impl Fn(Ev), ready: Sender<R
                 Cmd::Load { url, title, start } => {
                     en.finish_fade();
                     en.next = None;
+                    en.swallow_start = false;
                     let a = &mut en.inst[c];
                     a.last_time = -1.0;
                     a.duration = 0.0;
@@ -432,7 +441,10 @@ fn run(rx: Receiver<Cmd>, readahead: u32, on_event: impl Fn(Ev), ready: Sender<R
                 let active = k == en.cur;
                 let ev = match en.inst[k].ev.wait_event(0.0) {
                     Some(Ok(e)) => raw(e),
-                    Some(Err(_)) => continue,
+                    Some(Err(e)) => match open_failure(&e) {
+                        true => Raw::End(false, true),
+                        false => continue,
+                    },
                     None => break,
                 };
                 any = true;
@@ -445,6 +457,7 @@ fn run(rx: Receiver<Cmd>, readahead: u32, on_event: impl Fn(Ev), ready: Sender<R
             let c = en.cur;
             let ev = match en.inst[c].ev.wait_event(0.04) {
                 Some(Ok(e)) => Some(raw(e)),
+                Some(Err(e)) if open_failure(&e) => Some(Raw::End(false, true)),
                 _ => None,
             };
             if let Some(ev) = ev {
@@ -489,6 +502,13 @@ fn raw(ev: Event) -> Raw {
     }
 }
 
+/// libmpv2, hatayla biten dosyanın END_FILE olayını `Err` olarak verir (Event::EndFile hiç gelmez).
+/// Bu istemci eşzamansız komut göndermediği için dosya açma hata kodları yalnız buradan gelir:
+/// yükleme başarısız (-13), ses çıkışı (-14), çalınacak şey yok (-16), bilinmeyen biçim (-17), genel (-20).
+fn open_failure(e: &libmpv2::Error) -> bool {
+    matches!(e, libmpv2::Error::Raw(c) if [-13, -14, -16, -17, -20].contains(&(*c as i64)))
+}
+
 /// Tek mpv olayını işle; true = kapanış.
 fn handle(en: &mut Engine, k: usize, active: bool, ev: Raw, on_event: &impl Fn(Ev)) -> bool {
     match ev {
@@ -507,6 +527,7 @@ fn handle(en: &mut Engine, k: usize, active: bool, ev: Raw, on_event: &impl Fn(E
         }
         Raw::Pause(p) if active => on_event(Ev::Paused(p)),
         Raw::Cache(b) if active => on_event(Ev::Buffering(b)),
+        Raw::Start if active && en.swallow_start => {}
         Raw::Start if active => {
             if matches!(en.fade, Fade::Armed) {
                 en.finish_fade();
@@ -528,6 +549,10 @@ fn handle(en: &mut Engine, k: usize, active: bool, ev: Raw, on_event: &impl Fn(E
             if eof {
                 on_event(Ev::Ended);
             } else if err {
+                // Sıradakine kendiliğinden geçmesin: karar (yeniden çöz / yedek / atla) Vynz'de.
+                let _ = en.inst[k].mpv.command("stop", &[]);
+                en.next = None;
+                en.swallow_start = true;
                 on_event(Ev::Error(tr!("parça açılamadı")));
             }
         }

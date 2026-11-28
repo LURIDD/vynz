@@ -225,6 +225,7 @@ mod tests {
             let t0 = std::time::Instant::now();
             let r = resolve(&format!("https://music.youtube.com/watch?v={id}")).unwrap();
             println!("{id}: {} ms ext={:?} exp={}", t0.elapsed().as_millis(), r.ext, r.expire);
+            println!("URL {}", r.stream);
             assert!(r.stream.contains("googlevideo.com"));
         }
     }

@@ -93,6 +93,12 @@ fn data_dir() -> PathBuf {
     crate::paths::cache_dir()
 }
 
+/// Adresteki sorgu parametresi (`?ip=...&` biçimi).
+fn url_param(url: &str, name: &str) -> Option<String> {
+    let q = url.split_once('?')?.1;
+    q.split('&').find_map(|kv| kv.strip_prefix(name)?.strip_prefix('=').map(str::to_string))
+}
+
 fn cache_file() -> PathBuf {
     data_dir().join("streams.json")
 }
@@ -127,6 +133,22 @@ impl Resolver {
         if g.cache.remove(key).is_some() {
             g.dirty = true;
         }
+    }
+
+    /// Açılamayan önbellek adresini unut; YouTube adresleri çözüldükleri IP'ye bağlıdır,
+    /// IP değiştiyse (yeniden başlatma, modem) aynı IP'li bütün adresler de ölüdür.
+    /// Unutulan kayıt sayısı (0 = bu parça önbellekten gelmemişti).
+    pub fn invalidate_stale(&self, key: &str) -> usize {
+        let mut g = self.inner.lock().unwrap();
+        let Some(r) = g.cache.remove(key) else { return 0 };
+        let mut n = 1;
+        if let Some(ip) = url_param(&r.stream, "ip") {
+            let before = g.cache.len();
+            g.cache.retain(|_, x| url_param(&x.stream, "ip").as_deref() != Some(ip.as_str()));
+            n += before - g.cache.len();
+        }
+        g.dirty = true;
+        n
     }
 
     pub fn is_pending(&self, key: &str) -> bool {
@@ -483,5 +505,19 @@ fn read_loop(inner: Arc<Mutex<Inner>>, stdout: std::process::ChildStdout, genera
         for d in list {
             d(Err("çözücü kapandı".into()));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::url_param;
+
+    #[test]
+    fn url_param_reads_ip() {
+        let u = "https://rr7---sn-x.googlevideo.com/videoplayback?expire=1795891846&ip=95.8.224.234&id=o-A&itag=251";
+        assert_eq!(url_param(u, "ip").as_deref(), Some("95.8.224.234"));
+        assert_eq!(url_param(u, "itag").as_deref(), Some("251"));
+        assert_eq!(url_param(u, "i"), None);
+        assert_eq!(url_param("/yerel/dosya.opus", "ip"), None);
     }
 }
