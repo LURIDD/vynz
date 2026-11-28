@@ -1071,7 +1071,7 @@ export component AppWindow inherits Window {
         // Üst çubuk: arama ortada, kuyruk sağda (Windows'ta boş alandan pencere sürüklenir)
         Rectangle {
             x: 0; y: 0; width: parent.width; height: 60px;
-            if is-windows: TouchArea {
+            if is-windows && !fullscreen: TouchArea {
                 pointer-event(e) => {
                     if (e.button == PointerEventButton.left && e.kind == PointerEventKind.down) {
                         root.win-drag();
@@ -3216,7 +3216,7 @@ export component AppWindow inherits Window {
             }
 
             // Windows'ta Lyrics açıkken de üst şeritten pencereyi sürükle / çift tıkla büyüt
-            if is-windows: TouchArea {
+            if is-windows && !fullscreen: TouchArea {
                 x: 60px; y: 0px; width: parent.width - 310px; height: 48px;
                 pointer-event(e) => {
                     if (e.button == PointerEventButton.left && e.kind == PointerEventKind.down) {

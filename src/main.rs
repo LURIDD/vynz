@@ -6370,7 +6370,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             if let Some(ui) = weak.upgrade() {
                 use slint::winit_030::WinitWindowAccessor;
                 ui.window().with_winit_window(|w| {
-                    let _ = w.drag_window();
+                    // Tam ekranda pencere taşınmaz (üst çubuktan tutup sürükleme).
+                    if w.fullscreen().is_none() {
+                        let _ = w.drag_window();
+                    }
                 });
             }
         }
@@ -6464,7 +6467,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         move || {
             if let Some(ui) = weak.upgrade() {
                 use slint::winit_030::WinitWindowAccessor;
-                ui.window().with_winit_window(|w| w.set_maximized(!w.is_maximized()));
+                ui.window().with_winit_window(|w| {
+                    if w.fullscreen().is_none() {
+                        w.set_maximized(!w.is_maximized());
+                    }
+                });
             }
         }
     });
