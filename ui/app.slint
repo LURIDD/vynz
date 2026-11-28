@@ -1080,9 +1080,11 @@ export component AppWindow inherits Window {
                 double-clicked => { root.win-maximize(); }
             }
             Rectangle {
-                width: Math.min(520px, parent.width - (is-windows ? 360px : 260px));
+                // Sağ sınır: Kuyruk düğmesinin 16 px solu (dar pencerede üstüne binmesin)
+                property <length> right-limit: parent.width - q-row.preferred-width - (is-windows ? 152px : 32px) - 16px;
+                width: Math.max(160px, Math.min(520px, parent.width - (is-windows ? 360px : 260px), self.right-limit - 16px));
                 height: 40px; y: 10px;
-                x: (parent.width - self.width) / 2;
+                x: Math.min((parent.width - self.width) / 2, self.right-limit - self.width);
                 border-radius: 20px;
                 background: search-input.has-focus ? Theme.surface-2 : Theme.surface-1;
                 border-width: search-input.has-focus ? 1px : 0px;
