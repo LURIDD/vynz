@@ -24,8 +24,8 @@ const T = {
     listen: "Vynz'de dinle",
     open: "Vynz'de aç",
     opening: "Vynz açılıyor…",
-    notOpened: "Vynz açılmadı mı? Bilgisayarında yüklü olmayabilir.",
-    ifMissing: "Vynz yüklü değilse aşağıdan indirebilirsin.",
+    notOpened: "Vynz açılmadı. Yüklü değil ya da eski bir sürüm olabilir.",
+    ifMissing: "Vynz açılmadıysa yüklü değil ya da eski bir sürüm olabilir. En yenisini aşağıdan indirebilirsin.",
     get: "Vynz'i indir",
     ytm: "YouTube Music'te dinle",
     mobile: "Vynz şimdilik Windows ve Linux için. Telefonda YouTube Music'te dinleyebilirsin.",
@@ -44,8 +44,8 @@ const T = {
     listen: "Listen on Vynz",
     open: "Open in Vynz",
     opening: "Opening Vynz…",
-    notOpened: "Vynz didn't open? It may not be installed on this computer.",
-    ifMissing: "If you don't have Vynz yet, you can get it below.",
+    notOpened: "Vynz didn't open. It may not be installed, or it may be an older version.",
+    ifMissing: "If Vynz didn't open, it may not be installed or may be an older version. You can get the latest below.",
     get: "Get Vynz",
     ytm: "Listen on YouTube Music",
     mobile: "Vynz is for Windows and Linux for now. On your phone you can listen on YouTube Music.",
@@ -218,7 +218,8 @@ ${thumb ? `<div class="bg" style="--art:url('${esc(thumb)}')"></div>` : ""}
       // konuşma, yalnız indirme düğmesini de göster.
       if (!left && gecko) { document.body.classList.add("soft"); note.textContent = msg.soft; }
       else if (!left) { document.body.classList.add("missing"); note.textContent = msg.missing; }
-      else note.textContent = "";
+      // Odak gitse bile (ör. Windows'un "bu bağlantı için uygulama bul" penceresi) indirme yolu açık kalır.
+      else { document.body.classList.add("soft"); note.textContent = msg.soft; }
     }, 2500);
   };
   document.getElementById("open").addEventListener("click", (e) => { e.preventDefault(); tryOpen(); });
