@@ -259,3 +259,11 @@ Bu belge, kullanıcının (LURID) bildirdiği 12 geliştirme/sorun maddesini, te
 ### İptal
 - **Dinleme odaları:** kullanıcı iptal etti (27 Kas 2026).
 - **Windows "Kapak" zemininde çapraz çizgiler:** yalnız VM'de görülüyor (sanal GPU sürücüsü), gerçek Windows'ta yok; iş değil.
+
+### Y13. Paylaşım bağlantıları ve Discord'da "Vynz'de dinle" (29 Kas 2026)
+- **Akış:** Vynz "Bağlantıyı kopyala" / "Paylaş" → `https://vynz.lurid.workers.dev/t/<id>` (Discord'da kapaklı "Vynz" önizlemesi) → ara sayfa `vynz://track/<id>` ile Vynz'i açar → şarkı radyosuyla çalar, eski kuyruk "Geri al" ile döner. Vynz yoksa sayfa indirme + YouTube Music bağlantısı gösterir (odak kaybı sezgisi; Firefox/Zen'de soru sayfa içinde olduğu için yumuşak metin).
+- **Yapıldı (dal `paylasim-baglantilari`, sürüm yok):** `src/share.rs` (ayrıştırma + sıkı kimlik denetimi, Linux `.desktop`+`xdg-mime` / Windows HKCU kaydı, geliştirici derlemesi `VYNZ_REGISTER=1` olmadan kaydetmez), `single.rs` `open <uri>`, şarkı menüsünde "Bağlantıyı kopyala", liste/albüm sayfasında "Paylaş", aramaya yapıştırılan bağlantı açılır, bağlantıyla ilk açılışta zevk seçimi çıkmaz, Discord profil kartında "Vynz'de dinle" düğmesi (Discord kabul etti, type 2 korunuyor), `share-page/worker.js` (Cloudflare Worker, oEmbed + maxres kapak, TR/EN), Inno Setup kaydı.
+- **Doğrulandı (Linux):** tarayıcı → ara sayfa → `vynz://` → çalışan kopyaya iletme → çalma; soğuk açılışta liste bağlantısı; panoya kopyalama.
+- **Windows (VM, CI derlemesi):** setup.exe HKCU kaydını yazıyor; Çalıştır ile `vynz://` soğuk açılış ve açık kopyaya iletme çalıştı (Edge ile ara sayfa VM DNS sorunu yüzünden denenemedi).
+- **Açık:** vynz.space alan adı (Worker'a özel alan adı olarak eklenir, `SHARE_BASE` değişir; eski workers.dev bağlantıları çalışmaya devam eder), Vynz'deki yerel listeler için KV deposu (`/l/<kod>`), Discord davet/"Katıl" (join secret) denemesi.
+- **Yayın:** `cd share-page && npx wrangler@4 login && npx wrangler@4 deploy` (giriş sonrası `wrangler logout`). Hesabın workers.dev alt alanı `lurid`.
