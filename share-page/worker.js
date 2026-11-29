@@ -199,7 +199,7 @@ ${thumb ? `<div class="bg" style="--art:url('${esc(thumb)}')"></div>` : ""}
   const note = document.getElementById("note");
   const msg = { opening: ${JSON.stringify(t.opening)}, missing: ${JSON.stringify(t.notOpened)}, soft: ${JSON.stringify(t.ifMissing)}, mobile: ${JSON.stringify(t.mobile)} };
   const mobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-  const gecko = /Gecko\/\d/.test(navigator.userAgent) && !/like Gecko/.test(navigator.userAgent);
+  const gecko = /Gecko\\/\\d/.test(navigator.userAgent) && !/like Gecko/.test(navigator.userAgent);
   if (mobile) { note.textContent = msg.mobile; return; }
   let left = false, timer = 0;
   const gone = () => { if (document.hidden || !document.hasFocus()) { left = true; try { localStorage.setItem("vynz-ok", "1"); } catch {} } };
