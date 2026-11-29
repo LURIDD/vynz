@@ -2803,11 +2803,18 @@ export component AppWindow inherits Window {
                             spread: 2.6 * halo-spread;
                             use-tint: halo-color == 1; tint: Theme.accent;
                         }
-                        cov-ta := TouchArea { }
                         Cover {
                             width: parent.width; height: parent.height; radius: Theme.r-lg;
                             art: now.art; has-art: has-now && now.has-art;
                             drop-shadow-blur: 60px; drop-shadow-offset-y: 30px; drop-shadow-color: #000000b8;
+                            TouchArea {
+                                pointer-event(e) => {
+                                    if (has-now && e.button == PointerEventButton.right && e.kind == PointerEventKind.down) {
+                                        menu-x = self.absolute-position.x + self.mouse-x; menu-y = self.absolute-position.y + self.mouse-y;
+                                        lyr.menu = false; menu-pl-open = false; menu-open = true; menu-kind = 7; root.menu-for(7, 0, 0);
+                                    }
+                                }
+                            }
                         }
                         // Beğeni yalnız başlık satırındaki kalpte (kapak rozeti kaldırıldı)
                     }
@@ -3185,6 +3192,14 @@ export component AppWindow inherits Window {
                                 drop-shadow-blur: 80px; drop-shadow-offset-y: 36px; drop-shadow-color: #000000c0;
                                 transform-scale: lyrics-mode ? 0.9 : (playing ? 1.0 : 0.96);
                                 animate transform-scale { duration: 420ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+                                TouchArea {
+                                    pointer-event(e) => {
+                                        if (has-now && e.button == PointerEventButton.right && e.kind == PointerEventKind.down) {
+                                            menu-x = self.absolute-position.x + self.mouse-x; menu-y = self.absolute-position.y + self.mouse-y;
+                                            lyr.menu = false; menu-pl-open = false; menu-open = true; menu-kind = 7; root.menu-for(7, 0, 0);
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
