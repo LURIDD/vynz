@@ -83,7 +83,7 @@ async function meta(kind, id, ctx) {
   let res = await cache.match(key);
   if (!res) {
     try {
-      res = await fetch(url, { cf: { cacheTtl: 86400 } });
+      res = await fetch(url, { cf: { cacheTtl: 86400 }, signal: AbortSignal.timeout(2500) });
     } catch {
       return {};
     }
@@ -102,7 +102,7 @@ async function meta(kind, id, ctx) {
     if (vid) {
       const big = `https://i.ytimg.com/vi/${vid}/maxresdefault.jpg`;
       try {
-        const h = await fetch(big, { method: "HEAD", cf: { cacheTtl: 86400, cacheEverything: true } });
+        const h = await fetch(big, { method: "HEAD", cf: { cacheTtl: 86400, cacheEverything: true }, signal: AbortSignal.timeout(1200) });
         if (h.ok) thumb = big;
       } catch {}
     }
@@ -280,7 +280,11 @@ export default {
     if (url.pathname === "/robots.txt") return new Response("User-agent: *\nDisallow: /\n", { headers: { "content-type": "text/plain" } });
     const m = url.pathname.match(/^\/([tpa])\/([^/]+)\/?$/);
     if (!m || !KINDS[m[1]].ok(m[2])) return html(`<!doctype html><meta charset="utf-8"><title>Vynz</title><style>${CSS}</style><main><a class="brand" href="/">${LOGO}Vynz</a><h1>${esc(T[l].notFound)}</h1></main>`, 404, 300);
-    const meta_ = await meta(m[1], m[2], ctx);
+    // YouTube yavaşsa sayfa beklemez: süre dolunca başlıksız sayfa döner.
+    const meta_ = await Promise.race([
+      meta(m[1], m[2], ctx).catch(() => ({})),
+      new Promise((r) => setTimeout(() => r({}), 3500)),
+    ]);
     return html(page({ l, kind: m[1], id: m[2], m: meta_ }));
   },
 };
