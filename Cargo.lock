@@ -6596,6 +6596,7 @@ dependencies = [
 name = "vynz"
 version = "0.4.6"
 dependencies = [
+ "arboard",
  "async-channel",
  "async-io",
  "cpal",

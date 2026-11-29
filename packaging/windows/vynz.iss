@@ -66,6 +66,13 @@ Type: filesandordirs; Name: "{app}\python"
 Type: filesandordirs; Name: "{app}\python.new"
 Type: filesandordirs; Name: "{app}\python.old"
 
+[Registry]
+; vynz:// paylaşım bağlantıları (Vynz açılışta da kendini kaydeder; zip sürümü için). Kaldırmada silinir.
+Root: HKCU; Subkey: "Software\Classes\vynz"; ValueType: string; ValueName: ""; ValueData: "URL:Vynz"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\vynz"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
+Root: HKCU; Subkey: "Software\Classes\vynz\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: """{app}\vynz.exe"",0"
+Root: HKCU; Subkey: "Software\Classes\vynz\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\vynz.exe"" ""%1"""
+
 [Icons]
 Name: "{autoprograms}\Vynz"; Filename: "{app}\vynz.exe"; WorkingDir: "{app}"
 Name: "{autodesktop}\Vynz"; Filename: "{app}\vynz.exe"; WorkingDir: "{app}"; Tasks: desktopicon

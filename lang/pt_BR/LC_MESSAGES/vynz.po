@@ -722,6 +722,9 @@ msgstr "Carregando…"
 msgid "Listelerim'e kaydet"
 msgstr "Salvar em Minhas playlists"
 
+msgid "Paylaş"
+msgstr "Compartilhar"
+
 msgid "Ruh hâli ve türler"
 msgstr "Climas e gêneros"
 
@@ -1111,6 +1114,9 @@ msgstr "Tocar a seguir"
 msgid "Kuyruğa ekle"
 msgstr "Adicionar à fila"
 
+msgid "Bağlantıyı kopyala"
+msgstr "Copiar link"
+
 msgid "İndirilenlerden kaldır"
 msgstr "Remover dos downloads"
 
@@ -1161,6 +1167,9 @@ msgstr "Nenhuma correspondência"
 
 msgid "Değiştir"
 msgstr "Trocar"
+
+msgid "Vynz'de dinle"
+msgstr "Ouvir no Vynz"
 
 msgid "Spotify sayfası açılamadı: {}"
 msgstr "Não foi possível abrir a página do Spotify: {}"
@@ -1272,6 +1281,39 @@ msgstr "Adicionada às músicas curtidas"
 
 msgid "Beğendiklerinden çıkarıldı"
 msgstr "Removida das músicas curtidas"
+
+msgid "Panoya kopyalanamadı: {}"
+msgstr "Não foi possível copiar: {}"
+
+msgid "Bağlantı kopyalandı: {}"
+msgstr "Link copiado: {}"
+
+msgid "SoundCloud bağlantısı kopyalandı: {}"
+msgstr "Link do SoundCloud copiado: {}"
+
+msgid "Bu şarkı için paylaşım bağlantısı yok"
+msgstr "Não há link para esta música"
+
+msgid "Bu sayfa için paylaşım bağlantısı yok"
+msgstr "Não há link para esta página"
+
+msgid "Paylaşılan liste"
+msgstr "Playlist compartilhada"
+
+msgid "Paylaşılan albüm"
+msgstr "Álbum compartilhado"
+
+msgid "Paylaşılan şarkı açılıyor…"
+msgstr "Abrindo música compartilhada…"
+
+msgid "Paylaşılan şarkı açılamadı: {}"
+msgstr "Não foi possível abrir a música: {}"
+
+msgid "Paylaşılan şarkı YouTube Music'te bulunamadı"
+msgstr "Música não encontrada no YouTube Music"
+
+msgid "Paylaşılan şarkı: {}"
+msgstr "Música compartilhada: {}"
 
 msgid "Sıradaki: {}"
 msgstr "A seguir: {}"

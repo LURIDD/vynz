@@ -24,7 +24,7 @@ const BACKOFF_MIN: Duration = Duration::from_secs(15);
 const BACKOFF_MAX: Duration = Duration::from_secs(120);
 
 enum Ev {
-    Track { title: String, artist: String, album: String, art: String, length: f64 },
+    Track { title: String, artist: String, album: String, art: String, length: f64, link: Option<String> },
     Length(f64),
     Playing(bool),
     Seeked,
@@ -75,9 +75,9 @@ pub fn feed(m: &Msg) {
         return;
     }
     match m {
-        Msg::Track { title, artist, album, art, length, .. } => {
+        Msg::Track { key, title, artist, album, art, length } => {
             POS.store(0f64.to_bits(), Ordering::Relaxed);
-            send(Ev::Track { title: title.clone(), artist: artist.clone(), album: album.clone(), art: art.clone(), length: *length });
+            send(Ev::Track { title: title.clone(), artist: artist.clone(), album: album.clone(), art: art.clone(), length: *length, link: share_link(key) });
         }
         Msg::Length(d) => send(Ev::Length(*d)),
         Msg::Playing(p) => send(Ev::Playing(*p)),
@@ -97,6 +97,14 @@ struct Now {
     art: String,
     length: f64,
     playing: bool,
+    /// Profil kartındaki "Vynz'de dinle" düğmesinin adresi (yalnız YouTube Music şarkıları).
+    link: Option<String>,
+}
+
+/// Şarkı anahtarı ("0-<videoId>") → paylaşım sayfası adresi.
+fn share_link(key: &str) -> Option<String> {
+    let id = key.strip_prefix("0-")?;
+    crate::share::valid_video(id).then(|| crate::share::Target::Track(id.to_string()).link())
 }
 
 fn run(id: String, rx: mpsc::Receiver<Ev>, mut enabled: bool) {
@@ -183,8 +191,8 @@ fn run(id: String, rx: mpsc::Receiver<Ev>, mut enabled: bool) {
 
 fn apply(ev: Ev, now: &mut Option<Now>, enabled: &mut bool, conn: &mut Option<Conn>) {
     match ev {
-        Ev::Track { title, artist, album, art, length } => {
-            *now = Some(Now { title, artist, album, art, length, playing: true });
+        Ev::Track { title, artist, album, art, length, link } => {
+            *now = Some(Now { title, artist, album, art, length, playing: true, link });
         }
         Ev::Length(d) => {
             if let Some(n) = now.as_mut() {
@@ -264,6 +272,13 @@ fn activity(n: &Now, no_type: bool, plain: bool) -> Value {
             ts["end"] = json!(start + (n.length * 1000.0) as i64);
         }
         a["timestamps"] = ts;
+    }
+    // Düğme yalnız başkalarına görünür (Discord kendi profilinde göstermez). Etiket ≤32 karakter.
+    if !plain {
+        if let Some(url) = n.link.as_deref().filter(|u| u.starts_with("https://") && u.len() <= 512) {
+            let label: String = tr!("Vynz'de dinle").chars().take(32).collect();
+            a["buttons"] = json!([{ "label": label, "url": url }]);
+        }
     }
     a
 }
@@ -409,7 +424,7 @@ mod tests {
 
     #[test]
     fn paused_activity_has_no_timestamps() {
-        let n = Now { title: "Şarkı".into(), artist: "Sanatçı".into(), album: "".into(), art: "https://i.ytimg.com/x.jpg".into(), length: 200.0, playing: false };
+        let n = Now { title: "Şarkı".into(), artist: "Sanatçı".into(), album: "".into(), art: "https://i.ytimg.com/x.jpg".into(), length: 200.0, playing: false, link: None };
         let a = activity(&n, false, false);
         assert!(a.get("timestamps").is_none());
         assert_eq!(a["type"], 2);
@@ -428,7 +443,7 @@ mod rpc_tests {
     #[test]
     fn paused_activity_is_static() {
         POS.store(83.4f64.to_bits(), Ordering::Relaxed);
-        let mut n = Now { title: "Gidiyorum".into(), artist: "Sezen Aksu".into(), album: String::new(), art: String::new(), length: 225.0, playing: false };
+        let mut n = Now { title: "Gidiyorum".into(), artist: "Sezen Aksu".into(), album: String::new(), art: String::new(), length: 225.0, playing: false, link: None };
         let a = activity(&n, false, false);
         assert!(a.get("timestamps").is_none());
         assert_eq!(a["state"], "⏸ 1:23 / 3:45 · Sezen Aksu");
@@ -442,10 +457,20 @@ mod rpc_tests {
 
     #[test]
     fn plain_fallback_keeps_listening_type() {
-        let n = Now { title: "Şarkı".into(), artist: "Sanatçı".into(), album: String::new(), art: "https://i.ytimg.com/x.jpg".into(), length: 200.0, playing: true };
+        let n = Now { title: "Şarkı".into(), artist: "Sanatçı".into(), album: String::new(), art: "https://i.ytimg.com/x.jpg".into(), length: 200.0, playing: true, link: None };
         let a = activity(&n, false, true);
         assert_eq!(a["type"], 2);
         assert!(a.get("assets").is_none());
         assert!(a.get("timestamps").is_none());
+    }
+
+    #[test]
+    fn share_button_only_for_youtube_and_not_plain() {
+        assert_eq!(share_link("1-soundcloud-id"), None);
+        let link = share_link("0-dQw4w9WgXcQ").expect("ytm link");
+        let n = Now { title: "Şarkı".into(), artist: "Sanatçı".into(), album: String::new(), art: String::new(), length: 200.0, playing: true, link: Some(link.clone()) };
+        let a = activity(&n, false, false);
+        assert_eq!(a["buttons"][0]["url"], json!(link));
+        assert!(activity(&n, false, true).get("buttons").is_none());
     }
 }

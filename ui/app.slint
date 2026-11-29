@@ -900,6 +900,7 @@ export component AppWindow inherits Window {
     in property <bool> coll-loading;
     callback play-collection(int);
     callback save-collection();
+    callback share-collection();
     in property <string> browse-title;
     in property <[CardUi]> browse-cards;
     callback open-browse-card(int);
@@ -2534,6 +2535,7 @@ export component AppWindow inherits Window {
                                         spacing: 10px;
                                         PillButton { text: @tr("Çal"); primary: true; enabled: coll-tracks.length > 0; clicked => { root.play-collection(0); } }
                                         PillButton { text: @tr("Listelerim'e kaydet"); enabled: coll-tracks.length > 0; clicked => { root.save-collection(); } }
+                                        if coll-kind <= 1: PillButton { text: @tr("Paylaş"); enabled: !coll-loading; clicked => { root.share-collection(); } }
                                     }
                                 }
                             }
@@ -4616,6 +4618,7 @@ export component AppWindow inherits Window {
             MenuItem { icon: Icons.list-start; text: @tr("Sıradaki çal"); clicked => { root.menu-action(1); } }
             MenuItem { icon: Icons.list-plus; text: @tr("Kuyruğa ekle"); clicked => { root.menu-action(2); } }
             MenuItem { icon: Icons.radio; text: @tr("Radyo başlat"); clicked => { root.menu-action(3); } }
+            MenuItem { icon: Icons.link; text: @tr("Bağlantıyı kopyala"); clicked => { root.menu-action(11); } }
             MenuItem { icon: menu-downloaded ? Icons.trash : Icons.download; text: menu-downloaded ? @tr("İndirilenlerden kaldır") : @tr("İndir"); clicked => { root.menu-action(10); } }
             MenuItem { icon: Icons.sparkles; text: menu-boosted ? @tr("Daha çok önermeyi bırak") : @tr("Bunu daha çok öner"); clicked => { root.menu-action(9); } }
             MenuItem { icon: Icons.ban; text: @tr("İlgilenmiyorum"); clicked => { root.menu-action(7); } }

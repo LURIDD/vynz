@@ -1,6 +1,7 @@
 // Tek kopya: açılırken çalışan bir Vynz varsa ona "öne gel" deyip çık.
 // Yalnız yerel döngü (127.0.0.1) üzerinden sabit bir bağlantı noktası; mesaj tek satır:
-// "show" (öne gel) ya da "quit" (`vynz --quit`: tepside/minide olsa da düzgünce kapan).
+// "show" (öne gel), "quit" (`vynz --quit`: tepside/minide olsa da düzgünce kapan) ya da
+// "open vynz://track/…" (paylaşım bağlantısı; `share::parse` denetiminden geçmeyen yok sayılır).
 
 use std::io::{BufRead, BufReader, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
@@ -40,7 +41,7 @@ pub fn send(cmd: &str) -> bool {
     BufReader::new(s).read_line(&mut line).is_ok() && line.trim() == "ok"
 }
 
-/// Dinleyiciyi başlat; her "show"/"quit" isteğinde `on_cmd` çağrılır (dinleme iş parçacığından).
+/// Dinleyiciyi başlat; her "show"/"quit"/"open …" isteğinde `on_cmd` çağrılır (dinleme iş parçacığından).
 pub fn listen(on_cmd: impl Fn(&str) + Send + 'static) {
     let Ok(l) = TcpListener::bind(addr()) else { return };
     std::thread::spawn(move || {
@@ -50,7 +51,8 @@ pub fn listen(on_cmd: impl Fn(&str) + Send + 'static) {
             let mut line = String::new();
             if BufReader::new(&c).read_line(&mut line).is_ok() {
                 let cmd = line.trim();
-                if cmd == "show" || cmd == "quit" {
+                let open_ok = cmd.strip_prefix("open ").is_some_and(|u| crate::share::parse(u).is_some());
+                if cmd == "show" || cmd == "quit" || open_ok {
                     let _ = c.write_all(b"ok\n");
                     on_cmd(cmd);
                 }

@@ -28,6 +28,7 @@ mod recommend;
 mod resolve;
 mod runtime;
 mod settings;
+mod share;
 mod single;
 mod sources;
 mod stats;
@@ -2559,6 +2560,85 @@ fn menu_target(st: &State, kind: i32, a: i32, b: i32) -> Option<TrackInfo> {
     }
 }
 
+// ---------- Paylaşım ----------
+
+fn copy_link(ui: &AppWindow, link: &str, msg: &str) {
+    match share::copy(link) {
+        Ok(()) => toast(ui, msg),
+        Err(e) => toast(ui, &tr!("Panoya kopyalanamadı: {}", e)),
+    }
+}
+
+/// Şarkının paylaşım bağlantısını panoya koy. SoundCloud şarkısında kendi sayfa adresi.
+fn share_track(ui: &AppWindow, t: &TrackInfo) {
+    if t.source == Source::Ytm && share::valid_video(&t.id) {
+        let link = share::Target::Track(t.id.clone()).link();
+        copy_link(ui, &link, &tr!("Bağlantı kopyalandı: {}", t.title));
+    } else if let Some(u) = t.url.as_deref().filter(|u| u.starts_with("https://")) {
+        copy_link(ui, u, &tr!("SoundCloud bağlantısı kopyalandı: {}", t.title));
+    } else {
+        toast(ui, &tr!("Bu şarkı için paylaşım bağlantısı yok"));
+    }
+}
+
+/// Açık liste/albüm sayfasının paylaşım bağlantısı.
+fn share_collection(ui: &AppWindow) {
+    let Some(c) = with_state(|st| st.coll.as_ref().map(|c| c.0.clone())) else { return };
+    let target = match c.kind.as_str() {
+        "playlist" if share::valid_playlist(&c.key) => Some(share::Target::Playlist(c.key.clone())),
+        "album" if share::valid_album(&c.key) => Some(share::Target::Album(c.key.clone())),
+        _ => None,
+    };
+    match target {
+        Some(t) => copy_link(ui, &t.link(), &tr!("Bağlantı kopyalandı: {}", ui.get_coll_title())),
+        None => toast(ui, &tr!("Bu sayfa için paylaşım bağlantısı yok")),
+    }
+}
+
+/// Dışarıdan gelen paylaşım bağlantısını aç: şarkı hemen çalar (benzerleri arkasından gelir,
+/// eski kuyruk geri alınabilir), liste ve albüm yalnız sayfası açılır.
+fn open_shared(ui: &AppWindow, t: share::Target) {
+    match t {
+        share::Target::Track(id) => play_shared_track(ui, id),
+        share::Target::Playlist(id) => open_card(ui, Card { kind: "playlist".into(), key: id, title: tr!("Paylaşılan liste"), ..Default::default() }),
+        share::Target::Album(id) => open_card(ui, Card { kind: "album".into(), key: id, title: tr!("Paylaşılan albüm"), ..Default::default() }),
+    }
+}
+
+fn play_shared_track(ui: &AppWindow, id: String) {
+    toast(ui, &tr!("Paylaşılan şarkı açılıyor…"));
+    let resolver = with_state(|st| st.resolver.clone());
+    let weak = ui.as_weak();
+    let want = id.clone();
+    resolver.radio(&id, Prio::Now, Box::new(move |res| {
+        let _ = weak.upgrade_in_event_loop(move |ui| {
+            let mut list: Vec<TrackInfo> = match res {
+                Ok(l) => l.into_iter().map(radio_track).collect(),
+                Err(e) => {
+                    toast(&ui, &tr!("Paylaşılan şarkı açılamadı: {}", e));
+                    return;
+                }
+            };
+            let Some(pos) = list.iter().position(|t| t.id == want) else {
+                toast(&ui, &tr!("Paylaşılan şarkı YouTube Music'te bulunamadı"));
+                return;
+            };
+            let seed = list.remove(pos);
+            let (old, old_index) = with_state(|st| (st.queue.clone(), st.index));
+            let mut q = vec![seed.clone()];
+            q.extend(with_state(|st| list.into_iter().filter(|t| !st.history.is_disliked(t)).collect::<Vec<_>>()));
+            with_state(|st| st.shuffle_orig = None);
+            play_list(&ui, q, 0);
+            let msg = tr!("Paylaşılan şarkı: {}", seed.title);
+            if old.is_empty() {
+                toast(&ui, &msg);
+            } else {
+                toast_undo(&ui, &msg, Undo::Queue { queue: old, index: old_index });
+            }
+        });
+    }));
+}
+
 fn menu_action(ui: &AppWindow, action: i32) {
     let Some(t) = with_state(|st| st.menu.take()) else { return };
     match action {
@@ -2572,6 +2652,7 @@ fn menu_action(ui: &AppWindow, action: i32) {
             add_to_queue(ui, t);
         }
         3 => start_radio(ui, t),
+        11 => share_track(ui, &t),
         10 => {
             if downloads::path(&t.key()).is_some() {
                 remove_download(ui, &t.key());
@@ -5158,9 +5239,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         return Ok(());
     }
-    if single::enabled() && single::signal_existing() {
-        return Ok(());
+    // `vynz vynz://track/…`: paylaşım bağlantısı (tarayıcıdan ya da işletim sisteminden).
+    let shared = share::from_args();
+    if single::enabled() {
+        let sent = match &shared {
+            Some(t) => single::send(&format!("open {}", t.uri())),
+            None => single::signal_existing(),
+        };
+        if sent {
+            return Ok(());
+        }
     }
+    std::thread::spawn(share::register_handler);
     let ui = AppWindow::new()?;
     // Dil: Slint çevirisi platform hazır olunca seçilebiliyor (AppWindow::new sonrası)
     i18n::set(i18n::resolve(&Settings::load().lang));
@@ -5173,10 +5263,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 });
                 return;
             }
-            let _ = w.upgrade_in_event_loop(|ui| {
+            let target = cmd.strip_prefix("open ").and_then(share::parse);
+            let _ = w.upgrade_in_event_loop(move |ui| {
                 // Tepside ya da mini oynatıcıdaysa ana pencereyi getir
                 show_from_tray(&ui);
                 mini_close();
+                if let Some(t) = target {
+                    open_shared(&ui, t);
+                }
             });
         });
     }
@@ -5402,6 +5496,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let weak = weak.clone();
         move |q| {
             if let Some(ui) = weak.upgrade() {
+                // Yapıştırılan Vynz / YouTube Music bağlantısı doğrudan açılır.
+                if let Some(t) = share::parse(&q) {
+                    open_shared(&ui, t);
+                    return;
+                }
                 search(&ui, q.trim().to_string());
             }
         }
@@ -5652,6 +5751,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let c = with_state(|st| st.artist.as_ref().and_then(|a| a.2.get(si as usize)).and_then(|s| s.cards.get(i as usize)).cloned());
             if let Some(c) = c {
                 open_card(&ui, c);
+            }
+        }
+    });
+    ui.on_share_collection({
+        let weak = weak.clone();
+        move || {
+            if let Some(ui) = weak.upgrade() {
+                share_collection(&ui);
             }
         }
     });
@@ -6594,7 +6701,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
         });
     }
-    if with_state(|st| !st.settings.tastes_done && st.history.is_empty()) {
+    // Paylaşım bağlantısıyla ilk açılışta zevk seçimi şarkının önünü kapatmasın; sonraki açılışta gelir.
+    if shared.is_none() && with_state(|st| !st.settings.tastes_done && st.history.is_empty()) {
         open_tastes(&ui);
     }
     ui.set_news_version(CUR_VERSION.into());
@@ -6621,6 +6729,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
     update_amb_timer(&ui);
+    if let Some(t) = shared {
+        // Pencere ve çözücü hazır olsun; oturum geri yüklemesinin üstüne yazılır (geri alınabilir).
+        let weak = ui.as_weak();
+        Timer::single_shot(Duration::from_millis(300), move || {
+            if let Some(ui) = weak.upgrade() {
+                open_shared(&ui, t);
+            }
+        });
+    }
     // Tepsideyken ya da mini açıkken ana pencere gizli: son pencere kapanınca döngü bitmesin.
     ui.show()?;
     slint::run_event_loop_until_quit()?;

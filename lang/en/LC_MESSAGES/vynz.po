@@ -722,6 +722,9 @@ msgstr "Loading…"
 msgid "Listelerim'e kaydet"
 msgstr "Save to My Playlists"
 
+msgid "Paylaş"
+msgstr "Share"
+
 msgid "Ruh hâli ve türler"
 msgstr "Moods & genres"
 
@@ -1111,6 +1114,9 @@ msgstr "Play next"
 msgid "Kuyruğa ekle"
 msgstr "Add to queue"
 
+msgid "Bağlantıyı kopyala"
+msgstr "Copy link"
+
 msgid "İndirilenlerden kaldır"
 msgstr "Remove from downloads"
 
@@ -1161,6 +1167,9 @@ msgstr "No match found"
 
 msgid "Değiştir"
 msgstr "Change"
+
+msgid "Vynz'de dinle"
+msgstr "Listen on Vynz"
 
 msgid "Spotify sayfası açılamadı: {}"
 msgstr "Couldn't open the Spotify page: {}"
@@ -1272,6 +1281,39 @@ msgstr "Added to Liked Songs"
 
 msgid "Beğendiklerinden çıkarıldı"
 msgstr "Removed from Liked Songs"
+
+msgid "Panoya kopyalanamadı: {}"
+msgstr "Couldn't copy to clipboard: {}"
+
+msgid "Bağlantı kopyalandı: {}"
+msgstr "Link copied: {}"
+
+msgid "SoundCloud bağlantısı kopyalandı: {}"
+msgstr "SoundCloud link copied: {}"
+
+msgid "Bu şarkı için paylaşım bağlantısı yok"
+msgstr "No share link for this song"
+
+msgid "Bu sayfa için paylaşım bağlantısı yok"
+msgstr "No share link for this page"
+
+msgid "Paylaşılan liste"
+msgstr "Shared playlist"
+
+msgid "Paylaşılan albüm"
+msgstr "Shared album"
+
+msgid "Paylaşılan şarkı açılıyor…"
+msgstr "Opening shared song…"
+
+msgid "Paylaşılan şarkı açılamadı: {}"
+msgstr "Couldn't open shared song: {}"
+
+msgid "Paylaşılan şarkı YouTube Music'te bulunamadı"
+msgstr "Shared song not found on YouTube Music"
+
+msgid "Paylaşılan şarkı: {}"
+msgstr "Shared song: {}"
 
 msgid "Sıradaki: {}"
 msgstr "Up next: {}"
