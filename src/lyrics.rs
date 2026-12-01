@@ -75,7 +75,39 @@ struct YtmLyrics {
     error: Option<String>,
 }
 
+/// Başlık resmî klip / canlı performans / akustik oturum gibi stüdyo kaydından
+/// farklı süreye sahip olabilecek bir videoya mı işaret ediyor?
+fn looks_like_video(t: &TrackInfo) -> bool {
+    let low = t.title.to_lowercase();
+    const MARKERS: [&str; 16] = [
+        "official video",
+        "official music video",
+        "music video",
+        "resmi klip",
+        "resmî klip",
+        "official mv",
+        "(mv)",
+        "[mv]",
+        "m/v",
+        "klip",
+        "live",
+        "canlı",
+        "concert",
+        "konser",
+        "tiny desk",
+        "colors show",
+    ];
+    MARKERS.iter().any(|m| low.contains(m))
+}
+
 pub fn fetch(t: &TrackInfo, resolver: &Resolver) -> Result<Lyrics, String> {
+    // Resmî kliplerde stüdyo sözleri (Unison/YTM/LRCLIB) giriş/ara sahneler yüzünden kayar;
+    // videonun kendi manuel YouTube altyazısı varsa birebir zamanlıdır, önce ona bak.
+    if t.source == Source::Ytm && !t.id.is_empty() && looks_like_video(t) {
+        if let Ok(l) = from_youtube_captions(&t.id) {
+            return Ok(l);
+        }
+    }
     // Unison: zamanlıysa doğrudan; yalnız düz metinse diğer kaynaklarda zamanlısı aranır.
     let uni = match from_unison(t) {
         Ok(l) if l.synced => return Ok(l),
@@ -84,7 +116,15 @@ pub fn fetch(t: &TrackInfo, resolver: &Resolver) -> Result<Lyrics, String> {
     };
     match fetch_others(t, resolver) {
         Ok(l) if l.synced => Ok(l),
-        other => uni.map(Ok).unwrap_or(other),
+        other => {
+            // Hiçbir kaynakta zamanlı söz yoksa YouTube manuel altyazısını yedek olarak dene.
+            if t.source == Source::Ytm && !t.id.is_empty() {
+                if let Ok(cap) = from_youtube_captions(&t.id) {
+                    return Ok(cap);
+                }
+            }
+            uni.map(Ok).unwrap_or(other)
+        }
     }
 }
 
@@ -95,13 +135,32 @@ fn fetch_others(t: &TrackInfo, resolver: &Resolver) -> Result<Lyrics, String> {
                 return Ok(l);
             }
             // YouTube'un sözü zamanlı değil: LRCLIB'de zamanlısı varsa onu tercih et.
-            return match from_lrclib(t) {
-                Ok(z) if z.synced => Ok(z),
+            return match from_lrclib_with_diff(t) {
+                Ok((z, diff)) if z.synced => {
+                    // LRCLIB süresi videodan belirgin biçimde farklıysa (klip intro/outro)
+                    // videonun kendi manuel altyazısı daha doğru zamanlı olur.
+                    if diff >= 10.0 && !t.id.is_empty() {
+                        if let Ok(cap) = from_youtube_captions(&t.id) {
+                            return Ok(cap);
+                        }
+                    }
+                    Ok(z)
+                }
                 _ => Ok(l),
             };
         }
     }
-    from_lrclib(t)
+    match from_lrclib_with_diff(t) {
+        Ok((z, diff)) => {
+            if z.synced && diff >= 10.0 && t.source == Source::Ytm && !t.id.is_empty() {
+                if let Ok(cap) = from_youtube_captions(&t.id) {
+                    return Ok(cap);
+                }
+            }
+            Ok(z)
+        }
+        Err(e) => Err(e),
+    }
 }
 
 /// Kelimenin söylenme ağırlığı: hece (ünlü) sayısı; ünlüsüz kelimeler 1 sayılır.
@@ -141,7 +200,7 @@ fn parse_ytm_lyrics(data: Value) -> Result<Lyrics, String> {
     Ok(Lyrics { synced: y.synced, source: if y.source.is_empty() { "youtube".into() } else { y.source }, lines, credit: None })
 }
 
-fn from_lrclib(t: &TrackInfo) -> Result<Lyrics, String> {
+fn from_lrclib_with_diff(t: &TrackInfo) -> Result<(Lyrics, f32), String> {
     let artist = t.artist.split(',').next().unwrap_or("").trim();
     let mut resp = ureq::get("https://lrclib.net/api/search")
         .query("track_name", &t.title)
@@ -162,11 +221,13 @@ fn from_lrclib(t: &TrackInfo) -> Result<Lyrics, String> {
             (!synced as i64, diff)
         })
         .ok_or("söz bulunamadı")?;
+    let best_dur = best.get("duration").and_then(Value::as_f64).unwrap_or(0.0) as f32;
+    let diff = if t.duration > 0.0 && best_dur > 0.0 { (best_dur - t.duration).abs() } else { 0.0 };
     if let Some(lrc) = best.get("syncedLyrics").and_then(Value::as_str).filter(|s| !s.is_empty()) {
         let mut lines = parse_lrc(lrc);
         if !lines.is_empty() {
             fill_ends(&mut lines);
-            return Ok(Lyrics { synced: true, source: "LRCLIB".into(), lines, credit: None });
+            return Ok((Lyrics { synced: true, source: "LRCLIB".into(), lines, credit: None }, diff));
         }
     }
     let plain = best.get("plainLyrics").and_then(Value::as_str).ok_or("söz bulunamadı")?;
@@ -174,7 +235,106 @@ fn from_lrclib(t: &TrackInfo) -> Result<Lyrics, String> {
     if lines.is_empty() {
         return Err("söz bulunamadı".into());
     }
-    Ok(Lyrics { synced: false, source: "LRCLIB".into(), lines, credit: None })
+    Ok((Lyrics { synced: false, source: "LRCLIB".into(), lines, credit: None }, diff))
+}
+
+fn with_json3_fmt(url: &str) -> String {
+    let Some((base, query)) = url.split_once('?') else {
+        return format!("{url}?fmt=json3");
+    };
+    let kept: Vec<&str> = query.split('&').filter(|p| !p.starts_with("fmt=")).collect();
+    if kept.is_empty() {
+        format!("{base}?fmt=json3")
+    } else {
+        format!("{base}?{}&fmt=json3", kept.join("&"))
+    }
+}
+
+/// Yalnız müzik notası veya sahne açıklaması içeren altyazı satırlarını ayıkla (`[Music]`, `[♪♪♪]`, `♪`).
+fn is_caption_noise(s: &str) -> bool {
+    let t = s.trim();
+    if t.is_empty() {
+        return true;
+    }
+    let stripped: String = t
+        .chars()
+        .filter(|c| !matches!(c, '♪' | '♫' | '♬' | '🎵' | '🎶' | '[' | ']' | '(' | ')' | ' ' | '\t'))
+        .collect();
+    if stripped.is_empty() {
+        return true;
+    }
+    if (t.starts_with('[') && t.ends_with(']')) || (t.starts_with('(') && t.ends_with(')')) {
+        let inner = stripped.to_lowercase();
+        if matches!(
+            inner.as_str(),
+            "music" | "müzik" | "muzik" | "applause" | "alkış" | "alkis" | "cheering" | "laughter" | "instrumental" | "enstrümantal"
+        ) {
+            return true;
+        }
+    }
+    false
+}
+
+fn parse_yt_json3(body: &str) -> Result<Vec<Line>, String> {
+    let v: Value = serde_json::from_str(body).map_err(|e| format!("altyazı json3: {e}"))?;
+    let events = v.get("events").and_then(Value::as_array).ok_or("altyazı olayı yok")?;
+    let mut lines: Vec<Line> = Vec::new();
+    for ev in events {
+        let Some(t_ms) = ev.get("tStartMs").and_then(Value::as_f64) else { continue };
+        let dur_ms = ev.get("dDurationMs").and_then(Value::as_f64).unwrap_or(0.0);
+        let Some(segs) = ev.get("segs").and_then(Value::as_array) else { continue };
+        let mut raw = String::new();
+        for seg in segs {
+            if let Some(u) = seg.get("utf8").and_then(Value::as_str) {
+                raw.push_str(u);
+            }
+        }
+        // Satır içi yeni satırları ve fazla boşlukları temizle.
+        let clean = raw
+            .replace('\r', "")
+            .split('\n')
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .collect::<Vec<_>>()
+            .join(" ");
+        let clean = clean.trim().trim_matches(|c| matches!(c, '♪' | '♫' | '♬')).trim();
+        if is_caption_noise(clean) {
+            continue;
+        }
+        let t = (t_ms / 1000.0) as f32;
+        let end = if dur_ms > 0.0 { ((t_ms + dur_ms) / 1000.0) as f32 } else { 0.0 };
+        // Ardışık yinelenen satırları birleştirme / atlama
+        if let Some(prev) = lines.last() {
+            if prev.text == clean && (t - prev.t).abs() < 0.5 {
+                continue;
+            }
+        }
+        lines.push(Line { t, end, text: clean.to_string(), words: Vec::new() });
+    }
+    if lines.len() < 4 {
+        return Err("altyazıda yeterli söz satırı yok".into());
+    }
+    lines.sort_by(|a, b| a.t.total_cmp(&b.t));
+    fill_ends(&mut lines);
+    Ok(lines)
+}
+
+/// YouTube videonun kendi manuel (otomatik olmayan) altyazılarını zamanlı söz olarak çeker.
+/// Resmî kliplerde klibin kendi zaman çizelgesine birebir uyar.
+fn from_youtube_captions(video_id: &str) -> Result<Lyrics, String> {
+    let tracks = crate::ytfast::caption_tracks(video_id)?;
+    let manual: Vec<_> = tracks.into_iter().filter(|c| !c.is_asr).collect();
+    let pick = manual.first().ok_or("manuel altyazı yok")?;
+    let url = with_json3_fmt(&pick.base_url);
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .timeout_global(Some(Duration::from_secs(8)))
+        .build()
+        .into();
+    let mut resp = agent.get(&url).header("User-Agent", crate::ytfast::UA).call().map_err(|e| format!("altyazı ağ: {e}"))?;
+    let body = resp.body_mut().with_config().limit(2 * 1024 * 1024).read_to_string().map_err(|e| e.to_string())?;
+    let lines = parse_yt_json3(&body)?;
+    let source = if pick.lang.is_empty() { "YouTube CC".into() } else { format!("YouTube CC ({})", pick.lang) };
+    Ok(Lyrics { synced: true, source, lines, credit: None })
 }
 
 fn unison_cache_dir() -> PathBuf {
@@ -675,5 +835,42 @@ mod tests {
         let ly2 = parse_ytm_lyrics(plain).unwrap();
         assert!(!ly2.synced);
         assert_eq!(ly2.lines.len(), 1);
+    }
+
+    #[test]
+    fn parse_yt_json3_captions_skips_noise() {
+        let body = r#"{
+            "events": [
+                {"tStartMs": 1000, "dDurationMs": 2000, "segs": [{"utf8": "[♪♪♪]"}]},
+                {"tStartMs": 5000, "dDurationMs": 2000, "segs": [{"utf8": "[Music]"}]},
+                {"tStartMs": 18640, "dDurationMs": 3240, "segs": [{"utf8": "♪ We're no strangers to love ♪"}]},
+                {"tStartMs": 22640, "dDurationMs": 3100, "segs": [{"utf8": "You know the rules\nand so do I"}]},
+                {"tStartMs": 26640, "dDurationMs": 3000, "segs": [{"utf8": "A full commitment's what I'm thinking of"}]},
+                {"tStartMs": 30640, "dDurationMs": 3000, "segs": [{"utf8": "You wouldn't get this from any other guy"}]}
+            ]
+        }"#;
+        let lines = parse_yt_json3(body).unwrap();
+        assert_eq!(lines.len(), 4);
+        assert_eq!(lines[0].text, "We're no strangers to love");
+        assert!((lines[0].t - 18.64).abs() < 0.01);
+        assert_eq!(lines[1].text, "You know the rules and so do I");
+        assert_eq!(with_json3_fmt("https://yt.com/timedtext?v=1&fmt=srv3&lang=en"), "https://yt.com/timedtext?v=1&lang=en&fmt=json3");
+    }
+
+    #[test]
+    fn video_title_detection() {
+        let mk = |title: &str| TrackInfo {
+            source: Source::Ytm,
+            id: "x".into(),
+            title: title.into(),
+            artist: "A".into(),
+            album: String::new(),
+            duration: 210.0,
+            thumb: String::new(),
+            url: None,
+        };
+        assert!(looks_like_video(&mk("Never Gonna Give You Up (Official Video)")));
+        assert!(looks_like_video(&mk("Şarkı (Resmi Klip)")));
+        assert!(!looks_like_video(&mk("Never Gonna Give You Up")));
     }
 }

@@ -41,9 +41,18 @@ accounts of every team member.
 
 ## Privacy policy
 
-Vynz has no telemetry, analytics, advertising or user accounts of its own. It
-does not send any personal data to the developer. Listening history, likes,
-playlists and settings are stored only on the user's computer.
+Vynz has no advertising or tracking profiles. Listening history, likes,
+playlists and settings are stored locally on the user's computer by default.
+
+Two optional network features exist and are controlled in Settings:
+- **Cloud backup (opt-in):** Users may optionally sign in with Discord or Google
+  to back up and restore their playlists, likes and settings via the developer's
+  Cloudflare Worker (`vynz.lurid.workers.dev`). Only the provider user ID,
+  display name, hashed session token and backup JSON are stored.
+- **Anonymous install counter (opt-out):** Once per day, Vynz sends a hashed
+  random install ID, app version and operating system (`linux`/`windows`) to
+  count active installations. No IP address, username, hardware ID or listening
+  activity is recorded, and it can be disabled under Settings → Sources & About.
 
 To do its job, the program connects to the following services. Each connection
 is made only to fulfil something the user does in the program (searching,

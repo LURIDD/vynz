@@ -32,6 +32,7 @@ mod share;
 mod single;
 mod sources;
 mod stats;
+mod sync;
 mod tray;
 mod updater;
 mod viz;
@@ -1022,11 +1023,94 @@ fn mpris_caps() {
     });
 }
 
+fn yt_oauth_ready() -> bool {
+    paths::data_dir().join("yt-oauth.json").exists()
+}
+
+fn yt_scrobble_if_enabled(st: &State, t: &TrackInfo, played: f32) {
+    if t.source == Source::Ytm && !t.id.is_empty() && played >= 30.0 && st.settings.yt_sync_back && yt_oauth_ready() {
+        st.resolver.request(
+            serde_json::json!({"op": "yt_scrobble", "id": t.id}),
+            Prio::Maybe,
+            Box::new(|_| {}),
+        );
+    }
+}
+
+fn yt_rate_if_enabled(st: &State, t: &TrackInfo, rating: &'static str) {
+    if t.source == Source::Ytm && !t.id.is_empty() && st.settings.yt_sync_back && yt_oauth_ready() {
+        st.resolver.request(
+            serde_json::json!({"op": "yt_rate", "id": t.id, "rating": rating}),
+            Prio::Maybe,
+            Box::new(|_| {}),
+        );
+    }
+}
+
+/// İlk YouTube bağlamasında (veya kullanıcı istediğinde) YTM geçmişi/beğenilerinden
+/// tohum çekip mevcut Vynz algoritmasıyla (ezmeden) harmanlar.
+fn blend_ytm_algorithm(ui: &AppWindow, force: bool) {
+    let should = with_state(|st| (force || !st.settings.yt_seeded) && yt_oauth_ready());
+    if !should {
+        return;
+    }
+    let res = with_state(|st| st.resolver.clone());
+    let weak = ui.as_weak();
+    thread::spawn(move || {
+        let Ok(d) = res.request_sync(serde_json::json!({"op": "yt_seed_profile"}), Prio::Soon) else { return };
+        let tracks: Vec<TrackInfo> = d
+            .get("tracks")
+            .and_then(serde_json::Value::as_array)
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(|t| {
+                        let id = t.get("id")?.as_str()?.to_string();
+                        let title = t.get("title").and_then(serde_json::Value::as_str).unwrap_or("").to_string();
+                        let artist = t.get("artist").and_then(serde_json::Value::as_str).unwrap_or("").to_string();
+                        let album = t.get("album").and_then(serde_json::Value::as_str).unwrap_or("").to_string();
+                        let duration = t.get("duration").and_then(serde_json::Value::as_f64).unwrap_or(0.0) as f32;
+                        let thumb = t.get("thumb").and_then(serde_json::Value::as_str).map(sources::ytm::big_thumb).unwrap_or_default();
+                        Some(TrackInfo { source: Source::Ytm, id, title, artist, album, duration, thumb, url: None })
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        let _ = weak.upgrade_in_event_loop(move |ui| {
+            let added = with_state(|st| {
+                let mut seen: HashSet<String> = st.settings.taste_tracks.iter().map(TrackInfo::key).collect();
+                let mut n = 0usize;
+                for t in tracks {
+                    if seen.insert(t.key()) {
+                        st.settings.taste_tracks.push(t);
+                        n += 1;
+                    }
+                }
+                if st.settings.taste_tracks.len() > 60 {
+                    let drop_n = st.settings.taste_tracks.len() - 60;
+                    st.settings.taste_tracks.drain(0..drop_n);
+                }
+                st.settings.yt_seeded = true;
+                st.settings.tastes_done = true;
+                let _ = st.settings.save();
+                n
+            });
+            let _ = std::fs::remove_file(home_cache());
+            load_home(&ui);
+            if added > 0 {
+                toast(&ui, &tr!("YouTube Music zevkin Vynz algoritmasıyla harmanlandı (+{} şarkı)", added));
+            } else if force {
+                toast(&ui, &tr!("YouTube Music zevkin zaten Vynz algoritmanda"));
+            }
+        });
+    });
+}
+
 /// Önceki parçanın dinlemesini geçmişe yaz, yenisini başlat.
 fn start_listen(t: Option<&TrackInfo>) {
     with_state(|st| {
         if let Some((prev, played, _)) = st.listen.take() {
             dbg(&format!("dinleme: {} {:.0} sn", prev.key(), played));
+            yt_scrobble_if_enabled(st, &prev, played);
             st.history.record(prev, played);
         }
         st.listen = t.map(|t| (t.clone(), 0.0, 0.0));
@@ -2529,7 +2613,9 @@ fn remove_download(ui: &AppWindow, key: &str) {
 fn toggle_like_current(ui: &AppWindow) {
     let liked = with_state(|st| {
         let t = st.index.and_then(|i| st.queue.get(i).cloned())?;
-        Some(st.history.toggle_like(&t))
+        let l = st.history.toggle_like(&t);
+        yt_rate_if_enabled(st, &t, if l { "LIKE" } else { "INDIFFERENT" });
+        Some(l)
     });
     if let Some(l) = liked {
         ui.set_liked(l);
@@ -2597,11 +2683,49 @@ fn share_collection(ui: &AppWindow) {
 
 /// Dışarıdan gelen paylaşım bağlantısını aç: şarkı hemen çalar (benzerleri arkasından gelir,
 /// eski kuyruk geri alınabilir), liste ve albüm yalnız sayfası açılır.
+fn reload_after_restore_ui(ui: &AppWindow, sum: sync::RestoreSummary) {
+    let new_settings = Settings::load();
+    with_state(|st| {
+        st.playlists = library::load();
+        st.history = history::History::load();
+        st.settings = new_settings.clone();
+    });
+    load_settings_ui(ui, &new_settings);
+    refresh_playlists(ui);
+    let _ = std::fs::remove_file(home_cache());
+    load_home(ui);
+    toast(ui, &tr!("Yedek geri yüklendi ({} liste, {} beğeni)", sum.playlists, sum.likes));
+}
+
 fn open_shared(ui: &AppWindow, t: share::Target) {
     match t {
         share::Target::Track(id) => play_shared_track(ui, id),
         share::Target::Playlist(id) => open_card(ui, Card { kind: "playlist".into(), key: id, title: tr!("Paylaşılan liste"), ..Default::default() }),
         share::Target::Album(id) => open_card(ui, Card { kind: "album".into(), key: id, title: tr!("Paylaşılan albüm"), ..Default::default() }),
+        share::Target::Auth { token, provider, name } => {
+            let acc = sync::Account { token: token.clone(), provider, name, last_sync: 0 };
+            if let Err(e) = sync::save_account(&acc) {
+                toast(ui, &e);
+                return;
+            }
+            ui.set_sync_logged_in(true);
+            ui.set_sync_label(acc.display_label().into());
+            toast(ui, &tr!("Giriş yapıldı: {}", acc.display_label()));
+            let local_empty = with_state(|st| st.playlists.is_empty() && st.history.likes.is_empty());
+            let weak = ui.as_weak();
+            thread::spawn(move || {
+                let Ok(status) = sync::check_me(&token) else { return };
+                if status.has_backup && local_empty {
+                    if let Ok(sum) = sync::pull(&token) {
+                        let _ = weak.upgrade_in_event_loop(move |ui| reload_after_restore_ui(&ui, sum));
+                    }
+                } else if !status.has_backup && !local_empty {
+                    if sync::push(&token).is_ok() {
+                        let _ = weak.upgrade_in_event_loop(|ui| toast(&ui, &tr!("İlk bulut yedeğin kaydedildi")));
+                    }
+                }
+            });
+        }
     }
 }
 
@@ -3978,18 +4102,47 @@ fn import_save(ui: &AppWindow) {
             .filter_map(|r| r.pick().cloned())
             .collect();
         let n = tracks.len();
-        st.playlists.push(library::Playlist { name: f.name.clone(), origin: st.import_origin.clone(), tracks, image: String::new() });
+        let origin = st.import_origin.clone();
+        st.playlists.push(library::Playlist { name: f.name.clone(), origin: origin.clone(), tracks, image: String::new() });
         if let Err(e) = library::save(&st.playlists) {
             eprintln!("kütüphane kaydedilemedi: {e}");
         }
-        Some((f.name, n, st.playlists.len() - 1))
+        Some((f.name, origin, n, st.playlists.len() - 1, f.cover_url))
     });
-    let Some((name, n, idx)) = saved else { return };
+    let Some((name, origin, n, idx, cover_url)) = saved else { return };
     ui.set_import_rows(ModelRc::new(VecModel::from(Vec::<ImportRow>::new())));
     refresh_playlists(ui);
     toast(ui, &tr!("“{}” kaydedildi: {} şarkı", name, n));
     open_playlist(ui, idx);
     ui.set_view("playlist".into());
+    if let Some(url) = cover_url {
+        let weak = ui.as_weak();
+        thread::spawn(move || {
+            let Ok(img_name) = art::import_playlist_cover_url(&url) else { return };
+            let _ = weak.upgrade_in_event_loop(move |ui| {
+                let attached = with_state(|st| {
+                    let target = st
+                        .playlists
+                        .get(idx)
+                        .filter(|p| p.name == name && p.origin == origin && p.image.is_empty())
+                        .map(|_| idx)
+                        .or_else(|| {
+                            st.playlists
+                                .iter()
+                                .rposition(|p| p.name == name && p.origin == origin && p.image.is_empty())
+                        })?;
+                    st.playlists[target].image = img_name.clone();
+                    let _ = library::save(&st.playlists);
+                    Some(())
+                });
+                if attached.is_some() {
+                    refresh_playlists_ui_only(&ui);
+                } else {
+                    art::remove_playlist_cover(&img_name);
+                }
+            });
+        });
+    }
 }
 
 // ---------- Kaydedilen listeler ----------
@@ -4688,7 +4841,6 @@ fn load_settings_ui(ui: &AppWindow, s: &Settings) {
     ui.set_discord_on(s.discord_rpc);
     ui.set_close_to_tray(s.close_to_tray);
     ui.set_readahead_index(s.readahead_index());
-    ui.set_cookies_index(s.cookies_index());
     ui.set_download_index(s.download_index());
     ui.set_autoradio_on(s.autoradio);
     ui.set_lyrics_style(s.lyrics_style);
@@ -4714,6 +4866,8 @@ fn load_settings_ui(ui: &AppWindow, s: &Settings) {
     ui.set_bg_motion(s.bg_motion);
     ui.set_bg_reactive(s.bg_reactive && cfg!(target_os = "linux"));
     ui.set_bg_grain(s.bg_grain);
+    ui.set_yt_sync_back(s.yt_sync_back);
+    ui.set_anon_ping(s.anon_ping);
     apply_theme(ui, s);
 }
 
@@ -4770,7 +4924,6 @@ fn apply_settings(ui: &AppWindow) {
         discord_rpc: ui.get_discord_on(),
         close_to_tray: ui.get_close_to_tray(),
         readahead_secs: settings::READAHEAD_SECS[ui.get_readahead_index().clamp(0, 3) as usize],
-        cookies_browser: settings::COOKIE_BROWSERS[ui.get_cookies_index().clamp(0, 1) as usize].map(str::to_string),
         download_kbps: settings::DOWNLOAD_KBPS[ui.get_download_index().clamp(0, 3) as usize],
         autoradio: ui.get_autoradio_on(),
         lyrics_style: ui.get_lyrics_style(),
@@ -4795,6 +4948,8 @@ fn apply_settings(ui: &AppWindow) {
         halo_spread: ui.get_halo_spread().clamp(0.6, 1.8),
         sidebar_dim: ui.get_sidebar_dim().clamp(0, 2),
         lang: ["", "tr", "en", "pt_BR"][ui.get_lang_index().clamp(0, 3) as usize].to_string(),
+        yt_sync_back: ui.get_yt_sync_back(),
+        anon_ping: ui.get_anon_ping(),
         ..prev
     };
     with_state(|st| {
@@ -4803,7 +4958,6 @@ fn apply_settings(ui: &AppWindow) {
         st.player.send(Cmd::Eq(s.eq_on.then_some(s.eq_gains)));
         st.player.send(Cmd::Crossfade(s.crossfade_secs as f64));
         discord::set_enabled(s.discord_rpc);
-        st.resolver.set_cookies(s.cookies_browser.clone());
         if !s.prefetch && st.appended.is_some() {
             st.player.send(Cmd::ClearNext);
             st.appended = None;
@@ -4873,8 +5027,45 @@ struct Session {
     position: f64,
 }
 
+/// Pencere boyutu ve ekranı kapla durumunu `settings.json`'a yazar (yalnız değiştiyse).
+/// Tam ekran, tepsiye gizli veya küçültülmüş durumları normal boyutu ezmez.
+fn capture_window_geometry(ui: &AppWindow) {
+    if ui.get_window_hidden() {
+        return;
+    }
+    use slint::winit_030::WinitWindowAccessor;
+    let mut info: Option<(u32, u32, bool)> = None;
+    ui.window().with_winit_window(|w| {
+        if w.fullscreen().is_some() || w.is_minimized() == Some(true) {
+            return;
+        }
+        let max = w.is_maximized();
+        let logical = w.inner_size().to_logical::<f32>(w.scale_factor());
+        let ww = logical.width.round().max(0.0) as u32;
+        let hh = logical.height.round().max(0.0) as u32;
+        info = Some((ww, hh, max));
+    });
+    let Some((ww, hh, max)) = info else { return };
+    with_state(|st| {
+        let mut changed = false;
+        if st.settings.win_maximized != max {
+            st.settings.win_maximized = max;
+            changed = true;
+        }
+        if !max && ww >= 640 && hh >= 480 && (st.settings.win_w != ww || st.settings.win_h != hh) {
+            st.settings.win_w = ww;
+            st.settings.win_h = hh;
+            changed = true;
+        }
+        if changed {
+            let _ = st.settings.save();
+        }
+    });
+}
+
 /// Kuyruk, çalan parça ve konumu kaydet (kapanışta ve çalarken arada bir).
 fn save_session(ui: &AppWindow) {
+    capture_window_geometry(ui);
     // Ses düzeyi de yazılsın: görev yöneticisiyle kapatılınca çıkıştaki kayıt hiç çalışmıyor.
     let vol = ui.get_volume();
     with_state(|st| {
@@ -5298,7 +5489,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let metered = Arc::new(AtomicBool::new(false));
     let on_battery = Arc::new(AtomicBool::new(false));
     start_env_monitor(metered.clone(), on_battery.clone());
-    let resolver = Resolver::new(settings.cookies_browser.clone());
+    let resolver = Resolver::new(None);
     runtime::maybe_update_background();
     discord::start(settings.discord_rpc);
     let mpris_server = {
@@ -6305,6 +6496,388 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let _ = std::fs::create_dir_all(&dir);
         let _ = open::that_detached(dir);
     });
+    // YouTube Music OAuth durumu (açılışta arka planda kontrol et)
+    if paths::data_dir().join("yt-oauth.json").exists() {
+        ui.set_yt_connected(true);
+        let weak = weak.clone();
+        let res = resolver.clone();
+        thread::spawn(move || {
+            if let Ok(d) = res.request_sync(serde_json::json!({"op": "yt_oauth_status"}), Prio::Soon) {
+                let connected = d.get("connected").and_then(serde_json::Value::as_bool).unwrap_or(false);
+                let account = d.get("account").and_then(serde_json::Value::as_str).unwrap_or("").to_string();
+                let _ = weak.upgrade_in_event_loop(move |ui| {
+                    ui.set_yt_connected(connected);
+                    ui.set_yt_account(account.into());
+                });
+            }
+        });
+    }
+    let yt_oauth_abort = Arc::new(AtomicBool::new(false));
+    ui.on_yt_oauth_start({
+        let weak = weak.clone();
+        let abort = yt_oauth_abort.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            abort.store(false, Ordering::Relaxed);
+            ui.set_yt_oauth_busy(true);
+            let res = with_state(|st| st.resolver.clone());
+            let w = weak.clone();
+            let ab = abort.clone();
+            thread::spawn(move || {
+                match res.request_sync(serde_json::json!({"op": "yt_oauth_start"}), Prio::Now) {
+                    Ok(d) => {
+                        let device_code = d.get("device_code").and_then(serde_json::Value::as_str).unwrap_or("").to_string();
+                        let user_code = d.get("user_code").and_then(serde_json::Value::as_str).unwrap_or("").to_string();
+                        let url = d.get("verification_url").and_then(serde_json::Value::as_str).unwrap_or("https://www.google.com/device").to_string();
+                        let interval = d.get("interval").and_then(serde_json::Value::as_u64).unwrap_or(5).clamp(3, 15);
+                        let expires = d.get("expires_in").and_then(serde_json::Value::as_u64).unwrap_or(600).min(1800);
+                        let _ = share::copy(&user_code);
+                        let _ = open::that_detached(&url);
+                        let code_ui = user_code.clone();
+                        let _ = w.upgrade_in_event_loop(move |ui| {
+                            ui.set_yt_oauth_busy(false);
+                            ui.set_yt_oauth_code(code_ui.into());
+                            toast(&ui, &tr!("Kod panoya kopyalandı, tarayıcıda onayla"));
+                        });
+                        let deadline = std::time::Instant::now() + Duration::from_secs(expires);
+                        while std::time::Instant::now() < deadline {
+                            thread::sleep(Duration::from_secs(interval));
+                            if ab.load(Ordering::Relaxed) {
+                                return;
+                            }
+                            match res.request_sync(serde_json::json!({"op": "yt_oauth_poll", "device_code": device_code}), Prio::Soon) {
+                                Ok(p) => match p.get("status").and_then(serde_json::Value::as_str) {
+                                    Some("ok") => {
+                                        let account = p.get("account").and_then(serde_json::Value::as_str).unwrap_or("").to_string();
+                                        let _ = w.upgrade_in_event_loop(move |ui| {
+                                            ui.set_yt_oauth_code("".into());
+                                            ui.set_yt_connected(true);
+                                            ui.set_yt_account(account.into());
+                                            toast(&ui, &tr!("YouTube Music hesabı bağlandı"));
+                                            blend_ytm_algorithm(&ui, false);
+                                        });
+                                        return;
+                                    }
+                                    Some("pending") => continue,
+                                    _ => {
+                                        let err = p.get("error").and_then(serde_json::Value::as_str).unwrap_or("iptal edildi").to_string();
+                                        let _ = w.upgrade_in_event_loop(move |ui| {
+                                            ui.set_yt_oauth_code("".into());
+                                            toast(&ui, &tr!("YouTube girişi tamamlanamadı: {}", err));
+                                        });
+                                        return;
+                                    }
+                                },
+                                Err(_) => continue,
+                            }
+                        }
+                        let _ = w.upgrade_in_event_loop(|ui| {
+                            ui.set_yt_oauth_code("".into());
+                            toast(&ui, &tr!("YouTube giriş süresi doldu"));
+                        });
+                    }
+                    Err(e) => {
+                        let _ = w.upgrade_in_event_loop(move |ui| {
+                            ui.set_yt_oauth_busy(false);
+                            toast(&ui, &tr!("YouTube OAuth başlatılamadı: {}", e));
+                        });
+                    }
+                }
+            });
+        }
+    });
+    ui.on_yt_oauth_copy_code({
+        let weak = weak.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let code = ui.get_yt_oauth_code().to_string();
+            if !code.is_empty() {
+                copy_link(&ui, &code, &tr!("Kod kopyalandı: {}", code));
+            }
+        }
+    });
+    ui.on_yt_oauth_cancel({
+        let weak = weak.clone();
+        let abort = yt_oauth_abort.clone();
+        move || {
+            abort.store(true, Ordering::Relaxed);
+            if let Some(ui) = weak.upgrade() {
+                ui.set_yt_oauth_code("".into());
+                ui.set_yt_oauth_busy(false);
+            }
+        }
+    });
+    ui.on_yt_oauth_disconnect({
+        let weak = weak.clone();
+        let abort = yt_oauth_abort.clone();
+        move || {
+            abort.store(true, Ordering::Relaxed);
+            let res = with_state(|st| st.resolver.clone());
+            let w = weak.clone();
+            thread::spawn(move || {
+                let _ = res.request_sync(serde_json::json!({"op": "yt_oauth_disconnect"}), Prio::Now);
+                let _ = w.upgrade_in_event_loop(|ui| {
+                    ui.set_yt_connected(false);
+                    ui.set_yt_account("".into());
+                    ui.set_yt_oauth_code("".into());
+                    ui.set_yt_pl_open(false);
+                    toast(&ui, &tr!("YouTube Music bağlantısı kesildi"));
+                    let _ = std::fs::remove_file(home_cache());
+                    load_home(&ui);
+                });
+            });
+        }
+    });
+    ui.on_yt_blend_algorithm({
+        let weak = weak.clone();
+        move || {
+            if let Some(ui) = weak.upgrade() {
+                toast(&ui, &tr!("YouTube Music zevkin çekiliyor…"));
+                blend_ytm_algorithm(&ui, true);
+            }
+        }
+    });
+    ui.on_yt_fetch_playlists({
+        let weak = weak.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            ui.set_yt_pl_open(true);
+            ui.set_yt_pl_loading(true);
+            ui.set_yt_pl_items(ModelRc::new(VecModel::from(Vec::<YtLibPlaylist>::new())));
+            let res = with_state(|st| st.resolver.clone());
+            let w = weak.clone();
+            thread::spawn(move || {
+                match res.request_sync(serde_json::json!({"op": "yt_library_playlists"}), Prio::Now) {
+                    Ok(d) => {
+                        let items: Vec<YtLibPlaylist> = d
+                            .as_array()
+                            .map(|arr| {
+                                arr.iter()
+                                    .filter_map(|x| {
+                                        let id = x.get("id")?.as_str()?.to_string();
+                                        let title = x.get("title").and_then(serde_json::Value::as_str).unwrap_or("Liste").to_string();
+                                        let count = x.get("count").and_then(serde_json::Value::as_i64).unwrap_or(0) as i32;
+                                        Some(YtLibPlaylist { id: id.into(), title: title.into(), count, selected: true })
+                                    })
+                                    .collect()
+                            })
+                            .unwrap_or_default();
+                        let _ = w.upgrade_in_event_loop(move |ui| {
+                            ui.set_yt_pl_loading(false);
+                            ui.set_yt_pl_items(ModelRc::new(VecModel::from(items)));
+                        });
+                    }
+                    Err(e) => {
+                        let _ = w.upgrade_in_event_loop(move |ui| {
+                            ui.set_yt_pl_loading(false);
+                            toast(&ui, &tr!("Listeler alınamadı: {}", e));
+                        });
+                    }
+                }
+            });
+        }
+    });
+    ui.on_yt_toggle_playlist({
+        let weak = weak.clone();
+        move |i| {
+            let Some(ui) = weak.upgrade() else { return };
+            let m = ui.get_yt_pl_items();
+            let idx = i as usize;
+            if let Some(mut it) = m.row_data(idx) {
+                it.selected = !it.selected;
+                m.set_row_data(idx, it);
+            }
+        }
+    });
+    ui.on_yt_import_selected({
+        let weak = weak.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let m = ui.get_yt_pl_items();
+            let picked: Vec<(String, String)> = (0..m.row_count())
+                .filter_map(|i| m.row_data(i))
+                .filter(|x| x.selected)
+                .map(|x| (x.id.to_string(), x.title.to_string()))
+                .collect();
+            if picked.is_empty() {
+                toast(&ui, &tr!("Aktarılacak liste seçmedin"));
+                return;
+            }
+            ui.set_yt_pl_open(false);
+            toast(&ui, &tr!("{} YouTube listesi aktarılıyor…", picked.len()));
+            let res = with_state(|st| st.resolver.clone());
+            let w = weak.clone();
+            thread::spawn(move || {
+                let mut added: Vec<library::Playlist> = Vec::new();
+                for (pid, fallback_title) in picked {
+                    let Ok(d) = res.request_sync(serde_json::json!({"op": "yt_playlist_tracks", "id": pid}), Prio::Soon) else {
+                        continue;
+                    };
+                    let title = d
+                        .get("title")
+                        .and_then(serde_json::Value::as_str)
+                        .filter(|s| !s.is_empty())
+                        .unwrap_or(&fallback_title)
+                        .to_string();
+                    let thumb = d.get("thumb").and_then(serde_json::Value::as_str).unwrap_or("").to_string();
+                    let tracks: Vec<TrackInfo> = d
+                        .get("tracks")
+                        .and_then(serde_json::Value::as_array)
+                        .map(|arr| {
+                            arr.iter()
+                                .filter_map(|t| {
+                                    let id = t.get("id")?.as_str()?.to_string();
+                                    let t_title = t.get("title").and_then(serde_json::Value::as_str).unwrap_or("").to_string();
+                                    let artist = t.get("artist").and_then(serde_json::Value::as_str).unwrap_or("").to_string();
+                                    let album = t.get("album").and_then(serde_json::Value::as_str).unwrap_or("").to_string();
+                                    let duration = t.get("duration").and_then(serde_json::Value::as_f64).unwrap_or(0.0) as f32;
+                                    let t_thumb = t
+                                        .get("thumb")
+                                        .and_then(serde_json::Value::as_str)
+                                        .map(sources::ytm::big_thumb)
+                                        .unwrap_or_default();
+                                    Some(TrackInfo { source: Source::Ytm, id, title: t_title, artist, album, duration, thumb: t_thumb, url: None })
+                                })
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                    if tracks.is_empty() {
+                        continue;
+                    }
+                    let image = if !thumb.is_empty() {
+                        art::import_playlist_cover_url(&sources::ytm::big_thumb(&thumb)).unwrap_or_default()
+                    } else {
+                        String::new()
+                    };
+                    added.push(library::Playlist {
+                        name: title,
+                        origin: format!("https://music.youtube.com/playlist?list={pid}"),
+                        tracks,
+                        image,
+                    });
+                }
+                let count = added.len();
+                let _ = w.upgrade_in_event_loop(move |ui| {
+                    if count == 0 {
+                        toast(&ui, &tr!("Hiçbir liste aktarılamadı"));
+                        return;
+                    }
+                    with_state(|st| {
+                        st.playlists.extend(added);
+                        let _ = library::save(&st.playlists);
+                    });
+                    refresh_playlists(&ui);
+                    toast(&ui, &tr!("{} YouTube listesi kütüphaneye eklendi", count));
+                });
+            });
+        }
+    });
+    // Vynz Bulut Hesabı (Discord / Google Login) & Yerel Yedekleme
+    if let Some(acc) = sync::load_account() {
+        ui.set_sync_logged_in(true);
+        ui.set_sync_label(acc.display_label().into());
+    }
+    sync::ping_once_daily(ui.get_anon_ping());
+    ui.on_sync_login({
+        let weak = weak.clone();
+        move |provider| {
+            let url = sync::login_url(provider.as_str());
+            let _ = open::that_detached(&url);
+            if let Some(ui) = weak.upgrade() {
+                toast(&ui, &tr!("Tarayıcıda giriş ekranı açıldı; onaylayınca Vynz'e döneceksin"));
+            }
+        }
+    });
+    ui.on_sync_push({
+        let weak = weak.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let Some(acc) = sync::load_account() else { return };
+            ui.set_sync_busy(true);
+            let w = weak.clone();
+            thread::spawn(move || {
+                let res = sync::push(&acc.token);
+                let _ = w.upgrade_in_event_loop(move |ui| {
+                    ui.set_sync_busy(false);
+                    match res {
+                        Ok(_) => toast(&ui, &tr!("Bulut yedeği güncellendi")),
+                        Err(e) => toast(&ui, &tr!("Yedeklenemedi: {}", e)),
+                    }
+                });
+            });
+        }
+    });
+    ui.on_sync_pull({
+        let weak = weak.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let Some(acc) = sync::load_account() else { return };
+            ui.set_sync_busy(true);
+            let w = weak.clone();
+            thread::spawn(move || {
+                let res = sync::pull(&acc.token);
+                let _ = w.upgrade_in_event_loop(move |ui| {
+                    ui.set_sync_busy(false);
+                    match res {
+                        Ok(sum) => reload_after_restore_ui(&ui, sum),
+                        Err(e) => toast(&ui, &tr!("Geri yüklenemedi: {}", e)),
+                    }
+                });
+            });
+        }
+    });
+    ui.on_sync_logout({
+        let weak = weak.clone();
+        move || {
+            sync::clear_account();
+            if let Some(ui) = weak.upgrade() {
+                ui.set_sync_logged_in(false);
+                ui.set_sync_label("".into());
+                toast(&ui, &tr!("Bulut hesabından çıkıldı (yerel verilerin korundu)"));
+            }
+        }
+    });
+    ui.on_backup_export({
+        let weak = weak.clone();
+        move || {
+            let w = weak.clone();
+            thread::spawn(move || {
+                let Some(path) = rfd::FileDialog::new()
+                    .set_title(tr!("Vynz yedeğini kaydet"))
+                    .set_file_name("vynz-yedek.json")
+                    .add_filter("JSON", &["json"])
+                    .save_file()
+                else {
+                    return;
+                };
+                let res = sync::export_to_file(&path);
+                let _ = w.upgrade_in_event_loop(move |ui| match res {
+                    Ok(bytes) => toast(&ui, &tr!("Yerel yedek kaydedildi ({})", human_bytes(bytes as u64))),
+                    Err(e) => toast(&ui, &e),
+                });
+            });
+        }
+    });
+    ui.on_backup_import({
+        let weak = weak.clone();
+        move || {
+            let w = weak.clone();
+            thread::spawn(move || {
+                let Some(path) = rfd::FileDialog::new()
+                    .set_title(tr!("Vynz yedeğini seç"))
+                    .add_filter("JSON", &["json"])
+                    .pick_file()
+                else {
+                    return;
+                };
+                let res = sync::import_from_file(&path);
+                let _ = w.upgrade_in_event_loop(move |ui| match res {
+                    Ok(sum) => reload_after_restore_ui(&ui, sum),
+                    Err(e) => toast(&ui, &e),
+                });
+            });
+        }
+    });
     ui.on_update_runtime({
         let weak = weak.clone();
         move || {
@@ -6735,6 +7308,46 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         Timer::single_shot(Duration::from_millis(300), move || {
             if let Some(ui) = weak.upgrade() {
                 open_shared(&ui, t);
+            }
+        });
+    }
+    // Son pencere boyutunu açılışta geri yükle; boyutlandırma sonrası 500 ms bekleyip
+    // hemen diske yaz (görev yöneticisinden kapatma / çökme durumunda da korunur).
+    let (saved_w, saved_h, saved_max) = with_state(|st| (st.settings.win_w, st.settings.win_h, st.settings.win_maximized));
+    if saved_w >= 640 && saved_h >= 480 {
+        ui.window().set_size(slint::LogicalSize::new(
+            saved_w.clamp(640, 7680) as f32,
+            saved_h.clamp(480, 4320) as f32,
+        ));
+    }
+    let _win_save_timer = {
+        use slint::winit_030::winit::event::WindowEvent;
+        use slint::winit_030::{EventResult, WinitWindowAccessor};
+        let timer = std::rc::Rc::new(Timer::default());
+        let t_ev = timer.clone();
+        let weak = ui.as_weak();
+        let started = std::time::Instant::now();
+        ui.window().on_winit_window_event(move |_w, ev| {
+            if matches!(ev, WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. })
+                && started.elapsed() >= Duration::from_millis(450)
+            {
+                let weak = weak.clone();
+                t_ev.start(TimerMode::SingleShot, Duration::from_millis(500), move || {
+                    if let Some(ui) = weak.upgrade() {
+                        capture_window_geometry(&ui);
+                    }
+                });
+            }
+            EventResult::Propagate
+        });
+        timer
+    };
+    if saved_max {
+        let weak = ui.as_weak();
+        Timer::single_shot(Duration::from_millis(160), move || {
+            if let Some(ui) = weak.upgrade() {
+                use slint::winit_030::WinitWindowAccessor;
+                ui.window().with_winit_window(|w| w.set_maximized(true));
             }
         });
     }

@@ -8,6 +8,13 @@ import { Theme, Icons, Icon } from "theme.slint";
 import { Track, Shelf, ImportRow, PlaylistInfo, PlaylistCover, TasteGenre, LyricWord, LyricRow, LyricLine, LyricStyle, KaraokeWord, GapDots, Ambience, CoverBg, HaloGlow, Motion, ArtistStat, Status, Sources, SourceBadge, Fmt, Cover, EqBars, NavButton, IconButton, TipLayer, PillButton, ConfirmPill, Scrubber, TrackCard, TrackRow, ImportLine, Tile, MenuItem, CardUi, CardTile, MoodTile, PagerArrow, ArtistLink, Nav, EqSlider, DlItem } from "parts.slint";
 export { Nav }
 
+export struct YtLibPlaylist {
+    id: string,
+    title: string,
+    count: int,
+    selected: bool,
+}
+
 export { Theme, Motion, Track, Shelf, ImportRow, PlaylistInfo, TasteGenre, LyricWord, LyricRow, LyricLine, CardUi, ArtistStat }
 
 // Başlıklı, sayfalı yatay raf: üzerine gelince oklar belirir, şerit kayar.
@@ -541,7 +548,6 @@ export component AppWindow inherits Window {
     in-out property <bool> normalize-on: false;
     in-out property <bool> discord-on: true;
     in-out property <int> readahead-index: 1;
-    in-out property <int> cookies-index: 0;
     in-out property <int> download-index: 1;
     in-out property <int> keep-index: 1;
     // Ses: çapraz geçiş ve ekolayzır
@@ -657,6 +663,36 @@ export component AppWindow inherits Window {
     in property <string> news-version;
     callback news-closed();
     callback news-try-look();
+
+    // YouTube Music OAuth (algoritma + kullanıcı listeleri)
+    in-out property <bool> yt-connected: false;
+    in-out property <string> yt-account: "";
+    in-out property <string> yt-oauth-code: "";
+    in-out property <bool> yt-oauth-busy: false;
+    in-out property <bool> yt-sync-back: true;
+    in-out property <bool> yt-pl-open: false;
+    in-out property <bool> yt-pl-loading: false;
+    in-out property <[YtLibPlaylist]> yt-pl-items;
+    callback yt-oauth-start();
+    callback yt-oauth-copy-code();
+    callback yt-oauth-cancel();
+    callback yt-oauth-disconnect();
+    callback yt-blend-algorithm();
+    callback yt-fetch-playlists();
+    callback yt-toggle-playlist(int);
+    callback yt-import-selected();
+
+    // Vynz Hesap (Discord / Google Login), Bulut Yedekleme & Yerel Yedek
+    in-out property <bool> sync-logged-in: false;
+    in-out property <string> sync-label: "";
+    in-out property <bool> sync-busy: false;
+    in-out property <bool> anon-ping: true;
+    callback sync-login(string);
+    callback sync-push();
+    callback sync-pull();
+    callback sync-logout();
+    callback backup-export();
+    callback backup-import();
 
     // Gizlenenler ("İlgilenmiyorum")
     in property <[string]> hidden-artists;
@@ -2438,12 +2474,97 @@ export component AppWindow inherits Window {
                             PillButton { pill-height: 30px; text: @tr("Elle"); active: !auto-update; clicked => { auto-update = false; root.settings-changed(); } }
                         }
                         SettingRow {
-                            title: @tr("YouTube Music girişi");
-                            note: @tr("Premium hesapta ~260 kbps ses kalitesi için Firefox çerezini kullanır; girişsiz ~140 kbps.");
-                            for label[i] in [@tr("Girişsiz"), @tr("Firefox oturumu")]: PillButton {
-                                pill-height: 30px; text: label; active: cookies-index == i;
-                                clicked => { cookies-index = i; root.settings-changed(); }
+                            title: @tr("YouTube Music hesabı");
+                            note: yt-connected
+                                ? (yt-account != "" ? @tr("Bağlı: {} · Algoritma ve listelerin hazır.", yt-account) : @tr("Bağlı · Algoritma ve listelerin hazır."))
+                                : yt-oauth-code != ""
+                                    ? @tr("Tarayıcıda google.com/device sayfasına şu kodu gir: {}", yt-oauth-code)
+                                    : @tr("Resmî OAuth ile bağlan: YouTube Music algoritmanı ve listelerini çerez kullanmadan aktar.");
+                            if !yt-connected && yt-oauth-code == "": PillButton {
+                                pill-height: 30px; primary: true;
+                                text: yt-oauth-busy ? @tr("Hazırlanıyor…") : @tr("OAuth ile bağla");
+                                enabled: !yt-oauth-busy;
+                                clicked => { root.yt-oauth-start(); }
                             }
+                            if !yt-connected && yt-oauth-code != "": PillButton {
+                                pill-height: 30px; primary: true;
+                                text: @tr("Kodu kopyala");
+                                clicked => { root.yt-oauth-copy-code(); }
+                            }
+                            if !yt-connected && yt-oauth-code != "": PillButton {
+                                pill-height: 30px;
+                                text: @tr("İptal");
+                                clicked => { root.yt-oauth-cancel(); }
+                            }
+                            if yt-connected: PillButton {
+                                pill-height: 30px; primary: true;
+                                text: yt-pl-loading ? @tr("Çekiliyor…") : @tr("Listelerimi çek");
+                                enabled: !yt-pl-loading;
+                                clicked => { root.yt-fetch-playlists(); }
+                            }
+                            if yt-connected: PillButton {
+                                pill-height: 30px;
+                                text: @tr("YTM zevkini harmanla");
+                                clicked => { root.yt-blend-algorithm(); }
+                            }
+                            if yt-connected: PillButton {
+                                pill-height: 30px;
+                                text: @tr("Bağlantıyı kes");
+                                clicked => { root.yt-oauth-disconnect(); }
+                            }
+                        }
+                        if yt-connected: SettingRow {
+                            title: @tr("Dinlemeleri YouTube'a işle");
+                            note: @tr("Vynz'de dinlediğin şarkılar ve beğenilerin YouTube Music algoritmanı da güncel tutar.");
+                            PillButton { pill-height: 30px; text: @tr("Açık"); active: yt-sync-back; clicked => { yt-sync-back = true; root.settings-changed(); } }
+                            PillButton { pill-height: 30px; text: @tr("Kapalı"); active: !yt-sync-back; clicked => { yt-sync-back = false; root.settings-changed(); } }
+                        }
+                        SettingRow {
+                            title: @tr("Vynz bulut hesabı");
+                            note: sync-logged-in
+                                ? @tr("Giriş yapıldı: {} · Listelerin, beğenilerin ve ayarların format sonrası tek tıkla geri gelir.", sync-label)
+                                : @tr("Discord veya Google ile giriş yap: listelerini, beğenilerini ve ayarlarını bulutta yedekle, format sonrası geri yükle.");
+                            if !sync-logged-in: PillButton {
+                                pill-height: 30px; primary: true;
+                                text: @tr("Discord ile giriş");
+                                enabled: !sync-busy;
+                                clicked => { root.sync-login("discord"); }
+                            }
+                            if !sync-logged-in: PillButton {
+                                pill-height: 30px;
+                                text: @tr("Google ile giriş");
+                                enabled: !sync-busy;
+                                clicked => { root.sync-login("google"); }
+                            }
+                            if sync-logged-in: PillButton {
+                                pill-height: 30px; primary: true;
+                                text: sync-busy ? @tr("Eşitleniyor…") : @tr("Şimdi yedekle");
+                                enabled: !sync-busy;
+                                clicked => { root.sync-push(); }
+                            }
+                            if sync-logged-in: PillButton {
+                                pill-height: 30px;
+                                text: @tr("Buluttan geri yükle");
+                                enabled: !sync-busy;
+                                clicked => { root.sync-pull(); }
+                            }
+                            if sync-logged-in: PillButton {
+                                pill-height: 30px;
+                                text: @tr("Çıkış");
+                                clicked => { root.sync-logout(); }
+                            }
+                        }
+                        SettingRow {
+                            title: @tr("Yerel yedek dosyası");
+                            note: @tr("Listelerini, beğenilerini ve ayarlarını tek bir .json dosyasına kaydet veya dosyadan geri yükle.");
+                            PillButton { pill-height: 30px; text: @tr("Dışa aktar"); clicked => { root.backup-export(); } }
+                            PillButton { pill-height: 30px; text: @tr("İçe aktar"); clicked => { root.backup-import(); } }
+                        }
+                        SettingRow {
+                            title: @tr("Anonim kullanım sayacı");
+                            note: @tr("Günde bir kez yalnız uygulama sürümü ve işletim sistemini sayar; müzik geçmişi veya kişisel veri göndermez.");
+                            PillButton { pill-height: 30px; text: @tr("Açık"); active: anon-ping; clicked => { anon-ping = true; root.settings-changed(); } }
+                            PillButton { pill-height: 30px; text: @tr("Kapalı"); active: !anon-ping; clicked => { anon-ping = false; root.settings-changed(); } }
                         }
                         SettingRow {
                             title: @tr("Çözücü ortamı");
@@ -4030,6 +4151,62 @@ export component AppWindow inherits Window {
                             root.delete-playlist(del-pl-index);
                             del-pl-index = -1;
                         }
+                    }
+                }
+            }
+        }
+    }
+
+    // ---------- YouTube Music listelerini seç ve aktar ----------
+    if yt-pl-open: Rectangle {
+        x: 0; y: 0; width: root.width; height: root.height;
+        background: #00000088;
+        TouchArea { clicked => { yt-pl-open = false; } }
+        Rectangle {
+            width: 480px; height: Math.min(ytpl-col.preferred-height, root.height - 80px);
+            x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+            border-radius: Theme.r-lg; background: Theme.floating;
+            drop-shadow-blur: 40px; drop-shadow-color: #000000bb;
+            clip: true;
+            TouchArea { }
+            ytpl-col := VerticalLayout {
+                padding: 20px; spacing: 12px;
+                Text { text: @tr("YouTube Music listelerin"); font-family: Theme.display; font-size: 20px; font-weight: 800; color: Theme.text-primary; }
+                Text { text: @tr("Vynz kütüphanene aktarmak istediğin listeleri seç (kapaklarıyla birlikte çekilir)."); font-size: 12.5px; color: Theme.text-secondary; wrap: word-wrap; }
+                if yt-pl-loading: Text { text: @tr("Listeler yükleniyor…"); font-size: 13px; color: Theme.text-muted; }
+                if !yt-pl-loading && yt-pl-items.length == 0: Text { text: @tr("Aktarılacak liste bulunamadı."); font-size: 13px; color: Theme.text-muted; }
+                if !yt-pl-loading && yt-pl-items.length > 0: Flickable {
+                    height: Math.min(ytpl-list.preferred-height, root.height - 260px);
+                    content-height: ytpl-list.preferred-height;
+                    ytpl-list := VerticalLayout {
+                        spacing: 6px;
+                        for item[i] in yt-pl-items: Rectangle {
+                            height: 46px; border-radius: Theme.r-sm;
+                            background: item.selected ? Theme.accent.with-alpha(0.18) : ytp-ta.has-hover ? Theme.surface-2 : Theme.surface-1;
+                            border-width: 1px;
+                            border-color: item.selected ? Theme.accent.with-alpha(0.55) : Theme.border;
+                            ytp-ta := TouchArea { mouse-cursor: pointer; clicked => { root.yt-toggle-playlist(i); } }
+                            HorizontalLayout {
+                                padding-left: 12px; padding-right: 12px; spacing: 10px;
+                                Rectangle {
+                                    width: 18px; height: 18px; y: 14px; border-radius: 5px;
+                                    background: item.selected ? Theme.accent : transparent;
+                                    border-width: 1.5px;
+                                    border-color: item.selected ? Theme.accent : Theme.text-muted;
+                                    if item.selected: Text { text: "✓"; font-size: 12px; font-weight: 800; color: #090A0D; horizontal-alignment: center; vertical-alignment: center; }
+                                }
+                                Text { text: item.title; font-size: 13.5px; font-weight: 600; color: Theme.text-primary; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+                                if item.count > 0: Text { text: @tr("{} şarkı", item.count); font-size: 12px; color: Theme.text-muted; vertical-alignment: center; }
+                            }
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 8px; alignment: end;
+                    PillButton { pill-height: 32px; text: @tr("Kapat"); clicked => { yt-pl-open = false; } }
+                    if !yt-pl-loading && yt-pl-items.length > 0: PillButton {
+                        pill-height: 32px; text: @tr("Seçilenleri aktar"); primary: true;
+                        clicked => { root.yt-import-selected(); }
                     }
                 }
             }

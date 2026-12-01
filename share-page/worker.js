@@ -272,9 +272,302 @@ function html(body, status = 200, maxAge = 3600) {
   });
 }
 
+async function handleYtOAuth(req, env, sub) {
+  if (!env.YT_CLIENT_ID || !env.YT_CLIENT_SECRET) {
+    return Response.json({ error: "oauth_not_configured" }, { status: 503 });
+  }
+  const body = await req.json().catch(() => ({}));
+  let target = "";
+  let params = new URLSearchParams();
+  if (sub === "code") {
+    target = "https://oauth2.googleapis.com/device/code";
+    params.set("client_id", env.YT_CLIENT_ID);
+    params.set("scope", "https://www.googleapis.com/auth/youtube");
+  } else if (sub === "token") {
+    if (!body.device_code || typeof body.device_code !== "string") {
+      return Response.json({ error: "invalid_request" }, { status: 400 });
+    }
+    target = "https://oauth2.googleapis.com/token";
+    params.set("client_id", env.YT_CLIENT_ID);
+    params.set("client_secret", env.YT_CLIENT_SECRET);
+    params.set("device_code", body.device_code);
+    params.set("grant_type", "urn:ietf:params:oauth:grant-type:device_code");
+  } else if (sub === "refresh") {
+    if (!body.refresh_token || typeof body.refresh_token !== "string") {
+      return Response.json({ error: "invalid_request" }, { status: 400 });
+    }
+    target = "https://oauth2.googleapis.com/token";
+    params.set("client_id", env.YT_CLIENT_ID);
+    params.set("client_secret", env.YT_CLIENT_SECRET);
+    params.set("refresh_token", body.refresh_token);
+    params.set("grant_type", "refresh_token");
+  } else {
+    return new Response(null, { status: 404 });
+  }
+  const res = await fetch(target, {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: params.toString(),
+  });
+  const text = await res.text();
+  return new Response(text, {
+    status: res.status,
+    headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
+  });
+}
+
+async function sha256Hex(text) {
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function genSessionToken() {
+  const bytes = new Uint8Array(24);
+  crypto.getRandomValues(bytes);
+  return "vynz_" + [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function bearerToken(req) {
+  const h = req.headers.get("authorization") || "";
+  const m = h.match(/^Bearer\s+(.+)$/i);
+  return m ? m[1].trim() : "";
+}
+
+function authDonePage(deepLink, provider, name) {
+  const label = provider === "discord" ? "Discord" : "Google";
+  return html(
+    `<!doctype html><meta charset="utf-8"><title>Vynz</title><style>${CSS}</style>
+<main>
+  <a class="brand" href="/">${LOGO}Vynz</a>
+  <h1>${esc(label)} ile giriş tamamlandı</h1>
+  <p style="color:#9CA3AF;margin-bottom:20px">${esc(name ? `${name} olarak Vynz'e dönülüyor…` : "Vynz'e dönülüyor…")}</p>
+  <div class="actions">
+    <a class="btn primary" href="${esc(deepLink)}">Vynz'e dön</a>
+  </div>
+  <script>location.href=${JSON.stringify(deepLink)};</script>
+</main>`,
+    200,
+    0
+  );
+}
+
+async function createSessionForUser(env, userKey, provider, name) {
+  const now = Math.floor(Date.now() / 1000);
+  await env.DB.prepare(
+    "INSERT INTO accounts (user_key, provider, name, created_at, updated_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(user_key) DO UPDATE SET name = excluded.name, updated_at = excluded.updated_at"
+  )
+    .bind(userKey, provider, name, now, now)
+    .run();
+  const token = genSessionToken();
+  const hash = await sha256Hex(token);
+  await env.DB.prepare("INSERT INTO sessions (token_hash, user_key, created_at) VALUES (?, ?, ?)")
+    .bind(hash, userKey, now)
+    .run();
+  return token;
+}
+
+async function handleAuth(req, env, url) {
+  if (!env.DB) return new Response("DB not bound", { status: 503 });
+  const origin = url.origin;
+
+  if (url.pathname === "/auth/google") {
+    if (!env.GOOGLE_CLIENT_ID) return new Response("Google login not configured", { status: 503 });
+    const p = new URLSearchParams({
+      client_id: env.GOOGLE_CLIENT_ID,
+      redirect_uri: `${origin}/auth/google/callback`,
+      response_type: "code",
+      scope: "openid profile email",
+      prompt: "select_account",
+    });
+    return Response.redirect(`https://accounts.google.com/o/oauth2/v2/auth?${p}`, 302);
+  }
+
+  if (url.pathname === "/auth/google/callback") {
+    const code = url.searchParams.get("code");
+    if (!code) return new Response("Missing code", { status: 400 });
+    const tokRes = await fetch("https://oauth2.googleapis.com/token", {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        code,
+        client_id: env.GOOGLE_CLIENT_ID,
+        client_secret: env.GOOGLE_CLIENT_SECRET,
+        redirect_uri: `${origin}/auth/google/callback`,
+        grant_type: "authorization_code",
+      }).toString(),
+    });
+    const tok = await tokRes.json().catch(() => ({}));
+    if (!tok.access_token) return new Response("Google token exchange failed", { status: 400 });
+    const uRes = await fetch("https://www.googleapis.com/oauth2/v3/userinfo", {
+      headers: { authorization: `Bearer ${tok.access_token}` },
+    });
+    const u = await uRes.json().catch(() => ({}));
+    if (!u.sub) return new Response("Google userinfo failed", { status: 400 });
+    const name = String(u.name || u.email || "Google").slice(0, 64);
+    const sessionToken = await createSessionForUser(env, `google:${u.sub}`, "google", name);
+    const deep = `vynz://auth?token=${encodeURIComponent(sessionToken)}&provider=google&name=${encodeURIComponent(name)}`;
+    return authDonePage(deep, "google", name);
+  }
+
+  if (url.pathname === "/auth/discord") {
+    if (!env.DISCORD_CLIENT_ID) return new Response("Discord login not configured", { status: 503 });
+    const p = new URLSearchParams({
+      client_id: env.DISCORD_CLIENT_ID,
+      redirect_uri: `${origin}/auth/discord/callback`,
+      response_type: "code",
+      scope: "identify",
+    });
+    return Response.redirect(`https://discord.com/oauth2/authorize?${p}`, 302);
+  }
+
+  if (url.pathname === "/auth/discord/callback") {
+    const code = url.searchParams.get("code");
+    if (!code) return new Response("Missing code", { status: 400 });
+    const tokRes = await fetch("https://discord.com/api/oauth2/token", {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        code,
+        client_id: env.DISCORD_CLIENT_ID,
+        client_secret: env.DISCORD_CLIENT_SECRET,
+        redirect_uri: `${origin}/auth/discord/callback`,
+        grant_type: "authorization_code",
+      }).toString(),
+    });
+    const tok = await tokRes.json().catch(() => ({}));
+    if (!tok.access_token) return new Response("Discord token exchange failed", { status: 400 });
+    const uRes = await fetch("https://discord.com/api/users/@me", {
+      headers: { authorization: `Bearer ${tok.access_token}` },
+    });
+    const u = await uRes.json().catch(() => ({}));
+    if (!u.id) return new Response("Discord userinfo failed", { status: 400 });
+    const name = String(u.global_name || u.username || "Discord").slice(0, 64);
+    const sessionToken = await createSessionForUser(env, `discord:${u.id}`, "discord", name);
+    const deep = `vynz://auth?token=${encodeURIComponent(sessionToken)}&provider=discord&name=${encodeURIComponent(name)}`;
+    return authDonePage(deep, "discord", name);
+  }
+
+  return new Response(null, { status: 404 });
+}
+
+async function resolveSession(req, env) {
+  const token = bearerToken(req);
+  if (!token || token.length < 16) return null;
+  const hash = await sha256Hex(token);
+  return env.DB.prepare(
+    "SELECT a.user_key, a.provider, a.name FROM sessions s JOIN accounts a ON a.user_key = s.user_key WHERE s.token_hash = ?"
+  )
+    .bind(hash)
+    .first();
+}
+
+async function handleSyncApi(req, env, path) {
+  if (!env.DB) return Response.json({ error: "db_not_bound" }, { status: 503 });
+  const now = Math.floor(Date.now() / 1000);
+
+  if (path === "/api/account/me" && req.method === "GET") {
+    const acc = await resolveSession(req, env);
+    if (!acc) return Response.json({ error: "unauthorized" }, { status: 401 });
+    const b = await env.DB.prepare("SELECT updated_at, bytes FROM backups WHERE user_key = ?").bind(acc.user_key).first();
+    return Response.json(
+      { provider: acc.provider, name: acc.name, has_backup: !!b, updated_at: b?.updated_at || 0, bytes: b?.bytes || 0 },
+      { headers: { "cache-control": "no-store" } }
+    );
+  }
+
+  if (path === "/api/account/backup") {
+    const acc = await resolveSession(req, env);
+    if (!acc) return Response.json({ error: "unauthorized" }, { status: 401 });
+
+    if (req.method === "PUT") {
+      const raw = await req.text();
+      if (raw.length > 2 * 1024 * 1024) {
+        return Response.json({ error: "payload_too_large" }, { status: 413 });
+      }
+      try {
+        JSON.parse(raw);
+      } catch {
+        return Response.json({ error: "invalid_json" }, { status: 400 });
+      }
+      await env.DB.prepare(
+        "INSERT INTO backups (user_key, payload, bytes, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(user_key) DO UPDATE SET payload = excluded.payload, bytes = excluded.bytes, updated_at = excluded.updated_at"
+      )
+        .bind(acc.user_key, raw, raw.length, now)
+        .run();
+      await env.DB.prepare("UPDATE accounts SET updated_at = ? WHERE user_key = ?").bind(now, acc.user_key).run();
+      return Response.json({ ok: true, updated_at: now, bytes: raw.length }, { headers: { "cache-control": "no-store" } });
+    }
+
+    if (req.method === "GET") {
+      const row = await env.DB.prepare("SELECT payload, updated_at FROM backups WHERE user_key = ?").bind(acc.user_key).first();
+      if (!row) return Response.json({ error: "no_backup" }, { status: 404 });
+      return Response.json(
+        { provider: acc.provider, name: acc.name || "", updated_at: row.updated_at, payload: JSON.parse(row.payload) },
+        { headers: { "cache-control": "no-store" } }
+      );
+    }
+    return new Response(null, { status: 405 });
+  }
+
+  if (path === "/api/ping" && req.method === "POST") {
+    const body = await req.json().catch(() => ({}));
+    const id = String(body.id || "").trim();
+    const version = String(body.version || "").trim().slice(0, 24);
+    const os = String(body.os || "").trim().slice(0, 16);
+    if (!/^[a-f0-9]{64}$/i.test(id) || !version || !os) {
+      return Response.json({ error: "invalid_ping" }, { status: 400 });
+    }
+    await env.DB.prepare(
+      "INSERT INTO installs (id_hash, version, os, first_seen, last_seen) VALUES (?, ?, ?, ?, ?) ON CONFLICT(id_hash) DO UPDATE SET version = excluded.version, os = excluded.os, last_seen = excluded.last_seen"
+    )
+      .bind(id.toLowerCase(), version, os, now, now)
+      .run();
+    return Response.json({ ok: true }, { headers: { "cache-control": "no-store" } });
+  }
+
+  if (path === "/api/admin/stats" && req.method === "GET") {
+    if (!env.ADMIN_SECRET || bearerToken(req) !== env.ADMIN_SECRET) {
+      return Response.json({ error: "forbidden" }, { status: 403 });
+    }
+    const [tot, dau, wau, mau, accs, byOs, byVer] = await Promise.all([
+      env.DB.prepare("SELECT COUNT(*) AS n FROM installs").first(),
+      env.DB.prepare("SELECT COUNT(*) AS n FROM installs WHERE last_seen >= ?").bind(now - 86400).first(),
+      env.DB.prepare("SELECT COUNT(*) AS n FROM installs WHERE last_seen >= ?").bind(now - 7 * 86400).first(),
+      env.DB.prepare("SELECT COUNT(*) AS n FROM installs WHERE last_seen >= ?").bind(now - 30 * 86400).first(),
+      env.DB.prepare("SELECT COUNT(*) AS n FROM accounts").first(),
+      env.DB.prepare("SELECT os, COUNT(*) AS n FROM installs WHERE last_seen >= ? GROUP BY os").bind(now - 30 * 86400).all(),
+      env.DB.prepare("SELECT version, COUNT(*) AS n FROM installs WHERE last_seen >= ? GROUP BY version ORDER BY n DESC").bind(now - 30 * 86400).all(),
+    ]);
+    return Response.json(
+      {
+        total_installs: tot?.n || 0,
+        dau_24h: dau?.n || 0,
+        wau_7d: wau?.n || 0,
+        mau_30d: mau?.n || 0,
+        cloud_accounts: accs?.n || 0,
+        by_os_30d: byOs?.results || [],
+        by_version_30d: byVer?.results || [],
+      },
+      { headers: { "cache-control": "no-store" } }
+    );
+  }
+
+  return new Response(null, { status: 404 });
+}
+
 export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
+    if (url.pathname.startsWith("/auth/")) {
+      return handleAuth(req, env, url);
+    }
+    if (url.pathname.startsWith("/api/")) {
+      return handleSyncApi(req, env, url.pathname);
+    }
+    const ytMatch = url.pathname.match(/^\/yt-oauth\/(code|token|refresh)$/);
+    if (ytMatch && req.method === "POST") {
+      return handleYtOAuth(req, env, ytMatch[1]);
+    }
     if (req.method !== "GET" && req.method !== "HEAD") return new Response(null, { status: 405 });
     const l = lang(req);
     if (url.pathname === "/") return html(home(l));

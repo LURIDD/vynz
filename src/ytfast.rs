@@ -205,6 +205,31 @@ pub fn resolve(page_url: &str) -> Result<Resolved, String> {
     Err(tr!("çözülemedi"))
 }
 
+#[derive(Clone, Debug)]
+pub struct CaptionTrack {
+    pub lang: String,
+    pub base_url: String,
+    pub is_asr: bool,
+}
+
+/// Videonun YouTube altyazı izlerini InnerTube player yanıtından okur.
+pub fn caption_tracks(id: &str) -> Result<Vec<CaptionTrack>, String> {
+    let agent = agent();
+    let vd = load_visitor();
+    let v = player_request(&agent, id, vd.as_deref())?;
+    let Some(arr) = v["captions"]["playerCaptionsTracklistRenderer"]["captionTracks"].as_array() else {
+        return Ok(Vec::new());
+    };
+    let mut out = Vec::new();
+    for t in arr {
+        let Some(base_url) = t["baseUrl"].as_str().filter(|s| !s.is_empty()) else { continue };
+        let lang = t["languageCode"].as_str().unwrap_or("").to_string();
+        let is_asr = t["kind"].as_str() == Some("asr");
+        out.push(CaptionTrack { lang, base_url: base_url.to_string(), is_asr });
+    }
+    Ok(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -319,8 +319,7 @@ pub fn playlist_cover_dir() -> PathBuf {
 pub const PL_COVER: u32 = 320;
 
 /// Seçilen resmi kareye kırpıp küçültür ve kendi klasörüne kaydeder; dosya adını döner.
-pub fn import_playlist_cover(src: &std::path::Path) -> Result<String, String> {
-    let img = image::open(src).map_err(|e| format!("resim açılamadı: {e}"))?;
+fn save_playlist_cover_img(img: image::DynamicImage) -> Result<String, String> {
     let img = img.resize_to_fill(PL_COVER, PL_COVER, image::imageops::FilterType::Lanczos3);
     let dir = playlist_cover_dir();
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
@@ -328,6 +327,28 @@ pub fn import_playlist_cover(src: &std::path::Path) -> Result<String, String> {
     let name = format!("pl-{stamp}.png");
     img.to_rgba8().save(dir.join(&name)).map_err(|e| format!("kaydedilemedi: {e}"))?;
     Ok(name)
+}
+
+pub fn import_playlist_cover(src: &std::path::Path) -> Result<String, String> {
+    let img = image::open(src).map_err(|e| format!("resim açılamadı: {e}"))?;
+    save_playlist_cover_img(img)
+}
+
+/// Uzak bağlantıdaki liste kapağını indirip `playlist-covers` altına kaydeder.
+pub fn import_playlist_cover_url(url: &str) -> Result<String, String> {
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .timeout_global(Some(std::time::Duration::from_secs(10)))
+        .build()
+        .into();
+    let mut resp = agent.get(url).call().map_err(|e| format!("kapak indirilemedi: {e}"))?;
+    let bytes = resp
+        .body_mut()
+        .with_config()
+        .limit(10 * 1024 * 1024)
+        .read_to_vec()
+        .map_err(|e| format!("kapak okunamadı: {e}"))?;
+    let img = image::load_from_memory(&bytes).map_err(|e| format!("kapak çözülemedi: {e}"))?;
+    save_playlist_cover_img(img)
 }
 
 /// Kaydedilmiş liste kapağını çöz (vurgu rengiyle).

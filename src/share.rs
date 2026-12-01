@@ -19,6 +19,7 @@ pub enum Target {
     Track(String),
     Playlist(String),
     Album(String),
+    Auth { token: String, provider: String, name: String },
 }
 
 pub fn base() -> String {
@@ -55,6 +56,12 @@ impl Target {
             Target::Track(id) => valid_video(id),
             Target::Playlist(id) => valid_playlist(id),
             Target::Album(id) => valid_album(id),
+            Target::Auth { token, provider, .. } => {
+                token.starts_with("vynz_")
+                    && (20..=120).contains(&token.len())
+                    && id_chars(token)
+                    && matches!(provider.as_str(), "google" | "discord")
+            }
         };
         ok.then_some(self)
     }
@@ -64,6 +71,7 @@ impl Target {
             Target::Track(id) => format!("vynz://track/{id}"),
             Target::Playlist(id) => format!("vynz://playlist/{id}"),
             Target::Album(id) => format!("vynz://album/{id}"),
+            Target::Auth { token, provider, .. } => format!("vynz://auth?token={token}&provider={provider}"),
         }
     }
 
@@ -73,8 +81,27 @@ impl Target {
             Target::Track(id) => format!("{b}/t/{id}"),
             Target::Playlist(id) => format!("{b}/p/{id}"),
             Target::Album(id) => format!("{b}/a/{id}"),
+            Target::Auth { .. } => b,
         }
     }
+}
+
+fn pct_decode(s: &str) -> String {
+    let bytes = s.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            if let Ok(v) = u8::from_str_radix(&s[i + 1..i + 3], 16) {
+                out.push(v);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(if bytes[i] == b'+' { b' ' } else { bytes[i] });
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
 }
 
 /// Sorgu dizgesinden bir değer (`v=`, `list=`).
@@ -86,8 +113,14 @@ fn query<'a>(url: &'a str, key: &str) -> Option<&'a str> {
 /// `vynz://…`, paylaşım sayfası ya da YouTube / YouTube Music bağlantısından hedef.
 pub fn parse(input: &str) -> Option<Target> {
     let s = input.trim();
-    if s.len() > 300 || s.chars().any(char::is_whitespace) {
+    if s.len() > 400 || s.chars().any(char::is_whitespace) {
         return None;
+    }
+    if s.starts_with("vynz://auth?") {
+        let token = query(s, "token")?.to_string();
+        let provider = query(s, "provider").unwrap_or("").to_string();
+        let name = query(s, "name").map(pct_decode).unwrap_or_default();
+        return Target::Auth { token, provider, name }.checked();
     }
     // vynz://track/ID ya da paylaşım sayfası https://…/t/ID
     let path = if let Some(r) = s.strip_prefix("vynz://") {

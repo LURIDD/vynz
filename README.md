@@ -122,6 +122,11 @@ Free code signing provided by [SignPath.io](https://about.signpath.io),
 certificate by [SignPath Foundation](https://signpath.org) *(başvuru
 aşamasında; şimdiki sürümler imzasızdır)*.
 
+## Ekip & Katkıda Bulunanlar
+
+- **[LURIDD](https://github.com/LURIDD)** — Geliştirici ve proje sorumlusu
+- **[qualitq](https://github.com/qualitq)** — Fikir danışmanı ve Windows testleri
+
 ## Lisans
 
 Kod [MIT](LICENSE) lisanslıdır. `ui/fonts` içindeki yazı tipleri

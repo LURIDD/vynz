@@ -59,6 +59,8 @@ pub struct Fetched {
     pub truncated: bool,
     /// Kaynakta artık bulunmayan (silinmiş, telif nedeniyle kaldırılmış) atlanan öğe sayısı.
     pub unavailable: usize,
+    /// Aktarılan listenin kapak görseli URL'si (varsa).
+    pub cover_url: Option<String>,
 }
 
 pub enum Link {
@@ -91,7 +93,7 @@ pub fn detect(url: &str) -> Option<Link> {
 
 // ---------- Okuma ----------
 
-fn spotify(kind: &str, id: &str) -> Result<(String, Vec<Wanted>, bool), String> {
+fn spotify(kind: &str, id: &str) -> Result<(String, Vec<Wanted>, bool, Option<String>), String> {
     let url = format!("https://open.spotify.com/embed/{kind}/{id}");
     let mut resp = ureq::get(&url)
         .header("User-Agent", "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0")
@@ -109,6 +111,7 @@ fn spotify(kind: &str, id: &str) -> Result<(String, Vec<Wanted>, bool), String> 
         .and_then(Value::as_str)
         .map(str::to_string)
         .unwrap_or_else(|| tr!("Spotify listesi"));
+    let cover_url = extract_spotify_cover(entity).or_else(|| extract_spotify_cover(&data));
     let items: Vec<Wanted> = entity["trackList"]
         .as_array()
         .map(|a| {
@@ -124,7 +127,42 @@ fn spotify(kind: &str, id: &str) -> Result<(String, Vec<Wanted>, bool), String> 
         })
         .unwrap_or_default();
     let truncated = items.len() >= 100 && kind == "playlist";
-    Ok((name, items, truncated))
+    Ok((name, items, truncated, cover_url))
+}
+
+fn extract_spotify_cover(v: &Value) -> Option<String> {
+    if let Some(arr) = find_key(v, "coverArt")
+        .and_then(|c| c.get("coverArt"))
+        .and_then(|c| c.get("sources"))
+        .and_then(Value::as_array)
+    {
+        if let Some(u) = arr
+            .iter()
+            .filter_map(|s| {
+                let url = s.get("url")?.as_str()?.trim();
+                let w = s.get("maxWidth").or_else(|| s.get("width")).and_then(Value::as_u64).unwrap_or(0);
+                (!url.is_empty()).then_some((w, url.to_string()))
+            })
+            .max_by_key(|(w, _)| *w)
+            .map(|(_, u)| u)
+        {
+            return Some(u);
+        }
+    }
+    find_key(v, "visualIdentity")
+        .and_then(|c| c.get("visualIdentity"))
+        .and_then(|c| c.get("image"))
+        .and_then(Value::as_array)
+        .and_then(|arr| {
+            arr.iter()
+                .filter_map(|s| {
+                    let url = s.get("url")?.as_str()?.trim();
+                    let w = s.get("maxWidth").or_else(|| s.get("width")).and_then(Value::as_u64).unwrap_or(0);
+                    (!url.is_empty()).then_some((w, url.to_string()))
+                })
+                .max_by_key(|(w, _)| *w)
+                .map(|(_, u)| u)
+        })
 }
 
 fn find_key<'a>(v: &'a Value, key: &str) -> Option<&'a Value> {
@@ -141,10 +179,16 @@ fn find_key<'a>(v: &'a Value, key: &str) -> Option<&'a Value> {
 }
 
 /// YouTube/SoundCloud listesi: sıcak çözücü yardımcısıyla (yt-dlp) düz liste.
-/// Üçüncü değer: atlanan, artık bulunmayan öğe sayısı.
-fn flat_list(url: &str, source: Source, resolver: &Resolver) -> Result<(String, Vec<TrackInfo>, usize), String> {
+/// Üçüncü değer: atlanan, artık bulunmayan öğe sayısı. Dördüncü değer: kapak URL'si.
+fn flat_list(url: &str, source: Source, resolver: &Resolver) -> Result<(String, Vec<TrackInfo>, usize, Option<String>), String> {
     let d = resolver.request_sync(serde_json::json!({"op": "flat", "url": url}), Prio::Soon)?;
     let name = d.get("title").and_then(Value::as_str).map(str::to_string).unwrap_or_else(|| tr!("Aktarılan liste"));
+    let cover_url = d
+        .get("thumbnail")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string);
     let entries = d.get("entries").and_then(Value::as_array).cloned().unwrap_or_default();
     let total = entries.len();
     let tracks: Vec<TrackInfo> = entries
@@ -193,7 +237,7 @@ fn flat_list(url: &str, source: Source, resolver: &Resolver) -> Result<(String, 
         })
         .collect();
     let skipped = total - tracks.len();
-    Ok((name, tracks, skipped))
+    Ok((name, tracks, skipped, cover_url))
 }
 
 fn split_dash(title: &str, uploader: &str) -> (String, String) {
@@ -332,16 +376,18 @@ pub fn run(
             } else {
                 u
             };
-            let (name, tracks, skipped) = flat_list(&u, Source::Ytm, resolver)?;
-            Ok(Fetched { unavailable: skipped, ..direct(name, "YouTube Music", tracks) })
+            let (name, tracks, skipped, cover_url) = flat_list(&u, Source::Ytm, resolver)?;
+            Ok(Fetched { unavailable: skipped, cover_url, ..direct(name, "YouTube Music", tracks) })
         }
         Link::SoundCloud(u) => {
-            let (name, tracks, skipped) = flat_list(&u, Source::SoundCloud, resolver)?;
-            Ok(Fetched { unavailable: skipped, ..direct(name, "SoundCloud", tracks) })
+            let (name, tracks, skipped, cover_url) = flat_list(&u, Source::SoundCloud, resolver)?;
+            Ok(Fetched { unavailable: skipped, cover_url, ..direct(name, "SoundCloud", tracks) })
         }
         Link::Spotify { kind, id } => {
-            let (name, wanted, truncated) = spotify(&kind, &id)?;
-            Ok(match_all(name, "Spotify", wanted, truncated, ytm, sc, progress))
+            let (name, wanted, truncated, cover_url) = spotify(&kind, &id)?;
+            let mut f = match_all(name, "Spotify", wanted, truncated, ytm, sc, progress);
+            f.cover_url = cover_url;
+            Ok(f)
         }
     }
 }
@@ -376,7 +422,7 @@ pub fn match_all(
         }
     });
     let rows = rows.into_iter().filter_map(|m| m.into_inner().ok().flatten()).collect();
-    Fetched { name, source_label: label, rows, truncated, unavailable: 0 }
+    Fetched { name, source_label: label, rows, truncated, unavailable: 0, cover_url: None }
 }
 
 // ---------- Dosyadan aktarma ----------
@@ -515,7 +561,7 @@ fn direct(name: String, label: &'static str, tracks: Vec<TrackInfo>) -> Fetched 
             status: Status::Direct,
         })
         .collect();
-    Fetched { name, source_label: label, rows, truncated: false, unavailable: 0 }
+    Fetched { name, source_label: label, rows, truncated: false, unavailable: 0, cover_url: None }
 }
 
 #[cfg(test)]

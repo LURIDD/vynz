@@ -2,3 +2,8 @@ name = "vynz"
 main = "worker.js"
 compatibility_date = "2026-11-01"
 workers_dev = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "vynz-db"
+database_id = "1274691d-d551-4110-acd1-cbf78d76b209"

@@ -7,7 +7,6 @@ use serde::{Deserialize, Serialize};
 /// Seçenek listeleri arayüzdeki düğmelerle aynı sırada.
 pub const CACHE_GB: [f32; 5] = [0.0, 1.0, 2.0, 5.0, 10.0];
 pub const READAHEAD_SECS: [u32; 4] = [30, 60, 120, 0]; // 0 = sınırsız
-pub const COOKIE_BROWSERS: [Option<&str>; 2] = [None, Some("firefox")];
 /// Arka plan indirme hız sınırı (KB/sn; 0 = sınırsız).
 pub const DOWNLOAD_KBPS: [u32; 4] = [256, 512, 1024, 0];
 /// Dinlenmeyen şarkıların önbellekte kalma süresi (gün; 0 = süresiz).
@@ -45,7 +44,6 @@ pub struct Settings {
     pub cache_gb: f32,
     pub prefetch: bool,
     pub readahead_secs: u32,
-    pub cookies_browser: Option<String>,
     pub download_kbps: u32,
     /// Kuyruk bitince çalan şarkının radyosuyla devam et.
     pub autoradio: bool,
@@ -112,6 +110,17 @@ pub struct Settings {
     pub halo_spread: f32,
     /// Sol çubuk zemini: 0 saydam, 1 yarı koyu, 2 koyu (ışık altında okunurluk)
     pub sidebar_dim: i32,
+    /// Son pencere boyutu (mantıksal piksel; 0 = varsayılan 1400×860)
+    pub win_w: u32,
+    pub win_h: u32,
+    /// Pencere ekranı kaplıyor muydu
+    pub win_maximized: bool,
+    /// Vynz'de dinlenen şarkı ve beğenileri YouTube Music algoritmasına bildir
+    pub yt_sync_back: bool,
+    /// İlk YouTube bağlamasında YTM zevk tohumları Vynz algoritmasıyla harmanlandı mı
+    pub yt_seeded: bool,
+    /// Günde bir kez anonim sürüm/OS sayacı gönder (kişisel veri veya müzik bilgisi içermez)
+    pub anon_ping: bool,
 }
 
 impl Default for Settings {
@@ -121,7 +130,6 @@ impl Default for Settings {
             cache_gb: 2.0,
             prefetch: true,
             readahead_secs: 60,
-            cookies_browser: None,
             download_kbps: 512,
             autoradio: true,
             lyrics_style: 0,
@@ -156,6 +164,12 @@ impl Default for Settings {
             halo_color: 0,
             halo_spread: 1.0,
             sidebar_dim: 1,
+            win_w: 0,
+            win_h: 0,
+            win_maximized: false,
+            yt_sync_back: true,
+            yt_seeded: false,
+            anon_ping: true,
         }
     }
 }
@@ -169,11 +183,7 @@ impl Settings {
         match std::fs::read(path()) {
             Ok(raw) => serde_json::from_slice(&raw).unwrap_or_default(),
             Err(_) => {
-                // İlk açılış: Firefox'ta YouTube girişi varsa onu kullan (Premium kalitesi).
-                let mut s = Settings::default();
-                if firefox_profile_exists() {
-                    s.cookies_browser = Some("firefox".into());
-                }
+                let s = Settings::default();
                 let _ = s.save();
                 s
             }
@@ -185,7 +195,9 @@ impl Settings {
         if let Some(d) = p.parent() {
             std::fs::create_dir_all(d)?;
         }
-        std::fs::write(p, serde_json::to_vec_pretty(self).unwrap_or_default())
+        let tmp = p.with_extension("json.tmp");
+        std::fs::write(&tmp, serde_json::to_vec_pretty(self).unwrap_or_default())?;
+        std::fs::rename(tmp, p)
     }
 
     pub fn cache_bytes(&self) -> u64 {
@@ -211,22 +223,4 @@ impl Settings {
     pub fn download_index(&self) -> i32 {
         DOWNLOAD_KBPS.iter().position(|k| *k == self.download_kbps).unwrap_or(1) as i32
     }
-
-    pub fn cookies_index(&self) -> i32 {
-        COOKIE_BROWSERS
-            .iter()
-            .position(|b| b.map(str::to_string) == self.cookies_browser)
-            .unwrap_or(0) as i32
-    }
-}
-
-fn firefox_profile_exists() -> bool {
-    let home = crate::paths::home_dir();
-    let mut dirs_to_check = vec![home.join(".mozilla/firefox"), home.join(".config/mozilla/firefox")];
-    if let Some(cfg) = dirs::config_dir() {
-        dirs_to_check.push(cfg.join("Mozilla/Firefox/Profiles"));
-    }
-    dirs_to_check
-        .iter()
-        .any(|d| std::fs::read_dir(d).map(|mut r| r.any(|e| e.is_ok_and(|e| e.path().join("cookies.sqlite").exists()))).unwrap_or(false))
 }

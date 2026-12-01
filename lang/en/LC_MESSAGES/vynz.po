@@ -665,17 +665,92 @@ msgstr "Check for updates"
 msgid "Elle"
 msgstr "Manual"
 
-msgid "YouTube Music girişi"
-msgstr "YouTube Music sign-in"
+msgid "YouTube Music hesabı"
+msgstr ""
 
-msgid "Premium hesapta ~260 kbps ses kalitesi için Firefox çerezini kullanır; girişsiz ~140 kbps."
-msgstr "Uses your Firefox cookies for ~260 kbps audio with a Premium account; ~140 kbps without signing in."
+msgid "Bağlı: {} · Algoritma ve listelerin hazır."
+msgstr ""
 
-msgid "Girişsiz"
-msgstr "Signed out"
+msgid "Bağlı · Algoritma ve listelerin hazır."
+msgstr ""
 
-msgid "Firefox oturumu"
-msgstr "Firefox session"
+msgid "Tarayıcıda google.com/device sayfasına şu kodu gir: {}"
+msgstr ""
+
+msgid "Resmî OAuth ile bağlan: YouTube Music algoritmanı ve listelerini çerez kullanmadan aktar."
+msgstr ""
+
+msgid "Hazırlanıyor…"
+msgstr ""
+
+msgid "OAuth ile bağla"
+msgstr ""
+
+msgid "Kodu kopyala"
+msgstr ""
+
+msgid "Çekiliyor…"
+msgstr ""
+
+msgid "Listelerimi çek"
+msgstr ""
+
+msgid "YTM zevkini harmanla"
+msgstr ""
+
+msgid "Bağlantıyı kes"
+msgstr ""
+
+msgid "Dinlemeleri YouTube'a işle"
+msgstr ""
+
+msgid "Vynz'de dinlediğin şarkılar ve beğenilerin YouTube Music algoritmanı da güncel tutar."
+msgstr ""
+
+msgid "Vynz bulut hesabı"
+msgstr ""
+
+msgid "Giriş yapıldı: {} · Listelerin, beğenilerin ve ayarların format sonrası tek tıkla geri gelir."
+msgstr ""
+
+msgid "Discord veya Google ile giriş yap: listelerini, beğenilerini ve ayarlarını bulutta yedekle, format sonrası geri yükle."
+msgstr ""
+
+msgid "Discord ile giriş"
+msgstr ""
+
+msgid "Google ile giriş"
+msgstr ""
+
+msgid "Eşitleniyor…"
+msgstr ""
+
+msgid "Şimdi yedekle"
+msgstr ""
+
+msgid "Buluttan geri yükle"
+msgstr ""
+
+msgid "Çıkış"
+msgstr "Quit"
+
+msgid "Yerel yedek dosyası"
+msgstr ""
+
+msgid "Listelerini, beğenilerini ve ayarlarını tek bir .json dosyasına kaydet veya dosyadan geri yükle."
+msgstr ""
+
+msgid "Dışa aktar"
+msgstr ""
+
+msgid "İçe aktar"
+msgstr "Import"
+
+msgid "Anonim kullanım sayacı"
+msgstr ""
+
+msgid "Günde bir kez yalnız uygulama sürümü ve işletim sistemini sayar; müzik geçmişi veya kişisel veri göndermez."
+msgstr ""
 
 msgid "Çözücü ortamı"
 msgstr "Resolver environment"
@@ -914,9 +989,6 @@ msgstr "My Playlists"
 msgid "Yeni liste"
 msgstr "New playlist"
 
-msgid "İçe aktar"
-msgstr "Import"
-
 msgid "{} indiriliyor…"
 msgstr "Downloading {}…"
 
@@ -987,6 +1059,24 @@ msgstr "“{}” ({} songs) will be removed from your library. This can't be und
 
 msgid "Vazgeç"
 msgstr "Cancel"
+
+msgid "YouTube Music listelerin"
+msgstr ""
+
+msgid "Vynz kütüphanene aktarmak istediğin listeleri seç (kapaklarıyla birlikte çekilir)."
+msgstr ""
+
+msgid "Listeler yükleniyor…"
+msgstr ""
+
+msgid "Aktarılacak liste bulunamadı."
+msgstr ""
+
+msgid "{} şarkı"
+msgstr ""
+
+msgid "Seçilenleri aktar"
+msgstr ""
 
 msgid "Listeye ekle"
 msgstr "Add to playlist"
@@ -1213,6 +1303,12 @@ msgstr "No song title column found in the CSV"
 msgid "Geri alındı"
 msgstr "Undone"
 
+msgid "YouTube Music zevkin Vynz algoritmasıyla harmanlandı (+{} şarkı)"
+msgstr ""
+
+msgid "YouTube Music zevkin zaten Vynz algoritmanda"
+msgstr ""
+
 msgid "Çevriliyor…"
 msgstr "Translating…"
 
@@ -1297,11 +1393,20 @@ msgstr "No share link for this song"
 msgid "Bu sayfa için paylaşım bağlantısı yok"
 msgstr "No share link for this page"
 
+msgid "Yedek geri yüklendi ({} liste, {} beğeni)"
+msgstr ""
+
 msgid "Paylaşılan liste"
 msgstr "Shared playlist"
 
 msgid "Paylaşılan albüm"
 msgstr "Shared album"
+
+msgid "Giriş yapıldı: {}"
+msgstr ""
+
+msgid "İlk bulut yedeğin kaydedildi"
+msgstr ""
 
 msgid "Paylaşılan şarkı açılıyor…"
 msgstr "Opening shared song…"
@@ -1486,6 +1591,69 @@ msgstr "This version will be skipped; you can still install it from Settings"
 msgid "{} {} şarkı sözleri"
 msgstr "{} {} lyrics"
 
+msgid "Kod panoya kopyalandı, tarayıcıda onayla"
+msgstr ""
+
+msgid "YouTube Music hesabı bağlandı"
+msgstr ""
+
+msgid "YouTube girişi tamamlanamadı: {}"
+msgstr ""
+
+msgid "YouTube giriş süresi doldu"
+msgstr ""
+
+msgid "YouTube OAuth başlatılamadı: {}"
+msgstr ""
+
+msgid "Kod kopyalandı: {}"
+msgstr ""
+
+msgid "YouTube Music bağlantısı kesildi"
+msgstr ""
+
+msgid "YouTube Music zevkin çekiliyor…"
+msgstr ""
+
+msgid "Listeler alınamadı: {}"
+msgstr ""
+
+msgid "Aktarılacak liste seçmedin"
+msgstr ""
+
+msgid "{} YouTube listesi aktarılıyor…"
+msgstr ""
+
+msgid "Hiçbir liste aktarılamadı"
+msgstr ""
+
+msgid "{} YouTube listesi kütüphaneye eklendi"
+msgstr ""
+
+msgid "Tarayıcıda giriş ekranı açıldı; onaylayınca Vynz'e döneceksin"
+msgstr ""
+
+msgid "Bulut yedeği güncellendi"
+msgstr ""
+
+msgid "Yedeklenemedi: {}"
+msgstr ""
+
+msgid "Geri yüklenemedi: {}"
+msgstr ""
+
+msgid "Bulut hesabından çıkıldı (yerel verilerin korundu)"
+msgstr ""
+
+msgid "Vynz yedeğini kaydet"
+msgstr ""
+
+msgid "Yerel yedek kaydedildi ({})"
+msgstr ""
+
+msgid "Vynz yedeğini seç"
+msgstr ""
+
 msgid "Güncelleme hatası: {}"
 msgstr "Update error: {}"
 
@@ -1536,9 +1704,6 @@ msgstr "Show Vynz"
 
 msgid "Sonraki şarkı"
 msgstr "Next song"
-
-msgid "Çıkış"
-msgstr "Quit"
 
 msgid "SHA256SUMS içinde paket yok"
 msgstr "Package not listed in SHA256SUMS"

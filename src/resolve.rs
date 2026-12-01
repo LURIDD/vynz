@@ -117,10 +117,6 @@ impl Resolver {
         r
     }
 
-    pub fn set_cookies(&self, browser: Option<String>) {
-        *self.cookies.lock().unwrap() = browser;
-    }
-
     /// Önbellekte geçerli adres varsa hemen döner.
     pub fn cached(&self, key: &str) -> Option<Resolved> {
         let g = self.inner.lock().unwrap();
@@ -307,7 +303,10 @@ impl Resolver {
             }
         }
         let (hl, gl) = crate::i18n::content();
-        cmd.env("VYNZ_HL", hl).env("VYNZ_GL", gl);
+        cmd.env("VYNZ_HL", hl)
+            .env("VYNZ_GL", gl)
+            .env("VYNZ_DATA_DIR", &dir)
+            .env("VYNZ_CONFIG_DIR", crate::paths::config_dir());
         if crate::runtime::bundled_python().is_some() {
             cmd.env("VYNZ_PYOVERLAY", crate::runtime::overlay_dir());
         }
