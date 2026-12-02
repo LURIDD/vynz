@@ -1435,6 +1435,12 @@ msgstr "No share link for this page"
 msgid "Yedek geri yüklendi ({} liste, {} beğeni)"
 msgstr "Backup restored ({} playlists, {} likes)"
 
+msgid "Discord hesabın 60 günden yeni; kapaklar yalnız yerel yedekte, {} gün sonra tam yedek açılır (kota: {} KB)."
+msgstr "Your Discord account is under 60 days old; covers are kept in local backups only, full cloud backup unlocks in {} days (quota: {} KB)."
+
+msgid "Bulut yedek kotası: {:.1} MB (liste kapakları dahil)."
+msgstr "Cloud backup quota: {:.1} MB (including playlist covers)."
+
 msgid "Paylaşılan liste"
 msgstr "Shared playlist"
 
@@ -1443,6 +1449,12 @@ msgstr "Shared album"
 
 msgid "Giriş yapıldı: {}"
 msgstr "Signed in: {}"
+
+msgid "İlk bulut yedeğin kaydedildi · Discord hesabın 60 günden yeni; kapaklar yalnız yerel yedekte, {} gün sonra tam yedek açılır"
+msgstr "First cloud backup saved · Your Discord account is under 60 days old; covers are kept in local backups only, full cloud backup unlocks in {} days"
+
+msgid "İlk bulut yedeğin kaydedildi · {} kapak yedeğe sığmadı"
+msgstr "First cloud backup saved · {} cover(s) did not fit in the backup"
 
 msgid "İlk bulut yedeğin kaydedildi"
 msgstr "Your first cloud backup was saved"
@@ -1540,8 +1552,8 @@ msgstr "Song · {}"
 msgid "Arama hatası: {}"
 msgstr "Search error: {}"
 
-msgid " · Spotify ilk 100 şarkıyı verdi"
-msgstr " · Spotify only returned the first 100 songs"
+msgid " · Spotify ilk 100 şarkıyı verdi; tamamı için Spotify veri dışa aktarımıyla dosyadan aktarabilirsin"
+msgstr " · Spotify returned the first 100 tracks; for the full list, import from a Spotify data export file"
 
 msgid " · {} şarkı kaynakta artık yok, atlandı"
 msgstr " · {} songs no longer exist at the source and were skipped"
@@ -1672,8 +1684,17 @@ msgstr "Added {} YouTube playlists to your library"
 msgid "Tarayıcıda giriş ekranı açıldı; onaylayınca Vynz'e döneceksin"
 msgstr "Sign-in opened in your browser; you'll return to Vynz once approved"
 
+msgid "Bulut yedeği güncellendi · Discord hesabın 60 günden yeni; kapaklar yalnız yerel yedekte, {} gün sonra tam yedek açılır"
+msgstr "Cloud backup updated · Your Discord account is under 60 days old; covers are kept in local backups only, full cloud backup unlocks in {} days"
+
+msgid "Bulut yedeği güncellendi · {} kapak yedeğe sığmadı"
+msgstr "Cloud backup updated · {} cover(s) did not fit in the backup"
+
 msgid "Bulut yedeği güncellendi"
 msgstr "Cloud backup updated"
+
+msgid "Bulut yedeği zaten güncel ({} dk sonra tekrar yedekleyebilirsin)"
+msgstr "Cloud backup is already up to date (you can back up again in {} min)"
 
 msgid "Yedeklenemedi: {}"
 msgstr "Backup failed: {}"

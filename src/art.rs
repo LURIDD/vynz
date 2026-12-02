@@ -318,15 +318,34 @@ pub fn playlist_cover_dir() -> PathBuf {
 /// Liste kapağı kare boyutu (başlıkta 180 px gösterilir).
 pub const PL_COVER: u32 = 320;
 
-/// Seçilen resmi kareye kırpıp küçültür ve kendi klasörüne kaydeder; dosya adını döner.
+/// Seçilen resmi kareye kırpıp küçültür ve JPEG (q=80) olarak kendi klasörüne kaydeder; dosya adını döner.
 fn save_playlist_cover_img(img: image::DynamicImage) -> Result<String, String> {
     let img = img.resize_to_fill(PL_COVER, PL_COVER, image::imageops::FilterType::Lanczos3);
     let dir = playlist_cover_dir();
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
-    let name = format!("pl-{stamp}.png");
-    img.to_rgba8().save(dir.join(&name)).map_err(|e| format!("kaydedilemedi: {e}"))?;
+    let name = format!("pl-{stamp}.jpg");
+    let mut buf = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut buf, 80)
+        .encode_image(&img.to_rgb8())
+        .map_err(|e| format!("kodlanamadı: {e}"))?;
+    std::fs::write(dir.join(&name), &buf).map_err(|e| format!("kaydedilemedi: {e}"))?;
     Ok(name)
+}
+
+/// Yedekleme için liste kapağını bellekte JPEG (q=80) baytlarına çevirir; zaten JPEG ise olduğu gibi döner.
+pub fn encode_cover_jpeg(path: &std::path::Path) -> Result<Vec<u8>, String> {
+    let raw = std::fs::read(path).map_err(|e| e.to_string())?;
+    if raw.len() >= 3 && raw[0] == 0xFF && raw[1] == 0xD8 && raw[2] == 0xFF {
+        return Ok(raw);
+    }
+    let img = image::load_from_memory(&raw).map_err(|e| e.to_string())?;
+    let rgb = img.to_rgb8();
+    let mut buf = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut buf, 80)
+        .encode_image(&rgb)
+        .map_err(|e| e.to_string())?;
+    Ok(buf)
 }
 
 pub fn import_playlist_cover(src: &std::path::Path) -> Result<String, String> {
@@ -353,7 +372,13 @@ pub fn import_playlist_cover_url(url: &str) -> Result<String, String> {
 
 /// Kaydedilmiş liste kapağını çöz (vurgu rengiyle).
 pub fn load_playlist_cover(name: &str) -> Result<Art, String> {
-    let img = image::open(playlist_cover_dir().join(name)).map_err(|e| e.to_string())?.to_rgba8();
+    let img = image::ImageReader::open(playlist_cover_dir().join(name))
+        .map_err(|e| e.to_string())?
+        .with_guessed_format()
+        .map_err(|e| e.to_string())?
+        .decode()
+        .map_err(|e| e.to_string())?
+        .to_rgba8();
     let accent = accent_of(&img);
     let (width, height) = img.dimensions();
     Ok(Art { rgba: img.into_raw(), width, height, accent, blur: Vec::new(), blur2: Vec::new(), palette: [(0, 0, 0); 3] })

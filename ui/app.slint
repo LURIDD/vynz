@@ -688,6 +688,7 @@ export component AppWindow inherits Window {
     // Vynz Hesap (Discord / Google Login), Bulut Yedekleme & Yerel Yedek
     in-out property <bool> sync-logged-in: false;
     in-out property <string> sync-label: "";
+    in-out property <string> sync-quota-note: "";
     in-out property <bool> sync-busy: false;
     in-out property <bool> anon-ping: true;
     callback sync-login(string);
@@ -3834,6 +3835,22 @@ export component AppWindow inherits Window {
                                         text: @tr("Hesabı sil");
                                         confirm-text: @tr("Emin misin?");
                                         confirmed => { root.sync-delete(); }
+                                    }
+                                }
+                                if sync-logged-in && sync-quota-note != "": Rectangle {
+                                    border-radius: 10px;
+                                    background: Theme.surface-subtle;
+                                    border-width: 1px;
+                                    border-color: Theme.border;
+                                    HorizontalLayout {
+                                        padding: 12px; padding-left: 14px; padding-right: 14px;
+                                        Text {
+                                            text: sync-quota-note;
+                                            color: Theme.text-muted;
+                                            font-size: 12px;
+                                            wrap: word-wrap;
+                                            horizontal-stretch: 1;
+                                        }
                                     }
                                 }
                                 SettingRow {

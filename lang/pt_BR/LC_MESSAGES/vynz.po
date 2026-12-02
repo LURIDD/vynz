@@ -1435,6 +1435,12 @@ msgstr "Não há link para esta página"
 msgid "Yedek geri yüklendi ({} liste, {} beğeni)"
 msgstr "Backup restaurado ({} playlists, {} curtidas)"
 
+msgid "Discord hesabın 60 günden yeni; kapaklar yalnız yerel yedekte, {} gün sonra tam yedek açılır (kota: {} KB)."
+msgstr "Sua conta do Discord tem menos de 60 dias; as capas ficam apenas no backup local, o backup completo na nuvem libera em {} dias (cota: {} KB)."
+
+msgid "Bulut yedek kotası: {:.1} MB (liste kapakları dahil)."
+msgstr "Cota de backup na nuvem: {:.1} MB (incluindo capas de playlists)."
+
 msgid "Paylaşılan liste"
 msgstr "Playlist compartilhada"
 
@@ -1443,6 +1449,12 @@ msgstr "Álbum compartilhado"
 
 msgid "Giriş yapıldı: {}"
 msgstr "Conectado: {}"
+
+msgid "İlk bulut yedeğin kaydedildi · Discord hesabın 60 günden yeni; kapaklar yalnız yerel yedekte, {} gün sonra tam yedek açılır"
+msgstr "Primeiro backup na nuvem salvo · Sua conta do Discord tem menos de 60 dias; as capas ficam apenas no backup local, o backup completo libera em {} dias"
+
+msgid "İlk bulut yedeğin kaydedildi · {} kapak yedeğe sığmadı"
+msgstr "Primeiro backup na nuvem salvo · {} capa(s) não couberam no backup"
 
 msgid "İlk bulut yedeğin kaydedildi"
 msgstr "Seu primeiro backup na nuvem foi salvo"
@@ -1540,8 +1552,8 @@ msgstr "Música · {}"
 msgid "Arama hatası: {}"
 msgstr "Erro na busca: {}"
 
-msgid " · Spotify ilk 100 şarkıyı verdi"
-msgstr " · o Spotify só retornou as 100 primeiras músicas"
+msgid " · Spotify ilk 100 şarkıyı verdi; tamamı için Spotify veri dışa aktarımıyla dosyadan aktarabilirsin"
+msgstr " · O Spotify retornou as primeiras 100 faixas; para a lista completa, importe de um arquivo de exportação de dados do Spotify"
 
 msgid " · {} şarkı kaynakta artık yok, atlandı"
 msgstr " · {} músicas não existem mais na origem e foram puladas"
@@ -1672,8 +1684,17 @@ msgstr "{} playlists do YouTube adicionadas à biblioteca"
 msgid "Tarayıcıda giriş ekranı açıldı; onaylayınca Vynz'e döneceksin"
 msgstr "Login aberto no navegador; você voltará ao Vynz após aprovar"
 
+msgid "Bulut yedeği güncellendi · Discord hesabın 60 günden yeni; kapaklar yalnız yerel yedekte, {} gün sonra tam yedek açılır"
+msgstr "Backup na nuvem atualizado · Sua conta do Discord tem menos de 60 dias; as capas ficam apenas no backup local, o backup completo libera em {} dias"
+
+msgid "Bulut yedeği güncellendi · {} kapak yedeğe sığmadı"
+msgstr "Backup na nuvem atualizado · {} capa(s) não couberam no backup"
+
 msgid "Bulut yedeği güncellendi"
 msgstr "Backup na nuvem atualizado"
+
+msgid "Bulut yedeği zaten güncel ({} dk sonra tekrar yedekleyebilirsin)"
+msgstr "O backup na nuvem já está atualizado (você pode fazer backup novamente em {} min)"
 
 msgid "Yedeklenemedi: {}"
 msgstr "Falha no backup: {}"

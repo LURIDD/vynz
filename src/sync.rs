@@ -12,7 +12,8 @@ use crate::paths;
 
 const API_BASE: &str = "https://vynz.lurid.workers.dev";
 const MAX_HISTORY_LINES: usize = 500;
-const MAX_BACKUP_BYTES: usize = 2 * 1024 * 1024;
+pub const MAX_BACKUP_BYTES: usize = 2 * 1024 * 1024;
+const MAX_COVER_TOTAL: usize = 1_200_000;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Account {
@@ -73,6 +74,20 @@ pub struct RestoreSummary {
 #[derive(Clone, Debug)]
 pub struct AccountStatus {
     pub has_backup: bool,
+    pub max_bytes: usize,
+    pub allow_covers: bool,
+    pub days_left: u32,
+}
+
+#[derive(Clone, Debug)]
+pub enum PushOutcome {
+    Ok {
+        skipped_covers: usize,
+        covers_omitted_quota: bool,
+    },
+    RateLimited {
+        retry_after: u64,
+    },
 }
 
 fn now_unix() -> u64 {
@@ -216,27 +231,71 @@ fn b64_decode(input: &str) -> Option<Vec<u8>> {
     Some(out)
 }
 
-/// Tüm yerel kullanıcı verilerini (listeler, kapakları, beğeniler, zevkler, ayarlar, son geçmiş) tek pakette toplar.
-pub fn build_bundle() -> BackupBundle {
+fn jpeg_cover_name(orig: &str) -> String {
+    if orig.ends_with(".jpg") || orig.ends_with(".jpeg") {
+        orig.to_string()
+    } else if let Some(stem) = orig.rsplit_once('.').map(|(s, _)| s) {
+        format!("{stem}.jpg")
+    } else {
+        format!("{orig}.jpg")
+    }
+}
+
+/// Tüm yerel kullanıcı verilerini tek pakette toplar.
+/// Dönen tuple: `(paket, sığmayan_kapak_sayısı, toplam_yerel_kapak_sayısı)`.
+pub fn build_bundle_with_opts(include_covers: bool, max_cover_bytes: usize) -> (BackupBundle, usize, usize) {
     let data = paths::data_dir();
     let cfg = paths::config_dir();
-    let library = read_json_opt(&data.join("library.json"));
+    let mut library = read_json_opt(&data.join("library.json"));
     let mut playlist_covers = HashMap::new();
     let cover_dir = data.join("playlist-covers");
     let mut cover_bytes = 0usize;
-    const MAX_COVER_TOTAL: usize = 1_200_000;
-    if let Some(arr) = library.as_ref().and_then(serde_json::Value::as_array) {
-        for pl in arr {
-            let Some(img) = pl.get("image").and_then(serde_json::Value::as_str) else { continue };
-            if !is_safe_cover_name(img) || playlist_covers.contains_key(img) {
+    let mut skipped_covers = 0usize;
+    let mut seen_covers: HashMap<String, Option<String>> = HashMap::new();
+    let mut total_local_covers = 0usize;
+
+    if let Some(arr) = library.as_mut().and_then(serde_json::Value::as_array_mut) {
+        for pl in arr.iter_mut() {
+            let Some(img) = pl.get("image").and_then(serde_json::Value::as_str).map(str::to_string) else {
+                continue;
+            };
+            if !is_safe_cover_name(&img) {
                 continue;
             }
-            if let Ok(raw) = std::fs::read(cover_dir.join(img)) {
-                let enc = b64_encode(&raw);
-                if cover_bytes + enc.len() <= MAX_COVER_TOTAL {
-                    cover_bytes += enc.len();
-                    playlist_covers.insert(img.to_string(), enc);
+            if let Some(mapped) = seen_covers.get(&img) {
+                if let Some(new_name) = mapped {
+                    if let Some(obj) = pl.as_object_mut() {
+                        obj.insert("image".into(), serde_json::Value::String(new_name.clone()));
+                    }
                 }
+                continue;
+            }
+            let path = cover_dir.join(&img);
+            if !path.exists() {
+                seen_covers.insert(img, None);
+                continue;
+            }
+            total_local_covers += 1;
+            if !include_covers {
+                seen_covers.insert(img, None);
+                continue;
+            }
+            let Ok(jpeg_bytes) = crate::art::encode_cover_jpeg(&path) else {
+                seen_covers.insert(img, None);
+                continue;
+            };
+            let enc = b64_encode(&jpeg_bytes);
+            let backup_name = jpeg_cover_name(&img);
+            if cover_bytes.saturating_add(enc.len()) <= max_cover_bytes {
+                cover_bytes += enc.len();
+                playlist_covers.insert(backup_name.clone(), enc);
+                if let Some(obj) = pl.as_object_mut() {
+                    obj.insert("image".into(), serde_json::Value::String(backup_name.clone()));
+                }
+                seen_covers.insert(img, Some(backup_name));
+            } else {
+                skipped_covers += 1;
+                seen_covers.insert(img, None);
             }
         }
     }
@@ -248,7 +307,7 @@ pub fn build_bundle() -> BackupBundle {
             lines.into_iter().skip(skip).collect()
         })
         .unwrap_or_default();
-    BackupBundle {
+    let bundle = BackupBundle {
         version: 1,
         exported_at: now_unix(),
         library,
@@ -259,7 +318,14 @@ pub fn build_bundle() -> BackupBundle {
         settings: read_json_opt(&cfg.join("settings.json")),
         history_tail,
         playlist_covers,
-    }
+    };
+    (bundle, skipped_covers, total_local_covers)
+}
+
+/// Tüm yerel kullanıcı verilerini (listeler, kapakları, beğeniler, zevkler, ayarlar, son geçmiş) tek pakette toplar.
+#[allow(dead_code)]
+pub fn build_bundle() -> BackupBundle {
+    build_bundle_with_opts(true, MAX_COVER_TOTAL).0
 }
 
 /// Yedek paketini yerel diske atomik olarak geri yükler.
@@ -319,9 +385,9 @@ pub fn apply_bundle(b: &BackupBundle) -> Result<RestoreSummary, String> {
     Ok(sum)
 }
 
-/// Yerel dosyaya tek tıkla yedek al.
+/// Yerel dosyaya tek tıkla tam yedek al (kapak sınırı olmadan).
 pub fn export_to_file(path: &Path) -> Result<usize, String> {
-    let b = build_bundle();
+    let (b, _, _) = build_bundle_with_opts(true, usize::MAX);
     let bytes = serde_json::to_vec_pretty(&b).map_err(|e| e.to_string())?;
     write_atomic(path, &bytes, false).map_err(|e| format!("yedek yazılamadı: {e}"))?;
     Ok(bytes.len())
@@ -348,15 +414,20 @@ pub fn check_me(token: &str) -> Result<AccountStatus, String> {
     let v: serde_json::Value = serde_json::from_str(&body).map_err(|e| e.to_string())?;
     Ok(AccountStatus {
         has_backup: v["has_backup"].as_bool().unwrap_or(false),
+        max_bytes: v["max_bytes"].as_u64().map(|n| n as usize).unwrap_or(MAX_BACKUP_BYTES),
+        allow_covers: v["allow_covers"].as_bool().unwrap_or(true),
+        days_left: v["days_left"].as_u64().unwrap_or(0) as u32,
     })
 }
 
 /// Mevcut yerel verileri buluta yedekler.
-pub fn push(token: &str) -> Result<u64, String> {
-    let bundle = build_bundle();
+pub fn push(token: &str, allow_covers: bool, max_bytes: usize) -> Result<PushOutcome, String> {
+    let max_bytes = if max_bytes == 0 { MAX_BACKUP_BYTES } else { max_bytes };
+    let (bundle, skipped_covers, total_local_covers) = build_bundle_with_opts(allow_covers, MAX_COVER_TOTAL);
     let payload = serde_json::to_vec(&bundle).map_err(|e| e.to_string())?;
-    if payload.len() > MAX_BACKUP_BYTES {
-        return Err("yedek boyutu 2 MB sınırını aşıyor".into());
+    if payload.len() > max_bytes {
+        let kb = max_bytes / 1024;
+        return Err(format!("yedek boyutu bulut sınırını ({kb} KB) aşıyor"));
     }
     let url = format!("{}/api/account/backup", api_base().trim_end_matches('/'));
     let mut resp = agent()
@@ -366,7 +437,27 @@ pub fn push(token: &str) -> Result<u64, String> {
         .send(payload)
         .map_err(|e| format!("yedek yüklenemedi: {e}"))?;
     let status = resp.status().as_u16();
+    let retry_hdr = resp
+        .headers()
+        .get("retry-after")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|s| s.trim().parse::<u64>().ok());
     let body = resp.body_mut().read_to_string().unwrap_or_default();
+    if status == 429 {
+        let retry_after = serde_json::from_str::<serde_json::Value>(&body)
+            .ok()
+            .and_then(|v| v["retry_after"].as_u64())
+            .or(retry_hdr)
+            .unwrap_or(300);
+        return Ok(PushOutcome::RateLimited { retry_after });
+    }
+    if status == 503 {
+        if let Ok(v) = serde_json::from_str::<serde_json::Value>(&body) {
+            if let Some(msg) = v["message"].as_str().filter(|s| !s.is_empty()) {
+                return Err(msg.to_string());
+            }
+        }
+    }
     if status != 200 {
         return Err(format!("bulut yedeği reddedildi (HTTP {status}): {body}"));
     }
@@ -375,7 +466,10 @@ pub fn push(token: &str) -> Result<u64, String> {
         acc.last_sync = ts;
         let _ = save_account(&acc);
     }
-    Ok(ts)
+    Ok(PushOutcome::Ok {
+        skipped_covers,
+        covers_omitted_quota: !allow_covers && total_local_covers > 0,
+    })
 }
 
 /// Buluttaki yedeği indirir ve yerel kütüphaneye geri yükler.
@@ -463,6 +557,21 @@ mod tests {
         let sample = b"hello vynz cover png \x00\xff\x80";
         assert_eq!(b64_decode(&b64_encode(sample)).as_deref(), Some(sample.as_slice()));
         assert!(is_safe_cover_name("pl-12345.png"));
+        assert!(is_safe_cover_name("pl-12345.jpg"));
         assert!(!is_safe_cover_name("../evil.png"));
+        assert_eq!(jpeg_cover_name("pl-12345.png"), "pl-12345.jpg");
+        assert_eq!(jpeg_cover_name("pl-12345.jpg"), "pl-12345.jpg");
+    }
+
+    #[test]
+    fn encode_cover_jpeg_converts_png_to_jpeg() {
+        let dir = std::env::temp_dir().join("vynz-test-cover-jpeg");
+        let _ = std::fs::create_dir_all(&dir);
+        let png_path = dir.join("sample.png");
+        let img = image::RgbaImage::from_pixel(64, 64, image::Rgba([120, 80, 220, 255]));
+        img.save(&png_path).unwrap();
+        let jpg = crate::art::encode_cover_jpeg(&png_path).unwrap();
+        assert!(jpg.len() >= 3 && jpg[0] == 0xFF && jpg[1] == 0xD8 && jpg[2] == 0xFF);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

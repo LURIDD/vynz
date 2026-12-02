@@ -2,13 +2,14 @@
 // çalınabilir kaynaklarla (YouTube Music, gerekirse SoundCloud) eşleştirme.
 //
 // Desteklenen bağlantılar (giriş gerekmez):
-// - Spotify liste/albüm/şarkı: herkese açık gömülü sayfadan (en fazla 100 şarkı)
+// - Spotify liste/albüm/şarkı: herkese açık gömülü sayfa + 100+ liste için Pathfinder sayfalama
 // - YouTube / YouTube Music liste ve albüm: yt-dlp ile tamamı
 // - SoundCloud set/liste: yt-dlp ile tamamı
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
+use std::time::Duration;
 
 use serde_json::Value;
 
@@ -93,6 +94,122 @@ pub fn detect(url: &str) -> Option<Link> {
 
 // ---------- Okuma ----------
 
+const SPOTIFY_PATHFINDER_HASH: &str = "19ff1327c29e99c208c86d7a9d8f1929cfdf3d3202a0ff4253c821f1901aa94d";
+const SPOTIFY_PAGE_SIZE: usize = 100;
+const SPOTIFY_MAX_TRACKS: usize = 5000;
+
+fn url_encode_query(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() * 2);
+    for b in s.bytes() {
+        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("%{:02X}", b));
+        }
+    }
+    out
+}
+
+/// Spotify gömülü sayfasındaki anonim token ile 100. şarkıdan sonrasını Pathfinder
+/// iç ucu üzerinden sayfa sayfa çeker. Hata durumunda çağırana bırakır (sessizce ilk 100'e düşer).
+fn spotify_fetch_more(id: &str, token: &str, start_offset: usize) -> Result<(Vec<Wanted>, bool), String> {
+    let mut extra = Vec::new();
+    let mut offset = start_offset;
+    let ext = format!(
+        r#"{{"persistedQuery":{{"version":1,"sha256Hash":"{SPOTIFY_PATHFINDER_HASH}"}}}}"#
+    );
+    let ext_enc = url_encode_query(&ext);
+
+    while offset < SPOTIFY_MAX_TRACKS {
+        let limit = SPOTIFY_PAGE_SIZE.min(SPOTIFY_MAX_TRACKS - offset);
+        let vars = format!(
+            r#"{{"uri":"spotify:playlist:{id}","offset":{offset},"limit":{limit}}}"#
+        );
+        let url = format!(
+            "https://api-partner.spotify.com/pathfinder/v1/query?operationName=fetchPlaylist&variables={}&extensions={ext_enc}",
+            url_encode_query(&vars)
+        );
+        let resp = ureq::get(&url)
+            .header("Authorization", &format!("Bearer {token}"))
+            .header("User-Agent", "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0")
+            .header("Accept", "application/json")
+            .call();
+        let mut resp = match resp {
+            Ok(r) => r,
+            Err(e) => {
+                if extra.is_empty() {
+                    return Err(e.to_string());
+                }
+                return Ok((extra, true));
+            }
+        };
+        let body: Value = match resp.body_mut().read_to_string().ok().and_then(|s| serde_json::from_str(&s).ok()) {
+            Some(v) => v,
+            None => {
+                if extra.is_empty() {
+                    return Err("pathfinder parse".into());
+                }
+                return Ok((extra, true));
+            }
+        };
+        let Some(content) = body.pointer("/data/playlistV2/content") else {
+            if extra.is_empty() {
+                return Err("pathfinder content missing".into());
+            }
+            return Ok((extra, true));
+        };
+        let total = content.get("totalCount").and_then(Value::as_u64).unwrap_or(0) as usize;
+        let Some(arr) = content.get("items").and_then(Value::as_array) else {
+            break;
+        };
+        if arr.is_empty() {
+            break;
+        }
+        for entry in arr {
+            let Some(data) = entry.pointer("/itemV2/data") else { continue };
+            let Some(title) = data.get("name").and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()) else {
+                continue;
+            };
+            let artist = data
+                .pointer("/artists/items")
+                .and_then(Value::as_array)
+                .map(|list| {
+                    list.iter()
+                        .filter_map(|a| a.pointer("/profile/name").and_then(Value::as_str))
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                })
+                .filter(|s| !s.is_empty())
+                .or_else(|| data.get("artistName").and_then(Value::as_str).map(str::to_string))
+                .unwrap_or_default()
+                .replace('\u{a0}', " ");
+            let duration_ms = data
+                .pointer("/trackDuration/totalMilliseconds")
+                .or_else(|| data.pointer("/duration/totalMilliseconds"))
+                .and_then(Value::as_f64)
+                .unwrap_or(0.0);
+            extra.push(Wanted {
+                title: title.to_string(),
+                artist,
+                duration: duration_ms as f32 / 1000.0,
+            });
+        }
+        offset += arr.len();
+        if total > 0 && offset >= total {
+            return Ok((extra, false));
+        }
+        if arr.len() < limit {
+            return Ok((extra, false));
+        }
+        if offset >= SPOTIFY_MAX_TRACKS {
+            return Ok((extra, total == 0 || offset < total));
+        }
+        thread::sleep(Duration::from_millis(120));
+    }
+
+    Ok((extra, offset >= SPOTIFY_MAX_TRACKS))
+}
+
 fn spotify(kind: &str, id: &str) -> Result<(String, Vec<Wanted>, bool, Option<String>), String> {
     let url = format!("https://open.spotify.com/embed/{kind}/{id}");
     let mut resp = ureq::get(&url)
@@ -112,7 +229,7 @@ fn spotify(kind: &str, id: &str) -> Result<(String, Vec<Wanted>, bool, Option<St
         .map(str::to_string)
         .unwrap_or_else(|| tr!("Spotify listesi"));
     let cover_url = extract_spotify_cover(entity).or_else(|| extract_spotify_cover(&data));
-    let items: Vec<Wanted> = entity["trackList"]
+    let mut items: Vec<Wanted> = entity["trackList"]
         .as_array()
         .map(|a| {
             a.iter()
@@ -126,7 +243,19 @@ fn spotify(kind: &str, id: &str) -> Result<(String, Vec<Wanted>, bool, Option<St
                 .collect()
         })
         .unwrap_or_default();
-    let truncated = items.len() >= 100 && kind == "playlist";
+    let mut truncated = items.len() >= 100 && kind == "playlist";
+    if truncated {
+        if let Some(tok) = find_key(&data, "accessToken")
+            .and_then(|o| o.get("accessToken"))
+            .and_then(Value::as_str)
+            .filter(|s| !s.is_empty())
+        {
+            if let Ok((more, still_truncated)) = spotify_fetch_more(id, tok, items.len()) {
+                items.extend(more);
+                truncated = still_truncated;
+            }
+        }
+    }
     Ok((name, items, truncated, cover_url))
 }
 

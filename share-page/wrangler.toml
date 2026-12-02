@@ -7,3 +7,6 @@ workers_dev = true
 binding = "DB"
 database_name = "vynz-db"
 database_id = "1274691d-d551-4110-acd1-cbf78d76b209"
+
+[triggers]
+crons = ["0 3 * * *"]

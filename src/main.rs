@@ -133,6 +133,7 @@ struct State {
     artist_pick: (Vec<String>, String),
     /// Kurulmakta olan güncelleme (yeniden dene / atla için)
     pending_update: Option<updater::Update>,
+    sync_status: Option<sync::AccountStatus>,
     /// Kişisel karışım ve keşif listesi (ana sayfadaki vitrin kartları)
     mix: Vec<TrackInfo>,
     discover: Vec<TrackInfo>,
@@ -2726,6 +2727,22 @@ fn reload_after_restore_ui(ui: &AppWindow, sum: sync::RestoreSummary) {
     toast(ui, &tr!("Yedek geri yüklendi ({} liste, {} beğeni)", sum.playlists, sum.likes));
 }
 
+fn apply_sync_quota_ui(ui: &AppWindow, status: &sync::AccountStatus) {
+    if !status.allow_covers && status.days_left > 0 {
+        ui.set_sync_quota_note(
+            tr!(
+                "Discord hesabın 60 günden yeni; kapaklar yalnız yerel yedekte, {} gün sonra tam yedek açılır (kota: {} KB).",
+                status.days_left,
+                status.max_bytes / 1024
+            )
+            .into(),
+        );
+    } else {
+        let mb = (status.max_bytes as f64) / (1024.0 * 1024.0);
+        ui.set_sync_quota_note(tr!("Bulut yedek kotası: {:.1} MB (liste kapakları dahil).", mb).into());
+    }
+}
+
 fn open_shared(ui: &AppWindow, t: share::Target) {
     match t {
         share::Target::Track(id) => play_shared_track(ui, id),
@@ -2746,13 +2763,35 @@ fn open_shared(ui: &AppWindow, t: share::Target) {
             let weak = ui.as_weak();
             thread::spawn(move || {
                 let Ok(status) = sync::check_me(&token) else { return };
+                let st_ui = status.clone();
+                let _ = weak.upgrade_in_event_loop(move |ui| {
+                    with_state(|st| st.sync_status = Some(st_ui.clone()));
+                    apply_sync_quota_ui(&ui, &st_ui);
+                });
                 if status.has_backup && local_empty {
                     if let Ok(sum) = sync::pull(&token) {
                         let _ = weak.upgrade_in_event_loop(move |ui| reload_after_restore_ui(&ui, sum));
                     }
                 } else if !status.has_backup && !local_empty {
-                    if sync::push(&token).is_ok() {
-                        let _ = weak.upgrade_in_event_loop(|ui| toast(&ui, &tr!("İlk bulut yedeğin kaydedildi")));
+                    if let Ok(sync::PushOutcome::Ok { skipped_covers, covers_omitted_quota, .. }) =
+                        sync::push(&token, status.allow_covers, status.max_bytes)
+                    {
+                        let days_left = status.days_left;
+                        let _ = weak.upgrade_in_event_loop(move |ui| {
+                            if covers_omitted_quota && days_left > 0 {
+                                toast(
+                                    &ui,
+                                    &tr!(
+                                        "İlk bulut yedeğin kaydedildi · Discord hesabın 60 günden yeni; kapaklar yalnız yerel yedekte, {} gün sonra tam yedek açılır",
+                                        days_left
+                                    ),
+                                );
+                            } else if skipped_covers > 0 {
+                                toast(&ui, &tr!("İlk bulut yedeğin kaydedildi · {} kapak yedeğe sığmadı", skipped_covers));
+                            } else {
+                                toast(&ui, &tr!("İlk bulut yedeğin kaydedildi"));
+                            }
+                        });
                     }
                 }
             });
@@ -3900,7 +3939,7 @@ fn refresh_import(ui: &AppWindow) {
         }
         let mut note = format!("{} · {}", f.source_label, trn!("{n} şarkı", f.rows.len()));
         if f.truncated {
-            note.push_str(&tr!(" · Spotify ilk 100 şarkıyı verdi"));
+            note.push_str(&tr!(" · Spotify ilk 100 şarkıyı verdi; tamamı için Spotify veri dışa aktarımıyla dosyadan aktarabilirsin"));
         }
         if f.unavailable > 0 {
             note.push_str(&tr!(" · {} şarkı kaynakta artık yok, atlandı", f.unavailable));
@@ -5602,6 +5641,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             menu: None,
             artist_pick: (Vec::new(), String::new()),
             pending_update: None,
+            sync_status: None,
 
             mix: Vec::new(),
             discover: Vec::new(),
@@ -6811,6 +6851,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if let Some(acc) = sync::load_account() {
         ui.set_sync_logged_in(true);
         ui.set_sync_label(acc.display_label().into());
+        let w = weak.clone();
+        let tok = acc.token.clone();
+        thread::spawn(move || {
+            if let Ok(status) = sync::check_me(&tok) {
+                let _ = w.upgrade_in_event_loop(move |ui| {
+                    with_state(|st| st.sync_status = Some(status.clone()));
+                    apply_sync_quota_ui(&ui, &status);
+                });
+            }
+        });
     }
     sync::ping_once_daily(ui.get_anon_ping());
     ui.on_sync_login({
@@ -6828,14 +6878,42 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         move || {
             let Some(ui) = weak.upgrade() else { return };
             let Some(acc) = sync::load_account() else { return };
+            let cached_status = with_state(|st| st.sync_status.clone());
             ui.set_sync_busy(true);
             let w = weak.clone();
             thread::spawn(move || {
-                let res = sync::push(&acc.token);
+                let status = cached_status.or_else(|| sync::check_me(&acc.token).ok());
+                let (allow_covers, max_bytes, days_left) = status
+                    .as_ref()
+                    .map(|s| (s.allow_covers, s.max_bytes, s.days_left))
+                    .unwrap_or((true, sync::MAX_BACKUP_BYTES, 0));
+                let res = sync::push(&acc.token, allow_covers, max_bytes);
                 let _ = w.upgrade_in_event_loop(move |ui| {
                     ui.set_sync_busy(false);
+                    if let Some(st_val) = status {
+                        with_state(|st| st.sync_status = Some(st_val.clone()));
+                        apply_sync_quota_ui(&ui, &st_val);
+                    }
                     match res {
-                        Ok(_) => toast(&ui, &tr!("Bulut yedeği güncellendi")),
+                        Ok(sync::PushOutcome::Ok { skipped_covers, covers_omitted_quota, .. }) => {
+                            if covers_omitted_quota && days_left > 0 {
+                                toast(
+                                    &ui,
+                                    &tr!(
+                                        "Bulut yedeği güncellendi · Discord hesabın 60 günden yeni; kapaklar yalnız yerel yedekte, {} gün sonra tam yedek açılır",
+                                        days_left
+                                    ),
+                                );
+                            } else if skipped_covers > 0 {
+                                toast(&ui, &tr!("Bulut yedeği güncellendi · {} kapak yedeğe sığmadı", skipped_covers));
+                            } else {
+                                toast(&ui, &tr!("Bulut yedeği güncellendi"));
+                            }
+                        }
+                        Ok(sync::PushOutcome::RateLimited { retry_after }) => {
+                            let mins = retry_after.div_ceil(60).max(1);
+                            toast(&ui, &tr!("Bulut yedeği zaten güncel ({} dk sonra tekrar yedekleyebilirsin)", mins));
+                        }
                         Err(e) => toast(&ui, &tr!("Yedeklenemedi: {}", e)),
                     }
                 });
@@ -6866,12 +6944,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         move || {
             let tok = sync::load_account().map(|a| a.token);
             sync::clear_account();
+            with_state(|st| st.sync_status = None);
             if let Some(t) = tok {
                 thread::spawn(move || sync::logout(&t));
             }
             if let Some(ui) = weak.upgrade() {
                 ui.set_sync_logged_in(false);
                 ui.set_sync_label("".into());
+                ui.set_sync_quota_note("".into());
                 toast(&ui, &tr!("Bulut hesabından çıkıldı (yerel verilerin korundu)"));
             }
         }
@@ -6889,8 +6969,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     ui.set_sync_busy(false);
                     match res {
                         Ok(()) => {
+                            with_state(|st| st.sync_status = None);
                             ui.set_sync_logged_in(false);
                             ui.set_sync_label("".into());
+                            ui.set_sync_quota_note("".into());
                             toast(&ui, &tr!("Bulut hesabın ve yedeğin silindi (yerel verilerin korundu)"));
                         }
                         Err(e) => toast(&ui, &e),

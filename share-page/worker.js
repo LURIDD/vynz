@@ -12,6 +12,13 @@
 const DOWNLOAD = "https://github.com/LURIDD/vynz/releases/latest";
 const REPO = "https://github.com/LURIDD/vynz";
 
+const FULL_BACKUP_BYTES = 2 * 1024 * 1024;
+const LIMITED_BACKUP_BYTES = 256 * 1024;
+const DISCORD_MIN_AGE_DAYS = 60;
+const BACKUP_COOLDOWN_SEC = 5 * 60;
+const MAX_DAILY_NEW_BACKUPS = 500;
+const SESSION_TTL = 90 * 86400;
+
 const ID = /^[A-Za-z0-9_-]+$/;
 const KINDS = {
   t: { scheme: "track", ok: (s) => s.length === 11 && ID.test(s) },
@@ -387,12 +394,49 @@ function authDonePage(deepLink, provider, name, l) {
   );
 }
 
-async function createSessionForUser(env, userKey, provider, name) {
+function discordCreatedAtSec(discordId) {
+  try {
+    const ms = (BigInt(discordId) >> 22n) + 1420070400000n;
+    return Math.floor(Number(ms) / 1000);
+  } catch {
+    return 0;
+  }
+}
+
+function accountQuota(acc, nowSec) {
+  if (acc.provider !== "discord") {
+    return { max_bytes: FULL_BACKUP_BYTES, allow_covers: true, reason: "full", days_left: 0 };
+  }
+  if (acc.mfa_enabled === 1 || acc.mfa_enabled === true) {
+    return { max_bytes: FULL_BACKUP_BYTES, allow_covers: true, reason: "full", days_left: 0 };
+  }
+  let createdAt = Number(acc.account_created_at || 0);
+  if (!createdAt && typeof acc.user_key === "string" && acc.user_key.startsWith("discord:")) {
+    createdAt = discordCreatedAtSec(acc.user_key.slice(8));
+  }
+  if (!createdAt) {
+    return { max_bytes: FULL_BACKUP_BYTES, allow_covers: true, reason: "full", days_left: 0 };
+  }
+  const minAgeSec = DISCORD_MIN_AGE_DAYS * 86400;
+  const ageSec = Math.max(0, nowSec - createdAt);
+  if (ageSec >= minAgeSec) {
+    return { max_bytes: FULL_BACKUP_BYTES, allow_covers: true, reason: "full", days_left: 0 };
+  }
+  const daysLeft = Math.max(1, Math.ceil((minAgeSec - ageSec) / 86400));
+  return {
+    max_bytes: LIMITED_BACKUP_BYTES,
+    allow_covers: false,
+    reason: "discord_new_account",
+    days_left: daysLeft,
+  };
+}
+
+async function createSessionForUser(env, userKey, provider, name, accountCreatedAt = 0, mfaEnabled = 0) {
   const now = Math.floor(Date.now() / 1000);
   await env.DB.prepare(
-    "INSERT INTO accounts (user_key, provider, name, created_at, updated_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(user_key) DO UPDATE SET name = excluded.name, updated_at = excluded.updated_at"
+    "INSERT INTO accounts (user_key, provider, name, account_created_at, mfa_enabled, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(user_key) DO UPDATE SET name = excluded.name, account_created_at = CASE WHEN excluded.account_created_at > 0 THEN excluded.account_created_at ELSE accounts.account_created_at END, mfa_enabled = excluded.mfa_enabled, updated_at = excluded.updated_at"
   )
-    .bind(userKey, provider, name, now, now)
+    .bind(userKey, provider, name, accountCreatedAt, mfaEnabled, now, now)
     .run();
   const token = genSessionToken();
   const hash = await sha256Hex(token);
@@ -510,7 +554,9 @@ async function handleAuth(req, env, url) {
     const u = await uRes.json().catch(() => ({}));
     if (!u.id) return clearStateCookie(new Response("Discord userinfo failed", { status: 400 }));
     const name = String(u.global_name || u.username || "Discord").slice(0, 64);
-    const sessionToken = await createSessionForUser(env, `discord:${u.id}`, "discord", name);
+    const accountCreatedAt = discordCreatedAtSec(u.id);
+    const mfaEnabled = u.mfa_enabled === true ? 1 : 0;
+    const sessionToken = await createSessionForUser(env, `discord:${u.id}`, "discord", name, accountCreatedAt, mfaEnabled);
     const deep = `vynz://auth?token=${encodeURIComponent(sessionToken)}&provider=discord&name=${encodeURIComponent(name)}`;
     return clearStateCookie(authDonePage(deep, "discord", name, l));
   }
@@ -518,15 +564,13 @@ async function handleAuth(req, env, url) {
   return new Response(null, { status: 404 });
 }
 
-const SESSION_TTL = 90 * 86400;
-
 async function resolveSession(req, env) {
   const token = bearerToken(req);
   if (!token || token.length < 16) return null;
   const hash = await sha256Hex(token);
   const cutoff = Math.floor(Date.now() / 1000) - SESSION_TTL;
   return env.DB.prepare(
-    "SELECT s.token_hash, a.user_key, a.provider, a.name FROM sessions s JOIN accounts a ON a.user_key = s.user_key WHERE s.token_hash = ? AND s.created_at >= ?"
+    "SELECT s.token_hash, a.user_key, a.provider, a.name, a.account_created_at, a.mfa_enabled FROM sessions s JOIN accounts a ON a.user_key = s.user_key WHERE s.token_hash = ? AND s.created_at >= ?"
   )
     .bind(hash, cutoff)
     .first();
@@ -540,8 +584,19 @@ async function handleSyncApi(req, env, path) {
     const acc = await resolveSession(req, env);
     if (!acc) return Response.json({ error: "unauthorized" }, { status: 401 });
     const b = await env.DB.prepare("SELECT updated_at, bytes FROM backups WHERE user_key = ?").bind(acc.user_key).first();
+    const quota = accountQuota(acc, now);
     return Response.json(
-      { provider: acc.provider, name: acc.name, has_backup: !!b, updated_at: b?.updated_at || 0, bytes: b?.bytes || 0 },
+      {
+        provider: acc.provider,
+        name: acc.name,
+        has_backup: !!b,
+        updated_at: b?.updated_at || 0,
+        bytes: b?.bytes || 0,
+        max_bytes: quota.max_bytes,
+        allow_covers: quota.allow_covers,
+        quota_reason: quota.reason,
+        days_left: quota.days_left,
+      },
       { headers: { "cache-control": "no-store" } }
     );
   }
@@ -570,23 +625,67 @@ async function handleSyncApi(req, env, path) {
     if (!acc) return Response.json({ error: "unauthorized" }, { status: 401 });
 
     if (req.method === "PUT") {
-      const raw = await req.text();
-      const byteLen = new TextEncoder().encode(raw).byteLength;
-      if (byteLen > 2 * 1024 * 1024) {
-        return Response.json({ error: "payload_too_large" }, { status: 413 });
+      const existing = await env.DB.prepare("SELECT created_at, updated_at FROM backups WHERE user_key = ?")
+        .bind(acc.user_key)
+        .first();
+      if (existing && now - existing.updated_at < BACKUP_COOLDOWN_SEC) {
+        const retryAfter = Math.max(1, BACKUP_COOLDOWN_SEC - (now - existing.updated_at));
+        return Response.json(
+          { error: "rate_limited", retry_after: retryAfter },
+          { status: 429, headers: { "retry-after": String(retryAfter), "cache-control": "no-store" } }
+        );
       }
+      if (!existing) {
+        const dayStart = now - (now % 86400);
+        const daily = await env.DB.prepare("SELECT COUNT(*) AS n FROM backups WHERE created_at >= ?")
+          .bind(dayStart)
+          .first();
+        if ((daily?.n || 0) >= MAX_DAILY_NEW_BACKUPS) {
+          return Response.json(
+            {
+              error: "daily_limit_reached",
+              message: "Günlük yeni bulut yedeği sınırına ulaşıldı; yarın tekrar deneyebilir veya yerel yedek alabilirsin.",
+            },
+            { status: 503, headers: { "cache-control": "no-store" } }
+          );
+        }
+      }
+      const raw = await req.text();
+      const rawLen = new TextEncoder().encode(raw).byteLength;
+      if (rawLen > FULL_BACKUP_BYTES + 262144) {
+        return Response.json({ error: "payload_too_large" }, { status: 413, headers: { "cache-control": "no-store" } });
+      }
+      let parsed;
       try {
-        JSON.parse(raw);
+        parsed = JSON.parse(raw);
       } catch {
-        return Response.json({ error: "invalid_json" }, { status: 400 });
+        return Response.json({ error: "invalid_json" }, { status: 400, headers: { "cache-control": "no-store" } });
+      }
+      const quota = accountQuota(acc, now);
+      let finalRaw = raw;
+      let strippedCovers = false;
+      if (!quota.allow_covers && parsed && typeof parsed === "object" && parsed.playlist_covers && Object.keys(parsed.playlist_covers).length > 0) {
+        delete parsed.playlist_covers;
+        finalRaw = JSON.stringify(parsed);
+        strippedCovers = true;
+      }
+      const byteLen = new TextEncoder().encode(finalRaw).byteLength;
+      if (byteLen > quota.max_bytes) {
+        return Response.json(
+          { error: "payload_too_large", max_bytes: quota.max_bytes, allow_covers: quota.allow_covers },
+          { status: 413, headers: { "cache-control": "no-store" } }
+        );
       }
       await env.DB.prepare(
-        "INSERT INTO backups (user_key, payload, bytes, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(user_key) DO UPDATE SET payload = excluded.payload, bytes = excluded.bytes, updated_at = excluded.updated_at"
+        "INSERT INTO backups (user_key, payload, bytes, created_at, updated_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(user_key) DO UPDATE SET payload = excluded.payload, bytes = excluded.bytes, updated_at = excluded.updated_at"
       )
-        .bind(acc.user_key, raw, byteLen, now)
+        .bind(acc.user_key, finalRaw, byteLen, now, now)
         .run();
       await env.DB.prepare("UPDATE accounts SET updated_at = ? WHERE user_key = ?").bind(now, acc.user_key).run();
-      return Response.json({ ok: true, updated_at: now, bytes: byteLen }, { headers: { "cache-control": "no-store" } });
+      return Response.json(
+        { ok: true, updated_at: now, bytes: byteLen, covers_stripped: strippedCovers },
+        { headers: { "cache-control": "no-store" } }
+      );
     }
 
     if (req.method === "GET") {
@@ -686,5 +785,11 @@ export default {
       new Promise((r) => setTimeout(() => r({}), 3500)),
     ]);
     return html(page({ l, kind: m[1], id: m[2], m: meta_, color: url.searchParams.get("c") || "", origin: url.origin }));
+  },
+
+  async scheduled(event, env, ctx) {
+    if (!env.DB) return;
+    const cutoff = Math.floor(Date.now() / 1000) - SESSION_TTL;
+    await env.DB.prepare("DELETE FROM sessions WHERE created_at < ?").bind(cutoff).run();
   },
 };
