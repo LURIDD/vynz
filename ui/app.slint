@@ -777,7 +777,8 @@ export component AppWindow inherits Window {
     changed bg-motion => { root.amb-check(); }
     changed lyrics-motion => { root.amb-check(); }
     changed playing => { root.amb-check(); }
-    changed tastes-open => { root.amb-check(); }
+    callback tastes-closed();
+    changed tastes-open => { root.amb-check(); if (!tastes-open) { root.tastes-closed(); } }
     changed tastes-step => { root.amb-check(); }
     changed window-hidden => { root.viz-check(); root.amb-check(); }
     // Palet yoksa vurgu renginden türet

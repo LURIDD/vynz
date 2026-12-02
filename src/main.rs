@@ -7098,6 +7098,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
     });
+    // Zevkler/Görünüm hangi düğmeyle kapanırsa kapansın, sıradaki ilk açılış penceresi gelsin.
+    ui.on_tastes_closed({
+        let weak = weak.clone();
+        move || {
+            if let Some(ui) = weak.upgrade() {
+                maybe_show_welcome_login(&ui);
+            }
+        }
+    });
     ui.on_taste_skip({
         let weak = weak.clone();
         move || {
