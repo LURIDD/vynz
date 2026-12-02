@@ -1620,6 +1620,50 @@ export component AppWindow inherits Window {
                             }
                         }
                     }
+                    // Öneri tercihleri (eski Ayarlar → Zevkler)
+                    VerticalLayout {
+                        spacing: 10px;
+                        Text { text: @tr("Önerilerin"); font-family: Theme.display; font-size: 21px; font-weight: 700; color: Theme.text-primary; }
+                        SettingRow {
+                            title: @tr("Müzik zevklerin");
+                            note: taste-summary + @tr(" · Yalnızca Ana Sayfa önerilerini besler; başlattığın radyoları etkilemez.");
+                            PillButton { pill-height: 32px; text: @tr("Zevkleri düzenle"); primary: true; clicked => { root.open-tastes(); } }
+                        }
+                        SettingRow {
+                            title: @tr("Öneri profilini sıfırla");
+                            note: @tr("Zevkleri, \"Bunu daha çok öner\" ve \"İlgilenmiyorum\" seçimlerini siler. Dinleme geçmişin ve beğenilerin korunur.");
+                            ConfirmPill { pill-height: 30px; text: @tr("Sıfırla"); confirm-text: @tr("Emin misin? Sıfırla"); confirmed => { root.reset-recs(false); } }
+                        }
+                        SettingRow {
+                            title: @tr("Dinleme geçmişini de temizle");
+                            note: @tr("Tamamen sıfırdan başla: öneri profiliyle birlikte dinleme geçmişi ve istatistikler silinir. Beğendiklerin korunur; 8 sn içinde geri alınabilir.");
+                            ConfirmPill { pill-height: 30px; text: @tr("Temizle"); confirm-text: @tr("Evet, hepsini sil"); confirmed => { root.reset-recs(true); } }
+                        }
+                        if hidden-artists.length > 0: Rectangle {
+                            border-radius: Theme.r-md; background: Theme.surface-1;
+                            VerticalLayout {
+                                padding: 16px; spacing: 8px;
+                                Text { text: @tr("Önerilmeyen sanatçılar ({})", hidden-artists.length); font-size: 13.5px; font-weight: 700; color: Theme.text-primary; }
+                                for name[i] in hidden-artists: HorizontalLayout {
+                                    height: 32px; spacing: 8px;
+                                    Text { text: name; vertical-alignment: center; horizontal-stretch: 1; font-size: 12.5px; color: Theme.text-secondary; overflow: elide; }
+                                    PillButton { pill-height: 26px; text: @tr("Kaldır"); clicked => { root.unhide-artist(i); } }
+                                }
+                            }
+                        }
+                        if hidden-tracks.length > 0: Rectangle {
+                            border-radius: Theme.r-md; background: Theme.surface-1;
+                            VerticalLayout {
+                                padding: 16px; spacing: 8px;
+                                Text { text: @tr("Önerilmeyen şarkılar ({})", hidden-tracks.length); font-size: 13.5px; font-weight: 700; color: Theme.text-primary; }
+                                for label[i] in hidden-tracks: HorizontalLayout {
+                                    height: 32px; spacing: 8px;
+                                    Text { text: label; vertical-alignment: center; horizontal-stretch: 1; font-size: 12.5px; color: Theme.text-secondary; overflow: elide; }
+                                    PillButton { pill-height: 26px; text: @tr("Kaldır"); clicked => { root.unhide-track(i); } }
+                                }
+                            }
+                        }
+                    }
                 }
 
                 // ===== Liste aktarma =====
@@ -3180,7 +3224,7 @@ export component AppWindow inherits Window {
             // Alta sabitlenmiş Profil + Ayarlar
             NavButton { icon: Icons.pip; label: @tr("Mini oynatıcı"); compact: compact; clicked => { root.mini-open(); } }
             NavButton { icon: Icons.user; label: @tr("Profil"); compact: compact; active: view == "profile"; clicked => { root.go("profile"); } }
-            NavButton { icon: Icons.settings; label: @tr("Ayarlar"); compact: compact; active: settings-open; clicked => { settings-open = true; sidebar-peek = false; } }
+            NavButton { icon: Icons.settings; label: @tr("Ayarlar"); compact: compact; active: settings-open; clicked => { settings-tab = 0; settings-open = true; sidebar-peek = false; } }
         }
     }
 
@@ -3701,7 +3745,6 @@ export component AppWindow inherits Window {
                             { id: 2, label: @tr("Çalma & Ses") },
                             { id: 3, label: @tr("Görünüm") },
                             { id: 4, label: @tr("Sözler") },
-                            { id: 5, label: @tr("Zevkler") },
                             { id: 6, label: @tr("Önbellek & Ağ") },
                             { id: 7, label: @tr("Hakkında") },
                         ]: Rectangle {
@@ -4238,50 +4281,6 @@ export component AppWindow inherits Window {
                                 }
                             }
 
-                            // 5: Zevkler
-                            if settings-tab == 5: VerticalLayout {
-                                spacing: 10px;
-                                SettingRow {
-                                    title: @tr("Müzik zevklerin");
-                                    note: taste-summary + @tr(" · Yalnızca Ana Sayfa önerilerini besler; başlattığın radyoları etkilemez.");
-                                    PillButton { pill-height: 32px; text: @tr("Zevkleri düzenle"); primary: true; clicked => { settings-open = false; root.open-tastes(); } }
-                                }
-                                SettingRow {
-                                    title: @tr("Öneri profilini sıfırla");
-                                    note: @tr("Zevkleri, \"Bunu daha çok öner\" ve \"İlgilenmiyorum\" seçimlerini siler. Dinleme geçmişin ve beğenilerin korunur.");
-                                    ConfirmPill { pill-height: 30px; text: @tr("Sıfırla"); confirm-text: @tr("Emin misin? Sıfırla"); confirmed => { root.reset-recs(false); } }
-                                }
-                                SettingRow {
-                                    title: @tr("Dinleme geçmişini de temizle");
-                                    note: @tr("Tamamen sıfırdan başla: öneri profiliyle birlikte dinleme geçmişi ve istatistikler silinir. Beğendiklerin korunur; 8 sn içinde geri alınabilir.");
-                                    ConfirmPill { pill-height: 30px; text: @tr("Temizle"); confirm-text: @tr("Evet, hepsini sil"); confirmed => { root.reset-recs(true); } }
-                                }
-                                if hidden-artists.length > 0: Rectangle {
-                                    border-radius: Theme.r-md; background: Theme.surface-1;
-                                    VerticalLayout {
-                                        padding: 16px; spacing: 8px;
-                                        Text { text: @tr("Önerilmeyen sanatçılar ({})", hidden-artists.length); font-size: 13.5px; font-weight: 700; color: Theme.text-primary; }
-                                        for name[i] in hidden-artists: HorizontalLayout {
-                                            height: 32px; spacing: 8px;
-                                            Text { text: name; vertical-alignment: center; horizontal-stretch: 1; font-size: 12.5px; color: Theme.text-secondary; overflow: elide; }
-                                            PillButton { pill-height: 26px; text: @tr("Kaldır"); clicked => { root.unhide-artist(i); } }
-                                        }
-                                    }
-                                }
-                                if hidden-tracks.length > 0: Rectangle {
-                                    border-radius: Theme.r-md; background: Theme.surface-1;
-                                    VerticalLayout {
-                                        padding: 16px; spacing: 8px;
-                                        Text { text: @tr("İlgilenmediğin şarkılar ({})", hidden-tracks.length); font-size: 13.5px; font-weight: 700; color: Theme.text-primary; }
-                                        for label[i] in hidden-tracks: HorizontalLayout {
-                                            height: 32px; spacing: 8px;
-                                            Text { text: label; vertical-alignment: center; horizontal-stretch: 1; font-size: 12.5px; color: Theme.text-secondary; overflow: elide; }
-                                            PillButton { pill-height: 26px; text: @tr("Kaldır"); clicked => { root.unhide-track(i); } }
-                                        }
-                                    }
-                                }
-                            }
-
                             // 6: Önbellek & Ağ
                             if settings-tab == 6: VerticalLayout {
                                 spacing: 10px;
@@ -4781,7 +4780,7 @@ export component AppWindow inherits Window {
                 HorizontalLayout {
                     spacing: 10px; alignment: space-between;
                     Text {
-                        text: setup-banner != "" ? setup-banner : @tr("İstediğin zaman Ayarlar → Zevkler'den değiştirebilirsin.");
+                        text: setup-banner != "" ? setup-banner : @tr("İstediğin zaman Profil → Önerilerin bölümünden değiştirebilirsin.");
                         vertical-alignment: center; font-size: 11.5px; color: Theme.text-muted;
                     }
                     HorizontalLayout {

@@ -2739,7 +2739,7 @@ fn apply_sync_quota_ui(ui: &AppWindow, status: &sync::AccountStatus) {
         );
     } else {
         let mb = (status.max_bytes as f64) / (1024.0 * 1024.0);
-        ui.set_sync_quota_note(tr!("Bulut yedek kotası: {:.1} MB (liste kapakları dahil).", mb).into());
+        ui.set_sync_quota_note(tr!("Bulut yedek kotası: {} MB (liste kapakları dahil).", format!("{mb:.1}")).into());
     }
 }
 

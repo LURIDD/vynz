@@ -169,6 +169,51 @@ msgstr "By time of day"
 msgid "En çok dinlediğin şarkılar"
 msgstr "Your top songs"
 
+msgid "Önerilerin"
+msgstr "Your recommendations"
+
+msgid "Müzik zevklerin"
+msgstr "Your music tastes"
+
+msgid " · Yalnızca Ana Sayfa önerilerini besler; başlattığın radyoları etkilemez."
+msgstr " · Only feeds Home recommendations; doesn't affect radios you start."
+
+msgid "Zevkleri düzenle"
+msgstr "Edit tastes"
+
+msgid "Öneri profilini sıfırla"
+msgstr "Reset recommendation profile"
+
+msgid "Zevkleri, \"Bunu daha çok öner\" ve \"İlgilenmiyorum\" seçimlerini siler. Dinleme geçmişin ve beğenilerin korunur."
+msgstr "Clears your tastes and \"Recommend more like this\" / \"Not interested\" choices. Your listening history and likes are kept."
+
+msgid "Sıfırla"
+msgstr "Reset"
+
+msgid "Emin misin? Sıfırla"
+msgstr "Are you sure? Reset"
+
+msgid "Dinleme geçmişini de temizle"
+msgstr "Also clear listening history"
+
+msgid "Tamamen sıfırdan başla: öneri profiliyle birlikte dinleme geçmişi ve istatistikler silinir. Beğendiklerin korunur; 8 sn içinde geri alınabilir."
+msgstr "Start completely fresh: your listening history and stats are deleted along with the recommendation profile. Liked songs are kept; you can undo within 8 s."
+
+msgid "Temizle"
+msgstr "Clear"
+
+msgid "Evet, hepsini sil"
+msgstr "Yes, delete everything"
+
+msgid "Önerilmeyen sanatçılar ({})"
+msgstr "Hidden artists ({})"
+
+msgid "Kaldır"
+msgstr "Remove"
+
+msgid "Önerilmeyen şarkılar ({})"
+msgstr "Hidden songs ({})"
+
 msgid "Liste Aktarma"
 msgstr "Import Playlist"
 
@@ -198,9 +243,6 @@ msgstr "Matching: {} / {}"
 
 msgid "Liste okunuyor…"
 msgstr "Reading playlist…"
-
-msgid "Temizle"
-msgstr "Clear"
 
 msgid "Aktarım silinsin mi?"
 msgstr "Discard the import?"
@@ -679,11 +721,11 @@ msgstr "Playback & Audio"
 msgid "Görünüm"
 msgstr "Appearance"
 
-msgid "Zevkler"
-msgstr "Tastes"
-
 msgid "Önbellek & Ağ"
 msgstr "Cache & Network"
+
+msgid "Zevkler"
+msgstr "Tastes"
 
 msgid "Vynz bulut hesabı"
 msgstr "Vynz cloud account"
@@ -961,45 +1003,6 @@ msgstr "Lyrics backdrop"
 msgid "Söz ekranında kapak arka planının hareketi."
 msgstr "Motion of the cover backdrop on the lyrics screen."
 
-msgid "Müzik zevklerin"
-msgstr "Your music tastes"
-
-msgid " · Yalnızca Ana Sayfa önerilerini besler; başlattığın radyoları etkilemez."
-msgstr " · Only feeds Home recommendations; doesn't affect radios you start."
-
-msgid "Zevkleri düzenle"
-msgstr "Edit tastes"
-
-msgid "Öneri profilini sıfırla"
-msgstr "Reset recommendation profile"
-
-msgid "Zevkleri, \"Bunu daha çok öner\" ve \"İlgilenmiyorum\" seçimlerini siler. Dinleme geçmişin ve beğenilerin korunur."
-msgstr "Clears your tastes and \"Recommend more like this\" / \"Not interested\" choices. Your listening history and likes are kept."
-
-msgid "Sıfırla"
-msgstr "Reset"
-
-msgid "Emin misin? Sıfırla"
-msgstr "Are you sure? Reset"
-
-msgid "Dinleme geçmişini de temizle"
-msgstr "Also clear listening history"
-
-msgid "Tamamen sıfırdan başla: öneri profiliyle birlikte dinleme geçmişi ve istatistikler silinir. Beğendiklerin korunur; 8 sn içinde geri alınabilir."
-msgstr "Start completely fresh: your listening history and stats are deleted along with the recommendation profile. Liked songs are kept; you can undo within 8 s."
-
-msgid "Evet, hepsini sil"
-msgstr "Yes, delete everything"
-
-msgid "Önerilmeyen sanatçılar ({})"
-msgstr "Hidden artists ({})"
-
-msgid "Kaldır"
-msgstr "Remove"
-
-msgid "İlgilenmediğin şarkılar ({})"
-msgstr "Songs you're not interested in ({})"
-
 msgid "Ses önbelleği ({})"
 msgstr "Audio cache ({})"
 
@@ -1168,8 +1171,8 @@ msgstr "Unselect"
 msgid "Seç"
 msgstr "Select"
 
-msgid "İstediğin zaman Ayarlar → Zevkler'den değiştirebilirsin."
-msgstr "You can change this anytime in Settings → Tastes."
+msgid "İstediğin zaman Profil → Önerilerin bölümünden değiştirebilirsin."
+msgstr "You can change this anytime in Profile → Your recommendations."
 
 msgid "Görünümünü seç"
 msgstr "Choose your look"
@@ -1438,8 +1441,8 @@ msgstr "Backup restored ({} playlists, {} likes)"
 msgid "Discord hesabın 60 günden yeni; kapaklar yalnız yerel yedekte, {} gün sonra tam yedek açılır (kota: {} KB)."
 msgstr "Your Discord account is under 60 days old; covers are kept in local backups only, full cloud backup unlocks in {} days (quota: {} KB)."
 
-msgid "Bulut yedek kotası: {:.1} MB (liste kapakları dahil)."
-msgstr "Cloud backup quota: {:.1} MB (including playlist covers)."
+msgid "Bulut yedek kotası: {} MB (liste kapakları dahil)."
+msgstr "Cloud backup quota: {} MB (playlist covers included)."
 
 msgid "Paylaşılan liste"
 msgstr "Shared playlist"
