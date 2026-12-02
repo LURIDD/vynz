@@ -121,6 +121,8 @@ pub struct Settings {
     pub yt_seeded: bool,
     /// Günde bir kez anonim sürüm/OS sayacı gönder (kişisel veri veya müzik bilgisi içermez)
     pub anon_ping: bool,
+    /// İsteğe bağlı bulut girişi penceresi gösterildi/geçildi mi
+    pub login_prompt_done: bool,
 }
 
 impl Default for Settings {
@@ -170,6 +172,7 @@ impl Default for Settings {
             yt_sync_back: true,
             yt_seeded: false,
             anon_ping: true,
+            login_prompt_done: false,
         }
     }
 }

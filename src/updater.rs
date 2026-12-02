@@ -81,7 +81,9 @@ fn agent() -> ureq::Agent {
 
 /// Son sürümü sor; yeniyse ve bu platform için paket varsa döner.
 pub fn check() -> Result<Option<Update>, String> {
-    let url = std::env::var("VYNZ_UPDATE_URL").unwrap_or_else(|_| API.to_string());
+    let custom = std::env::var("VYNZ_UPDATE_URL").ok().filter(|s| !s.trim().is_empty());
+    let allow_pre = custom.is_some();
+    let url = custom.unwrap_or_else(|| API.to_string());
     let mut resp = agent()
         .get(&url)
         .header("User-Agent", "vynz-updater")
@@ -91,7 +93,7 @@ pub fn check() -> Result<Option<Update>, String> {
     let text = resp.body_mut().read_to_string().map_err(|e| e.to_string())?;
     let v: serde_json::Value = serde_json::from_str(&text).map_err(|e| e.to_string())?;
     let tag = v["tag_name"].as_str().unwrap_or("").to_string();
-    if v["prerelease"].as_bool().unwrap_or(false) || v["draft"].as_bool().unwrap_or(false) {
+    if v["draft"].as_bool().unwrap_or(false) || (!allow_pre && v["prerelease"].as_bool().unwrap_or(false)) {
         return Ok(None);
     }
     if !is_newer(&tag, current()) {

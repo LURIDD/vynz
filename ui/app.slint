@@ -542,7 +542,10 @@ export component AppWindow inherits Window {
     callback win-close();
 
     // Ayarlar
+    in-out property <bool> settings-open: false;
     in-out property <int> settings-tab: 0;
+    in-out property <bool> welcome-login-open: false;
+    callback welcome-login-dismiss();
     in-out property <int> cache-index: 2;
     in-out property <bool> prefetch-on: true;
     in-out property <bool> normalize-on: false;
@@ -1012,11 +1015,14 @@ export component AppWindow inherits Window {
         if (e.modifiers.control && (e.text == "z" || e.text == "Z") && toast-undo) { root.undo(); return accept; }
         if (e.text == Key.Escape) {
             if (news-open) { news-open = false; root.news-closed(); return accept; }
+            if (welcome-login-open) { welcome-login-open = false; root.welcome-login-dismiss(); return accept; }
+            if (yt-pl-open) { yt-pl-open = false; return accept; }
             if (create-pl-open) { create-pl-open = false; return accept; }
             if (pl-rename-open) { pl-rename-open = false; return accept; }
             if (pl-pick-open) { pl-pick-open = false; return accept; }
             if (del-pl-index >= 0) { del-pl-index = -1; return accept; }
             if (tastes-open) { tastes-open = false; tastes-step = 0; return accept; }
+            if (settings-open) { settings-open = false; return accept; }
             if (menu-open) { menu-open = false; menu-pl-open = false; return accept; }
             if (sidebar-peek) { sidebar-peek = false; return accept; }
             if (eq-pop) { eq-pop = false; return accept; }
@@ -1029,7 +1035,7 @@ export component AppWindow inherits Window {
             return accept;
         }
         if (e.text == Key.F11) { root.toggle-fullscreen(); return accept; }
-        if (search-input.has-focus || create-pl-open || pl-rename-open || pl-input-focus || pl-pick-open) { return reject; }
+        if (search-input.has-focus || create-pl-open || pl-rename-open || pl-input-focus || pl-pick-open || settings-open || welcome-login-open) { return reject; }
         if (e.text == "/") { search-input.focus(); return accept; }
         if (e.text == " ") { root.toggle-play(); return accept; }
         if (e.modifiers.alt && e.text == Key.LeftArrow) { if (sheet != "") { root.sheet-back(); } else { root.go-back(); } return accept; }
@@ -2098,520 +2104,8 @@ export component AppWindow inherits Window {
                     }
                 }
 
-                // ===== Ayarlar (kompakt & kategorize) =====
-                if view == "settings": VerticalLayout {
-                    spacing: 18px;
-                    HorizontalLayout {
-                        alignment: space-between;
-                        Text {
-                            text: @tr("Ayarlar");
-                            font-family: Theme.display; font-size: 38px; font-weight: 800; letter-spacing: -1.4px;
-                            color: Theme.text-primary;
-                        }
-                    }
-
-                    HorizontalLayout {
-                        spacing: 8px; alignment: start;
-                        PillButton { pill-height: 32px; text: @tr("Çalma & Ses"); active: settings-tab == 0; clicked => { settings-tab = 0; } }
-                        PillButton { pill-height: 32px; text: @tr("Görünüm"); active: settings-tab == 4; clicked => { settings-tab = 4; } }
-                        PillButton { pill-height: 32px; text: @tr("Zevkler"); active: settings-tab == 1; clicked => { settings-tab = 1; } }
-                        PillButton { pill-height: 32px; text: @tr("Önbellek & Ağ"); active: settings-tab == 2; clicked => { settings-tab = 2; } }
-                        PillButton { pill-height: 32px; text: @tr("Kaynaklar & Hakkında"); active: settings-tab == 3; clicked => { settings-tab = 3; } }
-                    }
-
-                    if settings-tab == 0: VerticalLayout {
-                        spacing: 10px;
-                        SettingRow {
-                            title: @tr("Liste bitince");
-                            note: @tr("Kuyruk bittiğinde çalan şarkının radyosundan (benzer şarkılar) devam et.");
-                            PillButton { pill-height: 30px; text: @tr("Radyo"); active: autoradio-on; clicked => { autoradio-on = true; root.settings-changed(); } }
-                            PillButton { pill-height: 30px; text: @tr("Dur"); active: !autoradio-on; clicked => { autoradio-on = false; root.settings-changed(); } }
-                        }
-                        SettingRow {
-                            title: @tr("Ses seviyesi dengeleme");
-                            note: @tr("Farklı şarkılar arasındaki ani ses yüksekliği farklarını yumuşatır (dynaudnorm).");
-                            PillButton { pill-height: 30px; text: @tr("Açık"); active: normalize-on; clicked => { normalize-on = true; root.settings-changed(); } }
-                            PillButton { pill-height: 30px; text: @tr("Kapalı"); active: !normalize-on; clicked => { normalize-on = false; root.settings-changed(); } }
-                        }
-                        SettingRow {
-                            title: @tr("Çapraz geçiş");
-                            note: @tr("Şarkı biterken sıradakiyle üst üste binerek yumuşakça geçer (Önceden hazırlama açık olmalı). Kapalıyken boşluksuz geçiş.");
-                            for label[i] in [@tr("Kapalı"), @tr("3 sn"), @tr("5 sn"), @tr("8 sn"), @tr("12 sn")]: PillButton {
-                                pill-height: 30px; text: label; active: crossfade-index == i;
-                                clicked => { crossfade-index = i; root.settings-changed(); }
-                            }
-                        }
-                        // Ekolayzır
-                        Rectangle {
-                            border-radius: Theme.r-md; background: Theme.surface-1;
-                            VerticalLayout {
-                                padding: 16px; spacing: 12px;
-                                HorizontalLayout {
-                                    spacing: 8px;
-                                    VerticalLayout {
-                                        horizontal-stretch: 1; spacing: 2px;
-                                        Text { text: @tr("Ekolayzır"); font-size: 13.5px; font-weight: 700; color: Theme.text-primary; }
-                                        Text { text: @tr("10 bant. Sürgüyü sürükle, çift tıkla sıfırla."); font-size: 11.5px; color: Theme.text-muted; }
-                                    }
-                                    PillButton { pill-height: 30px; text: @tr("Açık"); active: eq-on; clicked => { eq-on = true; root.settings-changed(); } }
-                                    PillButton { pill-height: 30px; text: @tr("Kapalı"); active: !eq-on; clicked => { eq-on = false; root.settings-changed(); } }
-                                }
-                                HorizontalLayout {
-                                    spacing: 6px; alignment: start;
-                                    for name[i] in [@tr("Düz"), @tr("Bas"), @tr("Tiz"), @tr("Vokal"), @tr("Rap"), @tr("Elektronik"), @tr("Akustik"), @tr("Rock"), @tr("Gece")]: PillButton {
-                                        pill-height: 28px; text: name; active: eq-preset == i;
-                                        clicked => { root.eq-pick(i); }
-                                    }
-                                    if eq-preset < 0: Text { text: @tr("Özel"); font-size: 11.5px; font-weight: 700; color: Theme.accent; vertical-alignment: center; }
-                                }
-                                HorizontalLayout {
-                                    alignment: space-around;
-                                    opacity: eq-on ? 1 : 0.45;
-                                    for g[i] in eq-gains: EqSlider {
-                                        changed grabbing => { root.eq-grab = self.grabbing; }
-                                        value: g;
-                                        label: ["32", "64", "125", "250", "500", @tr("1k"), @tr("2k"), @tr("4k"), @tr("8k"), @tr("16k")][i];
-                                        changed(v) => { root.eq-set(i, v); }
-                                    }
-                                }
-                            }
-                        }
-                        SettingRow {
-                            title: @tr("Discord'da göster");
-                            note: @tr("Çalan şarkıyı Discord profilinde \"Dinliyor\" olarak gösterir. Discord kapalıysa sessizce bekler.");
-                            PillButton { pill-height: 30px; text: @tr("Açık"); active: discord-on; clicked => { discord-on = true; root.settings-changed(); } }
-                            PillButton { pill-height: 30px; text: @tr("Kapalı"); active: !discord-on; clicked => { discord-on = false; root.settings-changed(); } }
-                        }
-                        SettingRow {
-                            title: @tr("Önceden hazırlama");
-                            note: @tr("Sıradaki ve üzerine gelinen şarkıları arka planda hazırlar (pilde/kotalıda sınırlı).");
-                            PillButton { pill-height: 30px; text: @tr("Açık"); active: prefetch-on; clicked => { prefetch-on = true; root.settings-changed(); } }
-                            PillButton { pill-height: 30px; text: @tr("Kapalı"); active: !prefetch-on; clicked => { prefetch-on = false; root.settings-changed(); } }
-                        }
-                        SettingRow {
-                            title: @tr("İleri okuma");
-                            note: @tr("Çalan şarkının ne kadar önden tamponlanacağı.");
-                            for label[i] in [@tr("30 sn"), @tr("1 dk"), @tr("2 dk"), @tr("Sınırsız")]: PillButton {
-                                pill-height: 30px; text: label; active: readahead-index == i;
-                                clicked => { readahead-index = i; root.settings-changed(); }
-                            }
-                        }
-                        if is-windows: SettingRow {
-                            title: @tr("Kapatınca tepsiye in");
-                            note: @tr("Çarpıya basınca müzik çalmaya devam eder; sistem tepsisinden geri açabilirsin.");
-                            PillButton { pill-height: 30px; text: @tr("Açık"); active: close-to-tray; clicked => { close-to-tray = true; root.settings-changed(); } }
-                            PillButton { pill-height: 30px; text: @tr("Kapalı"); active: !close-to-tray; clicked => { close-to-tray = false; root.settings-changed(); } }
-                        }
-                    }
-
-                    if settings-tab == 4: VerticalLayout {
-                        spacing: 10px;
-                        SettingRow {
-                            title: "Dil · Language";
-                            note: @tr("Arayüz dili. Sistem: bilgisayarın diline göre seçilir (desteklenmiyorsa İngilizce).");
-                            for label[i] in [@tr("Sistem"), "Türkçe", "English", "Português (BR)"]: PillButton {
-                                pill-height: 30px; text: label; active: lang-index == i;
-                                clicked => { lang-index = i; root.settings-changed(); }
-                            }
-                        }
-                        Rectangle {
-                            border-radius: Theme.r-md; background: Theme.surface-1;
-                            VerticalLayout {
-                                padding: 16px; spacing: 12px;
-                                Text { text: @tr("Vurgu rengi"); font-size: 13.5px; font-weight: 700; color: Theme.text-primary; }
-                                Text { text: @tr("Otomatik: çalan şarkının kapağından alınır. Ya da sabit bir renk seç."); font-size: 11.5px; color: Theme.text-muted; }
-                                HorizontalLayout {
-                                    spacing: 10px; alignment: start;
-                                    for c[i] in [#00000000, #A78BFA, #60A5FA, #34D399, #FB7185, #FBBF24, #F97316, #22D3EE, #E4E6EB]: Rectangle {
-                                        width: i == 0 ? 92px : 34px; height: 34px; border-radius: 17px;
-                                        background: i == 0 ? Theme.surface-2 : c;
-                                        border-width: theme-accent == i ? 2px : 1px;
-                                        border-color: theme-accent == i ? Theme.text-primary : Theme.border;
-                                        if i == 0: Text { text: @tr("Otomatik"); font-size: 12px; font-weight: 600; color: Theme.text-primary; }
-                                        if theme-accent == i && i != 0: Icon { width: 16px; height: 16px; commands: Icons.check; stroke: #0A0A0C; stroke-width: 2.4px; }
-                                        TouchArea { mouse-cursor: pointer; clicked => { theme-accent = i; root.settings-changed(); } }
-                                    }
-                                }
-                            }
-                        }
-                        Rectangle {
-                            border-radius: Theme.r-md; background: Theme.surface-1;
-                            VerticalLayout {
-                                padding: 16px; spacing: 12px;
-                                Text { text: @tr("Zemin"); font-size: 13.5px; font-weight: 700; color: Theme.text-primary; }
-                                HorizontalLayout {
-                                    spacing: 12px; alignment: start;
-                                    for name[i] in [@tr("Gece"), @tr("OLED siyah"), @tr("Lacivert"), @tr("Mor"), @tr("Grafit")]: VerticalLayout {
-                                        spacing: 6px;
-                                        Rectangle {
-                                            width: 96px; height: 60px; border-radius: Theme.r-sm;
-                                            background: [#090A0D, #000000, #0A0F1C, #0F0B16, #141518][i];
-                                            border-width: theme-backdrop == i ? 2px : 1px;
-                                            border-color: theme-backdrop == i ? Theme.accent : Theme.border;
-                                            Rectangle {
-                                                x: 10px; y: 30px; width: parent.width - 20px; height: 18px; border-radius: 6px;
-                                                background: [#13151C, #0C0C0E, #131B2D, #1B1526, #1E2025][i];
-                                            }
-                                            Rectangle { x: 10px; y: 12px; width: 36px; height: 6px; border-radius: 3px; background: Theme.accent; }
-                                            TouchArea { mouse-cursor: pointer; clicked => { theme-backdrop = i; root.settings-changed(); } }
-                                        }
-                                        Text { text: name; font-size: 12px; horizontal-alignment: center; color: theme-backdrop == i ? Theme.text-primary : Theme.text-secondary; }
-                                    }
-                                }
-                            }
-                        }
-                        Rectangle {
-                            border-radius: Theme.r-md; background: Theme.surface-1;
-                            VerticalLayout {
-                                padding: 16px; spacing: 12px;
-                                Text { text: @tr("Arka plan ışığı"); font-size: 13.5px; font-weight: 700; color: Theme.text-primary; }
-                                Text { text: @tr("Ana sayfada ve sözlerde, çalan şarkının kapak renklerinden süzülen yumuşak ışık."); font-size: 11.5px; color: Theme.text-muted; wrap: word-wrap; }
-                                HorizontalLayout {
-                                    spacing: 10px; alignment: start;
-                                    Text { text: @tr("Stil"); width: 110px; vertical-alignment: center; font-size: 12.5px; color: Theme.text-secondary; }
-                                    for item in [
-                                        { id: 0, name: @tr("Kapak") },
-                                        { id: 3, name: @tr("Sıvı kapak") },
-                                        { id: 4, name: @tr("Hale") },
-                                        { id: 1, name: @tr("Renk lekeleri") },
-                                        { id: 2, name: @tr("Sade") },
-                                    ]: VerticalLayout {
-                                        spacing: 6px;
-                                        Rectangle {
-                                            width: 96px; height: 60px; border-radius: Theme.r-sm;
-                                            clip: true;
-                                            background: Theme.canvas;
-                                            border-width: bg-style == item.id ? 2px : 1px;
-                                            border-color: bg-style == item.id ? Theme.accent : Theme.border;
-                                            if item.id == 0 || item.id == 3: CoverBg {
-                                                blur-a: blur-a; blur-b: blur-b;
-                                                has-a: blur-has-a; has-b: blur-has-b; slot-b: blur-slot-b;
-                                                has-blur: has-blur && has-now;
-                                                blur2-a: blur2-a; blur2-b: blur2-b;
-                                                has2-a: blur2-has-a; has2-b: blur2-has-b; slot2-b: blur2-slot-b;
-                                                has-blur2: has-blur2 && has-now;
-                                                liquid: item.id == 3;
-                                                lyrics: false;
-                                                c1: amb1; c2: amb2; c3: amb3;
-                                                t: 0; level: 0.72;
-                                            }
-                                            if item.id == 4: Rectangle {
-                                                width: 24px; height: 24px;
-                                                x: (parent.width - self.width) / 2;
-                                                y: (parent.height - self.height) / 2;
-                                                if has-blur2 && has-now: HaloGlow {
-                                                    blur2-a: blur2-a; blur2-b: blur2-b;
-                                                    has-a: blur2-has-a; has-b: blur2-has-b; slot-b: blur2-slot-b;
-                                                    t: 0; level: 0.85;
-                                                    spread: 2.6 * halo-spread;
-                                                    use-tint: halo-color == 1; tint: Theme.accent;
-                                                }
-                                                if !(has-blur2 && has-now): Rectangle {
-                                                    width: parent.width * 2.6; height: parent.height * 2.6;
-                                                    x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
-                                                    background: @radial-gradient(circle, amb1.with-alpha(0.75) 0%, transparent 68%);
-                                                }
-                                                Rectangle {
-                                                    width: parent.width; height: parent.height;
-                                                    border-radius: 5px; background: #ffffff26;
-                                                }
-                                            }
-                                            if item.id == 1: Ambience {
-                                                disc: fx-disc; grain: fx-grain; show-grain: false;
-                                                c1: amb1; c2: amb2; c3: amb3; d1: amb-d1; d2: amb-d2; d3: amb-d3;
-                                                t: 0; level: 0.65;
-                                            }
-                                            if item.id == 2: Rectangle {
-                                                background: @linear-gradient(180deg, amb1.with-alpha(0.36) 0%, Theme.canvas 82%);
-                                            }
-                                            TouchArea { mouse-cursor: pointer; clicked => { bg-style = item.id; root.settings-changed(); } }
-                                        }
-                                        Text { text: item.name; font-size: 12px; horizontal-alignment: center; color: bg-style == item.id ? Theme.text-primary : Theme.text-secondary; }
-                                    }
-                                }
-                                if bg-style == 4: HorizontalLayout {
-                                    spacing: 8px; alignment: start;
-                                    Text { text: @tr("Hale rengi"); width: 110px; vertical-alignment: center; font-size: 12.5px; color: Theme.text-secondary; }
-                                    PillButton { pill-height: 30px; text: @tr("Kapaktan"); active: halo-color == 0; clicked => { halo-color = 0; root.settings-changed(); } }
-                                    PillButton { pill-height: 30px; text: @tr("Vurgu rengi"); active: halo-color == 1; clicked => { halo-color = 1; root.settings-changed(); } }
-                                }
-                                if bg-style == 4: HorizontalLayout {
-                                    spacing: 8px; alignment: start;
-                                    Text { text: @tr("Yayılım"); width: 110px; vertical-alignment: center; font-size: 12.5px; color: Theme.text-secondary; }
-                                    Rectangle {
-                                        width: 220px; height: 30px;
-                                        spread-sl := Scrubber {
-                                            width: parent.width; y: (parent.height - self.height) / 2;
-                                            value: (halo-spread - 0.6) / 1.2;
-                                            live: true; wheel: true;
-                                            seek(v) => {
-                                                halo-spread = 0.6 + Math.round(v * 24) / 24 * 1.2;
-                                                if (!self.dragging) { root.settings-changed(); }
-                                            }
-                                            // sürükleme bitince kaydet (tekerlek seek içinde kaydeder)
-                                            changed dragging => { if (!self.dragging) { root.settings-changed(); } }
-                                        }
-                                    }
-                                    Text { text: Math.round(halo-spread * 100) + "%"; vertical-alignment: center; font-family: Theme.mono; font-size: 11.5px; color: Theme.text-muted; }
-                                }
-                                HorizontalLayout {
-                                    spacing: 8px; alignment: start;
-                                    Text { text: @tr("Sol çubuk"); width: 110px; vertical-alignment: center; font-size: 12.5px; color: Theme.text-secondary; }
-                                    for label[i] in [@tr("Saydam"), @tr("Yarı"), @tr("Koyu")]: PillButton {
-                                        pill-height: 30px; text: label; active: sidebar-dim == i;
-                                        clicked => { sidebar-dim = i; root.settings-changed(); }
-                                    }
-                                }
-                                HorizontalLayout {
-                                    spacing: 8px; alignment: start;
-                                    Text { text: @tr("Yoğunluk"); width: 110px; vertical-alignment: center; font-size: 12.5px; color: Theme.text-secondary; }
-                                    for name[i] in [@tr("Sade"), @tr("Orta"), @tr("Canlı")]: PillButton { pill-height: 30px; text: name; active: bg-level == i; clicked => { bg-level = i; root.settings-changed(); } }
-                                }
-                                HorizontalLayout {
-                                    spacing: 8px; alignment: start;
-                                    opacity: bg-style == 2 ? 0.4 : 1;
-                                    Text { text: @tr("Hareket"); width: 110px; vertical-alignment: center; font-size: 12.5px; color: Theme.text-secondary; }
-                                    PillButton { pill-height: 30px; text: @tr("Süzülsün"); active: bg-motion; enabled: bg-style != 2; clicked => { bg-motion = true; root.settings-changed(); } }
-                                    PillButton { pill-height: 30px; text: @tr("Durgun"); active: !bg-motion; enabled: bg-style != 2; clicked => { bg-motion = false; root.settings-changed(); } }
-                                }
-                                HorizontalLayout {
-                                    spacing: 8px; alignment: start;
-                                    Text { text: @tr("Kumlanma"); width: 110px; vertical-alignment: center; font-size: 12.5px; color: Theme.text-secondary; }
-                                    PillButton { pill-height: 30px; text: @tr("Açık"); active: bg-grain; clicked => { bg-grain = true; root.settings-changed(); } }
-                                    PillButton { pill-height: 30px; text: @tr("Kapalı"); active: !bg-grain; clicked => { bg-grain = false; root.settings-changed(); } }
-                                }
-                                if can-react: HorizontalLayout {
-                                    spacing: 8px; alignment: start;
-                                    opacity: bg-style == 2 ? 0.4 : 1;
-                                    Text { text: @tr("Müziğe tepki"); width: 110px; vertical-alignment: center; font-size: 12.5px; color: Theme.text-secondary; }
-                                    PillButton { pill-height: 30px; text: @tr("Açık"); active: bg-reactive; enabled: bg-style != 2; clicked => { bg-reactive = true; root.settings-changed(); } }
-                                    PillButton { pill-height: 30px; text: @tr("Kapalı"); active: !bg-reactive; enabled: bg-style != 2; clicked => { bg-reactive = false; root.settings-changed(); } }
-                                    Text { text: is-windows ? @tr("Baslarda ışık nabız atar") : @tr("Baslarda ışık nabız atar (cava gerekir)"); vertical-alignment: center; font-size: 11px; color: Theme.text-muted; }
-                                }
-                            }
-                        }
-                    }
-
-                    if settings-tab == 1: VerticalLayout {
-                        spacing: 10px;
-                        SettingRow {
-                            title: @tr("Müzik zevklerin");
-                            note: taste-summary + @tr(" · Yalnızca Ana Sayfa önerilerini besler; başlattığın radyoları etkilemez.");
-                            PillButton { pill-height: 32px; text: @tr("Zevkleri düzenle"); primary: true; clicked => { root.open-tastes(); } }
-                        }
-                        SettingRow {
-                            title: @tr("Öneri profilini sıfırla");
-                            note: @tr("Zevkleri, \"Bunu daha çok öner\" ve \"İlgilenmiyorum\" seçimlerini siler. Dinleme geçmişin ve beğenilerin korunur.");
-                            ConfirmPill { pill-height: 30px; text: @tr("Sıfırla"); confirm-text: @tr("Emin misin? Sıfırla"); confirmed => { root.reset-recs(false); } }
-                        }
-                        SettingRow {
-                            title: @tr("Dinleme geçmişini de temizle");
-                            note: @tr("Tamamen sıfırdan başla: öneri profiliyle birlikte dinleme geçmişi ve istatistikler silinir. Beğendiklerin korunur; 8 sn içinde geri alınabilir.");
-                            ConfirmPill { pill-height: 30px; text: @tr("Temizle"); confirm-text: @tr("Evet, hepsini sil"); confirmed => { root.reset-recs(true); } }
-                        }
-                        if hidden-artists.length > 0: Rectangle {
-                            border-radius: Theme.r-md; background: Theme.surface-1;
-                            VerticalLayout {
-                                padding: 16px; spacing: 8px;
-                                Text { text: @tr("Önerilmeyen sanatçılar ({})", hidden-artists.length); font-size: 13.5px; font-weight: 700; color: Theme.text-primary; }
-                                for name[i] in hidden-artists: HorizontalLayout {
-                                    height: 32px; spacing: 8px;
-                                    Text { text: name; vertical-alignment: center; horizontal-stretch: 1; font-size: 12.5px; color: Theme.text-secondary; overflow: elide; }
-                                    PillButton { pill-height: 26px; text: @tr("Kaldır"); clicked => { root.unhide-artist(i); } }
-                                }
-                            }
-                        }
-                        if hidden-tracks.length > 0: Rectangle {
-                            border-radius: Theme.r-md; background: Theme.surface-1;
-                            VerticalLayout {
-                                padding: 16px; spacing: 8px;
-                                Text { text: @tr("İlgilenmediğin şarkılar ({})", hidden-tracks.length); font-size: 13.5px; font-weight: 700; color: Theme.text-primary; }
-                                for label[i] in hidden-tracks: HorizontalLayout {
-                                    height: 32px; spacing: 8px;
-                                    Text { text: label; vertical-alignment: center; horizontal-stretch: 1; font-size: 12.5px; color: Theme.text-secondary; overflow: elide; }
-                                    PillButton { pill-height: 26px; text: @tr("Kaldır"); clicked => { root.unhide-track(i); } }
-                                }
-                            }
-                        }
-                    }
-
-                    if settings-tab == 2: VerticalLayout {
-                        spacing: 10px;
-                        SettingRow {
-                            title: @tr("Ses önbelleği ({})", cache-usage);
-                            note: @tr("20 sn üzeri dinlenen şarkılar diske kaydedilir; tekrar açılışta anında ve çevrimdışı çalar.");
-                            for label[i] in [@tr("Kapalı"), @tr("1 GB"), @tr("2 GB"), @tr("5 GB"), @tr("10 GB")]: PillButton {
-                                pill-height: 30px; text: label; active: cache-index == i;
-                                clicked => { cache-index = i; root.settings-changed(); }
-                            }
-                            ConfirmPill { pill-height: 30px; text: @tr("Temizle"); confirm-text: @tr("Önbelleği sil?"); confirmed => { root.clear-cache(); } }
-                        }
-                        SettingRow {
-                            title: @tr("Dinlenmeyenleri sil");
-                            note: @tr("Bu süre çalınmayan önbellek dosyaları otomatik temizlenir.");
-                            for label[i] in [@tr("14 gün"), @tr("30 gün"), @tr("90 gün"), @tr("Silme")]: PillButton {
-                                pill-height: 30px; text: label; active: keep-index == i;
-                                clicked => { keep-index = i; root.settings-changed(); }
-                            }
-                        }
-                        SettingRow {
-                            title: @tr("Arka plan indirme hızı");
-                            note: @tr("Başka programlar ağı yoğun kullanıyorsa bekler; kotalı bağlantıda indirmez.");
-                            for label[i] in [@tr("256 KB/sn"), @tr("512 KB/sn"), @tr("1 MB/sn"), @tr("Sınırsız")]: PillButton {
-                                pill-height: 30px; text: label; active: download-index == i;
-                                clicked => { download-index = i; root.settings-changed(); }
-                            }
-                        }
-                    }
-
-                    if settings-tab == 3: VerticalLayout {
-                        spacing: 10px;
-                        SettingRow {
-                            title: "Vynz " + app-version;
-                            note: @tr("Yeni sürüm çıkınca açılışta kendiliğinden indirilip kurulur, uygulama yeniden açılır.");
-                            PillButton { pill-height: 30px; text: @tr("Yenilikleri göster"); clicked => { news-open = true; } }
-                            PillButton { pill-height: 30px; text: update-checking ? @tr("Denetleniyor…") : @tr("Güncellemeleri denetle"); enabled: !update-checking; clicked => { root.check-updates(); } }
-                            PillButton { pill-height: 30px; text: @tr("Otomatik"); active: auto-update; clicked => { auto-update = true; root.settings-changed(); } }
-                            PillButton { pill-height: 30px; text: @tr("Elle"); active: !auto-update; clicked => { auto-update = false; root.settings-changed(); } }
-                        }
-                        SettingRow {
-                            title: @tr("YouTube Music hesabı");
-                            note: yt-connected
-                                ? (yt-account != "" ? @tr("Bağlı: {} · Algoritma ve listelerin hazır.", yt-account) : @tr("Bağlı · Algoritma ve listelerin hazır."))
-                                : yt-oauth-code != ""
-                                    ? @tr("Tarayıcıda google.com/device sayfasına şu kodu gir: {}", yt-oauth-code)
-                                    : @tr("Resmî OAuth ile bağlan: YouTube Music algoritmanı ve listelerini çerez kullanmadan aktar.");
-                            if !yt-connected && yt-oauth-code == "": PillButton {
-                                pill-height: 30px; primary: true;
-                                text: yt-oauth-busy ? @tr("Hazırlanıyor…") : @tr("OAuth ile bağla");
-                                enabled: !yt-oauth-busy;
-                                clicked => { root.yt-oauth-start(); }
-                            }
-                            if !yt-connected && yt-oauth-code != "": PillButton {
-                                pill-height: 30px; primary: true;
-                                text: @tr("Kodu kopyala");
-                                clicked => { root.yt-oauth-copy-code(); }
-                            }
-                            if !yt-connected && yt-oauth-code != "": PillButton {
-                                pill-height: 30px;
-                                text: @tr("İptal");
-                                clicked => { root.yt-oauth-cancel(); }
-                            }
-                            if yt-connected: PillButton {
-                                pill-height: 30px; primary: true;
-                                text: yt-pl-loading ? @tr("Çekiliyor…") : @tr("Listelerimi çek");
-                                enabled: !yt-pl-loading;
-                                clicked => { root.yt-fetch-playlists(); }
-                            }
-                            if yt-connected: PillButton {
-                                pill-height: 30px;
-                                text: @tr("YTM zevkini harmanla");
-                                clicked => { root.yt-blend-algorithm(); }
-                            }
-                            if yt-connected: PillButton {
-                                pill-height: 30px;
-                                text: @tr("Bağlantıyı kes");
-                                clicked => { root.yt-oauth-disconnect(); }
-                            }
-                        }
-                        if yt-connected: SettingRow {
-                            title: @tr("Dinlemeleri YouTube'a işle");
-                            note: @tr("Vynz'de dinlediğin şarkılar ve beğenilerin YouTube Music algoritmanı da güncel tutar.");
-                            PillButton { pill-height: 30px; text: @tr("Açık"); active: yt-sync-back; clicked => { yt-sync-back = true; root.settings-changed(); } }
-                            PillButton { pill-height: 30px; text: @tr("Kapalı"); active: !yt-sync-back; clicked => { yt-sync-back = false; root.settings-changed(); } }
-                        }
-                        SettingRow {
-                            title: @tr("Vynz bulut hesabı");
-                            note: sync-logged-in
-                                ? @tr("Giriş yapıldı: {} · Listelerin, beğenilerin ve ayarların format sonrası tek tıkla geri gelir.", sync-label)
-                                : @tr("Discord veya Google ile giriş yap: listelerini, beğenilerini ve ayarlarını bulutta yedekle, format sonrası geri yükle.");
-                            if !sync-logged-in: PillButton {
-                                pill-height: 30px; primary: true;
-                                text: @tr("Discord ile giriş");
-                                enabled: !sync-busy;
-                                clicked => { root.sync-login("discord"); }
-                            }
-                            if !sync-logged-in: PillButton {
-                                pill-height: 30px;
-                                text: @tr("Google ile giriş");
-                                enabled: !sync-busy;
-                                clicked => { root.sync-login("google"); }
-                            }
-                            if sync-logged-in: PillButton {
-                                pill-height: 30px; primary: true;
-                                text: sync-busy ? @tr("Eşitleniyor…") : @tr("Şimdi yedekle");
-                                enabled: !sync-busy;
-                                clicked => { root.sync-push(); }
-                            }
-                            if sync-logged-in: PillButton {
-                                pill-height: 30px;
-                                text: @tr("Buluttan geri yükle");
-                                enabled: !sync-busy;
-                                clicked => { root.sync-pull(); }
-                            }
-                            if sync-logged-in: PillButton {
-                                pill-height: 30px;
-                                text: @tr("Çıkış");
-                                clicked => { root.sync-logout(); }
-                            }
-                            if sync-logged-in: ConfirmPill {
-                                pill-height: 30px;
-                                text: @tr("Hesabı sil");
-                                confirm-text: @tr("Emin misin?");
-                                confirmed => { root.sync-delete(); }
-                            }
-                        }
-                        SettingRow {
-                            title: @tr("Yerel yedek dosyası");
-                            note: @tr("Listelerini, beğenilerini ve ayarlarını tek bir .json dosyasına kaydet veya dosyadan geri yükle.");
-                            PillButton { pill-height: 30px; text: @tr("Dışa aktar"); clicked => { root.backup-export(); } }
-                            PillButton { pill-height: 30px; text: @tr("İçe aktar"); clicked => { root.backup-import(); } }
-                        }
-                        SettingRow {
-                            title: @tr("Anonim kullanım sayacı");
-                            note: @tr("Günde bir kez yalnız uygulama sürümü ve işletim sistemini sayar; müzik geçmişi veya kişisel veri göndermez.");
-                            PillButton { pill-height: 30px; text: @tr("Açık"); active: anon-ping; clicked => { anon-ping = true; root.settings-changed(); } }
-                            PillButton { pill-height: 30px; text: @tr("Kapalı"); active: !anon-ping; clicked => { anon-ping = false; root.settings-changed(); } }
-                        }
-                        SettingRow {
-                            title: @tr("Çözücü ortamı");
-                            note: runtime-status;
-                            PillButton {
-                                pill-height: 30px;
-                                text: runtime-updating ? @tr("Güncelleniyor…") : @tr("yt-dlp güncelle");
-                                enabled: !runtime-updating;
-                                clicked => { root.update-runtime(); }
-                            }
-                            PillButton {
-                                pill-height: 30px; text: @tr("Kayıtları aç");
-                                clicked => { root.open-logs(); }
-                            }
-                        }
-                        Rectangle {
-                            border-radius: Theme.r-md;
-                            background: Theme.surface-1;
-                            VerticalLayout {
-                                padding: 18px; spacing: 10px;
-                                Text { text: @tr("Aktif kaynaklar"); font-size: 14px; font-weight: 700; color: Theme.text-primary; }
-                                HorizontalLayout {
-                                    spacing: 16px; alignment: start;
-                                    for name[i] in Sources.names: HorizontalLayout {
-                                        spacing: 8px; alignment: start;
-                                        Rectangle { width: 8px; height: 8px; y: 5px; border-radius: 4px; background: Sources.colors[i]; }
-                                        Text { text: name + (i < 2 ? @tr(" · çalma") : @tr(" · aktarma")); font-size: 12.5px; color: Theme.text-secondary; }
-                                    }
-                                }
-                                Text {
-                                    text: @tr("Söz kaynakları: Unison (hece zamanlı TTML) → YouTube Music → LRCLIB · Vynz v0.1.0 (MIT)");
-                                    font-size: 12px; color: Theme.text-muted; wrap: word-wrap;
-                                }
-                            }
-                        }
-                    }
-                }
-
                 // ===== Henüz yapılmayan ekranlar =====
-                if view != "home" && view != "search" && view != "settings" && view != "import" && view != "playlist" && view != "liked" && view != "downloads" && view != "lyrics" && view != "collection" && view != "browse" && view != "profile": Rectangle {
+                if view != "home" && view != "search" && view != "import" && view != "playlist" && view != "liked" && view != "downloads" && view != "lyrics" && view != "collection" && view != "browse" && view != "profile": Rectangle {
                     height: 420px;
                     VerticalLayout {
                         alignment: center; spacing: 8px;
@@ -3685,7 +3179,7 @@ export component AppWindow inherits Window {
             // Alta sabitlenmiş Profil + Ayarlar
             NavButton { icon: Icons.pip; label: @tr("Mini oynatıcı"); compact: compact; clicked => { root.mini-open(); } }
             NavButton { icon: Icons.user; label: @tr("Profil"); compact: compact; active: view == "profile"; clicked => { root.go("profile"); } }
-            NavButton { icon: Icons.settings; label: @tr("Ayarlar"); compact: compact; active: view == "settings"; clicked => { root.go("settings"); } }
+            NavButton { icon: Icons.settings; label: @tr("Ayarlar"); compact: compact; active: settings-open; clicked => { settings-open = true; sidebar-peek = false; } }
         }
     }
 
@@ -4157,6 +3651,774 @@ export component AppWindow inherits Window {
                             if (view == "playlist" && current-playlist == del-pl-index) { view = "home"; }
                             root.delete-playlist(del-pl-index);
                             del-pl-index = -1;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // ---------- Ayarlar (Discord tarzı tam kaplama pencere) ----------
+    if settings-open: Rectangle {
+        x: 0; y: 0; width: root.width; height: root.height;
+        background: #000000a8;
+        TouchArea { clicked => { settings-open = false; } }
+        Rectangle {
+            width: Math.min(1020px, root.width - 44px);
+            height: Math.min(720px, root.height - 44px);
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            border-radius: Theme.r-lg;
+            background: Theme.floating;
+            border-width: 1px;
+            border-color: Theme.border;
+            drop-shadow-blur: 44px;
+            drop-shadow-offset-y: 16px;
+            drop-shadow-color: #000000c0;
+            TouchArea { }
+
+            HorizontalLayout {
+                // Sol kategori şeridi
+                Rectangle {
+                    width: root.width < 820px ? 176px : 224px;
+                    background: Theme.drawer;
+                    border-top-left-radius: Theme.r-lg;
+                    border-bottom-left-radius: Theme.r-lg;
+                    VerticalLayout {
+                        padding: 18px;
+                        padding-top: 22px;
+                        spacing: 4px;
+                        Text {
+                            text: @tr("AYARLAR");
+                            font-size: 11px; font-weight: 800; letter-spacing: 1.1px;
+                            color: Theme.text-muted;
+                        }
+                        Rectangle { height: 6px; }
+                        for cat in [
+                            { id: 0, label: @tr("Hesap & Yedek") },
+                            { id: 1, label: @tr("Bağlantılar") },
+                            { id: 2, label: @tr("Çalma & Ses") },
+                            { id: 3, label: @tr("Görünüm") },
+                            { id: 4, label: @tr("Sözler") },
+                            { id: 5, label: @tr("Zevkler") },
+                            { id: 6, label: @tr("Önbellek & Ağ") },
+                            { id: 7, label: @tr("Hakkında") },
+                        ]: Rectangle {
+                            height: 36px;
+                            border-radius: Theme.r-sm;
+                            background: settings-tab == cat.id
+                                ? Theme.accent.with-alpha(0.18)
+                                : scat-ta.has-hover ? Theme.surface-1 : transparent;
+                            scat-ta := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { settings-tab = cat.id; }
+                            }
+                            HorizontalLayout {
+                                padding-left: 12px; padding-right: 12px; spacing: 10px;
+                                Rectangle {
+                                    width: 3px; height: 16px; y: 10px; border-radius: 2px;
+                                    background: settings-tab == cat.id ? Theme.accent : transparent;
+                                }
+                                Text {
+                                    text: cat.label;
+                                    font-size: 13.5px;
+                                    font-weight: settings-tab == cat.id ? 700 : 500;
+                                    color: settings-tab == cat.id ? Theme.text-primary : Theme.text-secondary;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                }
+                            }
+                        }
+                        Rectangle { vertical-stretch: 1; }
+                        Rectangle { height: 1px; background: Theme.border; }
+                        Text {
+                            text: "Vynz " + app-version;
+                            font-family: Theme.mono; font-size: 11px; color: Theme.text-muted;
+                        }
+                    }
+                }
+
+                // İnce ayırıcı çizgi
+                Rectangle { width: 1px; background: Theme.border; }
+
+                // Sağ içerik alanı
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    // Üst başlık + Discord tarzı kapatma (✕ + ESC)
+                    HorizontalLayout {
+                        height: 76px;
+                        padding-left: 28px; padding-right: 22px; padding-top: 16px; padding-bottom: 12px;
+                        alignment: space-between;
+                        Text {
+                            text: [
+                                @tr("Hesap & Yedek"),
+                                @tr("Bağlantılar"),
+                                @tr("Çalma & Ses"),
+                                @tr("Görünüm"),
+                                @tr("Sözler"),
+                                @tr("Zevkler"),
+                                @tr("Önbellek & Ağ"),
+                                @tr("Hakkında"),
+                            ][Math.clamp(settings-tab, 0, 7)];
+                            font-family: Theme.display; font-size: 24px; font-weight: 800; letter-spacing: -0.6px;
+                            color: Theme.text-primary;
+                            vertical-alignment: center;
+                        }
+                        VerticalLayout {
+                            spacing: 2px; alignment: center;
+                            Rectangle {
+                                width: 34px; height: 34px; border-radius: 17px;
+                                background: sclose-ta.has-hover ? Theme.surface-2 : Theme.surface-1;
+                                border-width: 1px; border-color: Theme.border;
+                                sclose-ta := TouchArea { mouse-cursor: pointer; clicked => { settings-open = false; } }
+                                Icon { width: 14px; height: 14px; commands: Icons.x; stroke: Theme.text-primary; stroke-width: 2px; }
+                            }
+                            Text {
+                                text: "ESC";
+                                font-family: Theme.mono; font-size: 9.5px; font-weight: 700;
+                                color: Theme.text-muted; horizontal-alignment: center;
+                            }
+                        }
+                    }
+                    Rectangle { height: 1px; background: Theme.border; }
+
+                    Flickable {
+                        vertical-stretch: 1;
+                        content-height: settings-body.preferred-height;
+                        settings-body := VerticalLayout {
+                            width: parent.width;
+                            height: self.preferred-height;
+                            padding: 24px; padding-left: 28px; padding-right: 28px;
+                            spacing: 12px;
+
+                            // 0: Hesap & Yedek
+                            if settings-tab == 0: VerticalLayout {
+                                spacing: 10px;
+                                SettingRow {
+                                    title: @tr("Vynz bulut hesabı");
+                                    note: sync-logged-in
+                                        ? @tr("Giriş yapıldı: {} · Listelerin, kapakların, beğenilerin ve ayarların format sonrası tek tıkla geri gelir.", sync-label)
+                                        : @tr("Discord veya Google ile giriş yap: listelerini, kapaklarını, beğenilerini ve ayarlarını bulutta yedekle, format sonrası geri yükle.");
+                                    if !sync-logged-in: PillButton {
+                                        pill-height: 30px; primary: true;
+                                        text: @tr("Discord ile giriş");
+                                        enabled: !sync-busy;
+                                        clicked => { root.sync-login("discord"); }
+                                    }
+                                    // Not: Google OAuth şu an Testing modunda (100 test kullanıcısı sınırı); doğrulama sonrası herkese açılır.
+                                    if !sync-logged-in: PillButton {
+                                        pill-height: 30px;
+                                        text: @tr("Google ile giriş");
+                                        enabled: !sync-busy;
+                                        clicked => { root.sync-login("google"); }
+                                    }
+                                    if sync-logged-in: PillButton {
+                                        pill-height: 30px; primary: true;
+                                        text: sync-busy ? @tr("Eşitleniyor…") : @tr("Şimdi yedekle");
+                                        enabled: !sync-busy;
+                                        clicked => { root.sync-push(); }
+                                    }
+                                    if sync-logged-in: PillButton {
+                                        pill-height: 30px;
+                                        text: @tr("Buluttan geri yükle");
+                                        enabled: !sync-busy;
+                                        clicked => { root.sync-pull(); }
+                                    }
+                                    if sync-logged-in: PillButton {
+                                        pill-height: 30px;
+                                        text: @tr("Çıkış");
+                                        clicked => { root.sync-logout(); }
+                                    }
+                                    if sync-logged-in: ConfirmPill {
+                                        pill-height: 30px;
+                                        text: @tr("Hesabı sil");
+                                        confirm-text: @tr("Emin misin?");
+                                        confirmed => { root.sync-delete(); }
+                                    }
+                                }
+                                SettingRow {
+                                    title: @tr("Yerel yedek dosyası");
+                                    note: @tr("Listelerini, kapaklarını, beğenilerini ve ayarlarını tek bir .json dosyasına kaydet veya dosyadan geri yükle.");
+                                    PillButton { pill-height: 30px; text: @tr("Dışa aktar"); clicked => { root.backup-export(); } }
+                                    PillButton { pill-height: 30px; text: @tr("İçe aktar"); clicked => { root.backup-import(); } }
+                                }
+                                SettingRow {
+                                    title: @tr("Anonim kullanım sayacı");
+                                    note: @tr("Günde bir kez yalnız uygulama sürümü ve işletim sistemini sayar; müzik geçmişi veya kişisel veri göndermez.");
+                                    PillButton { pill-height: 30px; text: @tr("Açık"); active: anon-ping; clicked => { anon-ping = true; root.settings-changed(); } }
+                                    PillButton { pill-height: 30px; text: @tr("Kapalı"); active: !anon-ping; clicked => { anon-ping = false; root.settings-changed(); } }
+                                }
+                            }
+
+                            // 1: Bağlantılar
+                            if settings-tab == 1: VerticalLayout {
+                                spacing: 10px;
+                                SettingRow {
+                                    title: @tr("YouTube Music hesabı");
+                                    note: yt-connected
+                                        ? (yt-account != "" ? @tr("Bağlı: {} · Algoritma ve listelerin hazır.", yt-account) : @tr("Bağlı · Algoritma ve listelerin hazır."))
+                                        : yt-oauth-code != ""
+                                            ? @tr("Tarayıcıda google.com/device sayfasına şu kodu gir: {}", yt-oauth-code)
+                                            : @tr("Resmî OAuth ile bağlan: YouTube Music algoritmanı ve listelerini çerez kullanmadan aktar.");
+                                    if !yt-connected && yt-oauth-code == "": PillButton {
+                                        pill-height: 30px; primary: true;
+                                        text: yt-oauth-busy ? @tr("Hazırlanıyor…") : @tr("OAuth ile bağla");
+                                        enabled: !yt-oauth-busy;
+                                        clicked => { root.yt-oauth-start(); }
+                                    }
+                                    if !yt-connected && yt-oauth-code != "": PillButton {
+                                        pill-height: 30px; primary: true;
+                                        text: @tr("Kodu kopyala");
+                                        clicked => { root.yt-oauth-copy-code(); }
+                                    }
+                                    if !yt-connected && yt-oauth-code != "": PillButton {
+                                        pill-height: 30px;
+                                        text: @tr("İptal");
+                                        clicked => { root.yt-oauth-cancel(); }
+                                    }
+                                    if yt-connected: PillButton {
+                                        pill-height: 30px; primary: true;
+                                        text: yt-pl-loading ? @tr("Çekiliyor…") : @tr("Listelerimi çek");
+                                        enabled: !yt-pl-loading;
+                                        clicked => { root.yt-fetch-playlists(); }
+                                    }
+                                    if yt-connected: PillButton {
+                                        pill-height: 30px;
+                                        text: @tr("YTM zevkini harmanla");
+                                        clicked => { root.yt-blend-algorithm(); }
+                                    }
+                                    if yt-connected: PillButton {
+                                        pill-height: 30px;
+                                        text: @tr("Bağlantıyı kes");
+                                        clicked => { root.yt-oauth-disconnect(); }
+                                    }
+                                }
+                                if yt-connected: SettingRow {
+                                    title: @tr("Dinlemeleri YouTube'a işle");
+                                    note: @tr("Vynz'de dinlediğin şarkılar ve beğenilerin YouTube Music algoritmanı da güncel tutar.");
+                                    PillButton { pill-height: 30px; text: @tr("Açık"); active: yt-sync-back; clicked => { yt-sync-back = true; root.settings-changed(); } }
+                                    PillButton { pill-height: 30px; text: @tr("Kapalı"); active: !yt-sync-back; clicked => { yt-sync-back = false; root.settings-changed(); } }
+                                }
+                                SettingRow {
+                                    title: @tr("Discord'da göster");
+                                    note: @tr("Çalan şarkıyı Discord profilinde \"Dinliyor\" olarak gösterir. Discord kapalıysa sessizce bekler.");
+                                    PillButton { pill-height: 30px; text: @tr("Açık"); active: discord-on; clicked => { discord-on = true; root.settings-changed(); } }
+                                    PillButton { pill-height: 30px; text: @tr("Kapalı"); active: !discord-on; clicked => { discord-on = false; root.settings-changed(); } }
+                                }
+                            }
+
+                            // 2: Çalma & Ses
+                            if settings-tab == 2: VerticalLayout {
+                                spacing: 10px;
+                                SettingRow {
+                                    title: @tr("Liste bitince");
+                                    note: @tr("Kuyruk bittiğinde çalan şarkının radyosundan (benzer şarkılar) devam et.");
+                                    PillButton { pill-height: 30px; text: @tr("Radyo"); active: autoradio-on; clicked => { autoradio-on = true; root.settings-changed(); } }
+                                    PillButton { pill-height: 30px; text: @tr("Dur"); active: !autoradio-on; clicked => { autoradio-on = false; root.settings-changed(); } }
+                                }
+                                SettingRow {
+                                    title: @tr("Ses seviyesi dengeleme");
+                                    note: @tr("Farklı şarkılar arasındaki ani ses yüksekliği farklarını yumuşatır (dynaudnorm).");
+                                    PillButton { pill-height: 30px; text: @tr("Açık"); active: normalize-on; clicked => { normalize-on = true; root.settings-changed(); } }
+                                    PillButton { pill-height: 30px; text: @tr("Kapalı"); active: !normalize-on; clicked => { normalize-on = false; root.settings-changed(); } }
+                                }
+                                SettingRow {
+                                    title: @tr("Çapraz geçiş");
+                                    note: @tr("Şarkı biterken sıradakiyle üst üste binerek yumuşakça geçer (Önceden hazırlama açık olmalı). Kapalıyken boşluksuz geçiş.");
+                                    for label[i] in [@tr("Kapalı"), @tr("3 sn"), @tr("5 sn"), @tr("8 sn"), @tr("12 sn")]: PillButton {
+                                        pill-height: 30px; text: label; active: crossfade-index == i;
+                                        clicked => { crossfade-index = i; root.settings-changed(); }
+                                    }
+                                }
+                                // Ekolayzır
+                                Rectangle {
+                                    border-radius: Theme.r-md; background: Theme.surface-1;
+                                    VerticalLayout {
+                                        padding: 16px; spacing: 12px;
+                                        HorizontalLayout {
+                                            spacing: 8px;
+                                            VerticalLayout {
+                                                horizontal-stretch: 1; spacing: 2px;
+                                                Text { text: @tr("Ekolayzır"); font-size: 13.5px; font-weight: 700; color: Theme.text-primary; }
+                                                Text { text: @tr("10 bant. Sürgüyü sürükle, çift tıkla sıfırla."); font-size: 11.5px; color: Theme.text-muted; }
+                                            }
+                                            PillButton { pill-height: 30px; text: @tr("Açık"); active: eq-on; clicked => { eq-on = true; root.settings-changed(); } }
+                                            PillButton { pill-height: 30px; text: @tr("Kapalı"); active: !eq-on; clicked => { eq-on = false; root.settings-changed(); } }
+                                        }
+                                        HorizontalLayout {
+                                            spacing: 6px; alignment: start;
+                                            for name[i] in [@tr("Düz"), @tr("Bas"), @tr("Tiz"), @tr("Vokal"), @tr("Rap"), @tr("Elektronik"), @tr("Akustik"), @tr("Rock"), @tr("Gece")]: PillButton {
+                                                pill-height: 28px; text: name; active: eq-preset == i;
+                                                clicked => { root.eq-pick(i); }
+                                            }
+                                            if eq-preset < 0: Text { text: @tr("Özel"); font-size: 11.5px; font-weight: 700; color: Theme.accent; vertical-alignment: center; }
+                                        }
+                                        HorizontalLayout {
+                                            alignment: space-around;
+                                            for g[i] in eq-gains: EqSlider {
+                                                changed grabbing => { root.eq-grab = self.grabbing; }
+                                                value: g;
+                                                label: ["32", "64", "125", "250", "500", @tr("1k"), @tr("2k"), @tr("4k"), @tr("8k"), @tr("16k")][i];
+                                                changed(v) => { root.eq-set(i, v); }
+                                            }
+                                        }
+                                    }
+                                }
+                                SettingRow {
+                                    title: @tr("Önceden hazırlama");
+                                    note: @tr("Sıradaki ve üzerine gelinen şarkıları arka planda hazırlar (pilde/kotalıda sınırlı).");
+                                    PillButton { pill-height: 30px; text: @tr("Açık"); active: prefetch-on; clicked => { prefetch-on = true; root.settings-changed(); } }
+                                    PillButton { pill-height: 30px; text: @tr("Kapalı"); active: !prefetch-on; clicked => { prefetch-on = false; root.settings-changed(); } }
+                                }
+                                SettingRow {
+                                    title: @tr("İleri okuma");
+                                    note: @tr("Çalan şarkının ne kadar önden tamponlanacağı.");
+                                    for label[i] in [@tr("30 sn"), @tr("1 dk"), @tr("2 dk"), @tr("Sınırsız")]: PillButton {
+                                        pill-height: 30px; text: label; active: readahead-index == i;
+                                        clicked => { readahead-index = i; root.settings-changed(); }
+                                    }
+                                }
+                                if is-windows: SettingRow {
+                                    title: @tr("Kapatınca tepsiye in");
+                                    note: @tr("Çarpıya basınca müzik çalmaya devam eder; sistem tepsisinden geri açabilirsin.");
+                                    PillButton { pill-height: 30px; text: @tr("Açık"); active: close-to-tray; clicked => { close-to-tray = true; root.settings-changed(); } }
+                                    PillButton { pill-height: 30px; text: @tr("Kapalı"); active: !close-to-tray; clicked => { close-to-tray = false; root.settings-changed(); } }
+                                }
+                            }
+
+                            // 3: Görünüm
+                            if settings-tab == 3: VerticalLayout {
+                                spacing: 10px;
+                                SettingRow {
+                                    title: "Dil · Language";
+                                    note: @tr("Arayüz dili. Sistem: bilgisayarın diline göre seçilir (desteklenmiyorsa İngilizce).");
+                                    for label[i] in [@tr("Sistem"), "Türkçe", "English", "Português (BR)"]: PillButton {
+                                        pill-height: 30px; text: label; active: lang-index == i;
+                                        clicked => { lang-index = i; root.settings-changed(); }
+                                    }
+                                }
+                                Rectangle {
+                                    border-radius: Theme.r-md; background: Theme.surface-1;
+                                    VerticalLayout {
+                                        padding: 16px; spacing: 12px;
+                                        Text { text: @tr("Vurgu rengi"); font-size: 13.5px; font-weight: 700; color: Theme.text-primary; }
+                                        Text { text: @tr("Otomatik: çalan şarkının kapağından alınır. Ya da sabit bir renk seç."); font-size: 11.5px; color: Theme.text-muted; }
+                                        HorizontalLayout {
+                                            spacing: 10px; alignment: start;
+                                            for c[i] in [#00000000, #A78BFA, #60A5FA, #34D399, #FB7185, #FBBF24, #F97316, #22D3EE, #E4E6EB]: Rectangle {
+                                                width: i == 0 ? 92px : 34px; height: 34px; border-radius: 17px;
+                                                background: i == 0 ? Theme.surface-2 : c;
+                                                border-width: theme-accent == i ? 2px : 1px;
+                                                border-color: theme-accent == i ? Theme.text-primary : Theme.border;
+                                                if i == 0: Text { text: @tr("Otomatik"); font-size: 12px; font-weight: 600; color: Theme.text-primary; }
+                                                if theme-accent == i && i != 0: Icon { width: 16px; height: 16px; commands: Icons.check; stroke: #0A0A0C; stroke-width: 2.4px; }
+                                                TouchArea { mouse-cursor: pointer; clicked => { theme-accent = i; root.settings-changed(); } }
+                                            }
+                                        }
+                                    }
+                                }
+                                Rectangle {
+                                    border-radius: Theme.r-md; background: Theme.surface-1;
+                                    VerticalLayout {
+                                        padding: 16px; spacing: 12px;
+                                        Text { text: @tr("Zemin"); font-size: 13.5px; font-weight: 700; color: Theme.text-primary; }
+                                        HorizontalLayout {
+                                            spacing: 12px; alignment: start;
+                                            for name[i] in [@tr("Gece"), @tr("OLED siyah"), @tr("Lacivert"), @tr("Mor"), @tr("Grafit")]: VerticalLayout {
+                                                spacing: 6px;
+                                                Rectangle {
+                                                    width: 96px; height: 60px; border-radius: Theme.r-sm;
+                                                    background: [#090A0D, #000000, #0A0F1C, #0F0B16, #141518][i];
+                                                    border-width: theme-backdrop == i ? 2px : 1px;
+                                                    border-color: theme-backdrop == i ? Theme.accent : Theme.border;
+                                                    Rectangle {
+                                                        x: 10px; y: 30px; width: parent.width - 20px; height: 18px; border-radius: 6px;
+                                                        background: [#13151C, #0C0C0E, #131B2D, #1B1526, #1E2025][i];
+                                                    }
+                                                    Rectangle { x: 10px; y: 12px; width: 36px; height: 6px; border-radius: 3px; background: Theme.accent; }
+                                                    TouchArea { mouse-cursor: pointer; clicked => { theme-backdrop = i; root.settings-changed(); } }
+                                                }
+                                                Text { text: name; font-size: 12px; horizontal-alignment: center; color: theme-backdrop == i ? Theme.text-primary : Theme.text-secondary; }
+                                            }
+                                        }
+                                    }
+                                }
+                                Rectangle {
+                                    border-radius: Theme.r-md; background: Theme.surface-1;
+                                    VerticalLayout {
+                                        padding: 16px; spacing: 12px;
+                                        Text { text: @tr("Arka plan ışığı"); font-size: 13.5px; font-weight: 700; color: Theme.text-primary; }
+                                        Text { text: @tr("Ana sayfada ve sözlerde, çalan şarkının kapak renklerinden süzülen yumuşak ışık."); font-size: 11.5px; color: Theme.text-muted; wrap: word-wrap; }
+                                        HorizontalLayout {
+                                            spacing: 10px; alignment: start;
+                                            Text { text: @tr("Stil"); width: 110px; vertical-alignment: center; font-size: 12.5px; color: Theme.text-secondary; }
+                                            for item in [
+                                                { id: 0, name: @tr("Kapak") },
+                                                { id: 3, name: @tr("Sıvı kapak") },
+                                                { id: 4, name: @tr("Hale") },
+                                                { id: 1, name: @tr("Renk lekeleri") },
+                                                { id: 2, name: @tr("Sade") },
+                                            ]: VerticalLayout {
+                                                spacing: 6px;
+                                                Rectangle {
+                                                    width: 96px; height: 60px; border-radius: Theme.r-sm;
+                                                    clip: true;
+                                                    background: Theme.canvas;
+                                                    border-width: bg-style == item.id ? 2px : 1px;
+                                                    border-color: bg-style == item.id ? Theme.accent : Theme.border;
+                                                    if item.id == 0 || item.id == 3: CoverBg {
+                                                        blur-a: blur-a; blur-b: blur-b;
+                                                        has-a: blur-has-a; has-b: blur-has-b; slot-b: blur-slot-b;
+                                                        has-blur: has-blur && has-now;
+                                                        blur2-a: blur2-a; blur2-b: blur2-b;
+                                                        has2-a: blur2-has-a; has2-b: blur2-has-b; slot2-b: blur2-slot-b;
+                                                        has-blur2: has-blur2 && has-now;
+                                                        liquid: item.id == 3;
+                                                        lyrics: false;
+                                                        c1: amb1; c2: amb2; c3: amb3;
+                                                        t: 0; level: 0.72;
+                                                    }
+                                                    if item.id == 4: Rectangle {
+                                                        width: 24px; height: 24px;
+                                                        x: (parent.width - self.width) / 2;
+                                                        y: (parent.height - self.height) / 2;
+                                                        if has-blur2 && has-now: HaloGlow {
+                                                            blur2-a: blur2-a; blur2-b: blur2-b;
+                                                            has-a: blur2-has-a; has-b: blur2-has-b; slot-b: blur2-slot-b;
+                                                            t: 0; level: 0.85;
+                                                            spread: 2.6 * halo-spread;
+                                                            use-tint: halo-color == 1; tint: Theme.accent;
+                                                        }
+                                                        if !(has-blur2 && has-now): Rectangle {
+                                                            width: parent.width * 2.6; height: parent.height * 2.6;
+                                                            x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+                                                            background: @radial-gradient(circle, amb1.with-alpha(0.75) 0%, transparent 68%);
+                                                        }
+                                                        Rectangle {
+                                                            width: parent.width; height: parent.height;
+                                                            border-radius: 5px; background: #ffffff26;
+                                                        }
+                                                    }
+                                                    if item.id == 1: Ambience {
+                                                        disc: fx-disc; grain: fx-grain; show-grain: false;
+                                                        c1: amb1; c2: amb2; c3: amb3; d1: amb-d1; d2: amb-d2; d3: amb-d3;
+                                                        t: 0; level: 0.65;
+                                                    }
+                                                    if item.id == 2: Rectangle {
+                                                        background: @linear-gradient(180deg, amb1.with-alpha(0.36) 0%, Theme.canvas 82%);
+                                                    }
+                                                    TouchArea { mouse-cursor: pointer; clicked => { bg-style = item.id; root.settings-changed(); } }
+                                                }
+                                                Text { text: item.name; font-size: 12px; horizontal-alignment: center; color: bg-style == item.id ? Theme.text-primary : Theme.text-secondary; }
+                                            }
+                                        }
+                                        if bg-style == 4: HorizontalLayout {
+                                            spacing: 8px; alignment: start;
+                                            Text { text: @tr("Hale rengi"); width: 110px; vertical-alignment: center; font-size: 12.5px; color: Theme.text-secondary; }
+                                            PillButton { pill-height: 30px; text: @tr("Kapaktan"); active: halo-color == 0; clicked => { halo-color = 0; root.settings-changed(); } }
+                                            PillButton { pill-height: 30px; text: @tr("Vurgu rengi"); active: halo-color == 1; clicked => { halo-color = 1; root.settings-changed(); } }
+                                        }
+                                        if bg-style == 4: HorizontalLayout {
+                                            spacing: 8px; alignment: start;
+                                            Text { text: @tr("Yayılım"); width: 110px; vertical-alignment: center; font-size: 12.5px; color: Theme.text-secondary; }
+                                            Rectangle {
+                                                width: 220px; height: 30px;
+                                                spread-sl := Scrubber {
+                                                    width: parent.width; y: (parent.height - self.height) / 2;
+                                                    value: (halo-spread - 0.6) / 1.2;
+                                                    live: true; wheel: true;
+                                                    seek(v) => {
+                                                        halo-spread = 0.6 + Math.round(v * 24) / 24 * 1.2;
+                                                        if (!self.dragging) { root.settings-changed(); }
+                                                    }
+                                                    changed dragging => { if (!self.dragging) { root.settings-changed(); } }
+                                                }
+                                            }
+                                            Text { text: Math.round(halo-spread * 100) + "%"; vertical-alignment: center; font-family: Theme.mono; font-size: 11.5px; color: Theme.text-muted; }
+                                        }
+                                        HorizontalLayout {
+                                            spacing: 8px; alignment: start;
+                                            Text { text: @tr("Sol çubuk"); width: 110px; vertical-alignment: center; font-size: 12.5px; color: Theme.text-secondary; }
+                                            for label[i] in [@tr("Saydam"), @tr("Yarı"), @tr("Koyu")]: PillButton {
+                                                pill-height: 30px; text: label; active: sidebar-dim == i;
+                                                clicked => { sidebar-dim = i; root.settings-changed(); }
+                                            }
+                                        }
+                                        HorizontalLayout {
+                                            spacing: 8px; alignment: start;
+                                            Text { text: @tr("Yoğunluk"); width: 110px; vertical-alignment: center; font-size: 12.5px; color: Theme.text-secondary; }
+                                            for name[i] in [@tr("Sade"), @tr("Orta"), @tr("Canlı")]: PillButton { pill-height: 30px; text: name; active: bg-level == i; clicked => { bg-level = i; root.settings-changed(); } }
+                                        }
+                                        HorizontalLayout {
+                                            spacing: 8px; alignment: start;
+                                            Text { text: @tr("Hareket"); width: 110px; vertical-alignment: center; font-size: 12.5px; color: Theme.text-secondary; }
+                                            PillButton { pill-height: 30px; text: @tr("Süzülsün"); active: bg-motion; enabled: bg-style != 2; clicked => { bg-motion = true; root.settings-changed(); } }
+                                            PillButton { pill-height: 30px; text: @tr("Durgun"); active: !bg-motion; enabled: bg-style != 2; clicked => { bg-motion = false; root.settings-changed(); } }
+                                        }
+                                        HorizontalLayout {
+                                            spacing: 8px; alignment: start;
+                                            Text { text: @tr("Kumlanma"); width: 110px; vertical-alignment: center; font-size: 12.5px; color: Theme.text-secondary; }
+                                            PillButton { pill-height: 30px; text: @tr("Açık"); active: bg-grain; clicked => { bg-grain = true; root.settings-changed(); } }
+                                            PillButton { pill-height: 30px; text: @tr("Kapalı"); active: !bg-grain; clicked => { bg-grain = false; root.settings-changed(); } }
+                                        }
+                                        if can-react: HorizontalLayout {
+                                            spacing: 8px; alignment: start;
+                                            Text { text: @tr("Müziğe tepki"); width: 110px; vertical-alignment: center; font-size: 12.5px; color: Theme.text-secondary; }
+                                            PillButton { pill-height: 30px; text: @tr("Açık"); active: bg-reactive; enabled: bg-style != 2; clicked => { bg-reactive = true; root.settings-changed(); } }
+                                            PillButton { pill-height: 30px; text: @tr("Kapalı"); active: !bg-reactive; enabled: bg-style != 2; clicked => { bg-reactive = false; root.settings-changed(); } }
+                                            Text { text: is-windows ? @tr("Baslarda ışık nabız atar") : @tr("Baslarda ışık nabız atar (cava gerekir)"); vertical-alignment: center; font-size: 11px; color: Theme.text-muted; }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // 4: Sözler
+                            if settings-tab == 4: VerticalLayout {
+                                spacing: 10px;
+                                SettingRow {
+                                    title: @tr("Yazı stili");
+                                    note: @tr("Şarkı sözü ekranındaki yazı tipi ve görünüm.");
+                                    for name[i] in [@tr("Modern"), @tr("Klasik"), @tr("Sade")]: PillButton {
+                                        pill-height: 30px; text: name; active: lyrics-style == i;
+                                        clicked => { lyrics-style = i; root.lyrics-style-changed(); }
+                                    }
+                                }
+                                SettingRow {
+                                    title: @tr("Boyut");
+                                    note: @tr("Söz satırlarının punto boyutu.");
+                                    for name[i] in [@tr("Küçük"), @tr("Orta"), @tr("Büyük")]: PillButton {
+                                        pill-height: 30px; text: name; active: lyrics-size == i;
+                                        clicked => { lyrics-size = i; root.lyrics-style-changed(); }
+                                    }
+                                }
+                                SettingRow {
+                                    title: @tr("Satır aralığı");
+                                    note: @tr("Söz satırları arasındaki dikey boşluk.");
+                                    for name[i] in [@tr("Sıkı"), @tr("Normal"), @tr("Geniş")]: PillButton {
+                                        pill-height: 30px; text: name; active: lyrics-spacing == i;
+                                        clicked => { lyrics-spacing = i; root.lyrics-style-changed(); }
+                                    }
+                                }
+                                SettingRow {
+                                    title: @tr("Hizalama");
+                                    note: @tr("Söz satırlarının yatay yerleşimi.");
+                                    PillButton { pill-height: 30px; text: @tr("Sola"); active: lyrics-align == 0; clicked => { lyrics-align = 0; root.lyrics-style-changed(); } }
+                                    PillButton { pill-height: 30px; text: @tr("Ortaya"); active: lyrics-align == 1; clicked => { lyrics-align = 1; root.lyrics-style-changed(); } }
+                                }
+                                SettingRow {
+                                    title: @tr("Çeviri");
+                                    note: @tr("Yabancı dildeki şarkı sözlerinin altına isteğe bağlı çeviri satırı ekler.");
+                                    for name[i] in [@tr("Kapalı"), @tr("Türkçe"), @tr("English")]: PillButton {
+                                        pill-height: 30px; text: name; active: lyrics-translate == i;
+                                        clicked => { lyrics-translate = i; root.lyrics-style-changed(); }
+                                    }
+                                }
+                                SettingRow {
+                                    title: @tr("Söz zemini");
+                                    note: @tr("Söz ekranında kapak arka planının hareketi.");
+                                    PillButton { pill-height: 30px; text: @tr("Hareketli"); active: lyrics-motion; clicked => { lyrics-motion = true; root.lyrics-style-changed(); } }
+                                    PillButton { pill-height: 30px; text: @tr("Durgun"); active: !lyrics-motion; clicked => { lyrics-motion = false; root.lyrics-style-changed(); } }
+                                }
+                            }
+
+                            // 5: Zevkler
+                            if settings-tab == 5: VerticalLayout {
+                                spacing: 10px;
+                                SettingRow {
+                                    title: @tr("Müzik zevklerin");
+                                    note: taste-summary + @tr(" · Yalnızca Ana Sayfa önerilerini besler; başlattığın radyoları etkilemez.");
+                                    PillButton { pill-height: 32px; text: @tr("Zevkleri düzenle"); primary: true; clicked => { settings-open = false; root.open-tastes(); } }
+                                }
+                                SettingRow {
+                                    title: @tr("Öneri profilini sıfırla");
+                                    note: @tr("Zevkleri, \"Bunu daha çok öner\" ve \"İlgilenmiyorum\" seçimlerini siler. Dinleme geçmişin ve beğenilerin korunur.");
+                                    ConfirmPill { pill-height: 30px; text: @tr("Sıfırla"); confirm-text: @tr("Emin misin? Sıfırla"); confirmed => { root.reset-recs(false); } }
+                                }
+                                SettingRow {
+                                    title: @tr("Dinleme geçmişini de temizle");
+                                    note: @tr("Tamamen sıfırdan başla: öneri profiliyle birlikte dinleme geçmişi ve istatistikler silinir. Beğendiklerin korunur; 8 sn içinde geri alınabilir.");
+                                    ConfirmPill { pill-height: 30px; text: @tr("Temizle"); confirm-text: @tr("Evet, hepsini sil"); confirmed => { root.reset-recs(true); } }
+                                }
+                                if hidden-artists.length > 0: Rectangle {
+                                    border-radius: Theme.r-md; background: Theme.surface-1;
+                                    VerticalLayout {
+                                        padding: 16px; spacing: 8px;
+                                        Text { text: @tr("Önerilmeyen sanatçılar ({})", hidden-artists.length); font-size: 13.5px; font-weight: 700; color: Theme.text-primary; }
+                                        for name[i] in hidden-artists: HorizontalLayout {
+                                            height: 32px; spacing: 8px;
+                                            Text { text: name; vertical-alignment: center; horizontal-stretch: 1; font-size: 12.5px; color: Theme.text-secondary; overflow: elide; }
+                                            PillButton { pill-height: 26px; text: @tr("Kaldır"); clicked => { root.unhide-artist(i); } }
+                                        }
+                                    }
+                                }
+                                if hidden-tracks.length > 0: Rectangle {
+                                    border-radius: Theme.r-md; background: Theme.surface-1;
+                                    VerticalLayout {
+                                        padding: 16px; spacing: 8px;
+                                        Text { text: @tr("İlgilenmediğin şarkılar ({})", hidden-tracks.length); font-size: 13.5px; font-weight: 700; color: Theme.text-primary; }
+                                        for label[i] in hidden-tracks: HorizontalLayout {
+                                            height: 32px; spacing: 8px;
+                                            Text { text: label; vertical-alignment: center; horizontal-stretch: 1; font-size: 12.5px; color: Theme.text-secondary; overflow: elide; }
+                                            PillButton { pill-height: 26px; text: @tr("Kaldır"); clicked => { root.unhide-track(i); } }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // 6: Önbellek & Ağ
+                            if settings-tab == 6: VerticalLayout {
+                                spacing: 10px;
+                                SettingRow {
+                                    title: @tr("Ses önbelleği ({})", cache-usage);
+                                    note: @tr("20 sn üzeri dinlenen şarkılar diske kaydedilir; tekrar açılışta anında ve çevrimdışı çalar.");
+                                    for label[i] in [@tr("Kapalı"), @tr("1 GB"), @tr("2 GB"), @tr("5 GB"), @tr("10 GB")]: PillButton {
+                                        pill-height: 30px; text: label; active: cache-index == i;
+                                        clicked => { cache-index = i; root.settings-changed(); }
+                                    }
+                                    ConfirmPill { pill-height: 30px; text: @tr("Temizle"); confirm-text: @tr("Önbelleği sil?"); confirmed => { root.clear-cache(); } }
+                                }
+                                SettingRow {
+                                    title: @tr("Dinlenmeyenleri sil");
+                                    note: @tr("Bu süre çalınmayan önbellek dosyaları otomatik temizlenir.");
+                                    for label[i] in [@tr("14 gün"), @tr("30 gün"), @tr("90 gün"), @tr("Silme")]: PillButton {
+                                        pill-height: 30px; text: label; active: keep-index == i;
+                                        clicked => { keep-index = i; root.settings-changed(); }
+                                    }
+                                }
+                                SettingRow {
+                                    title: @tr("Arka plan indirme hızı");
+                                    note: @tr("Başka programlar ağı yoğun kullanıyorsa bekler; kotalı bağlantıda indirmez.");
+                                    for label[i] in [@tr("256 KB/sn"), @tr("512 KB/sn"), @tr("1 MB/sn"), @tr("Sınırsız")]: PillButton {
+                                        pill-height: 30px; text: label; active: download-index == i;
+                                        clicked => { download-index = i; root.settings-changed(); }
+                                    }
+                                }
+                            }
+
+                            // 7: Hakkında
+                            if settings-tab == 7: VerticalLayout {
+                                spacing: 10px;
+                                SettingRow {
+                                    title: "Vynz " + app-version;
+                                    note: @tr("Yeni sürüm çıkınca açılışta kendiliğinden indirilip kurulur, uygulama yeniden açılır.");
+                                    PillButton { pill-height: 30px; text: @tr("Yenilikleri göster"); clicked => { news-open = true; } }
+                                    PillButton { pill-height: 30px; text: update-checking ? @tr("Denetleniyor…") : @tr("Güncellemeleri denetle"); enabled: !update-checking; clicked => { root.check-updates(); } }
+                                    PillButton { pill-height: 30px; text: @tr("Otomatik"); active: auto-update; clicked => { auto-update = true; root.settings-changed(); } }
+                                    PillButton { pill-height: 30px; text: @tr("Elle"); active: !auto-update; clicked => { auto-update = false; root.settings-changed(); } }
+                                }
+                                SettingRow {
+                                    title: @tr("Çözücü ortamı");
+                                    note: runtime-status;
+                                    PillButton {
+                                        pill-height: 30px;
+                                        text: runtime-updating ? @tr("Güncelleniyor…") : @tr("yt-dlp güncelle");
+                                        enabled: !runtime-updating;
+                                        clicked => { root.update-runtime(); }
+                                    }
+                                    PillButton {
+                                        pill-height: 30px; text: @tr("Kayıtları aç");
+                                        clicked => { root.open-logs(); }
+                                    }
+                                }
+                                Rectangle {
+                                    border-radius: Theme.r-md;
+                                    background: Theme.surface-1;
+                                    VerticalLayout {
+                                        padding: 18px; spacing: 10px;
+                                        Text { text: @tr("Aktif kaynaklar"); font-size: 14px; font-weight: 700; color: Theme.text-primary; }
+                                        HorizontalLayout {
+                                            spacing: 16px; alignment: start;
+                                            for name[i] in Sources.names: HorizontalLayout {
+                                                spacing: 8px; alignment: start;
+                                                Rectangle { width: 8px; height: 8px; y: 5px; border-radius: 4px; background: Sources.colors[i]; }
+                                                Text { text: name + (i < 2 ? @tr(" · çalma") : @tr(" · aktarma")); font-size: 12.5px; color: Theme.text-secondary; }
+                                            }
+                                        }
+                                        Text {
+                                            text: @tr("Söz kaynakları: Unison (hece zamanlı TTML) → YouTube Music / CC → LRCLIB · Vynz v{} (MIT)", app-version);
+                                            font-size: 12px; color: Theme.text-muted; wrap: word-wrap;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // ---------- İsteğe bağlı ilk açılış bulut girişi ----------
+    if welcome-login-open: Rectangle {
+        x: 0; y: 0; width: root.width; height: root.height;
+        background: #00000099;
+        TouchArea { clicked => { welcome-login-open = false; root.welcome-login-dismiss(); } }
+        Rectangle {
+            width: Math.min(460px, root.width - 40px);
+            height: wlog-col.preferred-height;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            border-radius: Theme.r-lg;
+            background: Theme.floating;
+            border-width: 1px;
+            border-color: Theme.border;
+            drop-shadow-blur: 44px;
+            drop-shadow-offset-y: 14px;
+            drop-shadow-color: #000000c0;
+            TouchArea { }
+            wlog-col := VerticalLayout {
+                padding: 26px; spacing: 14px;
+                HorizontalLayout {
+                    spacing: 12px; alignment: start;
+                    Rectangle {
+                        width: 40px; height: 40px; border-radius: 12px;
+                        background: Theme.accent.with-alpha(0.16);
+                        Icon { width: 22px; height: 22px; commands: Icons.logo; stroke: Theme.accent; stroke-width: 2.1px; }
+                    }
+                    VerticalLayout {
+                        spacing: 2px; alignment: center;
+                        Text { text: @tr("Vynz bulut hesabı"); font-family: Theme.display; font-size: 21px; font-weight: 800; letter-spacing: -0.5px; color: Theme.text-primary; }
+                        Text { text: @tr("İsteğe bağlı · Format sonrası verilerini kaybetme"); font-size: 12px; color: Theme.text-muted; }
+                    }
+                }
+                Text {
+                    text: @tr("Discord veya Google hesabınla giriş yaparak listelerini, kapaklarını, beğenilerini ve ayarlarını bulutta yedekleyebilir; başka bir cihazda ya da format sonrasında tek tıkla geri yükleyebilirsin.");
+                    font-size: 13px; color: Theme.text-secondary; wrap: word-wrap;
+                }
+                VerticalLayout {
+                    spacing: 8px;
+                    PillButton {
+                        pill-height: 38px; primary: true;
+                        text: @tr("Discord ile giriş");
+                        clicked => {
+                            welcome-login-open = false;
+                            root.welcome-login-dismiss();
+                            root.sync-login("discord");
+                        }
+                    }
+                    // Not: Google OAuth şu an Testing modunda (100 test kullanıcısı sınırı); doğrulama sonrası herkese açılır.
+                    PillButton {
+                        pill-height: 38px;
+                        text: @tr("Google ile giriş");
+                        clicked => {
+                            welcome-login-open = false;
+                            root.welcome-login-dismiss();
+                            root.sync-login("google");
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    alignment: space-between;
+                    Text {
+                        text: @tr("İstediğin zaman Ayarlar → Hesap & Yedek'ten girebilirsin.");
+                        font-size: 11.5px; color: Theme.text-muted; vertical-alignment: center; wrap: word-wrap; horizontal-stretch: 1;
+                    }
+                    PillButton {
+                        pill-height: 30px;
+                        text: @tr("Şimdilik geç");
+                        clicked => {
+                            welcome-login-open = false;
+                            root.welcome-login-dismiss();
                         }
                     }
                 }

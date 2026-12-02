@@ -305,483 +305,6 @@ msgstr "Baixar tudo"
 msgid "Henüz beğendiğin şarkı yok. Çalarken kalp simgesine basarak ekleyebilirsin."
 msgstr "Você ainda não curtiu nenhuma música. Toque no coração enquanto uma música toca para adicioná-la."
 
-msgid "Ayarlar"
-msgstr "Configurações"
-
-msgid "Çalma & Ses"
-msgstr "Reprodução & Áudio"
-
-msgid "Görünüm"
-msgstr "Aparência"
-
-msgid "Zevkler"
-msgstr "Gostos"
-
-msgid "Önbellek & Ağ"
-msgstr "Cache & Rede"
-
-msgid "Kaynaklar & Hakkında"
-msgstr "Fontes & Sobre"
-
-msgid "Liste bitince"
-msgstr "Quando a fila acabar"
-
-msgid "Kuyruk bittiğinde çalan şarkının radyosundan (benzer şarkılar) devam et."
-msgstr "Quando a fila acabar, continuar com uma rádio da última música (músicas parecidas)."
-
-msgid "Radyo"
-msgstr "Rádio"
-
-msgid "Dur"
-msgstr "Parar"
-
-msgid "Ses seviyesi dengeleme"
-msgstr "Normalização de volume"
-
-msgid "Farklı şarkılar arasındaki ani ses yüksekliği farklarını yumuşatır (dynaudnorm)."
-msgstr "Suaviza diferenças bruscas de volume entre as músicas (dynaudnorm)."
-
-msgid "Açık"
-msgstr "Ligado"
-
-msgid "Kapalı"
-msgstr "Desligado"
-
-msgid "Çapraz geçiş"
-msgstr "Crossfade"
-
-msgid "Şarkı biterken sıradakiyle üst üste binerek yumuşakça geçer (Önceden hazırlama açık olmalı). Kapalıyken boşluksuz geçiş."
-msgstr "Mistura com a próxima música quando a atual termina (requer Pré-carregamento). Desligado, a transição é sem pausa."
-
-msgid "3 sn"
-msgstr "3 s"
-
-msgid "5 sn"
-msgstr "5 s"
-
-msgid "8 sn"
-msgstr "8 s"
-
-msgid "12 sn"
-msgstr "12 s"
-
-msgid "Ekolayzır"
-msgstr "Equalizador"
-
-msgid "10 bant. Sürgüyü sürükle, çift tıkla sıfırla."
-msgstr "10 bandas. Arraste o controle, clique duas vezes para zerar."
-
-msgid "Düz"
-msgstr "Plano"
-
-msgid "Bas"
-msgstr "Graves"
-
-msgid "Tiz"
-msgstr "Agudos"
-
-msgid "Vokal"
-msgstr "Vocal"
-
-msgid "Rap"
-msgstr "Rap"
-
-msgid "Elektronik"
-msgstr "Eletrônica"
-
-msgid "Akustik"
-msgstr "Acústico"
-
-msgid "Rock"
-msgstr "Rock"
-
-msgid "Gece"
-msgstr "Noite"
-
-msgid "Özel"
-msgstr "Personalizado"
-
-msgid "1k"
-msgstr "1k"
-
-msgid "2k"
-msgstr "2k"
-
-msgid "4k"
-msgstr "4k"
-
-msgid "8k"
-msgstr "8k"
-
-msgid "16k"
-msgstr "16k"
-
-msgid "Discord'da göster"
-msgstr "Mostrar no Discord"
-
-msgid "Çalan şarkıyı Discord profilinde \"Dinliyor\" olarak gösterir. Discord kapalıysa sessizce bekler."
-msgstr "Mostra a música atual como \"Ouvindo\" no seu perfil do Discord. Se o Discord estiver fechado, espera em silêncio."
-
-msgid "Önceden hazırlama"
-msgstr "Pré-carregamento"
-
-msgid "Sıradaki ve üzerine gelinen şarkıları arka planda hazırlar (pilde/kotalıda sınırlı)."
-msgstr "Prepara em segundo plano a próxima música e as que você passa o mouse (limitado na bateria ou em conexão limitada)."
-
-msgid "İleri okuma"
-msgstr "Buffer à frente"
-
-msgid "Çalan şarkının ne kadar önden tamponlanacağı."
-msgstr "Quanto da música atual é carregado antecipadamente."
-
-msgid "30 sn"
-msgstr "30 s"
-
-msgid "1 dk"
-msgstr "1 min"
-
-msgid "2 dk"
-msgstr "2 min"
-
-msgid "Sınırsız"
-msgstr "Ilimitado"
-
-msgid "Kapatınca tepsiye in"
-msgstr "Minimizar para a bandeja ao fechar"
-
-msgid "Çarpıya basınca müzik çalmaya devam eder; sistem tepsisinden geri açabilirsin."
-msgstr "Ao fechar a janela a música continua tocando; reabra pela bandeja do sistema."
-
-msgid "Arayüz dili. Sistem: bilgisayarın diline göre seçilir (desteklenmiyorsa İngilizce)."
-msgstr "Idioma da interface. Sistema: segue o idioma do computador (inglês, se não houver suporte)."
-
-msgid "Sistem"
-msgstr "Sistema"
-
-msgid "Vurgu rengi"
-msgstr "Cor de destaque"
-
-msgid "Otomatik: çalan şarkının kapağından alınır. Ya da sabit bir renk seç."
-msgstr "Automático: tirada da capa da música atual. Ou escolha uma cor fixa."
-
-msgid "Otomatik"
-msgstr "Automático"
-
-msgid "Zemin"
-msgstr "Fundo"
-
-msgid "OLED siyah"
-msgstr "Preto OLED"
-
-msgid "Lacivert"
-msgstr "Azul-marinho"
-
-msgid "Mor"
-msgstr "Roxo"
-
-msgid "Grafit"
-msgstr "Grafite"
-
-msgid "Arka plan ışığı"
-msgstr "Luz de fundo"
-
-msgid "Ana sayfada ve sözlerde, çalan şarkının kapak renklerinden süzülen yumuşak ışık."
-msgstr "Uma luz suave tirada das cores da capa da música atual, na página inicial e na letra."
-
-msgid "Stil"
-msgstr "Estilo"
-
-msgid "Kapak"
-msgstr "Capa"
-
-msgid "Sıvı kapak"
-msgstr "Capa líquida"
-
-msgid "Hale"
-msgstr "Halo"
-
-msgid "Renk lekeleri"
-msgstr "Manchas de cor"
-
-msgid "Sade"
-msgstr "Simples"
-
-msgid "Hale rengi"
-msgstr "Cor do halo"
-
-msgid "Kapaktan"
-msgstr "Da capa"
-
-msgid "Yayılım"
-msgstr "Alcance"
-
-msgid "Sol çubuk"
-msgstr "Barra lateral"
-
-msgid "Saydam"
-msgstr "Transparente"
-
-msgid "Yarı"
-msgstr "Meio"
-
-msgid "Koyu"
-msgstr "Escuro"
-
-msgid "Yoğunluk"
-msgstr "Intensidade"
-
-msgid "Orta"
-msgstr "Médio"
-
-msgid "Canlı"
-msgstr "Vivo"
-
-msgid "Hareket"
-msgstr "Movimento"
-
-msgid "Süzülsün"
-msgstr "Flutuar"
-
-msgid "Durgun"
-msgstr "Parado"
-
-msgid "Kumlanma"
-msgstr "Granulado"
-
-msgid "Müziğe tepki"
-msgstr "Reagir à música"
-
-msgid "Baslarda ışık nabız atar"
-msgstr "A luz pulsa com os graves"
-
-msgid "Baslarda ışık nabız atar (cava gerekir)"
-msgstr "A luz pulsa com os graves (requer cava)"
-
-msgid "Müzik zevklerin"
-msgstr "Seus gostos musicais"
-
-msgid " · Yalnızca Ana Sayfa önerilerini besler; başlattığın radyoları etkilemez."
-msgstr " · Só alimenta as recomendações do Início; não afeta as rádios que você inicia."
-
-msgid "Zevkleri düzenle"
-msgstr "Editar gostos"
-
-msgid "Öneri profilini sıfırla"
-msgstr "Redefinir perfil de recomendações"
-
-msgid "Zevkleri, \"Bunu daha çok öner\" ve \"İlgilenmiyorum\" seçimlerini siler. Dinleme geçmişin ve beğenilerin korunur."
-msgstr "Apaga seus gostos e as escolhas \"Recomendar mais como esta\" e \"Não tenho interesse\". Seu histórico e suas curtidas são mantidos."
-
-msgid "Sıfırla"
-msgstr "Redefinir"
-
-msgid "Emin misin? Sıfırla"
-msgstr "Tem certeza? Redefinir"
-
-msgid "Dinleme geçmişini de temizle"
-msgstr "Limpar também o histórico"
-
-msgid "Tamamen sıfırdan başla: öneri profiliyle birlikte dinleme geçmişi ve istatistikler silinir. Beğendiklerin korunur; 8 sn içinde geri alınabilir."
-msgstr "Começar do zero: o histórico e as estatísticas são apagados junto com o perfil de recomendações. As músicas curtidas são mantidas; dá para desfazer em até 8 s."
-
-msgid "Evet, hepsini sil"
-msgstr "Sim, apagar tudo"
-
-msgid "Önerilmeyen sanatçılar ({})"
-msgstr "Artistas ocultos ({})"
-
-msgid "Kaldır"
-msgstr "Remover"
-
-msgid "İlgilenmediğin şarkılar ({})"
-msgstr "Músicas sem interesse ({})"
-
-msgid "Ses önbelleği ({})"
-msgstr "Cache de áudio ({})"
-
-msgid "20 sn üzeri dinlenen şarkılar diske kaydedilir; tekrar açılışta anında ve çevrimdışı çalar."
-msgstr "Músicas ouvidas por mais de 20 s são salvas no disco e da próxima vez tocam na hora, até offline."
-
-msgid "1 GB"
-msgstr "1 GB"
-
-msgid "2 GB"
-msgstr "2 GB"
-
-msgid "5 GB"
-msgstr "5 GB"
-
-msgid "10 GB"
-msgstr "10 GB"
-
-msgid "Önbelleği sil?"
-msgstr "Limpar o cache?"
-
-msgid "Dinlenmeyenleri sil"
-msgstr "Remover não tocadas"
-
-msgid "Bu süre çalınmayan önbellek dosyaları otomatik temizlenir."
-msgstr "Arquivos do cache não tocados por esse tempo são removidos automaticamente."
-
-msgid "14 gün"
-msgstr "14 dias"
-
-msgid "30 gün"
-msgstr "30 dias"
-
-msgid "90 gün"
-msgstr "90 dias"
-
-msgid "Silme"
-msgstr "Nunca"
-
-msgid "Arka plan indirme hızı"
-msgstr "Velocidade de download em segundo plano"
-
-msgid "Başka programlar ağı yoğun kullanıyorsa bekler; kotalı bağlantıda indirmez."
-msgstr "Espera quando outros programas estão usando muito a rede; não baixa em conexão limitada."
-
-msgid "256 KB/sn"
-msgstr "256 KB/s"
-
-msgid "512 KB/sn"
-msgstr "512 KB/s"
-
-msgid "1 MB/sn"
-msgstr "1 MB/s"
-
-msgid "Yeni sürüm çıkınca açılışta kendiliğinden indirilip kurulur, uygulama yeniden açılır."
-msgstr "Quando sai uma nova versão, ela é baixada e instalada ao abrir, e o app reinicia."
-
-msgid "Yenilikleri göster"
-msgstr "Ver novidades"
-
-msgid "Denetleniyor…"
-msgstr "Verificando…"
-
-msgid "Güncellemeleri denetle"
-msgstr "Verificar atualizações"
-
-msgid "Elle"
-msgstr "Manual"
-
-msgid "YouTube Music hesabı"
-msgstr ""
-
-msgid "Bağlı: {} · Algoritma ve listelerin hazır."
-msgstr ""
-
-msgid "Bağlı · Algoritma ve listelerin hazır."
-msgstr ""
-
-msgid "Tarayıcıda google.com/device sayfasına şu kodu gir: {}"
-msgstr ""
-
-msgid "Resmî OAuth ile bağlan: YouTube Music algoritmanı ve listelerini çerez kullanmadan aktar."
-msgstr ""
-
-msgid "Hazırlanıyor…"
-msgstr ""
-
-msgid "OAuth ile bağla"
-msgstr ""
-
-msgid "Kodu kopyala"
-msgstr ""
-
-msgid "Çekiliyor…"
-msgstr ""
-
-msgid "Listelerimi çek"
-msgstr ""
-
-msgid "YTM zevkini harmanla"
-msgstr ""
-
-msgid "Bağlantıyı kes"
-msgstr ""
-
-msgid "Dinlemeleri YouTube'a işle"
-msgstr ""
-
-msgid "Vynz'de dinlediğin şarkılar ve beğenilerin YouTube Music algoritmanı da güncel tutar."
-msgstr ""
-
-msgid "Vynz bulut hesabı"
-msgstr ""
-
-msgid "Giriş yapıldı: {} · Listelerin, beğenilerin ve ayarların format sonrası tek tıkla geri gelir."
-msgstr ""
-
-msgid "Discord veya Google ile giriş yap: listelerini, beğenilerini ve ayarlarını bulutta yedekle, format sonrası geri yükle."
-msgstr ""
-
-msgid "Discord ile giriş"
-msgstr ""
-
-msgid "Google ile giriş"
-msgstr ""
-
-msgid "Eşitleniyor…"
-msgstr ""
-
-msgid "Şimdi yedekle"
-msgstr ""
-
-msgid "Buluttan geri yükle"
-msgstr ""
-
-msgid "Çıkış"
-msgstr "Sair"
-
-msgid "Hesabı sil"
-msgstr ""
-
-msgid "Emin misin?"
-msgstr "Tem certeza?"
-
-msgid "Yerel yedek dosyası"
-msgstr ""
-
-msgid "Listelerini, beğenilerini ve ayarlarını tek bir .json dosyasına kaydet veya dosyadan geri yükle."
-msgstr ""
-
-msgid "Dışa aktar"
-msgstr ""
-
-msgid "İçe aktar"
-msgstr "Importar"
-
-msgid "Anonim kullanım sayacı"
-msgstr ""
-
-msgid "Günde bir kez yalnız uygulama sürümü ve işletim sistemini sayar; müzik geçmişi veya kişisel veri göndermez."
-msgstr ""
-
-msgid "Çözücü ortamı"
-msgstr "Ambiente do resolvedor"
-
-msgid "Güncelleniyor…"
-msgstr "Atualizando…"
-
-msgid "yt-dlp güncelle"
-msgstr "Atualizar yt-dlp"
-
-msgid "Kayıtları aç"
-msgstr "Abrir registros"
-
-msgid "Aktif kaynaklar"
-msgstr "Fontes ativas"
-
-msgid " · çalma"
-msgstr " · reprodução"
-
-msgid " · aktarma"
-msgstr " · importação"
-
-msgid "Söz kaynakları: Unison (hece zamanlı TTML) → YouTube Music → LRCLIB · Vynz v0.1.0 (MIT)"
-msgstr "Fontes de letras: Unison (TTML sincronizado por sílaba) → YouTube Music → LRCLIB · Vynz (MIT)"
-
 msgid "Bu ekran sonraki aşamada"
 msgstr "Esta tela vem depois"
 
@@ -923,6 +446,9 @@ msgstr "Sair da tela cheia"
 msgid "Tam ekran"
 msgstr "Tela cheia"
 
+msgid "Kapak"
+msgstr "Capa"
+
 msgid "Söz görünümü"
 msgstr "Estilo da letra"
 
@@ -938,6 +464,9 @@ msgstr "Moderno"
 msgid "Klasik"
 msgstr "Clássico"
 
+msgid "Sade"
+msgstr "Simples"
+
 msgid "Aa"
 msgstr "Aa"
 
@@ -946,6 +475,9 @@ msgstr "Tamanho"
 
 msgid "Küçük"
 msgstr "Pequeno"
+
+msgid "Orta"
+msgstr "Médio"
 
 msgid "Büyük"
 msgstr "Grande"
@@ -974,14 +506,23 @@ msgstr "Centro"
 msgid "Çeviri"
 msgstr "Tradução"
 
+msgid "Kapalı"
+msgstr "Desligado"
+
 msgid "Türkçe"
 msgstr "Turco"
 
 msgid "English"
 msgstr "Inglês"
 
+msgid "Zemin"
+msgstr "Fundo"
+
 msgid "Hareketli"
 msgstr "Animado"
+
+msgid "Durgun"
+msgstr "Parado"
 
 msgid "vynz"
 msgstr "vynz"
@@ -994,6 +535,9 @@ msgstr "Minhas playlists"
 
 msgid "Yeni liste"
 msgstr "Nova playlist"
+
+msgid "İçe aktar"
+msgstr "Importar"
 
 msgid "{} indiriliyor…"
 msgstr "Baixando {}…"
@@ -1011,6 +555,9 @@ msgstr "Miniplayer"
 
 msgid "Profil"
 msgstr "Perfil"
+
+msgid "Ayarlar"
+msgstr "Configurações"
 
 msgid "Radyo…"
 msgstr "Rádio…"
@@ -1033,11 +580,62 @@ msgstr "Remover da fila"
 msgid "Geri al"
 msgstr "Desfazer"
 
+msgid "Ekolayzır"
+msgstr "Equalizador"
+
 msgid "Uyku zamanlayıcısı"
 msgstr "Timer para dormir"
 
 msgid "Sürgüyü sürükle, çift tıkla sıfırla."
 msgstr "Arraste o controle, clique duas vezes para zerar."
+
+msgid "Açık"
+msgstr "Ligado"
+
+msgid "Düz"
+msgstr "Plano"
+
+msgid "Bas"
+msgstr "Graves"
+
+msgid "Tiz"
+msgstr "Agudos"
+
+msgid "Vokal"
+msgstr "Vocal"
+
+msgid "Rap"
+msgstr "Rap"
+
+msgid "Elektronik"
+msgstr "Eletrônica"
+
+msgid "Akustik"
+msgstr "Acústico"
+
+msgid "Rock"
+msgstr "Rock"
+
+msgid "Gece"
+msgstr "Noite"
+
+msgid "Özel"
+msgstr "Personalizado"
+
+msgid "1k"
+msgstr "1k"
+
+msgid "2k"
+msgstr "2k"
+
+msgid "4k"
+msgstr "4k"
+
+msgid "8k"
+msgstr "8k"
+
+msgid "16k"
+msgstr "16k"
 
 msgid "Bu şarkı bitince duracak."
 msgstr "A reprodução para quando esta música terminar."
@@ -1066,23 +664,464 @@ msgstr "“{}” ({} músicas) será removida da biblioteca. Isso não pode ser 
 msgid "Vazgeç"
 msgstr "Cancelar"
 
+msgid "AYARLAR"
+msgstr "CONFIGURAÇÕES"
+
+msgid "Hesap & Yedek"
+msgstr "Conta e Backup"
+
+msgid "Bağlantılar"
+msgstr "Conexões"
+
+msgid "Çalma & Ses"
+msgstr "Reprodução & Áudio"
+
+msgid "Görünüm"
+msgstr "Aparência"
+
+msgid "Zevkler"
+msgstr "Gostos"
+
+msgid "Önbellek & Ağ"
+msgstr "Cache & Rede"
+
+msgid "Vynz bulut hesabı"
+msgstr "Conta na nuvem Vynz"
+
+msgid "Giriş yapıldı: {} · Listelerin, kapakların, beğenilerin ve ayarların format sonrası tek tıkla geri gelir."
+msgstr "Conectado: {} · Suas playlists, capas, curtidas e configurações voltam com um clique."
+
+msgid "Discord veya Google ile giriş yap: listelerini, kapaklarını, beğenilerini ve ayarlarını bulutta yedekle, format sonrası geri yükle."
+msgstr "Entre com Discord ou Google para salvar suas playlists, capas, curtidas e configurações na nuvem."
+
+msgid "Discord ile giriş"
+msgstr "Entrar com Discord"
+
+msgid "Google ile giriş"
+msgstr "Entrar com Google"
+
+msgid "Eşitleniyor…"
+msgstr "Sincronizando…"
+
+msgid "Şimdi yedekle"
+msgstr "Fazer backup agora"
+
+msgid "Buluttan geri yükle"
+msgstr "Restaurar da nuvem"
+
+msgid "Çıkış"
+msgstr "Sair"
+
+msgid "Hesabı sil"
+msgstr "Excluir conta"
+
+msgid "Emin misin?"
+msgstr "Tem certeza?"
+
+msgid "Yerel yedek dosyası"
+msgstr "Arquivo de backup local"
+
+msgid "Listelerini, kapaklarını, beğenilerini ve ayarlarını tek bir .json dosyasına kaydet veya dosyadan geri yükle."
+msgstr "Salve suas playlists, capas, curtidas e configurações em um arquivo .json ou restaure dele."
+
+msgid "Dışa aktar"
+msgstr "Exportar"
+
+msgid "Anonim kullanım sayacı"
+msgstr "Contador anônimo de uso"
+
+msgid "Günde bir kez yalnız uygulama sürümü ve işletim sistemini sayar; müzik geçmişi veya kişisel veri göndermez."
+msgstr "Conta apenas a versão do app e o sistema uma vez por dia; nunca envia histórico ou dados pessoais."
+
+msgid "YouTube Music hesabı"
+msgstr "Conta do YouTube Music"
+
+msgid "Bağlı: {} · Algoritma ve listelerin hazır."
+msgstr "Conectado: {} · Suas recomendações e playlists estão prontas."
+
+msgid "Bağlı · Algoritma ve listelerin hazır."
+msgstr "Conectado · Suas recomendações e playlists estão prontas."
+
+msgid "Tarayıcıda google.com/device sayfasına şu kodu gir: {}"
+msgstr "Digite este código em google.com/device no navegador: {}"
+
+msgid "Resmî OAuth ile bağlan: YouTube Music algoritmanı ve listelerini çerez kullanmadan aktar."
+msgstr "Conecte com OAuth oficial para importar seu gosto e playlists do YouTube Music sem cookies."
+
+msgid "Hazırlanıyor…"
+msgstr "Preparando…"
+
+msgid "OAuth ile bağla"
+msgstr "Conectar com OAuth"
+
+msgid "Kodu kopyala"
+msgstr "Copiar código"
+
+msgid "Çekiliyor…"
+msgstr "Carregando…"
+
+msgid "Listelerimi çek"
+msgstr "Importar playlists"
+
+msgid "YTM zevkini harmanla"
+msgstr "Mesclar gosto do YTM"
+
+msgid "Bağlantıyı kes"
+msgstr "Desconectar"
+
+msgid "Dinlemeleri YouTube'a işle"
+msgstr "Enviar reproduções ao YouTube"
+
+msgid "Vynz'de dinlediğin şarkılar ve beğenilerin YouTube Music algoritmanı da güncel tutar."
+msgstr "Músicas reproduzidas e curtidas no Vynz também mantêm o algoritmo do YouTube Music atualizado."
+
+msgid "Discord'da göster"
+msgstr "Mostrar no Discord"
+
+msgid "Çalan şarkıyı Discord profilinde \"Dinliyor\" olarak gösterir. Discord kapalıysa sessizce bekler."
+msgstr "Mostra a música atual como \"Ouvindo\" no seu perfil do Discord. Se o Discord estiver fechado, espera em silêncio."
+
+msgid "Liste bitince"
+msgstr "Quando a fila acabar"
+
+msgid "Kuyruk bittiğinde çalan şarkının radyosundan (benzer şarkılar) devam et."
+msgstr "Quando a fila acabar, continuar com uma rádio da última música (músicas parecidas)."
+
+msgid "Radyo"
+msgstr "Rádio"
+
+msgid "Dur"
+msgstr "Parar"
+
+msgid "Ses seviyesi dengeleme"
+msgstr "Normalização de volume"
+
+msgid "Farklı şarkılar arasındaki ani ses yüksekliği farklarını yumuşatır (dynaudnorm)."
+msgstr "Suaviza diferenças bruscas de volume entre as músicas (dynaudnorm)."
+
+msgid "Çapraz geçiş"
+msgstr "Crossfade"
+
+msgid "Şarkı biterken sıradakiyle üst üste binerek yumuşakça geçer (Önceden hazırlama açık olmalı). Kapalıyken boşluksuz geçiş."
+msgstr "Mistura com a próxima música quando a atual termina (requer Pré-carregamento). Desligado, a transição é sem pausa."
+
+msgid "3 sn"
+msgstr "3 s"
+
+msgid "5 sn"
+msgstr "5 s"
+
+msgid "8 sn"
+msgstr "8 s"
+
+msgid "12 sn"
+msgstr "12 s"
+
+msgid "10 bant. Sürgüyü sürükle, çift tıkla sıfırla."
+msgstr "10 bandas. Arraste o controle, clique duas vezes para zerar."
+
+msgid "Önceden hazırlama"
+msgstr "Pré-carregamento"
+
+msgid "Sıradaki ve üzerine gelinen şarkıları arka planda hazırlar (pilde/kotalıda sınırlı)."
+msgstr "Prepara em segundo plano a próxima música e as que você passa o mouse (limitado na bateria ou em conexão limitada)."
+
+msgid "İleri okuma"
+msgstr "Buffer à frente"
+
+msgid "Çalan şarkının ne kadar önden tamponlanacağı."
+msgstr "Quanto da música atual é carregado antecipadamente."
+
+msgid "30 sn"
+msgstr "30 s"
+
+msgid "1 dk"
+msgstr "1 min"
+
+msgid "2 dk"
+msgstr "2 min"
+
+msgid "Sınırsız"
+msgstr "Ilimitado"
+
+msgid "Kapatınca tepsiye in"
+msgstr "Minimizar para a bandeja ao fechar"
+
+msgid "Çarpıya basınca müzik çalmaya devam eder; sistem tepsisinden geri açabilirsin."
+msgstr "Ao fechar a janela a música continua tocando; reabra pela bandeja do sistema."
+
+msgid "Arayüz dili. Sistem: bilgisayarın diline göre seçilir (desteklenmiyorsa İngilizce)."
+msgstr "Idioma da interface. Sistema: segue o idioma do computador (inglês, se não houver suporte)."
+
+msgid "Sistem"
+msgstr "Sistema"
+
+msgid "Vurgu rengi"
+msgstr "Cor de destaque"
+
+msgid "Otomatik: çalan şarkının kapağından alınır. Ya da sabit bir renk seç."
+msgstr "Automático: tirada da capa da música atual. Ou escolha uma cor fixa."
+
+msgid "Otomatik"
+msgstr "Automático"
+
+msgid "OLED siyah"
+msgstr "Preto OLED"
+
+msgid "Lacivert"
+msgstr "Azul-marinho"
+
+msgid "Mor"
+msgstr "Roxo"
+
+msgid "Grafit"
+msgstr "Grafite"
+
+msgid "Arka plan ışığı"
+msgstr "Luz de fundo"
+
+msgid "Ana sayfada ve sözlerde, çalan şarkının kapak renklerinden süzülen yumuşak ışık."
+msgstr "Uma luz suave tirada das cores da capa da música atual, na página inicial e na letra."
+
+msgid "Stil"
+msgstr "Estilo"
+
+msgid "Sıvı kapak"
+msgstr "Capa líquida"
+
+msgid "Hale"
+msgstr "Halo"
+
+msgid "Renk lekeleri"
+msgstr "Manchas de cor"
+
+msgid "Hale rengi"
+msgstr "Cor do halo"
+
+msgid "Kapaktan"
+msgstr "Da capa"
+
+msgid "Yayılım"
+msgstr "Alcance"
+
+msgid "Sol çubuk"
+msgstr "Barra lateral"
+
+msgid "Saydam"
+msgstr "Transparente"
+
+msgid "Yarı"
+msgstr "Meio"
+
+msgid "Koyu"
+msgstr "Escuro"
+
+msgid "Yoğunluk"
+msgstr "Intensidade"
+
+msgid "Canlı"
+msgstr "Vivo"
+
+msgid "Hareket"
+msgstr "Movimento"
+
+msgid "Süzülsün"
+msgstr "Flutuar"
+
+msgid "Kumlanma"
+msgstr "Granulado"
+
+msgid "Müziğe tepki"
+msgstr "Reagir à música"
+
+msgid "Baslarda ışık nabız atar"
+msgstr "A luz pulsa com os graves"
+
+msgid "Baslarda ışık nabız atar (cava gerekir)"
+msgstr "A luz pulsa com os graves (requer cava)"
+
+msgid "Şarkı sözü ekranındaki yazı tipi ve görünüm."
+msgstr "Estilo de fonte e aparência da tela de letras."
+
+msgid "Söz satırlarının punto boyutu."
+msgstr "Tamanho da fonte das linhas da letra."
+
+msgid "Söz satırları arasındaki dikey boşluk."
+msgstr "Espaçamento vertical entre as linhas da letra."
+
+msgid "Söz satırlarının yatay yerleşimi."
+msgstr "Alinhamento horizontal das linhas da letra."
+
+msgid "Yabancı dildeki şarkı sözlerinin altına isteğe bağlı çeviri satırı ekler."
+msgstr "Adiciona uma linha opcional de tradução abaixo de letras em outros idiomas."
+
+msgid "Söz zemini"
+msgstr "Fundo das letras"
+
+msgid "Söz ekranında kapak arka planının hareketi."
+msgstr "Movimento do fundo da capa na tela de letras."
+
+msgid "Müzik zevklerin"
+msgstr "Seus gostos musicais"
+
+msgid " · Yalnızca Ana Sayfa önerilerini besler; başlattığın radyoları etkilemez."
+msgstr " · Só alimenta as recomendações do Início; não afeta as rádios que você inicia."
+
+msgid "Zevkleri düzenle"
+msgstr "Editar gostos"
+
+msgid "Öneri profilini sıfırla"
+msgstr "Redefinir perfil de recomendações"
+
+msgid "Zevkleri, \"Bunu daha çok öner\" ve \"İlgilenmiyorum\" seçimlerini siler. Dinleme geçmişin ve beğenilerin korunur."
+msgstr "Apaga seus gostos e as escolhas \"Recomendar mais como esta\" e \"Não tenho interesse\". Seu histórico e suas curtidas são mantidos."
+
+msgid "Sıfırla"
+msgstr "Redefinir"
+
+msgid "Emin misin? Sıfırla"
+msgstr "Tem certeza? Redefinir"
+
+msgid "Dinleme geçmişini de temizle"
+msgstr "Limpar também o histórico"
+
+msgid "Tamamen sıfırdan başla: öneri profiliyle birlikte dinleme geçmişi ve istatistikler silinir. Beğendiklerin korunur; 8 sn içinde geri alınabilir."
+msgstr "Começar do zero: o histórico e as estatísticas são apagados junto com o perfil de recomendações. As músicas curtidas são mantidas; dá para desfazer em até 8 s."
+
+msgid "Evet, hepsini sil"
+msgstr "Sim, apagar tudo"
+
+msgid "Önerilmeyen sanatçılar ({})"
+msgstr "Artistas ocultos ({})"
+
+msgid "Kaldır"
+msgstr "Remover"
+
+msgid "İlgilenmediğin şarkılar ({})"
+msgstr "Músicas sem interesse ({})"
+
+msgid "Ses önbelleği ({})"
+msgstr "Cache de áudio ({})"
+
+msgid "20 sn üzeri dinlenen şarkılar diske kaydedilir; tekrar açılışta anında ve çevrimdışı çalar."
+msgstr "Músicas ouvidas por mais de 20 s são salvas no disco e da próxima vez tocam na hora, até offline."
+
+msgid "1 GB"
+msgstr "1 GB"
+
+msgid "2 GB"
+msgstr "2 GB"
+
+msgid "5 GB"
+msgstr "5 GB"
+
+msgid "10 GB"
+msgstr "10 GB"
+
+msgid "Önbelleği sil?"
+msgstr "Limpar o cache?"
+
+msgid "Dinlenmeyenleri sil"
+msgstr "Remover não tocadas"
+
+msgid "Bu süre çalınmayan önbellek dosyaları otomatik temizlenir."
+msgstr "Arquivos do cache não tocados por esse tempo são removidos automaticamente."
+
+msgid "14 gün"
+msgstr "14 dias"
+
+msgid "30 gün"
+msgstr "30 dias"
+
+msgid "90 gün"
+msgstr "90 dias"
+
+msgid "Silme"
+msgstr "Nunca"
+
+msgid "Arka plan indirme hızı"
+msgstr "Velocidade de download em segundo plano"
+
+msgid "Başka programlar ağı yoğun kullanıyorsa bekler; kotalı bağlantıda indirmez."
+msgstr "Espera quando outros programas estão usando muito a rede; não baixa em conexão limitada."
+
+msgid "256 KB/sn"
+msgstr "256 KB/s"
+
+msgid "512 KB/sn"
+msgstr "512 KB/s"
+
+msgid "1 MB/sn"
+msgstr "1 MB/s"
+
+msgid "Yeni sürüm çıkınca açılışta kendiliğinden indirilip kurulur, uygulama yeniden açılır."
+msgstr "Quando sai uma nova versão, ela é baixada e instalada ao abrir, e o app reinicia."
+
+msgid "Yenilikleri göster"
+msgstr "Ver novidades"
+
+msgid "Denetleniyor…"
+msgstr "Verificando…"
+
+msgid "Güncellemeleri denetle"
+msgstr "Verificar atualizações"
+
+msgid "Elle"
+msgstr "Manual"
+
+msgid "Çözücü ortamı"
+msgstr "Ambiente do resolvedor"
+
+msgid "Güncelleniyor…"
+msgstr "Atualizando…"
+
+msgid "yt-dlp güncelle"
+msgstr "Atualizar yt-dlp"
+
+msgid "Kayıtları aç"
+msgstr "Abrir registros"
+
+msgid "Aktif kaynaklar"
+msgstr "Fontes ativas"
+
+msgid " · çalma"
+msgstr " · reprodução"
+
+msgid " · aktarma"
+msgstr " · importação"
+
+msgid "Söz kaynakları: Unison (hece zamanlı TTML) → YouTube Music / CC → LRCLIB · Vynz v{} (MIT)"
+msgstr "Fontes de letras: Unison (TTML por sílaba) → YouTube Music / CC → LRCLIB · Vynz v{} (MIT)"
+
+msgid "İsteğe bağlı · Format sonrası verilerini kaybetme"
+msgstr "Opcional · Nunca perca sua biblioteca ao formatar"
+
+msgid "Discord veya Google hesabınla giriş yaparak listelerini, kapaklarını, beğenilerini ve ayarlarını bulutta yedekleyebilir; başka bir cihazda ya da format sonrasında tek tıkla geri yükleyebilirsin."
+msgstr "Entre com Discord ou Google para salvar suas playlists, capas, curtidas e configurações na nuvem e restaurar tudo com um clique em qualquer dispositivo."
+
+msgid "İstediğin zaman Ayarlar → Hesap & Yedek'ten girebilirsin."
+msgstr "Você pode entrar quando quiser em Configurações → Conta e Backup."
+
+msgid "Şimdilik geç"
+msgstr "Pular por agora"
+
 msgid "YouTube Music listelerin"
-msgstr ""
+msgstr "Suas playlists do YouTube Music"
 
 msgid "Vynz kütüphanene aktarmak istediğin listeleri seç (kapaklarıyla birlikte çekilir)."
-msgstr ""
+msgstr "Escolha as playlists para importar para sua biblioteca Vynz (com as capas)."
 
 msgid "Listeler yükleniyor…"
-msgstr ""
+msgstr "Carregando playlists…"
 
 msgid "Aktarılacak liste bulunamadı."
-msgstr ""
+msgstr "Nenhuma playlist encontrada para importar."
 
 msgid "{} şarkı"
-msgstr ""
+msgstr "{} músicas"
 
 msgid "Seçilenleri aktar"
-msgstr ""
+msgstr "Importar selecionadas"
 
 msgid "Listeye ekle"
 msgstr "Adicionar à playlist"
@@ -1131,9 +1170,6 @@ msgstr "Selecionar"
 
 msgid "İstediğin zaman Ayarlar → Zevkler'den değiştirebilirsin."
 msgstr "Você pode mudar isso quando quiser em Configurações → Gostos."
-
-msgid "Şimdilik geç"
-msgstr "Pular por agora"
 
 msgid "Görünümünü seç"
 msgstr "Escolha o visual"
@@ -1307,10 +1343,10 @@ msgid "Geri alındı"
 msgstr "Desfeito"
 
 msgid "YouTube Music zevkin Vynz algoritmasıyla harmanlandı (+{} şarkı)"
-msgstr ""
+msgstr "Seu gosto do YouTube Music foi mesclado ao Vynz (+{} músicas)"
 
 msgid "YouTube Music zevkin zaten Vynz algoritmanda"
-msgstr ""
+msgstr "Seu gosto do YouTube Music já está no Vynz"
 
 msgid "Çevriliyor…"
 msgstr "Traduzindo…"
@@ -1397,7 +1433,7 @@ msgid "Bu sayfa için paylaşım bağlantısı yok"
 msgstr "Não há link para esta página"
 
 msgid "Yedek geri yüklendi ({} liste, {} beğeni)"
-msgstr ""
+msgstr "Backup restaurado ({} playlists, {} curtidas)"
 
 msgid "Paylaşılan liste"
 msgstr "Playlist compartilhada"
@@ -1406,10 +1442,10 @@ msgid "Paylaşılan albüm"
 msgstr "Álbum compartilhado"
 
 msgid "Giriş yapıldı: {}"
-msgstr ""
+msgstr "Conectado: {}"
 
 msgid "İlk bulut yedeğin kaydedildi"
-msgstr ""
+msgstr "Seu primeiro backup na nuvem foi salvo"
 
 msgid "Paylaşılan şarkı açılıyor…"
 msgstr "Abrindo música compartilhada…"
@@ -1595,70 +1631,70 @@ msgid "{} {} şarkı sözleri"
 msgstr "{} {} letra"
 
 msgid "Kod panoya kopyalandı, tarayıcıda onayla"
-msgstr ""
+msgstr "Código copiado; aprove no navegador"
 
 msgid "YouTube Music hesabı bağlandı"
-msgstr ""
+msgstr "Conta do YouTube Music conectada"
 
 msgid "YouTube girişi tamamlanamadı: {}"
-msgstr ""
+msgstr "Falha ao entrar no YouTube: {}"
 
 msgid "YouTube giriş süresi doldu"
-msgstr ""
+msgstr "Tempo esgotado no login do YouTube"
 
 msgid "YouTube OAuth başlatılamadı: {}"
-msgstr ""
+msgstr "Não foi possível iniciar o OAuth do YouTube: {}"
 
 msgid "Kod kopyalandı: {}"
-msgstr ""
+msgstr "Código copiado: {}"
 
 msgid "YouTube Music bağlantısı kesildi"
-msgstr ""
+msgstr "YouTube Music desconectado"
 
 msgid "YouTube Music zevkin çekiliyor…"
-msgstr ""
+msgstr "Buscando seu gosto do YouTube Music…"
 
 msgid "Listeler alınamadı: {}"
-msgstr ""
+msgstr "Não foi possível carregar as playlists: {}"
 
 msgid "Aktarılacak liste seçmedin"
-msgstr ""
+msgstr "Nenhuma playlist selecionada"
 
 msgid "{} YouTube listesi aktarılıyor…"
-msgstr ""
+msgstr "Importando {} playlists do YouTube…"
 
 msgid "Hiçbir liste aktarılamadı"
-msgstr ""
+msgstr "Nenhuma playlist pôde ser importada"
 
 msgid "{} YouTube listesi kütüphaneye eklendi"
-msgstr ""
+msgstr "{} playlists do YouTube adicionadas à biblioteca"
 
 msgid "Tarayıcıda giriş ekranı açıldı; onaylayınca Vynz'e döneceksin"
-msgstr ""
+msgstr "Login aberto no navegador; você voltará ao Vynz após aprovar"
 
 msgid "Bulut yedeği güncellendi"
-msgstr ""
+msgstr "Backup na nuvem atualizado"
 
 msgid "Yedeklenemedi: {}"
-msgstr ""
+msgstr "Falha no backup: {}"
 
 msgid "Geri yüklenemedi: {}"
-msgstr ""
+msgstr "Falha ao restaurar: {}"
 
 msgid "Bulut hesabından çıkıldı (yerel verilerin korundu)"
-msgstr ""
+msgstr "Desconectado da conta na nuvem (dados locais mantidos)"
 
 msgid "Bulut hesabın ve yedeğin silindi (yerel verilerin korundu)"
-msgstr ""
+msgstr "Conta na nuvem e backup excluídos (dados locais mantidos)"
 
 msgid "Vynz yedeğini kaydet"
-msgstr ""
+msgstr "Salvar backup do Vynz"
 
 msgid "Yerel yedek kaydedildi ({})"
-msgstr ""
+msgstr "Backup local salvo ({})"
 
 msgid "Vynz yedeğini seç"
-msgstr ""
+msgstr "Escolher backup do Vynz"
 
 msgid "Güncelleme hatası: {}"
 msgstr "Erro na atualização: {}"

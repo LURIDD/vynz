@@ -2688,6 +2688,30 @@ fn share_collection(ui: &AppWindow) {
 
 /// Dışarıdan gelen paylaşım bağlantısını aç: şarkı hemen çalar (benzerleri arkasından gelir,
 /// eski kuyruk geri alınabilir), liste ve albüm yalnız sayfası açılır.
+fn mark_login_prompt_done() {
+    with_state(|st| {
+        if !st.settings.login_prompt_done {
+            st.settings.login_prompt_done = true;
+            let _ = st.settings.save();
+        }
+    });
+}
+
+/// İsteğe bağlı bulut girişi penceresini, başka bir açılış penceresiyle çakışmıyorsa
+/// ve kullanıcı henüz giriş yapmamış / geçmemişse tek seferlik açar.
+fn maybe_show_welcome_login(ui: &AppWindow) {
+    if ui.get_tastes_open() || ui.get_news_open() || ui.get_settings_open() || ui.get_welcome_login_open() {
+        return;
+    }
+    if sync::load_account().is_some() {
+        mark_login_prompt_done();
+        return;
+    }
+    if with_state(|st| !st.settings.login_prompt_done) {
+        ui.set_welcome_login_open(true);
+    }
+}
+
 fn reload_after_restore_ui(ui: &AppWindow, sum: sync::RestoreSummary) {
     let new_settings = Settings::load();
     with_state(|st| {
@@ -2715,6 +2739,8 @@ fn open_shared(ui: &AppWindow, t: share::Target) {
             }
             ui.set_sync_logged_in(true);
             ui.set_sync_label(acc.display_label().into());
+            ui.set_welcome_login_open(false);
+            mark_login_prompt_done();
             toast(ui, &tr!("Giriş yapıldı: {}", acc.display_label()));
             let local_empty = with_state(|st| st.playlists.is_empty() && st.history.likes.is_empty());
             let weak = ui.as_weak();
@@ -6091,6 +6117,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             if let Some(ui) = weak.upgrade() {
                 ui.set_news_open(false);
                 mark_news_seen();
+                maybe_show_welcome_login(&ui);
             }
         }
     });
@@ -6100,10 +6127,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             if let Some(ui) = weak.upgrade() {
                 ui.set_news_open(false);
                 mark_news_seen();
-                ui.set_settings_tab(4);
-                ui.invoke_go("settings".into());
+                ui.set_settings_tab(3);
+                ui.set_settings_open(true);
             }
         }
+    });
+    ui.on_welcome_login_dismiss(|| {
+        mark_login_prompt_done();
     });
     ui.on_eq_set({
         let weak = weak.clone();
@@ -6982,6 +7012,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         move || {
             if let Some(ui) = weak.upgrade() {
                 taste_save(&ui);
+                maybe_show_welcome_login(&ui);
             }
         }
     });
@@ -6990,6 +7021,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         move || {
             if let Some(ui) = weak.upgrade() {
                 taste_skip(&ui);
+                maybe_show_welcome_login(&ui);
             }
         }
     });
@@ -7332,6 +7364,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         if show_news && !ui.get_tastes_open() {
             ui.set_news_open(true);
         }
+    }
+    if shared.is_none() {
+        maybe_show_welcome_login(&ui);
     }
     update_amb_timer(&ui);
     if let Some(t) = shared {

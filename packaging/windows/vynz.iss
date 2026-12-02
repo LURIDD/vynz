@@ -8,6 +8,11 @@
 #ifndef AppVersion
   #define AppVersion "0.0.0"
 #endif
+#if Pos("-", AppVersion) > 0
+  #define NumericVersion Copy(AppVersion, 1, Pos("-", AppVersion) - 1)
+#else
+  #define NumericVersion AppVersion
+#endif
 
 [Setup]
 AppId={{72DFE41F-A2C1-4F1F-AA02-B563A21A9038}
@@ -30,8 +35,8 @@ SetupIconFile=..\..\design\logo\vynz.ico
 ; Kod imzası (SignPath) ürün adı ve sürümünü dosya meta verisinden denetler
 VersionInfoProductName=Vynz
 VersionInfoDescription=Vynz Setup
-VersionInfoVersion={#AppVersion}
-VersionInfoProductVersion={#AppVersion}
+VersionInfoVersion={#NumericVersion}
+VersionInfoProductVersion={#NumericVersion}
 VersionInfoProductTextVersion={#AppVersion}
 VersionInfoCompany=LURID
 UninstallDisplayIcon={app}\vynz.exe
