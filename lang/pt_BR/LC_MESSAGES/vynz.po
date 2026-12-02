@@ -734,6 +734,12 @@ msgstr ""
 msgid "Çıkış"
 msgstr "Sair"
 
+msgid "Hesabı sil"
+msgstr ""
+
+msgid "Emin misin?"
+msgstr "Tem certeza?"
+
 msgid "Yerel yedek dosyası"
 msgstr ""
 
@@ -1237,9 +1243,6 @@ msgstr "Nada está tocando"
 msgid "Ana pencereyi aç"
 msgstr "Abrir janela principal"
 
-msgid "Emin misin?"
-msgstr "Tem certeza?"
-
 msgid "Eşleşti"
 msgstr "Encontrada"
 
@@ -1643,6 +1646,9 @@ msgid "Geri yüklenemedi: {}"
 msgstr ""
 
 msgid "Bulut hesabından çıkıldı (yerel verilerin korundu)"
+msgstr ""
+
+msgid "Bulut hesabın ve yedeğin silindi (yerel verilerin korundu)"
 msgstr ""
 
 msgid "Vynz yedeğini kaydet"

@@ -2658,7 +2658,12 @@ fn copy_link(ui: &AppWindow, link: &str, msg: &str) {
 /// Şarkının paylaşım bağlantısını panoya koy. SoundCloud şarkısında kendi sayfa adresi.
 fn share_track(ui: &AppWindow, t: &TrackInfo) {
     if t.source == Source::Ytm && share::valid_video(&t.id) {
-        let link = share::Target::Track(t.id.clone()).link();
+        let color = if ui.get_now().key.as_str() == t.key() {
+            COVER_ACCENT.with(|x| x.get()).map(|c| (c.red(), c.green(), c.blue()))
+        } else {
+            None
+        };
+        let link = share::Target::Track(t.id.clone()).link_with_color(color);
         copy_link(ui, &link, &tr!("Bağlantı kopyalandı: {}", t.title));
     } else if let Some(u) = t.url.as_deref().filter(|u| u.starts_with("https://")) {
         copy_link(ui, u, &tr!("SoundCloud bağlantısı kopyalandı: {}", t.title));
@@ -6829,12 +6834,39 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     ui.on_sync_logout({
         let weak = weak.clone();
         move || {
+            let tok = sync::load_account().map(|a| a.token);
             sync::clear_account();
+            if let Some(t) = tok {
+                thread::spawn(move || sync::logout(&t));
+            }
             if let Some(ui) = weak.upgrade() {
                 ui.set_sync_logged_in(false);
                 ui.set_sync_label("".into());
                 toast(&ui, &tr!("Bulut hesabından çıkıldı (yerel verilerin korundu)"));
             }
+        }
+    });
+    ui.on_sync_delete({
+        let weak = weak.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let Some(acc) = sync::load_account() else { return };
+            ui.set_sync_busy(true);
+            let w = weak.clone();
+            thread::spawn(move || {
+                let res = sync::delete_account(&acc.token);
+                let _ = w.upgrade_in_event_loop(move |ui| {
+                    ui.set_sync_busy(false);
+                    match res {
+                        Ok(()) => {
+                            ui.set_sync_logged_in(false);
+                            ui.set_sync_label("".into());
+                            toast(&ui, &tr!("Bulut hesabın ve yedeğin silindi (yerel verilerin korundu)"));
+                        }
+                        Err(e) => toast(&ui, &e),
+                    }
+                });
+            });
         }
     });
     ui.on_backup_export({

@@ -691,6 +691,7 @@ export component AppWindow inherits Window {
     callback sync-push();
     callback sync-pull();
     callback sync-logout();
+    callback sync-delete();
     callback backup-export();
     callback backup-import();
 
@@ -2552,6 +2553,12 @@ export component AppWindow inherits Window {
                                 pill-height: 30px;
                                 text: @tr("Çıkış");
                                 clicked => { root.sync-logout(); }
+                            }
+                            if sync-logged-in: ConfirmPill {
+                                pill-height: 30px;
+                                text: @tr("Hesabı sil");
+                                confirm-text: @tr("Emin misin?");
+                                confirmed => { root.sync-delete(); }
                             }
                         }
                         SettingRow {

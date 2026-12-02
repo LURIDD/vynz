@@ -1,6 +1,7 @@
 // Vynz Hesap (Google / Discord Login), Bulut Yedekleme (Cloudflare Workers + D1),
 // Yerel Yedek ve Anonim Kurulum Sayacı.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -57,6 +58,9 @@ pub struct BackupBundle {
     pub settings: Option<serde_json::Value>,
     #[serde(default)]
     pub history_tail: Vec<String>,
+    /// Özel veya aktarılmış liste kapakları (`playlist-covers/<ad>` → base64).
+    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    pub playlist_covers: HashMap<String, String>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -133,15 +137,109 @@ pub fn clear_account() {
     let _ = std::fs::remove_file(account_path());
 }
 
+/// Sunucudaki oturumu sonlandırır ve yerel oturum dosyasını siler.
+pub fn logout(token: &str) {
+    let url = format!("{}/api/account/logout", api_base().trim_end_matches('/'));
+    let _ = agent().post(&url).header("Authorization", &format!("Bearer {token}")).send("");
+    clear_account();
+}
+
+/// Bulut hesabını ve buluttaki yedeği tamamen siler (KVKK); yerel veriler korunur.
+pub fn delete_account(token: &str) -> Result<(), String> {
+    let url = format!("{}/api/account", api_base().trim_end_matches('/'));
+    let resp = agent()
+        .delete(&url)
+        .header("Authorization", &format!("Bearer {token}"))
+        .call()
+        .map_err(|e| format!("bulut erişilemedi: {e}"))?;
+    let status = resp.status().as_u16();
+    if status != 200 && status != 401 {
+        return Err(format!("hesap silinemedi (HTTP {status})"));
+    }
+    clear_account();
+    Ok(())
+}
+
 fn read_json_opt(path: &Path) -> Option<serde_json::Value> {
     let raw = std::fs::read(path).ok()?;
     serde_json::from_slice(&raw).ok()
 }
 
-/// Tüm yerel kullanıcı verilerini (listeler, beğeniler, zevkler, ayarlar, son geçmiş) tek pakette toplar.
+fn is_safe_cover_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 80
+        && !name.contains('/')
+        && !name.contains('\\')
+        && !name.contains("..")
+        && (name.ends_with(".png") || name.ends_with(".jpg") || name.ends_with(".jpeg") || name.ends_with(".webp"))
+}
+
+fn b64_encode(input: &[u8]) -> String {
+    const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(input.len().div_ceil(3) * 4);
+    for c in input.chunks(3) {
+        let b0 = c[0] as u32;
+        let b1 = if c.len() > 1 { c[1] as u32 } else { 0 };
+        let b2 = if c.len() > 2 { c[2] as u32 } else { 0 };
+        let n = (b0 << 16) | (b1 << 8) | b2;
+        out.push(T[((n >> 18) & 63) as usize] as char);
+        out.push(T[((n >> 12) & 63) as usize] as char);
+        out.push(if c.len() > 1 { T[((n >> 6) & 63) as usize] as char } else { '=' });
+        out.push(if c.len() > 2 { T[(n & 63) as usize] as char } else { '=' });
+    }
+    out
+}
+
+fn b64_decode(input: &str) -> Option<Vec<u8>> {
+    let mut out = Vec::with_capacity(input.len() * 3 / 4);
+    let mut buf: u32 = 0;
+    let mut bits: u8 = 0;
+    for b in input.bytes() {
+        if b.is_ascii_whitespace() || b == b'=' {
+            continue;
+        }
+        let v = match b {
+            b'A'..=b'Z' => b - b'A',
+            b'a'..=b'z' => b - b'a' + 26,
+            b'0'..=b'9' => b - b'0' + 52,
+            b'+' => 62,
+            b'/' => 63,
+            _ => return None,
+        };
+        buf = (buf << 6) | (v as u32);
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push(((buf >> bits) & 0xFF) as u8);
+        }
+    }
+    Some(out)
+}
+
+/// Tüm yerel kullanıcı verilerini (listeler, kapakları, beğeniler, zevkler, ayarlar, son geçmiş) tek pakette toplar.
 pub fn build_bundle() -> BackupBundle {
     let data = paths::data_dir();
     let cfg = paths::config_dir();
+    let library = read_json_opt(&data.join("library.json"));
+    let mut playlist_covers = HashMap::new();
+    let cover_dir = data.join("playlist-covers");
+    let mut cover_bytes = 0usize;
+    const MAX_COVER_TOTAL: usize = 1_200_000;
+    if let Some(arr) = library.as_ref().and_then(serde_json::Value::as_array) {
+        for pl in arr {
+            let Some(img) = pl.get("image").and_then(serde_json::Value::as_str) else { continue };
+            if !is_safe_cover_name(img) || playlist_covers.contains_key(img) {
+                continue;
+            }
+            if let Ok(raw) = std::fs::read(cover_dir.join(img)) {
+                let enc = b64_encode(&raw);
+                if cover_bytes + enc.len() <= MAX_COVER_TOTAL {
+                    cover_bytes += enc.len();
+                    playlist_covers.insert(img.to_string(), enc);
+                }
+            }
+        }
+    }
     let history_tail = std::fs::read_to_string(data.join("history.jsonl"))
         .ok()
         .map(|s| {
@@ -153,13 +251,14 @@ pub fn build_bundle() -> BackupBundle {
     BackupBundle {
         version: 1,
         exported_at: now_unix(),
-        library: read_json_opt(&data.join("library.json")),
+        library,
         likes: read_json_opt(&data.join("likes.json")),
         dislikes: read_json_opt(&data.join("dislikes.json")),
         boosts: read_json_opt(&data.join("boosts.json")),
         lyric_offsets: read_json_opt(&data.join("lyric-offsets.json")),
         settings: read_json_opt(&cfg.join("settings.json")),
         history_tail,
+        playlist_covers,
     }
 }
 
@@ -205,6 +304,17 @@ pub fn apply_bundle(b: &BackupBundle) -> Result<RestoreSummary, String> {
         let mut body = b.history_tail.join("\n");
         body.push('\n');
         write_atomic(&data.join("history.jsonl"), body.as_bytes(), false).map_err(|e| e.to_string())?;
+    }
+    if !b.playlist_covers.is_empty() {
+        let cover_dir = data.join("playlist-covers");
+        for (name, b64) in &b.playlist_covers {
+            if !is_safe_cover_name(name) {
+                continue;
+            }
+            if let Some(bytes) = b64_decode(b64) {
+                let _ = write_atomic(&cover_dir.join(name), &bytes, false);
+            }
+        }
     }
     Ok(sum)
 }
@@ -350,5 +460,9 @@ mod tests {
         assert_eq!(a.display_label(), "LURID (Discord)");
         assert!(login_url("discord").ends_with("/auth/discord"));
         assert!(login_url("google").ends_with("/auth/google"));
+        let sample = b"hello vynz cover png \x00\xff\x80";
+        assert_eq!(b64_decode(&b64_encode(sample)).as_deref(), Some(sample.as_slice()));
+        assert!(is_safe_cover_name("pl-12345.png"));
+        assert!(!is_safe_cover_name("../evil.png"));
     }
 }

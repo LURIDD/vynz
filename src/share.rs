@@ -84,6 +84,15 @@ impl Target {
             Target::Auth { .. } => b,
         }
     }
+
+    /// Discord embed kenar rengi (`?c=RRGGBB`) ile paylaşım bağlantısı.
+    pub fn link_with_color(&self, rgb: Option<(u8, u8, u8)>) -> String {
+        let base = self.link();
+        match rgb {
+            Some((r, g, b)) => format!("{base}?c={r:02x}{g:02x}{b:02x}"),
+            None => base,
+        }
+    }
 }
 
 fn pct_decode(s: &str) -> String {

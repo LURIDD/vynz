@@ -149,7 +149,7 @@ body.missing .fallback{background:#E4E6EB;color:#090A0D}
 @media (prefers-reduced-motion:reduce){.btn{transition:none}}
 `;
 
-function page({ l, kind, id, m }) {
+function page({ l, kind, id, m, color, origin }) {
   const t = T[l];
   const k = KINDS[kind];
   const uri = `vynz://${k.scheme}/${id}`;
@@ -158,22 +158,26 @@ function page({ l, kind, id, m }) {
   const title = m.title || fallbackTitle;
   const artist = m.artist || "";
   const thumb = m.thumb || (kind === "t" ? `https://i.ytimg.com/vi/${id}/hqdefault.jpg` : "");
-  const ogTitle = artist ? `${title} · ${artist}` : title;
+  const pageTitle = artist ? `${title} · ${artist}` : title;
+  const ogDesc = artist ? `${artist} · ${kindLabel}` : `${kindLabel} · ${t.listen}`;
+  const accent = color && /^[0-9a-fA-F]{6}$/.test(color) ? `#${color.toUpperCase()}` : "#7C6CFF";
+  const oembedUrl = `${origin}/oembed?kind=${encodeURIComponent(kind)}&id=${encodeURIComponent(id)}&title=${encodeURIComponent(title)}&artist=${encodeURIComponent(artist)}`;
   const ytm = ytmUrl(kind, id);
   return `<!doctype html>
 <html lang="${l}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${esc(ogTitle)} — Vynz</title>
-<meta name="description" content="${esc(t.listen)}">
+<title>${esc(pageTitle)} — Vynz</title>
+<meta name="description" content="${esc(ogDesc)}">
 <meta property="og:site_name" content="Vynz">
 <meta property="og:type" content="${kind === "t" ? "music.song" : kind === "p" ? "music.playlist" : "music.album"}">
-<meta property="og:title" content="${esc(ogTitle)}">
-<meta property="og:description" content="${esc(t.listen)} · ${esc(t.tagline)}">
+<meta property="og:title" content="${esc(title)}">
+<meta property="og:description" content="${esc(ogDesc)}">
 ${thumb ? `<meta property="og:image" content="${esc(thumb)}">` : ""}
-<meta name="twitter:card" content="${thumb ? "summary_large_image" : "summary"}">
-<meta name="theme-color" content="#7C6CFF">
+<meta name="twitter:card" content="summary">
+<meta name="theme-color" content="${accent}">
+<link rel="alternate" type="application/json+oembed" href="${esc(oembedUrl)}" title="${esc(title)}">
 <meta name="robots" content="noindex">
 <style>${CSS}</style>
 </head>
@@ -321,10 +325,32 @@ async function sha256Hex(text) {
   return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-function genSessionToken() {
-  const bytes = new Uint8Array(24);
+function genHex(len) {
+  const bytes = new Uint8Array(len);
   crypto.getRandomValues(bytes);
-  return "vynz_" + [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
+  return [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function genSessionToken() {
+  return "vynz_" + genHex(24);
+}
+
+function timingSafeEqual(a, b) {
+  const ea = new TextEncoder().encode(String(a || ""));
+  const eb = new TextEncoder().encode(String(b || ""));
+  if (ea.length !== eb.length || ea.length === 0) return false;
+  let diff = 0;
+  for (let i = 0; i < ea.length; i++) diff |= ea[i] ^ eb[i];
+  return diff === 0;
+}
+
+function getCookie(req, name) {
+  const raw = req.headers.get("cookie") || "";
+  for (const part of raw.split(";")) {
+    const [k, ...rest] = part.trim().split("=");
+    if (k === name) return rest.join("=");
+  }
+  return "";
 }
 
 function bearerToken(req) {
@@ -333,16 +359,26 @@ function bearerToken(req) {
   return m ? m[1].trim() : "";
 }
 
-function authDonePage(deepLink, provider, name) {
+function authDonePage(deepLink, provider, name, l) {
   const label = provider === "discord" ? "Discord" : "Google";
+  const heading = l === "tr" ? `${label} ile giriş tamamlandı` : `Signed in with ${label}`;
+  const sub =
+    l === "tr"
+      ? name
+        ? `${name} olarak Vynz'e dönülüyor…`
+        : "Vynz'e dönülüyor…"
+      : name
+        ? `Returning to Vynz as ${name}…`
+        : "Returning to Vynz…";
+  const btn = l === "tr" ? "Vynz'e dön" : "Return to Vynz";
   return html(
     `<!doctype html><meta charset="utf-8"><title>Vynz</title><style>${CSS}</style>
 <main>
   <a class="brand" href="/">${LOGO}Vynz</a>
-  <h1>${esc(label)} ile giriş tamamlandı</h1>
-  <p style="color:#9CA3AF;margin-bottom:20px">${esc(name ? `${name} olarak Vynz'e dönülüyor…` : "Vynz'e dönülüyor…")}</p>
+  <h1>${esc(heading)}</h1>
+  <p style="color:#9CA3AF;margin-bottom:20px">${esc(sub)}</p>
   <div class="actions">
-    <a class="btn primary" href="${esc(deepLink)}">Vynz'e dön</a>
+    <a class="btn primary" href="${esc(deepLink)}">${esc(btn)}</a>
   </div>
   <script>location.href=${JSON.stringify(deepLink)};</script>
 </main>`,
@@ -366,25 +402,51 @@ async function createSessionForUser(env, userKey, provider, name) {
   return token;
 }
 
+const STATE_COOKIE = "__Host-vynz_state";
+
+function redirectWithState(targetUrl, state) {
+  return new Response(null, {
+    status: 302,
+    headers: {
+      location: targetUrl,
+      "set-cookie": `${STATE_COOKIE}=${state}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=600`,
+      "cache-control": "no-store",
+    },
+  });
+}
+
+function clearStateCookie(res) {
+  const headers = new Headers(res.headers);
+  headers.append("set-cookie", `${STATE_COOKIE}=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0`);
+  return new Response(res.body, { status: res.status, headers });
+}
+
 async function handleAuth(req, env, url) {
   if (!env.DB) return new Response("DB not bound", { status: 503 });
   const origin = url.origin;
+  const l = lang(req);
 
   if (url.pathname === "/auth/google") {
     if (!env.GOOGLE_CLIENT_ID) return new Response("Google login not configured", { status: 503 });
+    const state = genHex(16);
     const p = new URLSearchParams({
       client_id: env.GOOGLE_CLIENT_ID,
       redirect_uri: `${origin}/auth/google/callback`,
       response_type: "code",
       scope: "openid profile email",
       prompt: "select_account",
+      state,
     });
-    return Response.redirect(`https://accounts.google.com/o/oauth2/v2/auth?${p}`, 302);
+    return redirectWithState(`https://accounts.google.com/o/oauth2/v2/auth?${p}`, state);
   }
 
   if (url.pathname === "/auth/google/callback") {
     const code = url.searchParams.get("code");
-    if (!code) return new Response("Missing code", { status: 400 });
+    const state = url.searchParams.get("state") || "";
+    const cookieState = getCookie(req, STATE_COOKIE);
+    if (!code || !state || !timingSafeEqual(state, cookieState)) {
+      return clearStateCookie(new Response("Invalid or expired OAuth state", { status: 400 }));
+    }
     const tokRes = await fetch("https://oauth2.googleapis.com/token", {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded" },
@@ -397,32 +459,38 @@ async function handleAuth(req, env, url) {
       }).toString(),
     });
     const tok = await tokRes.json().catch(() => ({}));
-    if (!tok.access_token) return new Response("Google token exchange failed", { status: 400 });
+    if (!tok.access_token) return clearStateCookie(new Response("Google token exchange failed", { status: 400 }));
     const uRes = await fetch("https://www.googleapis.com/oauth2/v3/userinfo", {
       headers: { authorization: `Bearer ${tok.access_token}` },
     });
     const u = await uRes.json().catch(() => ({}));
-    if (!u.sub) return new Response("Google userinfo failed", { status: 400 });
+    if (!u.sub) return clearStateCookie(new Response("Google userinfo failed", { status: 400 }));
     const name = String(u.name || u.email || "Google").slice(0, 64);
     const sessionToken = await createSessionForUser(env, `google:${u.sub}`, "google", name);
     const deep = `vynz://auth?token=${encodeURIComponent(sessionToken)}&provider=google&name=${encodeURIComponent(name)}`;
-    return authDonePage(deep, "google", name);
+    return clearStateCookie(authDonePage(deep, "google", name, l));
   }
 
   if (url.pathname === "/auth/discord") {
     if (!env.DISCORD_CLIENT_ID) return new Response("Discord login not configured", { status: 503 });
+    const state = genHex(16);
     const p = new URLSearchParams({
       client_id: env.DISCORD_CLIENT_ID,
       redirect_uri: `${origin}/auth/discord/callback`,
       response_type: "code",
       scope: "identify",
+      state,
     });
-    return Response.redirect(`https://discord.com/oauth2/authorize?${p}`, 302);
+    return redirectWithState(`https://discord.com/oauth2/authorize?${p}`, state);
   }
 
   if (url.pathname === "/auth/discord/callback") {
     const code = url.searchParams.get("code");
-    if (!code) return new Response("Missing code", { status: 400 });
+    const state = url.searchParams.get("state") || "";
+    const cookieState = getCookie(req, STATE_COOKIE);
+    if (!code || !state || !timingSafeEqual(state, cookieState)) {
+      return clearStateCookie(new Response("Invalid or expired OAuth state", { status: 400 }));
+    }
     const tokRes = await fetch("https://discord.com/api/oauth2/token", {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded" },
@@ -435,29 +503,32 @@ async function handleAuth(req, env, url) {
       }).toString(),
     });
     const tok = await tokRes.json().catch(() => ({}));
-    if (!tok.access_token) return new Response("Discord token exchange failed", { status: 400 });
+    if (!tok.access_token) return clearStateCookie(new Response("Discord token exchange failed", { status: 400 }));
     const uRes = await fetch("https://discord.com/api/users/@me", {
       headers: { authorization: `Bearer ${tok.access_token}` },
     });
     const u = await uRes.json().catch(() => ({}));
-    if (!u.id) return new Response("Discord userinfo failed", { status: 400 });
+    if (!u.id) return clearStateCookie(new Response("Discord userinfo failed", { status: 400 }));
     const name = String(u.global_name || u.username || "Discord").slice(0, 64);
     const sessionToken = await createSessionForUser(env, `discord:${u.id}`, "discord", name);
     const deep = `vynz://auth?token=${encodeURIComponent(sessionToken)}&provider=discord&name=${encodeURIComponent(name)}`;
-    return authDonePage(deep, "discord", name);
+    return clearStateCookie(authDonePage(deep, "discord", name, l));
   }
 
   return new Response(null, { status: 404 });
 }
 
+const SESSION_TTL = 90 * 86400;
+
 async function resolveSession(req, env) {
   const token = bearerToken(req);
   if (!token || token.length < 16) return null;
   const hash = await sha256Hex(token);
+  const cutoff = Math.floor(Date.now() / 1000) - SESSION_TTL;
   return env.DB.prepare(
-    "SELECT a.user_key, a.provider, a.name FROM sessions s JOIN accounts a ON a.user_key = s.user_key WHERE s.token_hash = ?"
+    "SELECT s.token_hash, a.user_key, a.provider, a.name FROM sessions s JOIN accounts a ON a.user_key = s.user_key WHERE s.token_hash = ? AND s.created_at >= ?"
   )
-    .bind(hash)
+    .bind(hash, cutoff)
     .first();
 }
 
@@ -475,13 +546,33 @@ async function handleSyncApi(req, env, path) {
     );
   }
 
+  if (path === "/api/account/logout" && req.method === "POST") {
+    const acc = await resolveSession(req, env);
+    if (acc) {
+      await env.DB.prepare("DELETE FROM sessions WHERE token_hash = ?").bind(acc.token_hash).run();
+    }
+    return Response.json({ ok: true }, { headers: { "cache-control": "no-store" } });
+  }
+
+  if (path === "/api/account" && req.method === "DELETE") {
+    const acc = await resolveSession(req, env);
+    if (!acc) return Response.json({ error: "unauthorized" }, { status: 401 });
+    await env.DB.batch([
+      env.DB.prepare("DELETE FROM backups WHERE user_key = ?").bind(acc.user_key),
+      env.DB.prepare("DELETE FROM sessions WHERE user_key = ?").bind(acc.user_key),
+      env.DB.prepare("DELETE FROM accounts WHERE user_key = ?").bind(acc.user_key),
+    ]);
+    return Response.json({ ok: true }, { headers: { "cache-control": "no-store" } });
+  }
+
   if (path === "/api/account/backup") {
     const acc = await resolveSession(req, env);
     if (!acc) return Response.json({ error: "unauthorized" }, { status: 401 });
 
     if (req.method === "PUT") {
       const raw = await req.text();
-      if (raw.length > 2 * 1024 * 1024) {
+      const byteLen = new TextEncoder().encode(raw).byteLength;
+      if (byteLen > 2 * 1024 * 1024) {
         return Response.json({ error: "payload_too_large" }, { status: 413 });
       }
       try {
@@ -492,10 +583,10 @@ async function handleSyncApi(req, env, path) {
       await env.DB.prepare(
         "INSERT INTO backups (user_key, payload, bytes, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(user_key) DO UPDATE SET payload = excluded.payload, bytes = excluded.bytes, updated_at = excluded.updated_at"
       )
-        .bind(acc.user_key, raw, raw.length, now)
+        .bind(acc.user_key, raw, byteLen, now)
         .run();
       await env.DB.prepare("UPDATE accounts SET updated_at = ? WHERE user_key = ?").bind(now, acc.user_key).run();
-      return Response.json({ ok: true, updated_at: now, bytes: raw.length }, { headers: { "cache-control": "no-store" } });
+      return Response.json({ ok: true, updated_at: now, bytes: byteLen }, { headers: { "cache-control": "no-store" } });
     }
 
     if (req.method === "GET") {
@@ -526,7 +617,7 @@ async function handleSyncApi(req, env, path) {
   }
 
   if (path === "/api/admin/stats" && req.method === "GET") {
-    if (!env.ADMIN_SECRET || bearerToken(req) !== env.ADMIN_SECRET) {
+    if (!env.ADMIN_SECRET || !timingSafeEqual(bearerToken(req), env.ADMIN_SECRET)) {
       return Response.json({ error: "forbidden" }, { status: 403 });
     }
     const [tot, dau, wau, mau, accs, byOs, byVer] = await Promise.all([
@@ -572,6 +663,21 @@ export default {
     const l = lang(req);
     if (url.pathname === "/") return html(home(l));
     if (url.pathname === "/robots.txt") return new Response("User-agent: *\nDisallow: /\n", { headers: { "content-type": "text/plain" } });
+    if (url.pathname === "/oembed") {
+      const title = (url.searchParams.get("title") || "Vynz").slice(0, 140);
+      const artist = (url.searchParams.get("artist") || "").slice(0, 100);
+      return Response.json(
+        {
+          version: "1.0",
+          type: "link",
+          provider_name: "Vynz",
+          provider_url: url.origin,
+          author_name: artist || "Vynz",
+          title,
+        },
+        { headers: { "cache-control": "public, max-age=86400" } }
+      );
+    }
     const m = url.pathname.match(/^\/([tpa])\/([^/]+)\/?$/);
     if (!m || !KINDS[m[1]].ok(m[2])) return html(`<!doctype html><meta charset="utf-8"><title>Vynz</title><style>${CSS}</style><main><a class="brand" href="/">${LOGO}Vynz</a><h1>${esc(T[l].notFound)}</h1></main>`, 404, 300);
     // YouTube yavaşsa sayfa beklemez: süre dolunca başlıksız sayfa döner.
@@ -579,6 +685,6 @@ export default {
       meta(m[1], m[2], ctx).catch(() => ({})),
       new Promise((r) => setTimeout(() => r({}), 3500)),
     ]);
-    return html(page({ l, kind: m[1], id: m[2], m: meta_ }));
+    return html(page({ l, kind: m[1], id: m[2], m: meta_, color: url.searchParams.get("c") || "", origin: url.origin }));
   },
 };
