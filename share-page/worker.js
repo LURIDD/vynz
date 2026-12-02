@@ -407,9 +407,7 @@ function accountQuota(acc, nowSec) {
   if (acc.provider !== "discord") {
     return { max_bytes: FULL_BACKUP_BYTES, allow_covers: true, reason: "full", days_left: 0 };
   }
-  if (acc.mfa_enabled === 1 || acc.mfa_enabled === true) {
-    return { max_bytes: FULL_BACKUP_BYTES, allow_covers: true, reason: "full", days_left: 0 };
-  }
+  // 2FA bilerek muaf tutulmaz: yeni hesapta saniyeler içinde açılabildiği için yaş sınırını boşa çıkarır.
   let createdAt = Number(acc.account_created_at || 0);
   if (!createdAt && typeof acc.user_key === "string" && acc.user_key.startsWith("discord:")) {
     createdAt = discordCreatedAtSec(acc.user_key.slice(8));
@@ -555,7 +553,7 @@ async function handleAuth(req, env, url) {
     if (!u.id) return clearStateCookie(new Response("Discord userinfo failed", { status: 400 }));
     const name = String(u.global_name || u.username || "Discord").slice(0, 64);
     const accountCreatedAt = discordCreatedAtSec(u.id);
-    const mfaEnabled = u.mfa_enabled === true ? 1 : 0;
+    const mfaEnabled = 0; // 2FA durumu kota için kullanılmaz, saklanmaz.
     const sessionToken = await createSessionForUser(env, `discord:${u.id}`, "discord", name, accountCreatedAt, mfaEnabled);
     const deep = `vynz://auth?token=${encodeURIComponent(sessionToken)}&provider=discord&name=${encodeURIComponent(name)}`;
     return clearStateCookie(authDonePage(deep, "discord", name, l));

@@ -50,7 +50,7 @@ Two optional network features exist and are controlled in Settings:
   Cloudflare Worker (`vynz.lurid.workers.dev`). Only the provider user ID,
   display name, hashed session token and backup JSON are stored. For Discord
   accounts, the account creation timestamp (derived from the Discord snowflake)
-  and 2FA status are checked solely for anti-abuse backup quota limits; no IP
+  is checked solely for anti-abuse backup quota limits; no IP
   addresses are stored.
 - **Anonymous install counter (opt-out):** Once per day, Vynz sends a hashed
   random install ID, app version and operating system (`linux`/`windows`) to
