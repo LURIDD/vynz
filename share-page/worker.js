@@ -9,6 +9,7 @@
 // Vynz'i açmayı dener; açılmazsa indirme ve YouTube Music bağlantısı öne çıkar.
 // Kişisel veri tutulmaz, çerez yok; yalnız tarayıcının kendi localStorage'ında "Vynz açıldı" izi.
 
+import { legalPage } from "./legal.js";
 const DOWNLOAD = "https://github.com/LURIDD/vynz/releases/latest";
 const REPO = "https://github.com/LURIDD/vynz";
 
@@ -264,6 +265,7 @@ function home(l) {
     <a class="btn ghost" href="${REPO}">GitHub</a>
   </div>
   <p class="foot">${esc(t.free)}</p>
+  <p class="foot"><a href="/privacy">${l === "tr" ? "Gizlilik" : "Privacy"}</a> · <a href="/terms">${l === "tr" ? "Koşullar" : "Terms"}</a></p>
 </main>
 </body>
 </html>`;
@@ -475,7 +477,7 @@ async function handleAuth(req, env, url) {
       client_id: env.GOOGLE_CLIENT_ID,
       redirect_uri: `${origin}/auth/google/callback`,
       response_type: "code",
-      scope: "openid profile email",
+      scope: "openid profile",
       prompt: "select_account",
       state,
     });
@@ -507,7 +509,7 @@ async function handleAuth(req, env, url) {
     });
     const u = await uRes.json().catch(() => ({}));
     if (!u.sub) return clearStateCookie(new Response("Google userinfo failed", { status: 400 }));
-    const name = String(u.name || u.email || "Google").slice(0, 64);
+    const name = String(u.name || "Google").slice(0, 64);
     const sessionToken = await createSessionForUser(env, `google:${u.sub}`, "google", name);
     const deep = `vynz://auth?token=${encodeURIComponent(sessionToken)}&provider=google&name=${encodeURIComponent(name)}`;
     return clearStateCookie(authDonePage(deep, "google", name, l));
@@ -759,6 +761,11 @@ export default {
     if (req.method !== "GET" && req.method !== "HEAD") return new Response(null, { status: 405 });
     const l = lang(req);
     if (url.pathname === "/") return html(home(l));
+    if (url.pathname === "/privacy" || url.pathname === "/terms") {
+      const ql = url.searchParams.get("lang");
+      const ll = ql === "tr" || ql === "en" ? ql : l;
+      return html(legalPage(url.pathname.slice(1), ll, CSS, LOGO));
+    }
     if (url.pathname === "/robots.txt") return new Response("User-agent: *\nDisallow: /\n", { headers: { "content-type": "text/plain" } });
     if (url.pathname === "/oembed") {
       const title = (url.searchParams.get("title") || "Vynz").slice(0, 140);
