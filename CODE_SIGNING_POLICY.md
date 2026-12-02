@@ -47,7 +47,7 @@ playlists and settings are stored locally on the user's computer by default.
 Two optional network features exist and are controlled in Settings:
 - **Cloud backup (opt-in):** Users may optionally sign in with Discord or Google
   to back up and restore their playlists, likes and settings via the developer's
-  Cloudflare Worker (`vynz.lurid.workers.dev`). Only the provider user ID,
+  Cloudflare Worker (`vynz.space`). Only the provider user ID,
   display name, hashed session token and backup JSON are stored. For Discord
   accounts, the account creation timestamp (derived from the Discord snowflake)
   is checked solely for anti-abuse backup quota limits; no IP

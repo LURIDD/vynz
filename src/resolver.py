@@ -63,7 +63,7 @@ local = threading.local()
 seq = 0
 oauth_gen = 0
 oauth_lock = threading.Lock()
-OAUTH_PROXY = os.environ.get("VYNZ_OAUTH_PROXY") or "https://vynz.lurid.workers.dev/yt-oauth"
+OAUTH_PROXY = os.environ.get("VYNZ_OAUTH_PROXY") or "https://vynz.space/yt-oauth"
 
 
 def send(obj):

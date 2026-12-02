@@ -10,7 +10,7 @@ use sha2::{Digest, Sha256};
 
 use crate::paths;
 
-const API_BASE: &str = "https://vynz.lurid.workers.dev";
+const API_BASE: &str = "https://vynz.space";
 const MAX_HISTORY_LINES: usize = 500;
 pub const MAX_BACKUP_BYTES: usize = 2 * 1024 * 1024;
 const MAX_COVER_TOTAL: usize = 1_200_000;

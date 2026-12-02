@@ -12,7 +12,7 @@
 // ya da başka bir eylem yoktur. Bağlantı yalnız çalar ya da bir liste sayfası açar.
 
 /// Paylaşım sayfasının kökü. `VYNZ_SHARE_BASE` testte geçersiz kılar.
-const SHARE_BASE: &str = "https://vynz.lurid.workers.dev";
+const SHARE_BASE: &str = "https://vynz.space";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Target {
