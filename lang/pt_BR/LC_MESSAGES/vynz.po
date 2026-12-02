@@ -724,6 +724,9 @@ msgstr "Aparência"
 msgid "Önbellek & Ağ"
 msgstr "Cache & Rede"
 
+msgid "Gelişmiş"
+msgstr "Avançado"
+
 msgid "Zevkler"
 msgstr "Gostos"
 
@@ -1056,6 +1059,12 @@ msgstr "512 KB/s"
 
 msgid "1 MB/sn"
 msgstr "1 MB/s"
+
+msgid "Söz senkron düğmeleri"
+msgstr "Botões de sincronia da letra"
+
+msgid "Söz ekranında sözleri 0.5 sn ileri/geri kaydıran düğmeleri gösterir. Sözler kaymışsa elle düzeltmek için."
+msgstr "Mostra na tela de letras botões que adiantam ou atrasam a letra em 0,5 s, para corrigir letras fora de sincronia manualmente."
 
 msgid "Yeni sürüm çıkınca açılışta kendiliğinden indirilip kurulur, uygulama yeniden açılır."
 msgstr "Quando sai uma nova versão, ela é baixada e instalada ao abrir, e o app reinicia."

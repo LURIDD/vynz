@@ -747,6 +747,7 @@ export component AppWindow inherits Window {
     in-out property <int> lyrics-align: 0;
     in-out property <int> lyrics-spacing: 1;
     in-out property <bool> lyrics-motion: true;
+    in-out property <bool> lyrics-offset-buttons: false;
     // Ortam zemini (ana sayfa + söz ekranı): kapak paleti, hareket, müziğe tepki
     in property <image> fx-disc;
     in property <image> fx-grain;
@@ -2558,7 +2559,8 @@ export component AppWindow inherits Window {
                         }
                     }
 
-                    if lyric-state == 2: HorizontalLayout {
+                    // Gelişmiş ayar; kapalıyken yalnız kaydırma varsa (sıfırlayabilsin diye) görünür.
+                    if lyric-state == 2 && (lyrics-offset-buttons || lyric-offset != 0): HorizontalLayout {
                         spacing: 6px; alignment: start;
                         PillButton { pill-height: 28px; text: @tr("−0.5 sn"); clicked => { root.lyric-shift(-0.5); } }
                         Text {
@@ -3747,6 +3749,7 @@ export component AppWindow inherits Window {
                             { id: 3, label: @tr("Görünüm") },
                             { id: 4, label: @tr("Sözler") },
                             { id: 6, label: @tr("Önbellek & Ağ") },
+                            { id: 5, label: @tr("Gelişmiş") },
                             { id: 7, label: @tr("Hakkında") },
                         ]: Rectangle {
                             height: 36px;
@@ -3801,7 +3804,7 @@ export component AppWindow inherits Window {
                                 @tr("Çalma & Ses"),
                                 @tr("Görünüm"),
                                 @tr("Sözler"),
-                                @tr("Zevkler"),
+                                @tr("Gelişmiş"),
                                 @tr("Önbellek & Ağ"),
                                 @tr("Hakkında"),
                             ][Math.clamp(settings-tab, 0, 7)];
@@ -3829,16 +3832,20 @@ export component AppWindow inherits Window {
 
                     Flickable {
                         vertical-stretch: 1;
-                        content-height: settings-body.preferred-height;
+                        // Kaydırılan sözler/notlar sarıldığında tercih edilen yükseklik eksik hesaplanabiliyor;
+                        // gövde en az görünür alan kadar olsun, satırlar yukarıdan dizilsin ki son satır kırpılmasın.
+                        content-height: max(settings-body.preferred-height, self.height);
                         settings-body := VerticalLayout {
                             width: parent.width;
-                            height: self.preferred-height;
+                            height: max(self.preferred-height, parent.height);
+                            alignment: start;
                             padding: 24px; padding-left: 28px; padding-right: 28px;
                             spacing: 12px;
 
                             // 0: Hesap & Yedek
                             if settings-tab == 0: VerticalLayout {
                                 spacing: 10px;
+                                alignment: start;
                                 SettingRow {
                                     title: @tr("Vynz bulut hesabı");
                                     note: sync-logged-in
@@ -3914,6 +3921,7 @@ export component AppWindow inherits Window {
                             // 1: Bağlantılar
                             if settings-tab == 1: VerticalLayout {
                                 spacing: 10px;
+                                alignment: start;
                                 SettingRow {
                                     title: @tr("YouTube Music hesabı");
                                     note: yt-connected
@@ -3971,6 +3979,7 @@ export component AppWindow inherits Window {
                             // 2: Çalma & Ses
                             if settings-tab == 2: VerticalLayout {
                                 spacing: 10px;
+                                alignment: start;
                                 SettingRow {
                                     title: @tr("Liste bitince");
                                     note: @tr("Kuyruk bittiğinde çalan şarkının radyosundan (benzer şarkılar) devam et.");
@@ -4050,6 +4059,7 @@ export component AppWindow inherits Window {
                             // 3: Görünüm
                             if settings-tab == 3: VerticalLayout {
                                 spacing: 10px;
+                                alignment: start;
                                 SettingRow {
                                     title: "Dil · Language";
                                     note: @tr("Arayüz dili. Sistem: bilgisayarın diline göre seçilir (desteklenmiyorsa İngilizce).");
@@ -4236,6 +4246,7 @@ export component AppWindow inherits Window {
                             // 4: Sözler
                             if settings-tab == 4: VerticalLayout {
                                 spacing: 10px;
+                                alignment: start;
                                 SettingRow {
                                     title: @tr("Yazı stili");
                                     note: @tr("Şarkı sözü ekranındaki yazı tipi ve görünüm.");
@@ -4285,6 +4296,7 @@ export component AppWindow inherits Window {
                             // 6: Önbellek & Ağ
                             if settings-tab == 6: VerticalLayout {
                                 spacing: 10px;
+                                alignment: start;
                                 SettingRow {
                                     title: @tr("Ses önbelleği ({})", cache-usage);
                                     note: @tr("20 sn üzeri dinlenen şarkılar diske kaydedilir; tekrar açılışta anında ve çevrimdışı çalar.");
@@ -4312,9 +4324,22 @@ export component AppWindow inherits Window {
                                 }
                             }
 
+                            // 5: Gelişmiş
+                            if settings-tab == 5: VerticalLayout {
+                                spacing: 10px;
+                                alignment: start;
+                                SettingRow {
+                                    title: @tr("Söz senkron düğmeleri");
+                                    note: @tr("Söz ekranında sözleri 0.5 sn ileri/geri kaydıran düğmeleri gösterir. Sözler kaymışsa elle düzeltmek için.");
+                                    PillButton { pill-height: 30px; text: @tr("Açık"); active: lyrics-offset-buttons; clicked => { lyrics-offset-buttons = true; root.settings-changed(); } }
+                                    PillButton { pill-height: 30px; text: @tr("Kapalı"); active: !lyrics-offset-buttons; clicked => { lyrics-offset-buttons = false; root.settings-changed(); } }
+                                }
+                            }
+
                             // 7: Hakkında
                             if settings-tab == 7: VerticalLayout {
                                 spacing: 10px;
+                                alignment: start;
                                 SettingRow {
                                     title: "Vynz " + app-version;
                                     note: @tr("Yeni sürüm çıkınca açılışta kendiliğinden indirilip kurulur, uygulama yeniden açılır.");

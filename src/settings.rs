@@ -57,6 +57,8 @@ pub struct Settings {
     pub lyrics_spacing: i32,
     /// Hareketli kapak zemini
     pub lyrics_motion: bool,
+    /// Gelişmiş: söz ekranında ±0.5 sn senkron düğmeleri
+    pub lyrics_offset_buttons: bool,
     /// Önbellekteki şarkı bu kadar gün çalınmazsa silinir (0 = süresiz)
     pub keep_days: u32,
     /// Söz çevirisi: 0 kapalı, 1 Türkçe, 2 İngilizce
@@ -139,6 +141,7 @@ impl Default for Settings {
             lyrics_align: 0,
             lyrics_spacing: 1,
             lyrics_motion: true,
+            lyrics_offset_buttons: false,
             keep_days: 30,
             lyrics_translate: 0,
             normalize: false,

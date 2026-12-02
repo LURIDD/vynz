@@ -724,6 +724,9 @@ msgstr "Appearance"
 msgid "Önbellek & Ağ"
 msgstr "Cache & Network"
 
+msgid "Gelişmiş"
+msgstr "Advanced"
+
 msgid "Zevkler"
 msgstr "Tastes"
 
@@ -1056,6 +1059,12 @@ msgstr "512 KB/s"
 
 msgid "1 MB/sn"
 msgstr "1 MB/s"
+
+msgid "Söz senkron düğmeleri"
+msgstr "Lyrics sync buttons"
+
+msgid "Söz ekranında sözleri 0.5 sn ileri/geri kaydıran düğmeleri gösterir. Sözler kaymışsa elle düzeltmek için."
+msgstr "Shows buttons on the lyrics screen that shift lyrics 0.5 s earlier or later, for fixing out-of-sync lyrics by hand."
 
 msgid "Yeni sürüm çıkınca açılışta kendiliğinden indirilip kurulur, uygulama yeniden açılır."
 msgstr "When a new version is out, it's downloaded and installed at startup and the app restarts."
