@@ -122,10 +122,14 @@ fn query<'a>(url: &'a str, key: &str) -> Option<&'a str> {
 /// `vynz://…`, paylaşım sayfası ya da YouTube / YouTube Music bağlantısından hedef.
 pub fn parse(input: &str) -> Option<Target> {
     let s = input.trim();
-    if s.len() > 400 || s.chars().any(char::is_whitespace) {
+    // Giriş bağlantısı yüzde-kodlu görünen adı da taşır (Unicode adlarda uzun olabilir).
+    let limit = if s.get(..11).is_some_and(|p| p.eq_ignore_ascii_case("vynz://auth")) { 1024 } else { 400 };
+    if s.len() > limit || s.chars().any(char::is_whitespace) {
         return None;
     }
-    if s.starts_with("vynz://auth?") {
+    // Windows'ta tarayıcılar özel şemaya bölü ekleyebilir (`vynz://auth/?…`), büyük harf de gelebilir.
+    let lower = s.get(..12).map(str::to_ascii_lowercase).unwrap_or_default();
+    if lower == "vynz://auth?" || (lower == "vynz://auth/" && s[12..].starts_with('?')) {
         let token = query(s, "token")?.to_string();
         let provider = query(s, "provider").unwrap_or("").to_string();
         let name = query(s, "name").map(pct_decode).unwrap_or_default();
@@ -335,6 +339,18 @@ mod tests {
         assert_eq!(parse(&format!("{}/t/dQw4w9WgXcQ?x=1", base())), Some(Target::Track("dQw4w9WgXcQ".into())));
         assert_eq!(parse("vynz://playlist/PLabcdefghij123"), Some(Target::Playlist("PLabcdefghij123".into())));
         assert_eq!(parse("vynz://album/MPREb_abcdefgh12"), Some(Target::Album("MPREb_abcdefgh12".into())));
+    }
+
+    #[test]
+    fn parses_auth_links_from_windows_browsers() {
+        let tok = "vynz_abcdefghijklmnopqrstuvwxyz012345";
+        for u in [
+            format!("vynz://auth?token={tok}&provider=google"),
+            format!("vynz://auth/?token={tok}&provider=discord"),
+            format!("VYNZ://auth/?token={tok}&provider=google&name={}", "%C5%9F".repeat(60)),
+        ] {
+            assert!(matches!(parse(&u), Some(Target::Auth { .. })), "{u}");
+        }
     }
 
     #[test]

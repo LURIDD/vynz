@@ -3389,26 +3389,6 @@ export component AppWindow inherits Window {
         }
     }
 
-    // ---------- Bildirim ----------
-    if toast != "": Rectangle {
-        y: root.height - Theme.player-clearance - 12px;
-        x: (root.width - self.width) / 2;
-        width: trow.preferred-width; height: 36px;
-        border-radius: 18px; background: Theme.surface-3;
-        drop-shadow-blur: 18px; drop-shadow-offset-y: 6px; drop-shadow-color: #00000080;
-        trow := HorizontalLayout {
-            padding-left: 16px; padding-right: toast-undo ? 4px : 16px; spacing: 12px;
-            Text { text: toast; vertical-alignment: center; font-size: 13px; font-weight: 600; color: Theme.text-primary; }
-            if toast-undo: Rectangle {
-                width: ut.preferred-width + 24px; height: 28px; y: 4px; border-radius: 14px;
-                background: ut-ta.has-hover ? Theme.accent.with-alpha(0.28) : Theme.accent.with-alpha(0.16);
-                animate background { duration: Theme.micro; }
-                ut-ta := TouchArea { mouse-cursor: pointer; clicked => { root.undo(); } }
-                ut := Text { text: @tr("Geri al"); font-size: 12.5px; font-weight: 700; color: Theme.accent; }
-            }
-        }
-    }
-
     // Alt çubuğun çevresindeki açıklıktan alttaki sayfaya tıklanmasın / kaydırılmasın
     if !(lyrics-open && lyrics-mode): TouchArea {
         x: 0px;
@@ -5151,6 +5131,27 @@ export component AppWindow inherits Window {
         width: root.width; height: root.height;
         resize(d) => { root.win-resize(d); }
     }
+    // ---------- Bildirim ----------
+    // En sonda: Ayarlar, giriş ve diğer açılır pencerelerin üstünde görünsün.
+    if toast != "": Rectangle {
+        y: root.height - Theme.player-clearance - 12px;
+        x: (root.width - self.width) / 2;
+        width: Math.min(trow.preferred-width, root.width - 32px); height: 36px;
+        border-radius: 18px; background: Theme.surface-3;
+        drop-shadow-blur: 18px; drop-shadow-offset-y: 6px; drop-shadow-color: #00000080;
+        trow := HorizontalLayout {
+            padding-left: 16px; padding-right: toast-undo ? 4px : 16px; spacing: 12px;
+            Text { text: toast; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; font-size: 13px; font-weight: 600; color: Theme.text-primary; }
+            if toast-undo: Rectangle {
+                width: ut.preferred-width + 24px; height: 28px; y: 4px; border-radius: 14px;
+                background: ut-ta.has-hover ? Theme.accent.with-alpha(0.28) : Theme.accent.with-alpha(0.16);
+                animate background { duration: Theme.micro; }
+                ut-ta := TouchArea { mouse-cursor: pointer; clicked => { root.undo(); } }
+                ut := Text { text: @tr("Geri al"); font-size: 12.5px; font-weight: 700; color: Theme.accent; }
+            }
+        }
+    }
+
     TipLayer { width: root.width; height: root.height; }
 }
 

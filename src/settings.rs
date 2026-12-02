@@ -117,6 +117,8 @@ pub struct Settings {
     /// Son pencere boyutu (mantıksal piksel; 0 = varsayılan 1400×860)
     pub win_w: u32,
     pub win_h: u32,
+    /// Son pencere konumu (fiziksel piksel, sol üst köşe); Wayland konum vermez, orada boş kalır
+    pub win_pos: Option<[i32; 2]>,
     /// Pencere ekranı kaplıyor muydu
     pub win_maximized: bool,
     /// Vynz'de dinlenen şarkı ve beğenileri YouTube Music algoritmasına bildir
@@ -174,6 +176,7 @@ impl Default for Settings {
             sidebar_dim: 1,
             win_w: 0,
             win_h: 0,
+            win_pos: None,
             win_maximized: false,
             yt_sync_back: true,
             yt_seeded: false,

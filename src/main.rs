@@ -5108,7 +5108,7 @@ fn capture_window_geometry(ui: &AppWindow) {
         return;
     }
     use slint::winit_030::WinitWindowAccessor;
-    let mut info: Option<(u32, u32, bool)> = None;
+    let mut info: Option<(u32, u32, bool, Option<[i32; 2]>)> = None;
     ui.window().with_winit_window(|w| {
         if w.fullscreen().is_some() || w.is_minimized() == Some(true) {
             return;
@@ -5117,11 +5117,17 @@ fn capture_window_geometry(ui: &AppWindow) {
         let logical = w.inner_size().to_logical::<f32>(w.scale_factor());
         let ww = logical.width.round().max(0.0) as u32;
         let hh = logical.height.round().max(0.0) as u32;
-        info = Some((ww, hh, max));
+        // Windows küçültülmüş pencereyi -32000'e taşır; ekranı kaplarken de normal konum ezilmesin.
+        let pos = if max { None } else { w.outer_position().ok().filter(|p| p.x > -10000 && p.y > -10000).map(|p| [p.x, p.y]) };
+        info = Some((ww, hh, max, pos));
     });
-    let Some((ww, hh, max)) = info else { return };
+    let Some((ww, hh, max, pos)) = info else { return };
     with_state(|st| {
         let mut changed = false;
+        if pos.is_some() && st.settings.win_pos != pos {
+            st.settings.win_pos = pos;
+            changed = true;
+        }
         if st.settings.win_maximized != max {
             st.settings.win_maximized = max;
             changed = true;
@@ -7482,6 +7488,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             saved_h.clamp(480, 4320) as f32,
         ));
     }
+    // Son konum (yalnız konum bildiren platformlarda: Windows, X11). Ekran dışına düşmesin diye
+    // açıldıktan sonra monitörlerle karşılaştırılır.
+    let saved_pos = with_state(|st| st.settings.win_pos);
+    if let Some([x, y]) = saved_pos {
+        ui.window().set_position(slint::PhysicalPosition::new(x, y));
+    }
     let _win_save_timer = {
         use slint::winit_030::winit::event::WindowEvent;
         use slint::winit_030::{EventResult, WinitWindowAccessor};
@@ -7490,7 +7502,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let weak = ui.as_weak();
         let started = std::time::Instant::now();
         ui.window().on_winit_window_event(move |_w, ev| {
-            if matches!(ev, WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. })
+            if matches!(ev, WindowEvent::Resized(_) | WindowEvent::Moved(_) | WindowEvent::ScaleFactorChanged { .. })
                 && started.elapsed() >= Duration::from_millis(450)
             {
                 let weak = weak.clone();
@@ -7515,6 +7527,24 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     // Tepsideyken ya da mini açıkken ana pencere gizli: son pencere kapanınca döngü bitmesin.
     ui.show()?;
+    if let Some([x, y]) = saved_pos {
+        use slint::winit_030::WinitWindowAccessor;
+        // Kayıtlı konumun başlık çubuğu bir monitörde görünmüyorsa (monitör söküldü vb.) ortala.
+        ui.window().with_winit_window(|w| {
+            let visible = w.available_monitors().any(|m| {
+                let (mp, ms) = (m.position(), m.size());
+                x + 120 > mp.x && x + 120 < mp.x + ms.width as i32 && y + 20 >= mp.y && y + 20 < mp.y + ms.height as i32
+            });
+            if !visible {
+                if let Some(m) = w.current_monitor().or_else(|| w.primary_monitor()) {
+                    let (mp, ms, ws) = (m.position(), m.size(), w.outer_size());
+                    let cx = mp.x + (ms.width as i32 - ws.width as i32).max(0) / 2;
+                    let cy = mp.y + (ms.height as i32 - ws.height as i32).max(0) / 2;
+                    w.set_outer_position(slint::winit_030::winit::dpi::PhysicalPosition::new(cx, cy));
+                }
+            }
+        });
+    }
     slint::run_event_loop_until_quit()?;
     // Mini açıksa kapanışta kapat
     if let Some((w, _t, _m)) = MINI.with(|m| m.borrow_mut().take()) {
