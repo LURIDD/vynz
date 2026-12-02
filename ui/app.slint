@@ -748,6 +748,7 @@ export component AppWindow inherits Window {
     in-out property <int> lyrics-spacing: 1;
     in-out property <bool> lyrics-motion: true;
     in-out property <bool> lyrics-offset-buttons: false;
+    in-out property <bool> eq-button: false;
     // Ortam zemini (ana sayfa + söz ekranı): kapak paleti, hareket, müziğe tepki
     in property <image> fx-disc;
     in property <image> fx-grain;
@@ -3492,8 +3493,8 @@ export component AppWindow inherits Window {
             alignment: end; spacing: 6px;
             IconButton { tip: @tr("Sözler"); y: (Theme.player-height - self.height) / 2; icon: Icons.mic; tint: lyrics-open && lyrics-mode ? Theme.accent : Theme.text-secondary; clicked => { root.show-now(true); } }
             IconButton { tip: @tr("Kuyruk"); y: (Theme.player-height - self.height) / 2; icon: Icons.list-music; tint: drawer-open ? Theme.accent : Theme.text-secondary; clicked => { drawer-open = !drawer-open; } }
-            // Ekolayzır: açıkken vurgu renginde; tıklayınca hızlı panel
-            Rectangle {
+            // Ekolayzır: Gelişmiş ayarla ya da EQ açıkken görünür; açıkken vurgu renginde
+            if eq-button || eq-on || eq-pop: Rectangle {
                 width: 34px; height: 34px; y: (Theme.player-height - self.height) / 2;
                 IconButton { tip: @tr("Ekolayzır"); icon: Icons.sliders; tint: (eq-on || eq-pop) ? Theme.accent : Theme.text-secondary; clicked => { eq-pop = !eq-pop; sleep-pop = false; } }
                 if eq-on: Rectangle { x: 24px; y: 5px; width: 6px; height: 6px; border-radius: 3px; background: Theme.accent; }
@@ -4333,6 +4334,12 @@ export component AppWindow inherits Window {
                                     note: @tr("Söz ekranında sözleri 0.5 sn ileri/geri kaydıran düğmeleri gösterir. Sözler kaymışsa elle düzeltmek için.");
                                     PillButton { pill-height: 30px; text: @tr("Açık"); active: lyrics-offset-buttons; clicked => { lyrics-offset-buttons = true; root.settings-changed(); } }
                                     PillButton { pill-height: 30px; text: @tr("Kapalı"); active: !lyrics-offset-buttons; clicked => { lyrics-offset-buttons = false; root.settings-changed(); } }
+                                }
+                                SettingRow {
+                                    title: @tr("Çalar çubuğunda ekolayzır");
+                                    note: @tr("Ekolayzır düğmesini alttaki çubukta her zaman gösterir. Kapalıyken Ayarlar → Çalma & Ses'ten açılır; ekolayzır açıksa düğme yine görünür.");
+                                    PillButton { pill-height: 30px; text: @tr("Açık"); active: eq-button; clicked => { eq-button = true; root.settings-changed(); } }
+                                    PillButton { pill-height: 30px; text: @tr("Kapalı"); active: !eq-button; clicked => { eq-button = false; root.settings-changed(); } }
                                 }
                             }
 

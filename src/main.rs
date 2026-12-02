@@ -4919,6 +4919,7 @@ fn load_settings_ui(ui: &AppWindow, s: &Settings) {
     ui.set_lyrics_spacing(s.lyrics_spacing.clamp(0, 2));
     ui.set_lyrics_motion(s.lyrics_motion);
     ui.set_lyrics_offset_buttons(s.lyrics_offset_buttons);
+    ui.set_eq_button(s.eq_button);
     ui.set_lyrics_translate(s.lyrics_translate);
     ui.set_keep_index(s.keep_index());
     ui.set_crossfade_index(s.crossfade_index());
@@ -5003,6 +5004,7 @@ fn apply_settings(ui: &AppWindow) {
         lyrics_spacing: ui.get_lyrics_spacing(),
         lyrics_motion: ui.get_lyrics_motion(),
         lyrics_offset_buttons: ui.get_lyrics_offset_buttons(),
+        eq_button: ui.get_eq_button(),
         lyrics_translate: ui.get_lyrics_translate(),
         keep_days: settings::KEEP_DAYS[ui.get_keep_index().clamp(0, 3) as usize],
         volume: ui.get_volume(),

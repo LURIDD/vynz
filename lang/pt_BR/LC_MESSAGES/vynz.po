@@ -727,9 +727,6 @@ msgstr "Cache & Rede"
 msgid "Gelişmiş"
 msgstr "Avançado"
 
-msgid "Zevkler"
-msgstr "Gostos"
-
 msgid "Vynz bulut hesabı"
 msgstr "Conta na nuvem Vynz"
 
@@ -1065,6 +1062,12 @@ msgstr "Botões de sincronia da letra"
 
 msgid "Söz ekranında sözleri 0.5 sn ileri/geri kaydıran düğmeleri gösterir. Sözler kaymışsa elle düzeltmek için."
 msgstr "Mostra na tela de letras botões que adiantam ou atrasam a letra em 0,5 s, para corrigir letras fora de sincronia manualmente."
+
+msgid "Çalar çubuğunda ekolayzır"
+msgstr "Equalizador na barra do player"
+
+msgid "Ekolayzır düğmesini alttaki çubukta her zaman gösterir. Kapalıyken Ayarlar → Çalma & Ses'ten açılır; ekolayzır açıksa düğme yine görünür."
+msgstr "Sempre mostra o botão do equalizador na barra inferior. Quando desligado, abra em Configurações → Reprodução & Áudio; o botão continua visível enquanto o equalizador estiver ligado."
 
 msgid "Yeni sürüm çıkınca açılışta kendiliğinden indirilip kurulur, uygulama yeniden açılır."
 msgstr "Quando sai uma nova versão, ela é baixada e instalada ao abrir, e o app reinicia."

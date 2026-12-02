@@ -727,9 +727,6 @@ msgstr "Cache & Network"
 msgid "Gelişmiş"
 msgstr "Advanced"
 
-msgid "Zevkler"
-msgstr "Tastes"
-
 msgid "Vynz bulut hesabı"
 msgstr "Vynz cloud account"
 
@@ -1065,6 +1062,12 @@ msgstr "Lyrics sync buttons"
 
 msgid "Söz ekranında sözleri 0.5 sn ileri/geri kaydıran düğmeleri gösterir. Sözler kaymışsa elle düzeltmek için."
 msgstr "Shows buttons on the lyrics screen that shift lyrics 0.5 s earlier or later, for fixing out-of-sync lyrics by hand."
+
+msgid "Çalar çubuğunda ekolayzır"
+msgstr "Equalizer in the player bar"
+
+msgid "Ekolayzır düğmesini alttaki çubukta her zaman gösterir. Kapalıyken Ayarlar → Çalma & Ses'ten açılır; ekolayzır açıksa düğme yine görünür."
+msgstr "Always shows the equalizer button in the bottom bar. When off, open it from Settings → Playback & Audio; the button still shows while the equalizer is on."
 
 msgid "Yeni sürüm çıkınca açılışta kendiliğinden indirilip kurulur, uygulama yeniden açılır."
 msgstr "When a new version is out, it's downloaded and installed at startup and the app restarts."
