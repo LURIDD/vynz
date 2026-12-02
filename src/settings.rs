@@ -125,6 +125,9 @@ pub struct Settings {
     pub yt_sync_back: bool,
     /// İlk YouTube bağlamasında YTM zevk tohumları Vynz algoritmasıyla harmanlandı mı
     pub yt_seeded: bool,
+    /// YTM'den harmanlanan tohum şarkı sayısı (0 = henüz başarıyla harmanlanmadı; v0.5.0'da
+    /// harmanlama sessizce boş bitip yt_seeded'i işaretliyordu, bu yüzden ayrı sayaç)
+    pub yt_seed_count: u32,
     /// Günde bir kez anonim sürüm/OS sayacı gönder (kişisel veri veya müzik bilgisi içermez)
     pub anon_ping: bool,
     /// İsteğe bağlı bulut girişi penceresi gösterildi/geçildi mi
@@ -180,6 +183,7 @@ impl Default for Settings {
             win_maximized: false,
             yt_sync_back: true,
             yt_seeded: false,
+            yt_seed_count: 0,
             anon_ping: true,
             login_prompt_done: false,
         }

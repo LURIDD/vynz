@@ -619,9 +619,6 @@ msgstr "The queue is empty."
 msgid "Kuyruktan çıkar"
 msgstr "Remove from queue"
 
-msgid "Geri al"
-msgstr "Undo"
-
 msgid "Ekolayzır"
 msgstr "Equalizer"
 
@@ -778,17 +775,23 @@ msgstr "Counts only app version and OS once a day; never sends listening history
 msgid "YouTube Music hesabı"
 msgstr "YouTube Music account"
 
-msgid "Bağlı: {} · Algoritma ve listelerin hazır."
-msgstr "Connected: {} · Your recommendations and playlists are ready."
+msgid "Bağlı: {}"
+msgstr "Connected: {}"
 
-msgid "Bağlı · Algoritma ve listelerin hazır."
-msgstr "Connected · Your recommendations and playlists are ready."
+msgid "Bağlı"
+msgstr "Connected"
+
+msgid " · Zevkin Vynz algoritmasıyla harmanlandı ({} şarkı)."
+msgstr " · Your taste is blended into Vynz's algorithm ({} songs)."
+
+msgid " · Zevkin henüz harmanlanmadı."
+msgstr " · Your taste hasn't been blended yet."
 
 msgid "Tarayıcıda google.com/device sayfasına şu kodu gir: {}"
 msgstr "Enter this code at google.com/device in your browser: {}"
 
-msgid "Resmî OAuth ile bağlan: YouTube Music algoritmanı ve listelerini çerez kullanmadan aktar."
-msgstr "Connect with official OAuth to bring in your YouTube Music taste and playlists without cookies."
+msgid "Google hesabınla bağlan: YouTube Music zevkini harmanla, listelerini aktar, beğeni ve dinlemelerini YTM'ye işle."
+msgstr "Connect your Google account: blend your YouTube Music taste, import your playlists, and send likes and plays back to YTM."
 
 msgid "Hazırlanıyor…"
 msgstr "Preparing…"
@@ -1285,6 +1288,9 @@ msgstr "Remove from playlist"
 msgid "Listeye ekle…"
 msgstr "Add to playlist…"
 
+msgid "Geri al"
+msgstr "Undo"
+
 msgid "Vynz Mini"
 msgstr "Vynz Mini"
 
@@ -1356,6 +1362,12 @@ msgstr "No song title column found in the CSV"
 
 msgid "Geri alındı"
 msgstr "Undone"
+
+msgid "YouTube Music zevki alınamadı: {}"
+msgstr "Couldn't get your YouTube Music taste: {}"
+
+msgid "YouTube Music'te harmanlanacak beğeni ya da liste bulunamadı"
+msgstr "No likes or playlists to blend on YouTube Music"
 
 msgid "YouTube Music zevkin Vynz algoritmasıyla harmanlandı (+{} şarkı)"
 msgstr "Your YouTube Music taste was blended into Vynz (+{} songs)"
@@ -1605,6 +1617,9 @@ msgstr "Created '{}'"
 
 msgid "{} örnek şarkı"
 msgstr "{} sample songs"
+
+msgid "YouTube Music'ten {} şarkı harmanlandı"
+msgstr "{} songs blended from YouTube Music"
 
 msgid "{} engelli tür"
 msgstr "{} blocked genres"

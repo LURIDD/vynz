@@ -749,6 +749,7 @@ export component AppWindow inherits Window {
     in-out property <bool> lyrics-motion: true;
     in-out property <bool> lyrics-offset-buttons: false;
     in-out property <bool> eq-button: false;
+    in property <int> yt-seed-count;
     // Ortam zemini (ana sayfa + söz ekranı): kapak paleti, hareket, müziğe tepki
     in property <image> fx-disc;
     in property <image> fx-grain;
@@ -3906,10 +3907,11 @@ export component AppWindow inherits Window {
                                 SettingRow {
                                     title: @tr("YouTube Music hesabı");
                                     note: yt-connected
-                                        ? (yt-account != "" ? @tr("Bağlı: {} · Algoritma ve listelerin hazır.", yt-account) : @tr("Bağlı · Algoritma ve listelerin hazır."))
+                                        ? (yt-account != "" ? @tr("Bağlı: {}", yt-account) : @tr("Bağlı"))
+                                            + (yt-seed-count > 0 ? @tr(" · Zevkin Vynz algoritmasıyla harmanlandı ({} şarkı).", yt-seed-count) : @tr(" · Zevkin henüz harmanlanmadı."))
                                         : yt-oauth-code != ""
                                             ? @tr("Tarayıcıda google.com/device sayfasına şu kodu gir: {}", yt-oauth-code)
-                                            : @tr("Resmî OAuth ile bağlan: YouTube Music algoritmanı ve listelerini çerez kullanmadan aktar.");
+                                            : @tr("Google hesabınla bağlan: YouTube Music zevkini harmanla, listelerini aktar, beğeni ve dinlemelerini YTM'ye işle.");
                                     if !yt-connected && yt-oauth-code == "": PillButton {
                                         pill-height: 30px; primary: true;
                                         text: yt-oauth-busy ? @tr("Hazırlanıyor…") : @tr("OAuth ile bağla");

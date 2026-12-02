@@ -1051,14 +1051,22 @@ fn yt_rate_if_enabled(st: &State, t: &TrackInfo, rating: &'static str) {
 /// İlk YouTube bağlamasında (veya kullanıcı istediğinde) YTM geçmişi/beğenilerinden
 /// tohum çekip mevcut Vynz algoritmasıyla (ezmeden) harmanlar.
 fn blend_ytm_algorithm(ui: &AppWindow, force: bool) {
-    let should = with_state(|st| (force || !st.settings.yt_seeded) && yt_oauth_ready());
+    let should = with_state(|st| (force || st.settings.yt_seed_count == 0) && yt_oauth_ready());
     if !should {
         return;
     }
     let res = with_state(|st| st.resolver.clone());
     let weak = ui.as_weak();
     thread::spawn(move || {
-        let Ok(d) = res.request_sync(serde_json::json!({"op": "yt_seed_profile"}), Prio::Soon) else { return };
+        let d = match res.request_sync(serde_json::json!({"op": "yt_seed_profile"}), Prio::Soon) {
+            Ok(d) => d,
+            Err(e) => {
+                if force {
+                    let _ = weak.upgrade_in_event_loop(move |ui| toast(&ui, &tr!("YouTube Music zevki alınamadı: {}", e)));
+                }
+                return;
+            }
+        };
         let tracks: Vec<TrackInfo> = d
             .get("tracks")
             .and_then(serde_json::Value::as_array)
@@ -1076,7 +1084,15 @@ fn blend_ytm_algorithm(ui: &AppWindow, force: bool) {
                     .collect()
             })
             .unwrap_or_default();
+        let found = tracks.len() as u32;
         let _ = weak.upgrade_in_event_loop(move |ui| {
+            if found == 0 {
+                // Boş sonuç harmanlandı sayılmaz; bir sonraki açılışta yeniden denenir.
+                if force {
+                    toast(&ui, &tr!("YouTube Music'te harmanlanacak beğeni ya da liste bulunamadı"));
+                }
+                return;
+            }
             let added = with_state(|st| {
                 let mut seen: HashSet<String> = st.settings.taste_tracks.iter().map(TrackInfo::key).collect();
                 let mut n = 0usize;
@@ -1091,11 +1107,14 @@ fn blend_ytm_algorithm(ui: &AppWindow, force: bool) {
                     st.settings.taste_tracks.drain(0..drop_n);
                 }
                 st.settings.yt_seeded = true;
+                st.settings.yt_seed_count = found;
                 st.settings.tastes_done = true;
                 let _ = st.settings.save();
                 n
             });
             let _ = std::fs::remove_file(home_cache());
+            ui.set_yt_seed_count(found as i32);
+            refresh_taste_summary(&ui);
             load_home(&ui);
             if added > 0 {
                 toast(&ui, &tr!("YouTube Music zevkin Vynz algoritmasıyla harmanlandı (+{} şarkı)", added));
@@ -4407,6 +4426,9 @@ fn refresh_taste_summary(ui: &AppWindow) {
         if !st.settings.taste_tracks.is_empty() {
             parts.push(tr!("{} örnek şarkı", st.settings.taste_tracks.len()));
         }
+        if st.settings.yt_seed_count > 0 {
+            parts.push(tr!("YouTube Music'ten {} şarkı harmanlandı", st.settings.yt_seed_count));
+        }
         if !st.settings.blocked_genres.is_empty() {
             parts.push(tr!("{} engelli tür", st.settings.blocked_genres.len()));
         }
@@ -4920,6 +4942,7 @@ fn load_settings_ui(ui: &AppWindow, s: &Settings) {
     ui.set_lyrics_motion(s.lyrics_motion);
     ui.set_lyrics_offset_buttons(s.lyrics_offset_buttons);
     ui.set_eq_button(s.eq_button);
+    ui.set_yt_seed_count(s.yt_seed_count as i32);
     ui.set_lyrics_translate(s.lyrics_translate);
     ui.set_keep_index(s.keep_index());
     ui.set_crossfade_index(s.crossfade_index());
@@ -6706,6 +6729,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     ui.set_yt_account("".into());
                     ui.set_yt_oauth_code("".into());
                     ui.set_yt_pl_open(false);
+                    // Başka bir hesapla yeniden bağlanırsa onun zevki de harmanlansın.
+                    with_state(|st| {
+                        st.settings.yt_seed_count = 0;
+                        let _ = st.settings.save();
+                    });
+                    ui.set_yt_seed_count(0);
+                    refresh_taste_summary(&ui);
                     toast(&ui, &tr!("YouTube Music bağlantısı kesildi"));
                     let _ = std::fs::remove_file(home_cache());
                     load_home(&ui);

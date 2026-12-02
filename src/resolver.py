@@ -305,105 +305,222 @@ def yt_oauth_disconnect():
     return {"ok": True}
 
 
-def yt_library_playlists():
-    if not os.path.isfile(_oauth_token_path()):
+# ---------- YouTube Music: TV istemcisi ----------
+# YTM web istemcisi (WEB_REMIX) üçüncü taraf OAuth token'larını 400 ile reddediyor; aynı
+# token YouTube'un TV istemcisiyle (TVHTML5) kitaplık, listeler, beğeni ve dinleme
+# geçmişinde çalışıyor. Yanıt biçimi farklı olduğu için ayrıştırma burada.
+TV_CLIENT = {"clientName": "TVHTML5", "clientVersion": os.environ.get("VYNZ_TV_CVER") or "7.20251201.00.00"}
+tv_lock = threading.Lock()
+
+
+def _tv_token():
+    tp = _oauth_token_path()
+    if not os.path.isfile(tp):
         raise RuntimeError("YouTube hesabı bağlı değil")
-    y = ytmusic(auth=True)
-    out = []
-    seen = set()
+    with tv_lock:
+        with open(tp, "r", encoding="utf-8") as f:
+            tok = json.load(f)
+        if int(tok.get("expires_at") or 0) < time.time() + 120 and tok.get("refresh_token"):
+            fresh = _oauth_credentials().refresh_token(tok["refresh_token"])
+            if isinstance(fresh, dict) and fresh.get("access_token"):
+                tok.update({k: v for k, v in fresh.items() if v})
+                tok["expires_at"] = int(time.time()) + int(fresh.get("expires_in") or 3600)
+                _write_secret_json(tp, tok)
+        return tok.get("access_token") or ""
+
+
+def _tv(endpoint, body, retry=True):
+    import urllib.error
+    import urllib.request
+
+    hl = os.environ.get("VYNZ_HL") or "tr"
+    gl = os.environ.get("VYNZ_GL") or "TR"
+    payload = {"context": {"client": {**TV_CLIENT, "hl": hl, "gl": gl}}, **body}
+    req = urllib.request.Request(
+        f"https://www.youtube.com/youtubei/v1/{endpoint}?prettyPrint=false",
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Authorization": "Bearer " + _tv_token(), "Content-Type": "application/json"},
+    )
     try:
-        liked = y.get_liked_songs(limit=1)
-        lcount = int(liked.get("trackCount") or len(liked.get("tracks") or []))
-        if lcount > 0:
-            out.append({"id": "LM", "title": "Beğendiğim şarkılar (YouTube)", "count": lcount, "thumb": ""})
-            seen.add("LM")
-    except Exception:  # noqa: BLE001
-        pass
-    for pl in y.get_library_playlists(limit=50) or []:
-        pid = pl.get("playlistId") or ""
-        if not pid or pid in seen:
+        with urllib.request.urlopen(req, timeout=20) as r:
+            raw = r.read()
+            return json.loads(raw.decode("utf-8")) if raw else {}
+    except urllib.error.HTTPError as e:
+        if e.code == 401 and retry:
+            # Token sunucu tarafında erken düşmüş olabilir: zorla yenile, bir kez dene.
+            tp = _oauth_token_path()
+            with tv_lock:
+                with open(tp, "r", encoding="utf-8") as f:
+                    tok = json.load(f)
+                tok["expires_at"] = 0
+                _write_secret_json(tp, tok)
+            return _tv(endpoint, body, retry=False)
+        raise RuntimeError(f"YouTube HTTP {e.code}") from e
+
+
+def _find(o, key):
+    if isinstance(o, dict):
+        for k, v in o.items():
+            if k == key:
+                yield v
+            yield from _find(v, key)
+    elif isinstance(o, list):
+        for v in o:
+            yield from _find(v, key)
+
+
+def _txt(x):
+    if not isinstance(x, dict):
+        return ""
+    return x.get("simpleText") or "".join(r.get("text", "") for r in x.get("runs") or [])
+
+
+def _tv_artists(text):
+    # TV istemcisi çoklu sanatçıyı dile göre "A ve B" / "A and B" / "A e B" diye birleştiriyor.
+    sep = {"tr": " ve ", "en": " and ", "pt": " e "}.get((os.environ.get("VYNZ_HL") or "tr")[:2])
+    return text.replace(sep, ", ") if sep else text
+
+
+def _tv_tile_track(t):
+    m = (t.get("metadata") or {}).get("tileMetadataRenderer") or {}
+    ep = None
+    for r in (m.get("title") or {}).get("runs") or []:
+        ep = (r.get("navigationEndpoint") or {}).get("watchEndpoint") or ep
+    ep = ep or ((t.get("onSelectCommand") or {}).get("watchEndpoint"))
+    vid = (ep or {}).get("videoId")
+    if not vid:
+        return None
+    lines = []
+    for ln in m.get("lines") or []:
+        parts = [_txt((i.get("lineItemRenderer") or {}).get("text")) for i in (ln.get("lineRenderer") or {}).get("items") or []]
+        lines.append(" ".join(p for p in parts if p and p != "•"))
+    hdr = (t.get("header") or {}).get("tileHeaderRenderer") or {}
+    dur = ""
+    for o in hdr.get("thumbnailOverlays") or []:
+        dur = _txt((o.get("thumbnailOverlayTimeStatusRenderer") or {}).get("text")) or dur
+    thumbs = (hdr.get("thumbnail") or {}).get("thumbnails") or []
+    return {
+        "id": vid,
+        "title": _txt(m.get("title")),
+        "artist": _tv_artists(lines[0]) if lines else "",
+        "album": "",
+        "duration": seconds(dur),
+        "thumb": thumbs[-1]["url"] if thumbs else "",
+    }
+
+
+def _tv_count(text):
+    m = re.search(r"(\d[\d.,\s]*)\s*(?:parça|şarkı|song|track|vídeo|video|música|faixa)", text or "", re.I)
+    return int(re.sub(r"\D", "", m.group(1))) if m else 0
+
+
+def yt_library_playlists():
+    d = _tv("browse", {"browseId": "FEmusic_liked_playlists"})
+    out, seen = [], set()
+    for t in _find(d, "tileRenderer"):
+        sel = t.get("onSelectCommand") or {}
+        bid = (sel.get("browseEndpoint") or {}).get("browseId") or ""
+        # Özet (Recap) listeleri doğrudan çalma komutuyla gelir: liste kimliği watchEndpoint'te.
+        pid = bid[2:] if bid.startswith("VL") else (sel.get("watchEndpoint") or {}).get("playlistId") or ""
+        if t.get("contentType") != "TILE_CONTENT_TYPE_PLAYLIST" or not pid:
+            continue
+        if pid in seen:
             continue
         seen.add(pid)
-        cnt_raw = str(pl.get("count") or "0")
-        m = re.search(r"\d+", cnt_raw)
-        cnt = int(m.group(0)) if m else 0
-        out.append({
-            "id": pid,
-            "title": pl.get("title") or "Liste",
-            "count": cnt,
-            "thumb": thumb_of(pl),
-        })
+        m = (t.get("metadata") or {}).get("tileMetadataRenderer") or {}
+        lines = " ".join(
+            _txt((i.get("lineItemRenderer") or {}).get("text"))
+            for ln in m.get("lines") or [] for i in (ln.get("lineRenderer") or {}).get("items") or []
+        )
+        thumbs = (((t.get("header") or {}).get("tileHeaderRenderer") or {}).get("thumbnail") or {}).get("thumbnails") or []
+        title = _txt(m.get("title")) or "Liste"
+        if pid == "LM":
+            title = "Beğendiğim şarkılar (YouTube)"
+        out.append({"id": pid, "title": title, "count": _tv_count(lines), "thumb": thumbs[-1]["url"] if thumbs else ""})
+    out.sort(key=lambda x: x["id"] != "LM")
     return out
 
 
+def _tv_playlist(pid, limit=5000):
+    d = _tv("browse", {"browseId": "VL" + pid})
+    title, thumb = "", ""
+    for e in _find(d, "entityMetadataRenderer"):
+        title = _txt(e.get("title")) or title
+        th = (e.get("thumbnail") or {}).get("thumbnails") or []
+        thumb = th[-1]["url"] if th else thumb
+        break
+    tracks, seen = [], set()
+    pages = 0
+    while True:
+        for t in _find(d, "tileRenderer"):
+            tr = _tv_tile_track(t)
+            if tr and tr["id"] not in seen:
+                seen.add(tr["id"])
+                tracks.append(tr)
+        nxt = next((c.get("continuation") for c in _find(d, "nextContinuationData") if c.get("continuation")), None)
+        pages += 1
+        if not nxt or len(tracks) >= limit or pages > 200:
+            break
+        d = _tv("browse", {"continuation": nxt})
+    return title, thumb, tracks[:limit]
+
+
 def yt_playlist_tracks(pid):
-    if not os.path.isfile(_oauth_token_path()):
-        raise RuntimeError("YouTube hesabı bağlı değil")
-    y = ytmusic(auth=True)
-    data = y.get_liked_songs(limit=500) if pid == "LM" else y.get_playlist(pid, limit=500)
-    title = data.get("title") or ("Beğendiğim şarkılar" if pid == "LM" else "YouTube listesi")
-    thumb = thumb_of(data)
-    tracks = []
-    for it in data.get("tracks") or []:
-        t = track_of(it)
-        if t:
-            tracks.append(t)
-    return {"title": title, "thumb": thumb, "tracks": tracks}
+    title, thumb, tracks = _tv_playlist(pid)
+    if pid == "LM":
+        title = "Beğendiğim şarkılar"
+    return {"title": title or "YouTube listesi", "thumb": thumb, "tracks": tracks}
 
 
 def yt_seed_profile():
-    """İlk bağlamada YTM geçmişi + beğenilenler + kişisel ana sayfadan tohum şarkılar çeker."""
-    if not os.path.isfile(_oauth_token_path()):
-        raise RuntimeError("YouTube hesabı bağlı değil")
-    y = ytmusic(auth=True)
-    out = []
-    seen = set()
+    """İlk bağlamada YTM zevk tohumları: son beğenilenler ve en son listelerden birkaç şarkı."""
+    out, seen = [], set()
 
-    def add_item(it):
-        if not isinstance(it, dict) or not it.get("videoId"):
-            return
-        t = track_of(it)
-        if t and t["id"] not in seen:
-            seen.add(t["id"])
-            out.append(t)
+    def add(ts, n):
+        for t in ts[:n]:
+            if t["id"] not in seen:
+                seen.add(t["id"])
+                out.append(t)
 
     try:
-        for it in (y.get_history() or [])[:15]:
-            add_item(it)
+        add(_tv_playlist("LM", limit=40)[2], 20)
     except Exception:  # noqa: BLE001
         pass
     try:
-        liked = y.get_liked_songs(limit=15) or {}
-        for it in (liked.get("tracks") or [])[:15]:
-            add_item(it)
-    except Exception:  # noqa: BLE001
-        pass
-    try:
-        for sec in (y.get_home(limit=3) or []):
-            for it in (sec.get("contents") or [])[:6]:
-                add_item(it)
+        pls = [p for p in yt_library_playlists() if p["id"] != "LM" and p["count"] > 0][:3]
+        for p in pls:
+            add(_tv_playlist(p["id"], limit=20)[2], 5)
     except Exception:  # noqa: BLE001
         pass
     return {"tracks": out[:30]}
 
 
 def yt_scrobble(video_id):
+    import random
+    import string
+    import urllib.parse
+    import urllib.request
+
     if not video_id or not os.path.isfile(_oauth_token_path()):
         return {"ok": False}
-    y = ytmusic(auth=True)
-    song = y.get_song(video_id)
-    if isinstance(song, dict) and song.get("playbackTracking"):
-        y.add_history_item(song)
-        return {"ok": True}
-    return {"ok": False}
+    p = _tv("player", {"videoId": video_id})
+    base = (((p or {}).get("playbackTracking") or {}).get("videostatsPlaybackUrl") or {}).get("baseUrl")
+    if not base:
+        return {"ok": False}
+    cpn = "".join(random.choice(string.ascii_letters + string.digits + "-_") for _ in range(16))
+    url = base + "&" + urllib.parse.urlencode({"ver": 2, "c": TV_CLIENT["clientName"], "cver": TV_CLIENT["clientVersion"], "cpn": cpn})
+    req = urllib.request.Request(url, headers={"Authorization": "Bearer " + _tv_token()})
+    with urllib.request.urlopen(req, timeout=15) as r:
+        return {"ok": 200 <= r.status < 300}
 
 
 def yt_rate(video_id, rating):
     if not video_id or not os.path.isfile(_oauth_token_path()):
         return {"ok": False}
-    if rating not in ("LIKE", "DISLIKE", "INDIFFERENT"):
+    ep = {"LIKE": "like/like", "DISLIKE": "like/dislike", "INDIFFERENT": "like/removelike"}.get(rating)
+    if not ep:
         return {"ok": False}
-    ytmusic(auth=True).rate_song(video_id, rating)
+    _tv(ep, {"target": {"videoId": video_id}})
     return {"ok": True}
 
 

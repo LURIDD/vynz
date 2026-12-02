@@ -619,9 +619,6 @@ msgstr "A fila está vazia."
 msgid "Kuyruktan çıkar"
 msgstr "Remover da fila"
 
-msgid "Geri al"
-msgstr "Desfazer"
-
 msgid "Ekolayzır"
 msgstr "Equalizador"
 
@@ -778,17 +775,23 @@ msgstr "Conta apenas a versão do app e o sistema uma vez por dia; nunca envia h
 msgid "YouTube Music hesabı"
 msgstr "Conta do YouTube Music"
 
-msgid "Bağlı: {} · Algoritma ve listelerin hazır."
-msgstr "Conectado: {} · Suas recomendações e playlists estão prontas."
+msgid "Bağlı: {}"
+msgstr "Conectado: {}"
 
-msgid "Bağlı · Algoritma ve listelerin hazır."
-msgstr "Conectado · Suas recomendações e playlists estão prontas."
+msgid "Bağlı"
+msgstr "Conectado"
+
+msgid " · Zevkin Vynz algoritmasıyla harmanlandı ({} şarkı)."
+msgstr " · Seu gosto foi combinado com o algoritmo do Vynz ({} músicas)."
+
+msgid " · Zevkin henüz harmanlanmadı."
+msgstr " · Seu gosto ainda não foi combinado."
 
 msgid "Tarayıcıda google.com/device sayfasına şu kodu gir: {}"
 msgstr "Digite este código em google.com/device no navegador: {}"
 
-msgid "Resmî OAuth ile bağlan: YouTube Music algoritmanı ve listelerini çerez kullanmadan aktar."
-msgstr "Conecte com OAuth oficial para importar seu gosto e playlists do YouTube Music sem cookies."
+msgid "Google hesabınla bağlan: YouTube Music zevkini harmanla, listelerini aktar, beğeni ve dinlemelerini YTM'ye işle."
+msgstr "Conecte sua conta Google: combine seu gosto do YouTube Music, importe suas playlists e envie curtidas e reproduções de volta ao YTM."
 
 msgid "Hazırlanıyor…"
 msgstr "Preparando…"
@@ -1285,6 +1288,9 @@ msgstr "Remover da playlist"
 msgid "Listeye ekle…"
 msgstr "Adicionar à playlist…"
 
+msgid "Geri al"
+msgstr "Desfazer"
+
 msgid "Vynz Mini"
 msgstr "Vynz Mini"
 
@@ -1356,6 +1362,12 @@ msgstr "Nenhuma coluna de título de música no CSV"
 
 msgid "Geri alındı"
 msgstr "Desfeito"
+
+msgid "YouTube Music zevki alınamadı: {}"
+msgstr "Não foi possível obter seu gosto do YouTube Music: {}"
+
+msgid "YouTube Music'te harmanlanacak beğeni ya da liste bulunamadı"
+msgstr "Nenhuma curtida ou playlist para combinar no YouTube Music"
 
 msgid "YouTube Music zevkin Vynz algoritmasıyla harmanlandı (+{} şarkı)"
 msgstr "Seu gosto do YouTube Music foi mesclado ao Vynz (+{} músicas)"
@@ -1605,6 +1617,9 @@ msgstr "'{}' criada"
 
 msgid "{} örnek şarkı"
 msgstr "{} músicas de exemplo"
+
+msgid "YouTube Music'ten {} şarkı harmanlandı"
+msgstr "{} músicas combinadas do YouTube Music"
 
 msgid "{} engelli tür"
 msgstr "{} gêneros bloqueados"
