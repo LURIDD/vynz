@@ -1,7 +1,7 @@
 // Gizlilik politikası ve kullanım koşulları (Google OAuth marka sayfası bunlara bağlanır).
 // İçerik CODE_SIGNING_POLICY.md gizlilik bölümüyle tutarlı tutulmalı.
 
-export const SUPPORT_EMAIL = ""; // Google Grubu açılınca doldurulacak; boşken yalnız GitHub Issues gösterilir.
+export const SUPPORT_EMAIL = "vynz-support@googlegroups.com";
 const ISSUES = "https://github.com/LURIDD/vynz/issues";
 const UPDATED = "2026-12-02";
 
