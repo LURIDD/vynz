@@ -158,8 +158,16 @@ body.missing #open{background:#ffffff12;color:#F5F6F8}
 body.missing .fallback{background:#E4E6EB;color:#090A0D}
 .foot{margin-top:28px;font-size:12px;color:#F5F6F866}
 .foot a{color:inherit}
+.legal{max-width:560px;margin-left:auto;margin-right:auto;line-height:1.5;font-size:11px}
 @media (prefers-reduced-motion:reduce){.btn{transition:none}}
 `;
+
+// Her sayfanın altında: bağımsız proje notu (hak sahipleriyle bağlantı yok, müzik barındırılmaz).
+function disclaimer(l) {
+  return l === "tr"
+    ? `<p class="foot legal">Vynz bağımsız, ücretsiz ve açık kaynak bir projedir; Google, YouTube, SoundCloud, Spotify ya da Discord ile bağlantılı değildir ve onlar tarafından onaylanmamıştır. Hiçbir müziği barındırmaz. Adı geçen markalar sahiplerine aittir. Hak sahipleri <a href="/terms">Koşullar</a> sayfasındaki adresten ulaşabilir.</p>`
+    : `<p class="foot legal">Vynz is an independent, free and open-source project. It is not affiliated with or endorsed by Google, YouTube, SoundCloud, Spotify or Discord, and it does not host any music. All trademarks belong to their owners. Rights holders can reach us via the address on the <a href="/terms">Terms</a> page.</p>`;
+}
 
 function page({ l, kind, id, m, color, origin }) {
   const t = T[l];
@@ -208,6 +216,7 @@ ${thumb ? `<div class="bg" style="--art:url('${esc(thumb)}')"></div>` : ""}
   </div>
   <p class="note" id="note" aria-live="polite"></p>
   <p class="foot">${esc(t.free)} · <a href="${REPO}">GitHub</a></p>
+  ${disclaimer(l)}
 </main>
 <script>
 (() => {
@@ -296,6 +305,7 @@ function home(l) {
   </div>
   <p class="foot">${esc(t.free)}</p>
   <p class="foot"><a href="/privacy">${l === "tr" ? "Gizlilik" : "Privacy"}</a> · <a href="/terms">${l === "tr" ? "Koşullar" : "Terms"}</a></p>
+  ${disclaimer(l)}
 </main>
 </body>
 </html>`;

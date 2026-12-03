@@ -105,12 +105,31 @@ izler (desteklenmeyen dillerde İngilizce); Ayarlar → Görünüm → Dil'den d
 - YouTube Music
 - [LRCLIB](https://lrclib.net)
 
-## Not
+## Yasal not · Legal notice
 
-Vynz kişisel kullanım için geliştirilmiş, bağımsız ve ücretsiz bir projedir;
-YouTube, SoundCloud ya da Spotify ile bağlantısı yoktur. Bu servislerin kendi
-kullanım koşulları geçerlidir. Şarkı sözlerinin hakları yazarlarına ve
+Vynz bağımsız, ücretsiz ve açık kaynak bir projedir. Google, YouTube, YouTube
+Music, SoundCloud, Spotify ya da Discord ile bağlantılı değildir; bu şirketler
+tarafından onaylanmamış, desteklenmemiş ya da sponsorluk görmemiştir. Vynz
+hiçbir müziği barındırmaz ya da dağıtmaz; içerikler kullanıcının bilgisayarından
+doğrudan bu hizmetlere bağlanılarak çalınır. Bu hizmetleri kendi kullanım
+koşullarına uygun kullanmak kullanıcının sorumluluğundadır. Adı geçen tüm
+markalar ve logolar sahiplerine aittir. Şarkı sözlerinin hakları yazarlarına ve
 yayıncılarına aittir.
+
+Hak sahibiyseniz ve bir içerik ya da özellik hakkında talebiniz varsa lütfen
+[bir issue açın](https://github.com/LURIDD/vynz/issues) ya da
+[vynz.space/terms](https://vynz.space/terms) sayfasındaki adresten yazın;
+talepler hızla değerlendirilir.
+
+*Vynz is an independent, free and open-source project. It is not affiliated
+with, endorsed by or sponsored by Google, YouTube, YouTube Music, SoundCloud,
+Spotify or Discord. Vynz does not host or distribute any music; content is
+played by connecting directly from the user's computer to these services, and
+users are responsible for following those services' terms. All trademarks and
+logos belong to their respective owners. Lyrics are the property of their
+authors and publishers. Rights holders can open an
+[issue](https://github.com/LURIDD/vynz/issues) or use the contact address on
+[vynz.space/terms](https://vynz.space/terms); requests are handled promptly.*
 
 ## Code signing policy
 
