@@ -32,6 +32,8 @@ const T = {
     listen: "Vynz'de dinle",
     open: "Vynz'de aç",
     opening: "Vynz açılıyor…",
+    opened: "Vynz'de açıldı. Bu sekme kapanıyor…",
+    canClose: "Vynz'de açıldı. Bu sekmeyi kapatabilirsin.",
     notOpened: "Vynz açılmadı. Yüklü değil ya da eski bir sürüm olabilir.",
     ifMissing: "Vynz açılmadıysa yüklü değil ya da eski bir sürüm olabilir. En yenisini aşağıdan indirebilirsin.",
     get: "Vynz'i indir",
@@ -52,6 +54,8 @@ const T = {
     listen: "Listen on Vynz",
     open: "Open in Vynz",
     opening: "Opening Vynz…",
+    opened: "Opened in Vynz. Closing this tab…",
+    canClose: "Opened in Vynz. You can close this tab.",
     notOpened: "Vynz didn't open. It may not be installed, or it may be an older version.",
     ifMissing: "If Vynz didn't open, it may not be installed or may be an older version. You can get the latest below.",
     get: "Get Vynz",
@@ -209,11 +213,35 @@ ${thumb ? `<div class="bg" style="--art:url('${esc(thumb)}')"></div>` : ""}
 (() => {
   const uri = ${JSON.stringify(uri)};
   const note = document.getElementById("note");
-  const msg = { opening: ${JSON.stringify(t.opening)}, missing: ${JSON.stringify(t.notOpened)}, soft: ${JSON.stringify(t.ifMissing)}, mobile: ${JSON.stringify(t.mobile)} };
+  const msg = { opening: ${JSON.stringify(t.opening)}, missing: ${JSON.stringify(t.notOpened)}, soft: ${JSON.stringify(t.ifMissing)}, mobile: ${JSON.stringify(t.mobile)}, opened: ${JSON.stringify(t.opened)}, canClose: ${JSON.stringify(t.canClose)} };
   const mobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
   const gecko = /Gecko\\/\\d/.test(navigator.userAgent) && !/like Gecko/.test(navigator.userAgent);
   if (mobile) { note.textContent = msg.mobile; return; }
-  let left = false, timer = 0;
+  let left = false, timer = 0, poll = 0, done = false;
+  // Tek kullanımlık açılış kodu: Vynz şarkıyı açınca sunucuya bildirir, sayfa onu görünce
+  // kendini kapatır. Odağa bakılmaz (Alt+Tab ya da "uygulama seç" penceresi yanlış kapatmasın).
+  const rnd = new Uint8Array(16); crypto.getRandomValues(rnd);
+  const nonce = btoa(String.fromCharCode(...rnd)).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
+  const link = uri + "?n=" + nonce;
+  const watch = () => {
+    clearInterval(poll);
+    let tries = 0;
+    poll = setInterval(async () => {
+      if (done || ++tries > 40) { clearInterval(poll); return; }
+      try {
+        const r = await fetch("/api/opened/" + nonce, { cache: "no-store" });
+        if (r.status !== 200) return;
+      } catch { return; }
+      done = true; clearInterval(poll); clearTimeout(timer);
+      document.body.classList.remove("missing", "soft");
+      note.textContent = msg.opened;
+      setTimeout(() => {
+        window.close();
+        // Tarayıcı kapatmaya izin vermediyse (dışarıdan açılmış sekme) kullanıcıya söyle.
+        setTimeout(() => { note.textContent = msg.canClose; }, 400);
+      }, 1500);
+    }, 1000);
+  };
   const gone = () => { if (document.hidden || !document.hasFocus()) { left = true; try { localStorage.setItem("vynz-ok", "1"); } catch {} } };
   window.addEventListener("blur", gone);
   document.addEventListener("visibilitychange", gone);
@@ -224,8 +252,10 @@ ${thumb ? `<div class="bg" style="--art:url('${esc(thumb)}')"></div>` : ""}
     document.body.classList.remove("missing", "soft");
     note.textContent = msg.opening;
     clearTimeout(timer);
-    location.href = uri;
+    location.href = link;
+    watch();
     timer = setTimeout(() => {
+      if (done) return;
       // Firefox/Zen "açılsın mı?" sorusunu sayfanın içinde gösterir, odak gitmez: orada kesin
       // konuşma, yalnız indirme düğmesini de göster.
       if (!left && gecko) { document.body.classList.add("soft"); note.textContent = msg.soft; }
@@ -699,6 +729,18 @@ async function handleSyncApi(req, env, path) {
     return new Response(null, { status: 405 });
   }
 
+  // Paylaşım sayfası sekmesinin kapanması için: Vynz bağlantıyı açınca kodu bildirir.
+  const opened = path.match(/^\/api\/opened\/([A-Za-z0-9_-]{16,64})$/);
+  if (opened && env.DB) {
+    if (req.method === "POST") {
+      await env.DB.prepare("INSERT OR IGNORE INTO opened (n, at) VALUES (?, ?)").bind(opened[1], Math.floor(Date.now() / 1000)).run();
+      return new Response(null, { status: 204 });
+    }
+    if (req.method === "GET") {
+      const row = await env.DB.prepare("SELECT 1 FROM opened WHERE n = ?").bind(opened[1]).first();
+      return new Response(row ? "1" : "", { status: row ? 200 : 404, headers: { "cache-control": "no-store" } });
+    }
+  }
   if (path === "/api/ping" && req.method === "POST") {
     const body = await req.json().catch(() => ({}));
     const id = String(body.id || "").trim();
@@ -796,5 +838,6 @@ export default {
     if (!env.DB) return;
     const cutoff = Math.floor(Date.now() / 1000) - SESSION_TTL;
     await env.DB.prepare("DELETE FROM sessions WHERE created_at < ?").bind(cutoff).run();
+    await env.DB.prepare("DELETE FROM opened WHERE at < ?").bind(Math.floor(Date.now() / 1000) - 3600).run();
   },
 };

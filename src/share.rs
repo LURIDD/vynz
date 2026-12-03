@@ -182,9 +182,28 @@ pub fn parse(input: &str) -> Option<Target> {
     }
 }
 
-/// Komut satırında verilen ilk paylaşım adresi (`vynz vynz://track/…`).
-pub fn from_args() -> Option<Target> {
-    std::env::args().skip(1).find_map(|a| parse(&a))
+/// Komut satırında verilen ilk paylaşım adresi (`vynz vynz://track/…`) ve sayfanın
+/// tek kullanımlık açılış kodu (`?n=…`, paylaşım sekmesinin kendini kapatması için).
+pub fn from_args() -> Option<(Target, Option<String>)> {
+    std::env::args().skip(1).find_map(|a| parse(&a).map(|t| (t, nonce(&a))))
+}
+
+/// Paylaşım sayfasının eklediği açılış kodu; yalnız URL-güvenli 16–64 karakter.
+pub fn nonce(url: &str) -> Option<String> {
+    let n = query(url.trim(), "n")?;
+    ((16..=64).contains(&n.len()) && n.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')).then(|| n.to_string())
+}
+
+/// Bağlantı Vynz'de açıldı: paylaşım sayfası bunu görünce sekmesini kapatır. Arka planda, sessiz.
+pub fn confirm_opened(n: String) {
+    std::thread::spawn(move || {
+        let agent: ureq::Agent = ureq::Agent::config_builder()
+            .timeout_global(Some(std::time::Duration::from_secs(8)))
+            .http_status_as_error(false)
+            .build()
+            .into();
+        let _ = agent.post(&format!("{}/api/opened/{n}", base())).send_empty();
+    });
 }
 
 // ---------- Pano ----------
@@ -339,6 +358,15 @@ mod tests {
         assert_eq!(parse(&format!("{}/t/dQw4w9WgXcQ?x=1", base())), Some(Target::Track("dQw4w9WgXcQ".into())));
         assert_eq!(parse("vynz://playlist/PLabcdefghij123"), Some(Target::Playlist("PLabcdefghij123".into())));
         assert_eq!(parse("vynz://album/MPREb_abcdefgh12"), Some(Target::Album("MPREb_abcdefgh12".into())));
+    }
+
+    #[test]
+    fn reads_open_nonce() {
+        let u = "vynz://track/dQw4w9WgXcQ?n=AbC_dEf-1234567890xy";
+        assert_eq!(parse(u), Some(Target::Track("dQw4w9WgXcQ".into())));
+        assert_eq!(nonce(u).as_deref(), Some("AbC_dEf-1234567890xy"));
+        assert_eq!(nonce("vynz://track/dQw4w9WgXcQ?n=short"), None);
+        assert_eq!(nonce("vynz://track/dQw4w9WgXcQ?n=bad%20chars%3Cscript%3E1234"), None);
     }
 
     #[test]

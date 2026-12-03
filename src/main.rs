@@ -1025,7 +1025,9 @@ fn mpris_caps() {
 }
 
 fn yt_oauth_ready() -> bool {
-    paths::data_dir().join("yt-oauth.json").exists()
+    // Çözücü token'ı kendi klasörüne (önbellek) yazar; v0.5.0 burada veri klasörüne bakıyordu ve
+    // YTM'yi hiç bağlı saymıyordu (harmanlama, dinleme ve beğeni gönderimi hiç çalışmadı).
+    paths::cache_dir().join("yt-oauth.json").exists()
 }
 
 fn yt_scrobble_if_enabled(st: &State, t: &TrackInfo, played: f32) {
@@ -5537,7 +5539,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let shared = share::from_args();
     if single::enabled() {
         let sent = match &shared {
-            Some(t) => single::send(&format!("open {}", t.uri())),
+            Some((t, n)) => single::send(&format!("open {}{}", t.uri(), n.as_ref().map(|n| format!("?n={n}")).unwrap_or_default())),
             None => single::signal_existing(),
         };
         if sent {
@@ -5557,13 +5559,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 });
                 return;
             }
-            let target = cmd.strip_prefix("open ").and_then(share::parse);
+            let raw = cmd.strip_prefix("open ").unwrap_or("");
+            let target = share::parse(raw);
+            let n = share::nonce(raw);
             let _ = w.upgrade_in_event_loop(move |ui| {
                 // Tepside ya da mini oynatıcıdaysa ana pencereyi getir
                 show_from_tray(&ui);
                 mini_close();
                 if let Some(t) = target {
                     open_shared(&ui, t);
+                    if let Some(n) = n {
+                        share::confirm_opened(n);
+                    }
                 }
             });
         });
@@ -6605,7 +6612,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let _ = open::that_detached(dir);
     });
     // YouTube Music OAuth durumu (açılışta arka planda kontrol et)
-    if paths::data_dir().join("yt-oauth.json").exists() {
+    if yt_oauth_ready() {
         ui.set_yt_connected(true);
         let weak = weak.clone();
         let res = resolver.clone();
@@ -6616,6 +6623,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let _ = weak.upgrade_in_event_loop(move |ui| {
                     ui.set_yt_connected(connected);
                     ui.set_yt_account(account.into());
+                    // Bağlı ama zevk hiç harmanlanmadıysa (v0.5.0'daki hatalar) şimdi harmanla.
+                    if connected {
+                        blend_ytm_algorithm(&ui, false);
+                    }
                 });
             }
         });
@@ -7500,12 +7511,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         maybe_show_welcome_login(&ui);
     }
     update_amb_timer(&ui);
-    if let Some(t) = shared {
+    if let Some((t, n)) = shared {
         // Pencere ve çözücü hazır olsun; oturum geri yüklemesinin üstüne yazılır (geri alınabilir).
         let weak = ui.as_weak();
         Timer::single_shot(Duration::from_millis(300), move || {
             if let Some(ui) = weak.upgrade() {
                 open_shared(&ui, t);
+                if let Some(n) = n {
+                    share::confirm_opened(n);
+                }
             }
         });
     }

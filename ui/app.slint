@@ -2584,6 +2584,7 @@ export component AppWindow inherits Window {
                     property <length> gp: Math.min(lyr.fsz * 1.1, Math.max(64px, lyr.width * 0.05) - 12px);
                     property <length> active-y: 0;
                     property <length> anchor: self.height * 0.4;
+                    property <length> top: self.height * 0.06;
                     property <bool> manual: false;
                     property <length> manual-y: 0px;
                     property <length> col-h: 0px;
@@ -2594,7 +2595,7 @@ export component AppWindow inherits Window {
                     function wheel(dy: length) {
                         if (lyric-state != 2) { return; }
                         if (!self.manual) {
-                            self.manual-y = self.anchor - self.active-y;
+                            self.manual-y = Math.min(self.top, lyric-active < 0 ? self.top : self.anchor - self.active-y);
                         }
                         self.manual = true;
                         self.idle-ticks = 0;
@@ -2625,14 +2626,17 @@ export component AppWindow inherits Window {
                     if lyric-state == 2: Rectangle {
                         width: lview.width * 1.1; height: lview.height * 0.7;
                         x: lyr.centered ? (lview.width - self.width) / 2 : -lview.width * 0.25 + lview.gp;
-                        y: lview.anchor - self.height / 2;
+                        y: (lyric-active < 0 ? lview.top : Math.min(lview.anchor, lview.top + lview.active-y)) - self.height / 2;
                         opacity: lview.manual ? 0.35 : 1.0;
+                        animate y { duration: 560ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
                         background: @radial-gradient(circle, Theme.accent.with-alpha(0.16) 0%, transparent 60%);
                         animate background, opacity { duration: 400ms; }
                     }
                     if lyric-state == 2: ltrack := Rectangle {
                         // Etkin satır görünümün %40'ına hizalanır; manuel kaydırmada kullanıcının konumunu korur.
-                        y: lview.manual ? lview.manual-y : (lview.anchor - lview.active-y);
+                        // Sözler en üstten başlar: sütun üst boşluktan aşağı inmez. Etkin satır %40'a
+                        // ulaşana kadar yerinde kalır, sonra satırlar oraya hizalanarak kayar.
+                        y: lview.manual ? lview.manual-y : Math.min(lview.top, lyric-active < 0 ? lview.top : lview.anchor - lview.active-y);
                         animate y { duration: lview.manual ? 120ms : 560ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
                         x: lview.gp;
                         width: lview.width - 2 * lview.gp;
@@ -3928,21 +3932,31 @@ export component AppWindow inherits Window {
                                         text: @tr("İptal");
                                         clicked => { root.yt-oauth-cancel(); }
                                     }
-                                    if yt-connected: PillButton {
-                                        pill-height: 30px; primary: true;
-                                        text: yt-pl-loading ? @tr("Çekiliyor…") : @tr("Listelerimi çek");
-                                        enabled: !yt-pl-loading;
-                                        clicked => { root.yt-fetch-playlists(); }
-                                    }
-                                    if yt-connected: PillButton {
-                                        pill-height: 30px;
-                                        text: @tr("YTM zevkini harmanla");
-                                        clicked => { root.yt-blend-algorithm(); }
-                                    }
-                                    if yt-connected: PillButton {
-                                        pill-height: 30px;
-                                        text: @tr("Bağlantıyı kes");
-                                        clicked => { root.yt-oauth-disconnect(); }
+                                    // Üç düğme dar pencerede satırı taşırıyordu: iki satıra bölündü.
+                                    if yt-connected: VerticalLayout {
+                                        spacing: 6px;
+                                        HorizontalLayout {
+                                            spacing: 6px; alignment: end;
+                                            PillButton {
+                                                pill-height: 30px; primary: true;
+                                                text: yt-pl-loading ? @tr("Çekiliyor…") : @tr("Listelerimi çek");
+                                                enabled: !yt-pl-loading;
+                                                clicked => { root.yt-fetch-playlists(); }
+                                            }
+                                            PillButton {
+                                                pill-height: 30px;
+                                                text: @tr("YTM zevkini harmanla");
+                                                clicked => { root.yt-blend-algorithm(); }
+                                            }
+                                        }
+                                        HorizontalLayout {
+                                            alignment: end;
+                                            PillButton {
+                                                pill-height: 30px;
+                                                text: @tr("Bağlantıyı kes");
+                                                clicked => { root.yt-oauth-disconnect(); }
+                                            }
+                                        }
                                     }
                                 }
                                 if yt-connected: SettingRow {

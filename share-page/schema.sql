@@ -38,3 +38,6 @@ CREATE INDEX IF NOT EXISTS idx_installs_last_seen ON installs(last_seen);
 CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_key);
 CREATE INDEX IF NOT EXISTS idx_sessions_created ON sessions(created_at);
 CREATE INDEX IF NOT EXISTS idx_backups_created ON backups(created_at);
+
+CREATE TABLE IF NOT EXISTS opened (n TEXT PRIMARY KEY, at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS idx_opened_at ON opened(at);
