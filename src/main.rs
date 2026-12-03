@@ -1090,11 +1090,16 @@ fn yt_cookie_set(ui: &AppWindow, req: serde_json::Value) {
                 }
                 Ok(d) => {
                     let err = d.get("error").and_then(serde_json::Value::as_str).unwrap_or("").to_string();
-                    if browser_mode {
-                        toast(&ui, &tr!("Tarayıcıdan okunamadı: {}", err));
-                    } else {
-                        toast(&ui, &tr!("Çerez kabul edilmedi: {}", err));
-                    }
+                    let code = d.get("code").and_then(serde_json::Value::as_str).unwrap_or("");
+                    let msg = match code {
+                        "no_session" => tr!("Bu çerezlerde YouTube oturumu yok: tarayıcıda music.youtube.com'a giriş yap"),
+                        "invalid" => tr!("YouTube oturumu geçersiz ya da süresi dolmuş"),
+                        "empty" => tr!("Çerez bulunamadı"),
+                        "zen" => tr!("Zen profili bulunamadı"),
+                        _ if browser_mode => tr!("Tarayıcıdan okunamadı: {}", err),
+                        _ => tr!("Çerez kabul edilmedi: {}", err),
+                    };
+                    toast(&ui, &msg);
                 }
                 Err(e) => toast(&ui, &tr!("Çerez kabul edilmedi: {}", e)),
             }
@@ -1113,7 +1118,7 @@ fn yt_scrobble_if_enabled(st: &State, t: &TrackInfo, played: f32) {
 }
 
 fn yt_rate_if_enabled(st: &State, t: &TrackInfo, rating: &'static str) {
-    if t.source == Source::Ytm && !t.id.is_empty() && st.settings.yt_sync_back && yt_oauth_ready() {
+    if t.source == Source::Ytm && !t.id.is_empty() && st.settings.yt_sync_back && (yt_oauth_ready() || yt_cookie_ready()) {
         st.resolver.request(
             serde_json::json!({"op": "yt_rate", "id": t.id, "rating": rating}),
             Prio::Maybe,
@@ -7362,8 +7367,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     if count > 0 {
                         refresh_playlists(&ui);
                     }
+                    let had_likes = likes.is_some();
                     let liked_n = likes.map(|l| merge_yt_likes(&ui, l)).unwrap_or(0);
-                    if count == 0 && liked_n > 0 {
+                    if count == 0 && had_likes && liked_n == 0 {
+                        toast(&ui, &tr!("YouTube beğenilerin zaten Beğendiklerim'deydi"));
+                    } else if count == 0 && liked_n > 0 {
                         toast(&ui, &tr!("YouTube beğenilerinden {} şarkı Beğendiklerim'e eklendi", liked_n));
                     } else if count > 0 && liked_n > 0 {
                         toast_library(&ui, &tr!("{} liste Kitaplık'a eklendi, {} beğeni Beğendiklerim'e katıldı", new_n + updated_n, liked_n));

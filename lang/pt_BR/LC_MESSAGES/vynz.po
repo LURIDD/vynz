@@ -1414,6 +1414,18 @@ msgstr "cookie colado"
 msgid "YTM geçmişi bağlandı: {}"
 msgstr "Histórico do YTM conectado: {}"
 
+msgid "Bu çerezlerde YouTube oturumu yok: tarayıcıda music.youtube.com'a giriş yap"
+msgstr "Estes cookies não têm sessão do YouTube: entre no music.youtube.com no navegador"
+
+msgid "YouTube oturumu geçersiz ya da süresi dolmuş"
+msgstr "A sessão do YouTube é inválida ou expirou"
+
+msgid "Çerez bulunamadı"
+msgstr "Nenhum cookie encontrado"
+
+msgid "Zen profili bulunamadı"
+msgstr "Perfil do Zen não encontrado"
+
 msgid "Tarayıcıdan okunamadı: {}"
 msgstr "Não foi possível ler do navegador: {}"
 
@@ -1788,6 +1800,9 @@ msgstr "{} · {}/{} playlists"
 
 msgid "Beğendiğim şarkılar (YouTube)"
 msgstr "Músicas curtidas (YouTube)"
+
+msgid "YouTube beğenilerin zaten Beğendiklerim'deydi"
+msgstr "Suas curtidas do YouTube já estavam nas Curtidas"
 
 msgid "YouTube beğenilerinden {} şarkı Beğendiklerim'e eklendi"
 msgstr "{} músicas das suas curtidas do YouTube foram adicionadas às Curtidas"

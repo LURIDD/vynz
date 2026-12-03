@@ -1414,6 +1414,18 @@ msgstr "pasted cookie"
 msgid "YTM geçmişi bağlandı: {}"
 msgstr "YTM history connected: {}"
 
+msgid "Bu çerezlerde YouTube oturumu yok: tarayıcıda music.youtube.com'a giriş yap"
+msgstr "These cookies have no YouTube session: sign in to music.youtube.com in your browser"
+
+msgid "YouTube oturumu geçersiz ya da süresi dolmuş"
+msgstr "The YouTube session is invalid or expired"
+
+msgid "Çerez bulunamadı"
+msgstr "No cookie found"
+
+msgid "Zen profili bulunamadı"
+msgstr "Zen profile not found"
+
 msgid "Tarayıcıdan okunamadı: {}"
 msgstr "Couldn't read from the browser: {}"
 
@@ -1788,6 +1800,9 @@ msgstr "{} · {}/{} playlists"
 
 msgid "Beğendiğim şarkılar (YouTube)"
 msgstr "Liked songs (YouTube)"
+
+msgid "YouTube beğenilerin zaten Beğendiklerim'deydi"
+msgstr "Your YouTube likes were already in Liked Songs"
 
 msgid "YouTube beğenilerinden {} şarkı Beğendiklerim'e eklendi"
 msgstr "Added {} songs from your YouTube likes to Liked Songs"

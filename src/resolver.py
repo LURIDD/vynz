@@ -536,6 +536,14 @@ cookie_cache = {"y": None, "at": 0.0, "gen": 0}
 cookie_gen = 0
 
 
+class CookieError(RuntimeError):
+    """Arayüzün çevireceği hata kodu taşır (no_session, invalid, empty, zen, browser)."""
+
+    def __init__(self, code, detail=""):
+        super().__init__(detail or code)
+        self.code = code
+
+
 def _cookie_cfg_path():
     base = os.environ.get("VYNZ_DATA_DIR") or os.getcwd()
     return os.path.join(base, "yt-cookies.json")
@@ -558,7 +566,7 @@ def _zen_profile():
             for f in glob.glob(os.path.join(glob.escape(r), "*", "cookies.sqlite")):
                 found.append((os.path.getmtime(f), os.path.dirname(f)))
     if not found:
-        raise RuntimeError("Zen profili bulunamadı")
+        raise CookieError("zen")
     return max(found)[1]
 
 
@@ -616,7 +624,7 @@ def _cookie_from_text(text):
 def _cookie_ytm(header):
     from ytmusicapi import YTMusic
     if "__Secure-3PAPISID=" not in header:
-        raise RuntimeError("Çerezlerde YouTube oturumu yok (tarayıcıda music.youtube.com'a giriş yapılmış olmalı)")
+        raise CookieError("no_session")
     auth = {
         "cookie": header,
         "x-goog-authuser": "0",
@@ -634,7 +642,7 @@ def _cookie_ytm(header):
 def _cookie_account(y):
     info = y.get_account_info()
     if not isinstance(info, dict) or not (info.get("accountName") or info.get("channelHandle")):
-        raise RuntimeError("Oturum geçersiz ya da süresi dolmuş")
+        raise CookieError("invalid")
     return info.get("accountName") or info.get("channelHandle") or ""
 
 
@@ -657,22 +665,25 @@ def _cookie_client():
 
 def yt_cookie_set(mode, browser, text):
     global cookie_gen
+    def fail(e, code):
+        detail = str(e).splitlines()[0][:200] if str(e) else ""
+        return {"ok": False, "code": getattr(e, "code", code), "error": detail}
+
     if mode == "browser":
         try:
             header = _cookie_from_browser(browser)
         except Exception as e:  # noqa: BLE001
-            msg = str(e).splitlines()[0][:200] if str(e) else "okunamadı"
-            return {"ok": False, "error": msg}
+            return fail(e, "browser")
         cfg = {"mode": "browser", "browser": browser}
     else:
         header = _cookie_from_text(text)
         cfg = {"mode": "text", "cookie": header}
     if not header:
-        return {"ok": False, "error": "Çerez bulunamadı"}
+        return {"ok": False, "code": "empty", "error": ""}
     try:
         account = _cookie_account(_cookie_ytm(header))
     except Exception as e:  # noqa: BLE001
-        return {"ok": False, "error": str(e).splitlines()[0][:200] if str(e) else "doğrulanamadı"}
+        return fail(e, "invalid")
     cfg["account"] = account
     _write_secret_json(_cookie_cfg_path(), cfg)
     with cookie_lock:
@@ -742,12 +753,17 @@ def yt_scrobble(video_id):
 
 
 def yt_rate(video_id, rating):
-    if not video_id or not os.path.isfile(_oauth_token_path()):
-        return {"ok": False}
     ep = {"LIKE": "like/like", "DISLIKE": "like/dislike", "INDIFFERENT": "like/removelike"}.get(rating)
-    if not ep:
+    if not video_id or not ep:
         return {"ok": False}
-    _tv(ep, {"target": {"videoId": video_id}})
+    if os.path.isfile(_oauth_token_path()):
+        _tv(ep, {"target": {"videoId": video_id}})
+        return {"ok": True}
+    # Yalnız çerez oturumu varsa beğeni de onunla gider.
+    y = _cookie_client()
+    if y is None:
+        return {"ok": False}
+    y._send_request(ep, {"target": {"videoId": video_id}})
     return {"ok": True}
 
 
