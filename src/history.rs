@@ -272,6 +272,23 @@ impl History {
         self.likes.iter().any(|t| t.key() == key)
     }
 
+    /// Dışarıdan gelen beğenileri (ör. YouTube Music) mevcutların sonuna ekle; eklenen sayısını döner.
+    pub fn add_likes(&mut self, list: &[TrackInfo]) -> usize {
+        let mut have: std::collections::HashSet<String> = self.likes.iter().map(TrackInfo::key).collect();
+        let before = self.likes.len();
+        for t in list {
+            if have.insert(t.key()) {
+                self.likes.push(t.clone());
+            }
+        }
+        let n = self.likes.len() - before;
+        if n > 0 {
+            let _ = std::fs::create_dir_all(dir());
+            let _ = std::fs::write(dir().join("likes.json"), serde_json::to_vec_pretty(&self.likes).unwrap_or_default());
+        }
+        n
+    }
+
     /// Beğeniyi değiştir; yeni durumu döner.
     pub fn toggle_like(&mut self, t: &TrackInfo) -> bool {
         let key = t.key();

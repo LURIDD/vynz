@@ -52,6 +52,9 @@ msgstr "Your mix is ready"
 msgid "Ne dinlemek istersin?"
 msgstr "What do you want to listen to?"
 
+msgid "Dinlediklerine ve YouTube Music zevkine göre seçildi."
+msgstr "Picked from what you play and your YouTube Music taste."
+
 msgid "Dinlediklerine göre seçildi; ne kadar dinlersen o kadar sana benzer."
 msgstr "Picked from what you listen to; the more you listen, the more it feels like you."
 
@@ -335,11 +338,29 @@ msgstr "Downloading ({})"
 msgid "Henüz indirdiğin şarkı yok. Bir şarkıya sağ tıklayıp \"İndir\" de, ya da bir listede \"İndir\" düğmesini kullan."
 msgstr "No downloads yet. Right-click a song and choose \"Download\", or use the \"Download\" button on a playlist."
 
-msgid "KÜTÜPHANE"
-msgstr "LIBRARY"
+msgid "Kitaplık"
+msgstr "Library"
+
+msgid "{} liste · {} tanesi kenar çubuğunda"
+msgstr "{} playlists · {} in the sidebar"
+
+msgid "{} liste · hepsi kenar çubuğunda"
+msgstr "{} playlists · all in the sidebar"
+
+msgid "Yeni liste"
+msgstr "New playlist"
+
+msgid "İçe aktar"
+msgstr "Import"
+
+msgid "Kartın üzerine gelince: iğne listeyi sol menüde gösterir, oklar sırasını değiştirir. Sol menüde olmayan listeler burada durur."
+msgstr "Hover a card: the pin shows the playlist in the sidebar, the arrows change its order. Playlists not in the sidebar stay here."
 
 msgid "Beğendiklerim"
 msgstr "Liked Songs"
+
+msgid "KÜTÜPHANE"
+msgstr "LIBRARY"
 
 msgid "Tümünü indir"
 msgstr "Download all"
@@ -575,12 +596,6 @@ msgstr "Home"
 msgid "Listelerim"
 msgstr "My Playlists"
 
-msgid "Yeni liste"
-msgstr "New playlist"
-
-msgid "İçe aktar"
-msgstr "Import"
-
 msgid "{} indiriliyor…"
 msgstr "Downloading {}…"
 
@@ -591,6 +606,9 @@ msgstr[1] "{n} songs · offline"
 
 msgid "+ ile oluştur ya da aktar"
 msgstr "Create or import with +"
+
+msgid "Kitaplık'ta {} liste daha"
+msgstr "{} more in Library"
 
 msgid "Mini oynatıcı"
 msgstr "Mini player"
@@ -813,6 +831,27 @@ msgstr "Blend YTM taste"
 
 msgid "Bağlantıyı kes"
 msgstr "Disconnect"
+
+msgid "YTM geçmişi için çerez (isteğe bağlı)"
+msgstr "Cookie for YTM history (optional)"
+
+msgid "Bağlı: {} ({}). Dinlemeler YouTube Music geçmişine yazılır."
+msgstr "Connected: {} ({}). Plays are written to your YouTube Music history."
+
+msgid "Tarayıcında music.youtube.com'a giriş yapmış olman yeterli. Panodan yapıştırmak için: music.youtube.com'da geliştirici araçları > Ağ > bir isteğin Cookie başlığını kopyala. Windows'ta Chrome ve Edge çoğu zaman okunamıyor; Firefox ya da yapıştırma kullan."
+msgstr "You only need to be signed in to music.youtube.com in your browser. To paste instead: on music.youtube.com open developer tools > Network > copy the Cookie header of a request. On Windows, Chrome and Edge often can't be read; use Firefox or paste."
+
+msgid "OAuth dinlemeleri yalnız YouTube geçmişine yazabiliyor. Tarayıcındaki YouTube Music oturumunu bağlarsan YTM geçmişine yazılır. Çerezler yalnız bu bilgisayarda kalır."
+msgstr "OAuth can only write plays to your YouTube history. Connect your browser's YouTube Music session to write them to your YTM history instead. Cookies stay on this computer."
+
+msgid "Bağla"
+msgstr "Connect"
+
+msgid "Okunuyor…"
+msgstr "Reading…"
+
+msgid "Panodan yapıştır"
+msgstr "Paste from clipboard"
 
 msgid "Dinlemeleri YouTube'a işle"
 msgstr "Sync plays to YouTube"
@@ -1291,6 +1330,9 @@ msgstr "Add to playlist…"
 msgid "Geri al"
 msgstr "Undo"
 
+msgid "Liste aktarılıyor"
+msgstr "Importing playlist"
+
 msgid "Vynz Mini"
 msgstr "Vynz Mini"
 
@@ -1360,8 +1402,23 @@ msgstr "The CSV is empty"
 msgid "CSV'de şarkı adı sütunu bulunamadı"
 msgstr "No song title column found in the CSV"
 
+msgid "Kitaplığa git"
+msgstr "Go to Library"
+
 msgid "Geri alındı"
 msgstr "Undone"
+
+msgid "yapıştırılan çerez"
+msgstr "pasted cookie"
+
+msgid "YTM geçmişi bağlandı: {}"
+msgstr "YTM history connected: {}"
+
+msgid "Tarayıcıdan okunamadı: {}"
+msgstr "Couldn't read from the browser: {}"
+
+msgid "Çerez kabul edilmedi: {}"
+msgstr "Cookie not accepted: {}"
 
 msgid "YouTube Music zevki alınamadı: {}"
 msgstr "Couldn't get your YouTube Music taste: {}"
@@ -1369,8 +1426,8 @@ msgstr "Couldn't get your YouTube Music taste: {}"
 msgid "YouTube Music'te harmanlanacak beğeni ya da liste bulunamadı"
 msgstr "No likes or playlists to blend on YouTube Music"
 
-msgid "YouTube Music zevkin Vynz algoritmasıyla harmanlandı (+{} şarkı)"
-msgstr "Your YouTube Music taste was blended into Vynz (+{} songs)"
+msgid "YouTube Music zevkin harmanlandı: ana sayfada \"YouTube Music zevkinden\" bölümüne bak"
+msgstr "Your YouTube Music taste is blended in: see \"From your YouTube Music taste\" on Home"
 
 msgid "YouTube Music zevkin zaten Vynz algoritmanda"
 msgstr "Your YouTube Music taste is already in Vynz"
@@ -1570,8 +1627,11 @@ msgstr "Couldn't open the artist: {}"
 msgid "Açılamadı: {}"
 msgstr "Couldn't open: {}"
 
-msgid "“{}” Listelerim'e kaydedildi"
-msgstr "Saved “{}” to My Playlists"
+msgid "“{}” Kitaplık'a kaydedildi"
+msgstr "“{}” saved to Library"
+
+msgid "“{}” zaten Kitaplık'taydı, güncellendi"
+msgstr "“{}” was already in Library, updated"
 
 msgid "Şarkı · {}"
 msgstr "Song · {}"
@@ -1594,14 +1654,20 @@ msgstr "Removed from import: {}"
 msgid "“{}” aktarımı temizlendi"
 msgstr "Cleared the “{}” import"
 
-msgid "“{}” kaydedildi: {} şarkı"
-msgstr "Saved “{}”: {} songs"
+msgid "“{}” zaten vardı, güncellendi: {} şarkı"
+msgstr "“{}” already existed, updated: {} songs"
+
+msgid "“{}” Kitaplık'a kaydedildi: {} şarkı"
+msgstr "“{}” saved to Library: {} songs"
 
 msgid "{} sa {} dk"
 msgstr "{} h {} min"
 
 msgid "{} dk {} sn"
 msgstr "{} min {} s"
+
+msgid "Dosyadan"
+msgstr "From file"
 
 msgid "Liste kapağı seç"
 msgstr "Choose a playlist cover"
@@ -1693,23 +1759,50 @@ msgstr "Code copied: {}"
 msgid "YouTube Music bağlantısı kesildi"
 msgstr "YouTube Music disconnected"
 
+msgid "Panoda çerez yok"
+msgstr "No cookie in the clipboard"
+
+msgid "Çerez oturumu kaldırıldı; dinlemeler yeniden YouTube geçmişine gider"
+msgstr "Cookie session removed; plays go to your YouTube history again"
+
 msgid "YouTube Music zevkin çekiliyor…"
 msgstr "Fetching your YouTube Music taste…"
+
+msgid "YouTube Music listelerin alınıyor"
+msgstr "Getting your YouTube Music playlists"
 
 msgid "Listeler alınamadı: {}"
 msgstr "Could not fetch playlists: {}"
 
+msgid "Bir aktarım zaten sürüyor"
+msgstr "An import is already running"
+
 msgid "Aktarılacak liste seçmedin"
 msgstr "No playlists selected"
 
-msgid "{} YouTube listesi aktarılıyor…"
-msgstr "Importing {} YouTube playlists…"
+msgid "YouTube Music listeleri aktarılıyor"
+msgstr "Importing YouTube Music playlists"
+
+msgid "{} · {}/{} liste"
+msgstr "{} · {}/{} playlists"
+
+msgid "Beğendiğim şarkılar (YouTube)"
+msgstr "Liked songs (YouTube)"
+
+msgid "YouTube beğenilerinden {} şarkı Beğendiklerim'e eklendi"
+msgstr "Added {} songs from your YouTube likes to Liked Songs"
+
+msgid "{} liste Kitaplık'a eklendi, {} beğeni Beğendiklerim'e katıldı"
+msgstr "{} playlists added to Library, {} likes merged into Liked Songs"
 
 msgid "Hiçbir liste aktarılamadı"
 msgstr "No playlists could be imported"
 
-msgid "{} YouTube listesi kütüphaneye eklendi"
-msgstr "Added {} YouTube playlists to your library"
+msgid "{} liste Kitaplık'a eklendi, {} liste güncellendi"
+msgstr "{} playlists added to Library, {} updated"
+
+msgid "{} YouTube listesi Kitaplık'a eklendi"
+msgstr "{} YouTube playlists added to Library"
 
 msgid "Tarayıcıda giriş ekranı açıldı; onaylayınca Vynz'e döneceksin"
 msgstr "Sign-in opened in your browser; you'll return to Vynz once approved"
@@ -1869,6 +1962,9 @@ msgstr "Quick access"
 
 msgid "Sana özel"
 msgstr "Made for you"
+
+msgid "YouTube Music zevkinden"
+msgstr "From your YouTube Music taste"
 
 msgid "Trend şarkılar"
 msgstr "Trending songs"

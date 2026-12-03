@@ -52,6 +52,9 @@ msgstr "Seu mix está pronto"
 msgid "Ne dinlemek istersin?"
 msgstr "O que você quer ouvir?"
 
+msgid "Dinlediklerine ve YouTube Music zevkine göre seçildi."
+msgstr "Escolhido pelo que você ouve e pelo seu gosto no YouTube Music."
+
 msgid "Dinlediklerine göre seçildi; ne kadar dinlersen o kadar sana benzer."
 msgstr "Escolhido a partir do que você ouve; quanto mais você ouve, mais tem a sua cara."
 
@@ -335,11 +338,29 @@ msgstr "Baixando ({})"
 msgid "Henüz indirdiğin şarkı yok. Bir şarkıya sağ tıklayıp \"İndir\" de, ya da bir listede \"İndir\" düğmesini kullan."
 msgstr "Nenhum download ainda. Clique com o botão direito numa música e escolha \"Baixar\", ou use o botão \"Baixar\" numa playlist."
 
-msgid "KÜTÜPHANE"
-msgstr "BIBLIOTECA"
+msgid "Kitaplık"
+msgstr "Biblioteca"
+
+msgid "{} liste · {} tanesi kenar çubuğunda"
+msgstr "{} playlists · {} na barra lateral"
+
+msgid "{} liste · hepsi kenar çubuğunda"
+msgstr "{} playlists · todas na barra lateral"
+
+msgid "Yeni liste"
+msgstr "Nova playlist"
+
+msgid "İçe aktar"
+msgstr "Importar"
+
+msgid "Kartın üzerine gelince: iğne listeyi sol menüde gösterir, oklar sırasını değiştirir. Sol menüde olmayan listeler burada durur."
+msgstr "Passe o mouse sobre um cartão: o alfinete mostra a playlist na barra lateral e as setas mudam a ordem. Playlists fora da barra lateral ficam aqui."
 
 msgid "Beğendiklerim"
 msgstr "Curtidas"
+
+msgid "KÜTÜPHANE"
+msgstr "BIBLIOTECA"
 
 msgid "Tümünü indir"
 msgstr "Baixar tudo"
@@ -575,12 +596,6 @@ msgstr "Início"
 msgid "Listelerim"
 msgstr "Minhas playlists"
 
-msgid "Yeni liste"
-msgstr "Nova playlist"
-
-msgid "İçe aktar"
-msgstr "Importar"
-
 msgid "{} indiriliyor…"
 msgstr "Baixando {}…"
 
@@ -591,6 +606,9 @@ msgstr[1] "{n} músicas · offline"
 
 msgid "+ ile oluştur ya da aktar"
 msgstr "Crie ou importe com +"
+
+msgid "Kitaplık'ta {} liste daha"
+msgstr "Mais {} na Biblioteca"
 
 msgid "Mini oynatıcı"
 msgstr "Miniplayer"
@@ -813,6 +831,27 @@ msgstr "Mesclar gosto do YTM"
 
 msgid "Bağlantıyı kes"
 msgstr "Desconectar"
+
+msgid "YTM geçmişi için çerez (isteğe bağlı)"
+msgstr "Cookie para o histórico do YTM (opcional)"
+
+msgid "Bağlı: {} ({}). Dinlemeler YouTube Music geçmişine yazılır."
+msgstr "Conectado: {} ({}). As reproduções vão para o histórico do YouTube Music."
+
+msgid "Tarayıcında music.youtube.com'a giriş yapmış olman yeterli. Panodan yapıştırmak için: music.youtube.com'da geliştirici araçları > Ağ > bir isteğin Cookie başlığını kopyala. Windows'ta Chrome ve Edge çoğu zaman okunamıyor; Firefox ya da yapıştırma kullan."
+msgstr "Basta estar conectado ao music.youtube.com no navegador. Para colar: no music.youtube.com abra as ferramentas de desenvolvedor > Rede > copie o cabeçalho Cookie de uma requisição. No Windows, Chrome e Edge muitas vezes não podem ser lidos; use o Firefox ou cole."
+
+msgid "OAuth dinlemeleri yalnız YouTube geçmişine yazabiliyor. Tarayıcındaki YouTube Music oturumunu bağlarsan YTM geçmişine yazılır. Çerezler yalnız bu bilgisayarda kalır."
+msgstr "O OAuth só consegue registrar reproduções no histórico do YouTube. Conecte a sessão do YouTube Music do seu navegador para registrá-las no histórico do YTM. Os cookies ficam neste computador."
+
+msgid "Bağla"
+msgstr "Conectar"
+
+msgid "Okunuyor…"
+msgstr "Lendo…"
+
+msgid "Panodan yapıştır"
+msgstr "Colar da área de transferência"
 
 msgid "Dinlemeleri YouTube'a işle"
 msgstr "Enviar reproduções ao YouTube"
@@ -1291,6 +1330,9 @@ msgstr "Adicionar à playlist…"
 msgid "Geri al"
 msgstr "Desfazer"
 
+msgid "Liste aktarılıyor"
+msgstr "Importando playlist"
+
 msgid "Vynz Mini"
 msgstr "Vynz Mini"
 
@@ -1360,8 +1402,23 @@ msgstr "O CSV está vazio"
 msgid "CSV'de şarkı adı sütunu bulunamadı"
 msgstr "Nenhuma coluna de título de música no CSV"
 
+msgid "Kitaplığa git"
+msgstr "Ir para a Biblioteca"
+
 msgid "Geri alındı"
 msgstr "Desfeito"
+
+msgid "yapıştırılan çerez"
+msgstr "cookie colado"
+
+msgid "YTM geçmişi bağlandı: {}"
+msgstr "Histórico do YTM conectado: {}"
+
+msgid "Tarayıcıdan okunamadı: {}"
+msgstr "Não foi possível ler do navegador: {}"
+
+msgid "Çerez kabul edilmedi: {}"
+msgstr "Cookie não aceito: {}"
 
 msgid "YouTube Music zevki alınamadı: {}"
 msgstr "Não foi possível obter seu gosto do YouTube Music: {}"
@@ -1369,8 +1426,8 @@ msgstr "Não foi possível obter seu gosto do YouTube Music: {}"
 msgid "YouTube Music'te harmanlanacak beğeni ya da liste bulunamadı"
 msgstr "Nenhuma curtida ou playlist para combinar no YouTube Music"
 
-msgid "YouTube Music zevkin Vynz algoritmasıyla harmanlandı (+{} şarkı)"
-msgstr "Seu gosto do YouTube Music foi mesclado ao Vynz (+{} músicas)"
+msgid "YouTube Music zevkin harmanlandı: ana sayfada \"YouTube Music zevkinden\" bölümüne bak"
+msgstr "Seu gosto do YouTube Music foi combinado: veja \"Do seu gosto no YouTube Music\" no Início"
 
 msgid "YouTube Music zevkin zaten Vynz algoritmanda"
 msgstr "Seu gosto do YouTube Music já está no Vynz"
@@ -1570,8 +1627,11 @@ msgstr "Não foi possível abrir o artista: {}"
 msgid "Açılamadı: {}"
 msgstr "Não foi possível abrir: {}"
 
-msgid "“{}” Listelerim'e kaydedildi"
-msgstr "“{}” salva em Minhas playlists"
+msgid "“{}” Kitaplık'a kaydedildi"
+msgstr "“{}” salva na Biblioteca"
+
+msgid "“{}” zaten Kitaplık'taydı, güncellendi"
+msgstr "“{}” já estava na Biblioteca, atualizada"
 
 msgid "Şarkı · {}"
 msgstr "Música · {}"
@@ -1594,14 +1654,20 @@ msgstr "Removida da importação: {}"
 msgid "“{}” aktarımı temizlendi"
 msgstr "Importação de “{}” descartada"
 
-msgid "“{}” kaydedildi: {} şarkı"
-msgstr "“{}” salva: {} músicas"
+msgid "“{}” zaten vardı, güncellendi: {} şarkı"
+msgstr "“{}” já existia, atualizada: {} músicas"
+
+msgid "“{}” Kitaplık'a kaydedildi: {} şarkı"
+msgstr "“{}” salva na Biblioteca: {} músicas"
 
 msgid "{} sa {} dk"
 msgstr "{} h {} min"
 
 msgid "{} dk {} sn"
 msgstr "{} min {} s"
+
+msgid "Dosyadan"
+msgstr "De arquivo"
 
 msgid "Liste kapağı seç"
 msgstr "Escolher capa da playlist"
@@ -1693,23 +1759,50 @@ msgstr "Código copiado: {}"
 msgid "YouTube Music bağlantısı kesildi"
 msgstr "YouTube Music desconectado"
 
+msgid "Panoda çerez yok"
+msgstr "Nenhum cookie na área de transferência"
+
+msgid "Çerez oturumu kaldırıldı; dinlemeler yeniden YouTube geçmişine gider"
+msgstr "Sessão de cookie removida; as reproduções voltam ao histórico do YouTube"
+
 msgid "YouTube Music zevkin çekiliyor…"
 msgstr "Buscando seu gosto do YouTube Music…"
+
+msgid "YouTube Music listelerin alınıyor"
+msgstr "Buscando suas playlists do YouTube Music"
 
 msgid "Listeler alınamadı: {}"
 msgstr "Não foi possível carregar as playlists: {}"
 
+msgid "Bir aktarım zaten sürüyor"
+msgstr "Uma importação já está em andamento"
+
 msgid "Aktarılacak liste seçmedin"
 msgstr "Nenhuma playlist selecionada"
 
-msgid "{} YouTube listesi aktarılıyor…"
-msgstr "Importando {} playlists do YouTube…"
+msgid "YouTube Music listeleri aktarılıyor"
+msgstr "Importando playlists do YouTube Music"
+
+msgid "{} · {}/{} liste"
+msgstr "{} · {}/{} playlists"
+
+msgid "Beğendiğim şarkılar (YouTube)"
+msgstr "Músicas curtidas (YouTube)"
+
+msgid "YouTube beğenilerinden {} şarkı Beğendiklerim'e eklendi"
+msgstr "{} músicas das suas curtidas do YouTube foram adicionadas às Curtidas"
+
+msgid "{} liste Kitaplık'a eklendi, {} beğeni Beğendiklerim'e katıldı"
+msgstr "{} playlists adicionadas à Biblioteca, {} curtidas juntadas às Curtidas"
 
 msgid "Hiçbir liste aktarılamadı"
 msgstr "Nenhuma playlist pôde ser importada"
 
-msgid "{} YouTube listesi kütüphaneye eklendi"
-msgstr "{} playlists do YouTube adicionadas à biblioteca"
+msgid "{} liste Kitaplık'a eklendi, {} liste güncellendi"
+msgstr "{} playlists adicionadas à Biblioteca, {} atualizadas"
+
+msgid "{} YouTube listesi Kitaplık'a eklendi"
+msgstr "{} playlists do YouTube adicionadas à Biblioteca"
 
 msgid "Tarayıcıda giriş ekranı açıldı; onaylayınca Vynz'e döneceksin"
 msgstr "Login aberto no navegador; você voltará ao Vynz após aprovar"
@@ -1869,6 +1962,9 @@ msgstr "Acesso rápido"
 
 msgid "Sana özel"
 msgstr "Feito para você"
+
+msgid "YouTube Music zevkinden"
+msgstr "Do seu gosto no YouTube Music"
 
 msgid "Trend şarkılar"
 msgstr "Músicas em alta"

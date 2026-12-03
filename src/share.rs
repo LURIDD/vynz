@@ -208,8 +208,8 @@ pub fn confirm_opened(n: String) {
 
 // ---------- Pano ----------
 
-/// Metni panoya koy. Linux'ta pano sahibi süreçtir: arboard nesnesi uygulama boyunca yaşar.
-pub fn copy(text: &str) -> Result<(), String> {
+/// Uygulama boyunca yaşayan pano nesnesi. Linux'ta pano sahibi süreçtir.
+fn with_clipboard<T>(f: impl FnOnce(&mut arboard::Clipboard) -> Result<T, arboard::Error>) -> Result<T, String> {
     use std::sync::{Mutex, OnceLock};
     static CB: OnceLock<Mutex<Option<arboard::Clipboard>>> = OnceLock::new();
     let m = CB.get_or_init(|| Mutex::new(None));
@@ -217,7 +217,17 @@ pub fn copy(text: &str) -> Result<(), String> {
     if g.is_none() {
         *g = Some(arboard::Clipboard::new().map_err(|e| e.to_string())?);
     }
-    g.as_mut().unwrap().set_text(text.to_string()).map_err(|e| e.to_string())
+    f(g.as_mut().unwrap()).map_err(|e| e.to_string())
+}
+
+/// Metni panoya koy.
+pub fn copy(text: &str) -> Result<(), String> {
+    with_clipboard(|c| c.set_text(text.to_string()))
+}
+
+/// Panodaki metni oku.
+pub fn paste() -> Result<String, String> {
+    with_clipboard(|c| c.get_text())
 }
 
 // ---------- Sistemde `vynz://` işleyicisi ----------

@@ -137,6 +137,7 @@ struct State {
     /// Kişisel karışım ve keşif listesi (ana sayfadaki vitrin kartları)
     mix: Vec<TrackInfo>,
     discover: Vec<TrackInfo>,
+    /// Aktarılan YTM beğenileri: Beğendiklerim ile birleştirme sorusunun yanıtını bekler
     /// Açık koleksiyon (liste/albüm/sanatçı): başlık, kart, şarkılar
     coll: Option<(Card, Vec<TrackInfo>)>,
     /// Açık sanatçı sayfası: kart, popüler şarkılar, raflar
@@ -554,19 +555,28 @@ fn toast_undo(ui: &AppWindow, msg: &str, u: Undo) {
     show_toast(ui, msg, Some(u));
 }
 
+/// Yeni eklenen liste kenar çubuğuna sabitlenmez; bildirim Kitaplık'a götürür.
+fn toast_library(ui: &AppWindow, msg: &str) {
+    dbg(&format!("bildirim: {msg}"));
+    show_toast(ui, msg, Some(Undo::GoLibrary));
+}
+
 fn show_toast(ui: &AppWindow, msg: &str, u: Option<Undo>) {
-    let has_undo = u.is_some();
+    let go = matches!(u, Some(Undo::GoLibrary));
+    let has_undo = u.is_some() && !go;
     ui.set_toast(msg.into());
     ui.set_toast_undo(has_undo);
+    ui.set_toast_action(if go { tr!("Kitaplığa git").into() } else { "".into() });
     let weak = ui.as_weak();
     with_state(|st| {
         st.undo = u; // yeni bildirim eskisinin geri alma hakkını kapatır
-        let secs = if has_undo { 8 } else { 4 };
+        let secs = if has_undo || go { 8 } else { 4 };
         st.toast_timer.start(TimerMode::SingleShot, Duration::from_secs(secs), move || {
             with_state(|st| st.undo = None);
             if let Some(ui) = weak.upgrade() {
                 ui.set_toast("".into());
                 ui.set_toast_undo(false);
+                ui.set_toast_action("".into());
             }
         })
     });
@@ -574,6 +584,8 @@ fn show_toast(ui: &AppWindow, msg: &str, u: Option<Undo>) {
 
 /// Geri alınabilir işlemler (tek seviye).
 enum Undo {
+    /// Geri alma değil: bildirimdeki "Kitaplığa git" düğmesi
+    GoLibrary,
     Playlist { idx: usize, pl: library::Playlist },
     PlaylistTrack { pl: usize, pos: usize, t: TrackInfo },
     QueueItem { pos: usize, t: TrackInfo },
@@ -599,7 +611,9 @@ fn apply_undo(ui: &AppWindow) {
     with_state(|st| st.toast_timer.stop());
     ui.set_toast("".into());
     ui.set_toast_undo(false);
+    ui.set_toast_action("".into());
     match u {
+        Undo::GoLibrary => ui.invoke_go("library".into()),
         Undo::Playlist { idx, pl } => {
             with_state(|st| {
                 let idx = idx.min(st.playlists.len());
@@ -1030,8 +1044,66 @@ fn yt_oauth_ready() -> bool {
     paths::cache_dir().join("yt-oauth.json").exists()
 }
 
+/// İsteğe bağlı çerez oturumu (YTM geçmişi için). Çözücü OAuth token'ının yanına yazar.
+fn yt_cookie_ready() -> bool {
+    paths::cache_dir().join("yt-cookies.json").exists()
+}
+
+fn apply_cookie_status(ui: &AppWindow, d: &serde_json::Value) {
+    let on = d.get("connected").and_then(serde_json::Value::as_bool).unwrap_or(false);
+    let account = d.get("account").and_then(serde_json::Value::as_str).unwrap_or("").to_string();
+    let src = match d.get("browser").and_then(serde_json::Value::as_str).unwrap_or("") {
+        "" => tr!("yapıştırılan çerez"),
+        "firefox" => "Firefox".into(),
+        "zen" => "Zen".into(),
+        "chrome" => "Chrome".into(),
+        "edge" => "Edge".into(),
+        "brave" => "Brave".into(),
+        b => b.to_string(),
+    };
+    ui.set_yt_cookie_on(on);
+    ui.set_yt_cookie_account(account.into());
+    ui.set_yt_cookie_src(if on { src.into() } else { "".into() });
+    ui.set_yt_cookie_pick(false);
+}
+
+fn yt_cookie_set(ui: &AppWindow, req: serde_json::Value) {
+    if ui.get_yt_cookie_busy() {
+        return;
+    }
+    ui.set_yt_cookie_busy(true);
+    let browser_mode = req.get("mode").and_then(serde_json::Value::as_str) == Some("browser");
+    let res = with_state(|st| st.resolver.clone());
+    let w = ui.as_weak();
+    thread::spawn(move || {
+        let out = res.request_sync(req, Prio::Now);
+        let status = res.request_sync(serde_json::json!({"op": "yt_cookie_status"}), Prio::Now).ok();
+        let _ = w.upgrade_in_event_loop(move |ui| {
+            ui.set_yt_cookie_busy(false);
+            match out {
+                Ok(d) if d.get("ok").and_then(serde_json::Value::as_bool) == Some(true) => {
+                    if let Some(s) = status {
+                        apply_cookie_status(&ui, &s);
+                    }
+                    let account = d.get("account").and_then(serde_json::Value::as_str).unwrap_or("");
+                    toast(&ui, &tr!("YTM geçmişi bağlandı: {}", account));
+                }
+                Ok(d) => {
+                    let err = d.get("error").and_then(serde_json::Value::as_str).unwrap_or("").to_string();
+                    if browser_mode {
+                        toast(&ui, &tr!("Tarayıcıdan okunamadı: {}", err));
+                    } else {
+                        toast(&ui, &tr!("Çerez kabul edilmedi: {}", err));
+                    }
+                }
+                Err(e) => toast(&ui, &tr!("Çerez kabul edilmedi: {}", e)),
+            }
+        });
+    });
+}
+
 fn yt_scrobble_if_enabled(st: &State, t: &TrackInfo, played: f32) {
-    if t.source == Source::Ytm && !t.id.is_empty() && played >= 30.0 && st.settings.yt_sync_back && yt_oauth_ready() {
+    if t.source == Source::Ytm && !t.id.is_empty() && played >= 30.0 && st.settings.yt_sync_back && (yt_oauth_ready() || yt_cookie_ready()) {
         st.resolver.request(
             serde_json::json!({"op": "yt_scrobble", "id": t.id}),
             Prio::Maybe,
@@ -1052,8 +1124,70 @@ fn yt_rate_if_enabled(st: &State, t: &TrackInfo, rating: &'static str) {
 
 /// İlk YouTube bağlamasında (veya kullanıcı istediğinde) YTM geçmişi/beğenilerinden
 /// tohum çekip mevcut Vynz algoritmasıyla (ezmeden) harmanlar.
+/// Sağ alttaki ilerleme kartını göster/güncelle (total 0 = belirsiz süre).
+fn task_show(ui: &AppWindow, title: &str, detail: &str, done: i32, total: i32) {
+    ui.set_task_title(title.into());
+    ui.set_task_detail(detail.into());
+    ui.set_task_done(done);
+    ui.set_task_total(total);
+    ui.set_task_active(true);
+}
+
+fn task_end(ui: &AppWindow) {
+    ui.set_task_active(false);
+}
+
+/// Aktarılan listeleri ekle; aynı kaynaktan daha önce aktarılmış liste varsa şarkılarını yenile
+/// (adı, kapağı ve kenar çubuğu tercihi korunur). (yeni, güncellenen) sayısını döner.
+fn upsert_playlists(st: &mut State, lists: Vec<library::Playlist>) -> (usize, usize) {
+    let (mut new_n, mut upd_n) = (0, 0);
+    for p in lists {
+        let k = library::origin_key(&p.origin);
+        if let Some(old) = st.playlists.iter_mut().find(|o| !k.is_empty() && library::origin_key(&o.origin) == k) {
+            old.tracks = p.tracks;
+            if old.image.is_empty() {
+                old.image = p.image;
+            }
+            upd_n += 1;
+        } else {
+            st.playlists.push(p);
+            new_n += 1;
+        }
+    }
+    if new_n + upd_n > 0 {
+        let _ = library::save(&st.playlists);
+    }
+    (new_n, upd_n)
+}
+
+/// YTM beğenileri her zaman Beğendiklerim'e katılır (ayrı liste açılmaz). Eski sürümlerin
+/// açtığı "Beğendiğim şarkılar" (LM) listesi de bu sırada kaldırılır.
+/// Eklenen beğeni sayısını döndürür; bildirimi çağıran gösterir.
+fn merge_yt_likes(ui: &AppWindow, pl: library::Playlist) -> usize {
+    let (n, removed) = with_state(|st| {
+        let n = st.history.add_likes(&pl.tracks);
+        let before = st.playlists.len();
+        st.playlists.retain(|p| library::origin_key(&p.origin) != "yt:LM");
+        let removed = before - st.playlists.len();
+        if removed > 0 {
+            st.current_pl = None;
+            let _ = library::save(&st.playlists);
+        }
+        (n, removed)
+    });
+    refresh_liked(ui);
+    if removed > 0 {
+        ui.set_current_playlist(-1);
+        if ui.get_view() == "playlist" {
+            ui.set_view("library".into());
+        }
+        refresh_playlists(ui);
+    }
+    n
+}
+
 fn blend_ytm_algorithm(ui: &AppWindow, force: bool) {
-    let should = with_state(|st| (force || st.settings.yt_seed_count == 0) && yt_oauth_ready());
+    let should = with_state(|st| (force || st.settings.yt_seed_count == 0 || st.settings.yt_seeds.is_empty()) && yt_oauth_ready());
     if !should {
         return;
     }
@@ -1095,7 +1229,9 @@ fn blend_ytm_algorithm(ui: &AppWindow, force: bool) {
                 }
                 return;
             }
+            let first_time = with_state(|st| st.settings.yt_seeds.is_empty());
             let added = with_state(|st| {
+                st.settings.yt_seeds = tracks.clone();
                 let mut seen: HashSet<String> = st.settings.taste_tracks.iter().map(TrackInfo::key).collect();
                 let mut n = 0usize;
                 for t in tracks {
@@ -1118,8 +1254,8 @@ fn blend_ytm_algorithm(ui: &AppWindow, force: bool) {
             ui.set_yt_seed_count(found as i32);
             refresh_taste_summary(&ui);
             load_home(&ui);
-            if added > 0 {
-                toast(&ui, &tr!("YouTube Music zevkin Vynz algoritmasıyla harmanlandı (+{} şarkı)", added));
+            if added > 0 || first_time {
+                toast(&ui, &tr!("YouTube Music zevkin harmanlandı: ana sayfada \"YouTube Music zevkinden\" bölümüne bak"));
             } else if force {
                 toast(&ui, &tr!("YouTube Music zevkin zaten Vynz algoritmanda"));
             }
@@ -1149,6 +1285,19 @@ fn request_big(st: &mut State, t: &TrackInfo) {
 }
 
 fn set_now_ui(ui: &AppWindow, t: &TrackInfo, i: usize) {
+    // "Bu şarkıyı tekrarla" şarkıya bağlı: başka şarkıya geçilince kapanır.
+    let prev = ui.get_now().key.to_string();
+    if !prev.is_empty() && prev != t.key() && ui.get_repeat_mode() == 2 {
+        let mode = with_state(|st| {
+            st.repeat = 0;
+            st.player.send(Cmd::LoopFile(false));
+            st.settings.repeat_mode = 0;
+            let _ = st.settings.save();
+            st.mpris.send(mpris::Msg::Loop(0));
+            st.repeat
+        });
+        ui.set_repeat_mode(mode);
+    }
     start_listen(Some(t));
     with_state(|st| {
         st.load_at = Some(std::time::Instant::now());
@@ -2500,6 +2649,8 @@ fn cycle_repeat(ui: &AppWindow) {
     let mode = with_state(|st| {
         st.repeat = (st.repeat + 1) % 3;
         st.player.send(Cmd::LoopFile(st.repeat == 2));
+        st.settings.repeat_mode = st.repeat;
+        let _ = st.settings.save();
         st.repeat
     });
     ui.set_repeat_mode(mode);
@@ -3038,7 +3189,7 @@ fn create_playlist_with_track(ui: &AppWindow, name: String) {
     }
     let ok = with_state(|st| {
         let t = st.menu.take()?;
-        st.playlists.insert(0, library::Playlist { name: name.clone(), origin: String::new(), tracks: vec![t], image: String::new() });
+        st.playlists.insert(0, library::Playlist { name: name.clone(), origin: String::new(), tracks: vec![t], image: String::new(), hidden: false });
         // Açık liste indeksi bir kaydı.
         st.current_pl = st.current_pl.map(|i| i + 1);
         let _ = library::save(&st.playlists);
@@ -3166,6 +3317,39 @@ fn artists_summary(tracks: &[TrackInfo]) -> String {
 
 /// Ana sayfayı diz: tekrar önlemeli, aşağı indikçe değişen görsel şablonlarla ritmik akış.
 fn compose(st: &State, h: &HomeData) -> Vec<Section> {
+    let mut out = compose_raw(st, h);
+    interleave_shelves(&mut out);
+    out
+}
+
+/// Rafın ekrandaki biçimi: kart şeritleri (0, 2, 3, 4…) aynı görünür, ötekiler kendine özgü.
+fn shelf_look(style: i32) -> i32 {
+    match style {
+        1 | 5 | 6 | 7 => style,
+        _ => 0,
+    }
+}
+
+/// Akış düzeni: aynı biçimde iki raf (ör. iki liste bloğu) art arda gelmesin.
+/// Çakışan rafın yerine ileriden farklı biçimli ilk raf çekilir; sıra başka türlü korunur.
+fn interleave_shelves(v: &mut Vec<Section>) {
+    for i in 1..v.len() {
+        let prev = shelf_look(v[i - 1].style);
+        if shelf_look(v[i].style) != prev {
+            continue;
+        }
+        // Kart şeritlerinin art arda gelmesi olağan; yalnız özel biçimler ayrılır.
+        if prev == 0 {
+            continue;
+        }
+        if let Some(j) = (i + 1..v.len()).find(|&j| shelf_look(v[j].style) != prev) {
+            let s = v.remove(j);
+            v.insert(i, s);
+        }
+    }
+}
+
+fn compose_raw(st: &State, h: &HomeData) -> Vec<Section> {
     let p = &h.personal;
     let find_title = |list: &[Section], title: &str| list.iter().find(|s| s.title == title).cloned();
     let mut out = Vec::new();
@@ -3224,6 +3408,13 @@ fn compose(st: &State, h: &HomeData) -> Vec<Section> {
     }
     if !feature_cards.is_empty() {
         out.push(Section { title: "Sana özel".into(), items: Vec::new(), cards: feature_cards, style: 5 });
+    }
+    // YouTube Music zevki: harmanlamanın görünür sonucu, kişisel karışımın hemen altında.
+    if let Some(y) = find_title(p, YTM_TASTE) {
+        let items = dedup(y.items, &mut seen, 4);
+        if items.len() >= 4 {
+            out.push(Section { title: YTM_TASTE.into(), items, cards: Vec::new(), style: 7 });
+        }
     }
 
     let ext_tracks: Vec<Section> = h.external.iter().filter(|s| s.style == 0).cloned().collect();
@@ -3316,6 +3507,7 @@ fn compose(st: &State, h: &HomeData) -> Vec<Section> {
 }
 
 const TASTE_PLAYLISTS: &str = "Zevkine göre çalma listeleri";
+const YTM_TASTE: &str = "YouTube Music zevkinden";
 
 /// Ana sayfayı göster.
 fn show_home(ui: &AppWindow, data: HomeData) {
@@ -3351,6 +3543,12 @@ fn show_home(ui: &AppWindow, data: HomeData) {
         .map(|s| Shelf { title: shelf_title(&s.title).into(), items: model_of(&s.items), cards: cards_of(&s.cards), style: s.style })
         .collect();
     ui.set_mix_shelf(mix_shelf);
+    let mix_card_shelf = all
+        .iter()
+        .position(|s| s.style == 5 && s.cards.first().is_some_and(|c| c.kind == "mix"))
+        .map(|i| i as i32)
+        .unwrap_or(-1);
+    ui.set_mix_card_shelf(mix_card_shelf);
     ui.set_shelves(ModelRc::new(VecModel::from(shelves)));
     ui.set_has_mix(with_state(|st| !st.mix.is_empty()));
     ui.set_greeting(greeting().into());
@@ -3362,6 +3560,7 @@ fn load_home(ui: &AppWindow) {
         show_home(ui, cached);
         ui.set_home_loading(false);
     }
+    let yt_seeds = with_state(|st| if yt_oauth_ready() { st.settings.yt_seeds.clone() } else { Vec::new() });
     let (providers, resolver, history_snapshot, taste_tracks, taste_genres, blocked_genres, taste_cache) = with_state(|st| {
         (
             st.providers.clone(),
@@ -3432,6 +3631,33 @@ fn load_home(ui: &AppWindow) {
                 let _ = tx.send((key, r));
             }));
         }
+        // YouTube Music zevki: her gün başka 3 YTM tohumunun radyosu (harmanlamanın görünür bölümü).
+        let ytm_picks: Vec<TrackInfo> = if yt_seeds.is_empty() {
+            Vec::new()
+        } else {
+            let day = (std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0) / 86400) as usize;
+            let n = yt_seeds.len();
+            let mut picks: Vec<TrackInfo> = Vec::new();
+            for k in 0..n {
+                let t = &yt_seeds[(day * 3 + k) % n];
+                if !picks.iter().any(|p| history::artist_id(p) == history::artist_id(t)) {
+                    picks.push(t.clone());
+                }
+                if picks.len() == 3 {
+                    break;
+                }
+            }
+            picks
+        };
+        let ytm_keys: Vec<String> = ytm_picks.iter().map(|t| format!("ytm:{}", t.key())).collect();
+        for (seed, key) in ytm_picks.iter().zip(ytm_keys.iter()) {
+            let tx = tx.clone();
+            let key = key.clone();
+            resolver.radio(&seed.id, Prio::Soon, Box::new(move |r| {
+                let _ = tx.send((key, r));
+            }));
+        }
+        let expected = seeds.len() + ytm_picks.len();
         drop(tx);
         // Zevkine göre topluluk listeleri: en güçlü 3 tohumun sanatçısı + 2 seçili tür.
         let (ptx, prx) = mpsc::channel();
@@ -3458,7 +3684,7 @@ fn load_home(ui: &AppWindow) {
         }
         let mut radios = HashMap::new();
         let deadline = std::time::Instant::now() + Duration::from_secs(20);
-        while radios.len() < seeds.len() {
+        while radios.len() < expected {
             let left = deadline.saturating_duration_since(std::time::Instant::now());
             match rx.recv_timeout(left) {
                 Ok((key, Ok(list))) => {
@@ -3476,7 +3702,27 @@ fn load_home(ui: &AppWindow) {
             }
             Err(_) => Vec::new(),
         };
+        let ytm_radios: Vec<Vec<TrackInfo>> = ytm_keys.iter().filter_map(|k| radios.remove(k)).collect();
         let mut personal = recommend::build_with_blocked(&history_snapshot, &seeds, &radios, &blocked_artists);
+        if !ytm_radios.is_empty() {
+            // Radyoları sırayla harmanla; tohumların kendisi ve engelli sanatçılar dışarıda.
+            let mut seen: HashSet<String> = ytm_picks.iter().map(TrackInfo::key).collect();
+            let mut items = Vec::new();
+            let longest = ytm_radios.iter().map(Vec::len).max().unwrap_or(0);
+            for i in 0..longest {
+                for r in &ytm_radios {
+                    if let Some(t) = r.get(i) {
+                        if !blocked_artists.contains(&history::artist_id(t)) && !history_snapshot.is_disliked(t) && seen.insert(t.key()) {
+                            items.push(t.clone());
+                        }
+                    }
+                }
+            }
+            items.truncate(30);
+            if items.len() >= 4 {
+                personal.push(Section { title: YTM_TASTE.into(), items, cards: Vec::new(), style: 0 });
+            }
+        }
         if let Ok(Ok(d)) = prx.recv_timeout(Duration::from_secs(8)) {
             let cards = cards_from_json(d.get("cards"));
             if cards.len() >= 3 {
@@ -3780,13 +4026,17 @@ fn save_collection(ui: &AppWindow) {
         if tracks.is_empty() {
             return None;
         }
-        st.playlists.push(library::Playlist { name: ui.get_coll_title().to_string(), origin: format!("ytm:{}", c.key), tracks, image: String::new() });
-        let _ = library::save(&st.playlists);
-        Some(st.playlists.len())
+        let pl = library::Playlist { name: ui.get_coll_title().to_string(), origin: format!("ytm:{}", c.key), tracks, image: String::new(), hidden: true };
+        let (new_n, _) = upsert_playlists(st, vec![pl]);
+        Some(new_n > 0)
     });
-    if saved.is_some() {
+    if let Some(is_new) = saved {
         refresh_playlists(ui);
-        toast(ui, &tr!("“{}” Listelerim'e kaydedildi", ui.get_coll_title()));
+        if is_new {
+            toast_library(ui, &tr!("“{}” Kitaplık'a kaydedildi", ui.get_coll_title()));
+        } else {
+            toast_library(ui, &tr!("“{}” zaten Kitaplık'taydı, güncellendi", ui.get_coll_title()));
+        }
     }
 }
 
@@ -4194,16 +4444,30 @@ fn import_save(ui: &AppWindow) {
             .collect();
         let n = tracks.len();
         let origin = st.import_origin.clone();
-        st.playlists.push(library::Playlist { name: f.name.clone(), origin: origin.clone(), tracks, image: String::new() });
+        // Aynı bağlantı daha önce aktarıldıysa yeni liste açma, var olanı güncelle.
+        let k = library::origin_key(&origin);
+        let existing = st.playlists.iter().position(|p| !k.is_empty() && library::origin_key(&p.origin) == k);
+        let (idx, updated, name) = if let Some(i) = existing {
+            st.playlists[i].tracks = tracks;
+            (i, true, st.playlists[i].name.clone())
+        } else {
+            st.playlists.push(library::Playlist { name: f.name.clone(), origin: origin.clone(), tracks, image: String::new(), hidden: true });
+            (st.playlists.len() - 1, false, f.name.clone())
+        };
         if let Err(e) = library::save(&st.playlists) {
             eprintln!("kütüphane kaydedilemedi: {e}");
         }
-        Some((f.name, origin, n, st.playlists.len() - 1, f.cover_url))
+        let origin = st.playlists[idx].origin.clone();
+        Some((name, origin, n, idx, f.cover_url, updated))
     });
-    let Some((name, origin, n, idx, cover_url)) = saved else { return };
+    let Some((name, origin, n, idx, cover_url, updated)) = saved else { return };
     ui.set_import_rows(ModelRc::new(VecModel::from(Vec::<ImportRow>::new())));
     refresh_playlists(ui);
-    toast(ui, &tr!("“{}” kaydedildi: {} şarkı", name, n));
+    if updated {
+        toast_library(ui, &tr!("“{}” zaten vardı, güncellendi: {} şarkı", name, n));
+    } else {
+        toast_library(ui, &tr!("“{}” Kitaplık'a kaydedildi: {} şarkı", name, n));
+    }
     open_playlist(ui, idx);
     ui.set_view("playlist".into());
     if let Some(url) = cover_url {
@@ -4265,18 +4529,25 @@ fn build_playlist_infos(st: &mut State) -> Vec<PlaylistInfo> {
     for t in &sample_tracks {
         request_art(st, t);
     }
-    for p in &st.playlists {
+    for (idx, p) in st.playlists.iter().enumerate() {
+        let (idx, hidden) = (idx as i32, p.hidden);
+        let source: slint::SharedString = playlist_source(&p.origin).into();
         // Özel kapak varsa mozaik yerine o.
         if let Some((img, accent)) = playlist_cover(&p.image) {
             out.push(PlaylistInfo {
                 name: p.name.as_str().into(),
                 count: p.tracks.len() as i32,
                 duration_text: format_total_duration(&p.tracks).into(),
+                soft: soft_art(&format!("pl:{}", p.image), &img).unwrap_or_default(),
+                has_soft: true,
                 art: img,
                 has_art: true,
                 mosaic: false,
                 custom: true,
                 accent,
+                idx,
+                hidden,
+                source,
                 ..Default::default()
             });
             continue;
@@ -4296,6 +4567,12 @@ fn build_playlist_infos(st: &mut State) -> Vec<PlaylistInfo> {
             }
         }
         let accent = tiles.first().map(|(_, c)| *c).unwrap_or(NEUTRAL);
+        let soft = p
+            .tracks
+            .iter()
+            .find(|t| ARTS.with(|a| a.borrow().contains_key(&t.key())))
+            .and_then(|t| tiles.first().and_then(|(i, _)| soft_art(&t.key(), i)));
+        let has_soft = soft.is_some();
         let mosaic = tiles.len() == 4;
         let (art, has_art) = tiles.first().map(|(i, _)| (i.clone(), true)).unwrap_or_default();
         let (art2, has_art2) = tiles.get(1).map(|(i, _)| (i.clone(), true)).unwrap_or_default();
@@ -4316,9 +4593,63 @@ fn build_playlist_infos(st: &mut State) -> Vec<PlaylistInfo> {
             mosaic,
             custom: false,
             accent,
+            idx,
+            hidden,
+            soft: soft.unwrap_or_default(),
+            has_soft,
+            source,
         });
     }
     out
+}
+
+/// Kitaplık kartında listenin kaynağı.
+fn playlist_source(origin: &str) -> String {
+    let k = library::origin_key(origin);
+    if k.starts_with("yt:") {
+        "YouTube Music".into()
+    } else if k.contains("spotify.com") {
+        "Spotify".into()
+    } else if k.contains("soundcloud.com") {
+        "SoundCloud".into()
+    } else if origin.starts_with("dosya:") {
+        tr!("Dosyadan")
+    } else {
+        "Vynz".into()
+    }
+}
+
+thread_local! {
+    /// Kapak anahtarı → 12×12 yumuşatılmış kapak (Kitaplık kartlarının bulanık zemini; ~600 B/adet).
+    static SOFTS: RefCell<HashMap<String, Image>> = RefCell::new(HashMap::new());
+}
+
+/// Kapağı 12×12'ye küçültüp hafifçe bulanıklaştırır ve koyulaştırır; arayüz bunu büyütüp
+/// yumuşak ölçekleyince gerçek bir bulanıklık gibi görünür. Sonuç anahtarla önbelleğe alınır.
+fn soft_art(key: &str, img: &Image) -> Option<Image> {
+    if let Some(i) = SOFTS.with(|m| m.borrow().get(key).cloned()) {
+        return Some(i);
+    }
+    let buf = img.to_rgba8()?;
+    let (w, h) = (buf.width(), buf.height());
+    let src = image::RgbaImage::from_raw(w, h, buf.as_bytes().to_vec())?;
+    let small = image::imageops::resize(&src, 12, 12, image::imageops::FilterType::Triangle);
+    let mut small = image::imageops::blur(&small, 1.2);
+    for p in small.pixels_mut() {
+        for c in 0..3 {
+            p[c] = (p[c] as f32 * 0.62) as u8;
+        }
+        p[3] = 255;
+    }
+    let out = Image::from_rgba8(slint::SharedPixelBuffer::clone_from_slice(small.as_raw(), 12, 12));
+    SOFTS.with(|m| {
+        let mut m = m.borrow_mut();
+        if m.len() > 512 {
+            m.clear();
+        }
+        m.insert(key.to_string(), out.clone());
+    });
+    Some(out)
 }
 
 /// Özel liste kapağı: bellekte yoksa diskten çöz (320 px PNG, ~5 ms).
@@ -4386,6 +4717,9 @@ fn clear_playlist_image(ui: &AppWindow, i: usize) {
 
 fn refresh_playlists_ui_only(ui: &AppWindow) {
     let infos = with_state(build_playlist_infos);
+    let side: Vec<PlaylistInfo> = infos.iter().filter(|p| !p.hidden).cloned().collect();
+    ui.set_hidden_playlists((infos.len() - side.len()) as i32);
+    ui.set_side_playlists(ModelRc::new(VecModel::from(side)));
     ui.set_playlists(ModelRc::new(VecModel::from(infos)));
 }
 
@@ -4403,7 +4737,7 @@ fn create_new_playlist(ui: &AppWindow, name: String) {
         return;
     }
     with_state(|st| {
-        st.playlists.insert(0, library::Playlist { name: name.clone(), origin: String::new(), tracks: Vec::new(), image: String::new() });
+        st.playlists.insert(0, library::Playlist { name: name.clone(), origin: String::new(), tracks: Vec::new(), image: String::new(), hidden: false });
         let _ = library::save(&st.playlists);
     });
     refresh_playlists(ui);
@@ -4755,6 +5089,35 @@ fn shuffle_playlist(ui: &AppWindow) {
     }
 }
 
+/// Kitaplıkta listenin yerini değiştir (kenar çubuğu sırası da bu).
+fn move_playlist(ui: &AppWindow, from: usize, to: usize) {
+    let moved = with_state(|st| {
+        if from >= st.playlists.len() || to >= st.playlists.len() || from == to {
+            return false;
+        }
+        let p = st.playlists.remove(from);
+        st.playlists.insert(to, p);
+        // Açık listenin indeksi de taşınır.
+        st.current_pl = st.current_pl.map(|c| {
+            if c == from {
+                to
+            } else if from < c && c <= to {
+                c - 1
+            } else if to <= c && c < from {
+                c + 1
+            } else {
+                c
+            }
+        });
+        let _ = library::save(&st.playlists);
+        true
+    });
+    if moved {
+        ui.set_current_playlist(with_state(|st| st.current_pl).map(|c| c as i32).unwrap_or(-1));
+        refresh_playlists(ui);
+    }
+}
+
 fn delete_playlist(ui: &AppWindow, i: usize) {
     let removed = with_state(|st| {
         if i >= st.playlists.len() {
@@ -4982,6 +5345,13 @@ fn rgb(c: u32) -> Color {
 }
 
 thread_local! {
+    /// Tam ekrana geçmeden önce pencere ekranı kaplıyor muydu (çıkınca geri dönsün).
+    static FS_WAS_MAX: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// Ekranı kaplamadan çıkıp tam ekrana geçme arasındaki kısa an.
+    static FS_PENDING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+thread_local! {
     /// Kapaktan türetilen son vurgu (sabit vurgudan otomatiğe dönünce kullanılır)
     static COVER_ACCENT: std::cell::Cell<Option<Color>> = const { std::cell::Cell::new(None) };
 }
@@ -5129,7 +5499,8 @@ struct Session {
 /// Pencere boyutu ve ekranı kapla durumunu `settings.json`'a yazar (yalnız değiştiyse).
 /// Tam ekran, tepsiye gizli veya küçültülmüş durumları normal boyutu ezmez.
 fn capture_window_geometry(ui: &AppWindow) {
-    if ui.get_window_hidden() {
+    // Tam ekrana geçiş sürerken ya da tam ekrandayken normal boyut/kaplama ezilmesin.
+    if ui.get_window_hidden() || FS_PENDING.with(|c| c.get()) || FS_WAS_MAX.with(|c| c.get()) {
         return;
     }
     use slint::winit_030::WinitWindowAccessor;
@@ -5168,10 +5539,11 @@ fn capture_window_geometry(ui: &AppWindow) {
     });
 }
 
-/// Kuyruk, çalan parça ve konumu kaydet (kapanışta ve çalarken arada bir).
-fn save_session(ui: &AppWindow) {
+/// Pencere boyutu/konumu ve ses düzeyi: değiştiyse hemen yazılır. Çıkıştaki kayda
+/// güvenilmez (görev yöneticisi, Windows oturum kapanışı, çıkışta çökme), bu yüzden
+/// birkaç saniyede bir de çağrılır.
+fn save_prefs(ui: &AppWindow) {
     capture_window_geometry(ui);
-    // Ses düzeyi de yazılsın: görev yöneticisiyle kapatılınca çıkıştaki kayıt hiç çalışmıyor.
     let vol = ui.get_volume();
     with_state(|st| {
         if (st.settings.volume - vol).abs() > 0.001 {
@@ -5179,6 +5551,11 @@ fn save_session(ui: &AppWindow) {
             let _ = st.settings.save();
         }
     });
+}
+
+/// Kuyruk, çalan parça ve konumu kaydet (kapanışta ve çalarken arada bir).
+fn save_session(ui: &AppWindow) {
+    save_prefs(ui);
     let s = with_state(|st| {
         st.last_session_save = std::time::Instant::now();
         let i = st.index?;
@@ -5595,6 +5972,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     ui.set_volume(settings.volume.clamp(0.0, 1.0));
     player.send(Cmd::Volume(ui.get_volume() as f64));
+    let repeat0 = settings.repeat_mode.clamp(0, 2);
+    ui.set_repeat_mode(repeat0);
+    player.send(Cmd::LoopFile(repeat0 == 2));
 
     let metered = Arc::new(AtomicBool::new(false));
     let on_battery = Arc::new(AtomicBool::new(false));
@@ -5675,7 +6055,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             history: history::History::load(),
             listen: None,
             shuffle_orig: None,
-            repeat: 0,
+            repeat: repeat0,
             radio_busy: false,
             skip_seq: None,
             menu: None,
@@ -6611,6 +6991,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let _ = std::fs::create_dir_all(&dir);
         let _ = open::that_detached(dir);
     });
+    if yt_cookie_ready() {
+        let weak = weak.clone();
+        let res = resolver.clone();
+        thread::spawn(move || {
+            if let Ok(d) = res.request_sync(serde_json::json!({"op": "yt_cookie_status"}), Prio::Maybe) {
+                let _ = weak.upgrade_in_event_loop(move |ui| apply_cookie_status(&ui, &d));
+            }
+        });
+    }
     // YouTube Music OAuth durumu (açılışta arka planda kontrol et)
     if yt_oauth_ready() {
         ui.set_yt_connected(true);
@@ -6743,6 +7132,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     // Başka bir hesapla yeniden bağlanırsa onun zevki de harmanlansın.
                     with_state(|st| {
                         st.settings.yt_seed_count = 0;
+                        st.settings.yt_seeds.clear();
                         let _ = st.settings.save();
                     });
                     ui.set_yt_seed_count(0);
@@ -6750,6 +7140,40 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     toast(&ui, &tr!("YouTube Music bağlantısı kesildi"));
                     let _ = std::fs::remove_file(home_cache());
                     load_home(&ui);
+                });
+            });
+        }
+    });
+    ui.on_yt_cookie_browser({
+        let weak = weak.clone();
+        move |b| {
+            if let Some(ui) = weak.upgrade() {
+                yt_cookie_set(&ui, serde_json::json!({"op": "yt_cookie_set", "mode": "browser", "browser": b.as_str()}));
+            }
+        }
+    });
+    ui.on_yt_cookie_paste({
+        let weak = weak.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            match share::paste() {
+                Ok(text) if !text.trim().is_empty() => {
+                    yt_cookie_set(&ui, serde_json::json!({"op": "yt_cookie_set", "mode": "text", "text": text}));
+                }
+                _ => toast(&ui, &tr!("Panoda çerez yok")),
+            }
+        }
+    });
+    ui.on_yt_cookie_clear({
+        let weak = weak.clone();
+        move || {
+            let res = with_state(|st| st.resolver.clone());
+            let w = weak.clone();
+            thread::spawn(move || {
+                let _ = res.request_sync(serde_json::json!({"op": "yt_cookie_clear"}), Prio::Now);
+                let _ = w.upgrade_in_event_loop(|ui| {
+                    apply_cookie_status(&ui, &serde_json::json!({"connected": false}));
+                    toast(&ui, &tr!("Çerez oturumu kaldırıldı; dinlemeler yeniden YouTube geçmişine gider"));
                 });
             });
         }
@@ -6770,6 +7194,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             ui.set_yt_pl_open(true);
             ui.set_yt_pl_loading(true);
             ui.set_yt_pl_items(ModelRc::new(VecModel::from(Vec::<YtLibPlaylist>::new())));
+            task_show(&ui, &tr!("YouTube Music listelerin alınıyor"), "", 0, 0);
             let res = with_state(|st| st.resolver.clone());
             let w = weak.clone();
             thread::spawn(move || {
@@ -6789,12 +7214,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                             })
                             .unwrap_or_default();
                         let _ = w.upgrade_in_event_loop(move |ui| {
+                            task_end(&ui);
                             ui.set_yt_pl_loading(false);
                             ui.set_yt_pl_items(ModelRc::new(VecModel::from(items)));
                         });
                     }
                     Err(e) => {
                         let _ = w.upgrade_in_event_loop(move |ui| {
+                            task_end(&ui);
                             ui.set_yt_pl_loading(false);
                             toast(&ui, &tr!("Listeler alınamadı: {}", e));
                         });
@@ -6819,26 +7246,69 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let weak = weak.clone();
         move || {
             let Some(ui) = weak.upgrade() else { return };
+            if ui.get_task_active() {
+                toast(&ui, &tr!("Bir aktarım zaten sürüyor"));
+                return;
+            }
             let m = ui.get_yt_pl_items();
-            let picked: Vec<(String, String)> = (0..m.row_count())
+            let picked: Vec<(String, String, i32)> = (0..m.row_count())
                 .filter_map(|i| m.row_data(i))
                 .filter(|x| x.selected)
-                .map(|x| (x.id.to_string(), x.title.to_string()))
+                .map(|x| (x.id.to_string(), x.title.to_string(), x.count.max(0)))
                 .collect();
             if picked.is_empty() {
                 toast(&ui, &tr!("Aktarılacak liste seçmedin"));
                 return;
             }
             ui.set_yt_pl_open(false);
-            toast(&ui, &tr!("{} YouTube listesi aktarılıyor…", picked.len()));
+            let lists_total = picked.len();
+            let songs_total: i32 = picked.iter().map(|p| p.2).sum();
+            task_show(&ui, &tr!("YouTube Music listeleri aktarılıyor"), &picked[0].1, 0, songs_total);
             let res = with_state(|st| st.resolver.clone());
             let w = weak.clone();
             thread::spawn(move || {
                 let mut added: Vec<library::Playlist> = Vec::new();
-                for (pid, fallback_title) in picked {
-                    let Ok(d) = res.request_sync(serde_json::json!({"op": "yt_playlist_tracks", "id": pid}), Prio::Soon) else {
+                let mut likes: Option<library::Playlist> = None;
+                let mut done = 0i32;
+                for (n, (pid, fallback_title, count)) in picked.into_iter().enumerate() {
+                    {
+                        let title = fallback_title.clone();
+                        let _ = w.upgrade_in_event_loop(move |ui| {
+                            ui.set_task_detail(tr!("{} · {}/{} liste", title, n + 1, lists_total).into());
+                        });
+                    }
+                    // Sayfa sayfa: ilerleme her ~100 şarkıda bir ilerler.
+                    let list_start = done;
+                    let Ok(mut d) = res.request_sync(serde_json::json!({"op": "yt_playlist_tracks", "id": pid, "paged": true}), Prio::Soon) else {
+                        done = list_start + count;
+                        let _ = w.upgrade_in_event_loop(move |ui| ui.set_task_done(done));
                         continue;
                     };
+                    let mut all_tracks: Vec<serde_json::Value> = d.get("tracks").and_then(serde_json::Value::as_array).cloned().unwrap_or_default();
+                    let mut next = d.get("next").and_then(serde_json::Value::as_str).map(str::to_string);
+                    let mut pages = 1;
+                    loop {
+                        done = list_start + if count > 0 { (all_tracks.len() as i32).min(count) } else { 0 };
+                        let _ = w.upgrade_in_event_loop(move |ui| ui.set_task_done(done));
+                        let Some(c) = next.take() else { break };
+                        if pages >= 200 {
+                            break;
+                        }
+                        match res.request_sync(serde_json::json!({"op": "yt_playlist_tracks", "id": pid, "paged": true, "cont": c}), Prio::Soon) {
+                            Ok(p) => {
+                                all_tracks.extend(p.get("tracks").and_then(serde_json::Value::as_array).cloned().unwrap_or_default());
+                                next = p.get("next").and_then(serde_json::Value::as_str).map(str::to_string);
+                                pages += 1;
+                            }
+                            Err(_) => break,
+                        }
+                    }
+                    // Sunucu listeyi saydığından az döndürebilir; çubuk listenin sonuna tamamlanır.
+                    done = list_start + count;
+                    let _ = w.upgrade_in_event_loop(move |ui| ui.set_task_done(done));
+                    if let Some(o) = d.as_object_mut() {
+                        o.insert("tracks".into(), serde_json::Value::Array(all_tracks));
+                    }
                     let title = d
                         .get("title")
                         .and_then(serde_json::Value::as_str)
@@ -6867,7 +7337,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                                 .collect()
                         })
                         .unwrap_or_default();
+                    let mut seen_ids = HashSet::new();
+                    let tracks: Vec<TrackInfo> = tracks.into_iter().filter(|t| seen_ids.insert(t.id.clone())).collect();
                     if tracks.is_empty() {
+                        continue;
+                    }
+                    let origin = format!("https://music.youtube.com/playlist?list={pid}");
+                    // Beğenilenler listesi: Beğendiklerim ile birleştirme kullanıcıya sorulur.
+                    if pid == "LM" {
+                        likes = Some(library::Playlist { name: tr!("Beğendiğim şarkılar (YouTube)"), origin, tracks, image: String::new(), hidden: false });
                         continue;
                     }
                     let image = if !thumb.is_empty() {
@@ -6875,27 +7353,55 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     } else {
                         String::new()
                     };
-                    added.push(library::Playlist {
-                        name: title,
-                        origin: format!("https://music.youtube.com/playlist?list={pid}"),
-                        tracks,
-                        image,
-                    });
+                    added.push(library::Playlist { name: title, origin, tracks, image, hidden: true });
                 }
-                let count = added.len();
                 let _ = w.upgrade_in_event_loop(move |ui| {
-                    if count == 0 {
-                        toast(&ui, &tr!("Hiçbir liste aktarılamadı"));
-                        return;
+                    task_end(&ui);
+                    let count = added.len();
+                    let (new_n, updated_n) = with_state(|st| upsert_playlists(st, added));
+                    if count > 0 {
+                        refresh_playlists(&ui);
                     }
-                    with_state(|st| {
-                        st.playlists.extend(added);
-                        let _ = library::save(&st.playlists);
-                    });
-                    refresh_playlists(&ui);
-                    toast(&ui, &tr!("{} YouTube listesi kütüphaneye eklendi", count));
+                    let liked_n = likes.map(|l| merge_yt_likes(&ui, l)).unwrap_or(0);
+                    if count == 0 && liked_n > 0 {
+                        toast(&ui, &tr!("YouTube beğenilerinden {} şarkı Beğendiklerim'e eklendi", liked_n));
+                    } else if count > 0 && liked_n > 0 {
+                        toast_library(&ui, &tr!("{} liste Kitaplık'a eklendi, {} beğeni Beğendiklerim'e katıldı", new_n + updated_n, liked_n));
+                    } else if count == 0 {
+                        toast(&ui, &tr!("Hiçbir liste aktarılamadı"));
+                    } else if updated_n > 0 {
+                        toast_library(&ui, &tr!("{} liste Kitaplık'a eklendi, {} liste güncellendi", new_n, updated_n));
+                    } else {
+                        toast_library(&ui, &tr!("{} YouTube listesi Kitaplık'a eklendi", new_n));
+                    }
                 });
             });
+        }
+    });
+    ui.on_pl_move({
+        let weak = weak.clone();
+        move |from, to| {
+            if let Some(ui) = weak.upgrade() {
+                if from >= 0 && to >= 0 {
+                    move_playlist(&ui, from as usize, to as usize);
+                }
+            }
+        }
+    });
+    ui.on_pl_toggle_hidden({
+        let weak = weak.clone();
+        move |i| {
+            let Some(ui) = weak.upgrade() else { return };
+            let changed = with_state(|st| {
+                let p = st.playlists.get_mut(i as usize)?;
+                p.hidden = !p.hidden;
+                let h = p.hidden;
+                let _ = library::save(&st.playlists);
+                Some(h)
+            });
+            if changed.is_some() {
+                refresh_playlists_ui_only(&ui);
+            }
         }
     });
     // Vynz Bulut Hesabı (Discord / Google Login) & Yerel Yedekleme
@@ -7327,10 +7833,36 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 use slint::winit_030::winit::window::Fullscreen;
                 use slint::winit_030::WinitWindowAccessor;
                 let mut now = false;
+                let mut delayed = false;
                 ui.window().with_winit_window(|w| {
                     now = w.fullscreen().is_none();
-                    w.set_fullscreen(if now { Some(Fullscreen::Borderless(None)) } else { None });
+                    if now {
+                        // Windows: ekranı kaplamış pencere doğrudan tam ekrana alınınca görev
+                        // çubuğunun altında kalıyor. Önce normal boyuta dön, sonra tam ekran.
+                        if cfg!(target_os = "windows") && w.is_maximized() {
+                            FS_WAS_MAX.with(|c| c.set(true));
+                            w.set_maximized(false);
+                            delayed = true;
+                        } else {
+                            w.set_fullscreen(Some(Fullscreen::Borderless(None)));
+                        }
+                    } else {
+                        w.set_fullscreen(None);
+                        if FS_WAS_MAX.with(|c| c.replace(false)) {
+                            w.set_maximized(true);
+                        }
+                    }
                 });
+                if delayed {
+                    FS_PENDING.with(|c| c.set(true));
+                    let weak = ui.as_weak();
+                    Timer::single_shot(Duration::from_millis(80), move || {
+                        FS_PENDING.with(|c| c.set(false));
+                        if let Some(ui) = weak.upgrade() {
+                            ui.window().with_winit_window(|w| w.set_fullscreen(Some(Fullscreen::Borderless(None))));
+                        }
+                    });
+                }
                 ui.set_fullscreen(now);
             }
         }
@@ -7340,10 +7872,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         move || {
             if let Some(ui) = weak.upgrade() {
                 use slint::winit_030::WinitWindowAccessor;
+                if FS_PENDING.with(|c| c.get()) {
+                    return;
+                }
                 let mut fs = ui.get_fullscreen();
                 ui.window().with_winit_window(|w| fs = w.fullscreen().is_some());
                 if fs != ui.get_fullscreen() {
                     ui.set_fullscreen(fs);
+                    // Tam ekrandan başka yoldan çıkıldıysa önceki "ekranı kapla" durumuna dön.
+                    if !fs && FS_WAS_MAX.with(|c| c.replace(false)) {
+                        ui.window().with_winit_window(|w| w.set_maximized(true));
+                    }
                 }
             }
         }
@@ -7589,7 +8128,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
         });
     }
-    slint::run_event_loop_until_quit()?;
+    let _prefs_timer = {
+        let t = Timer::default();
+        let weak = weak.clone();
+        t.start(TimerMode::Repeated, Duration::from_secs(2), move || {
+            if let Some(ui) = weak.upgrade() {
+                save_prefs(&ui);
+            }
+        });
+        t
+    };
+    // Döngü hatayla bitse bile aşağıdaki kayıtlar yapılsın.
+    if let Err(e) = slint::run_event_loop_until_quit() {
+        eprintln!("olay döngüsü hatayla bitti: {e}");
+    }
     // Mini açıksa kapanışta kapat
     if let Some((w, _t, _m)) = MINI.with(|m| m.borrow_mut().take()) {
         let _ = w.hide();
@@ -7673,5 +8225,22 @@ Vynz 0.3.0: yeni `görünüm` ve **hız** iyileştirmeleri.
         assert_eq!(rows[6].kind, 2);
         assert_eq!(rows[6].title.as_str(), "");
         assert_eq!(rows[6].text.as_str(), "Küçük bir hata giderildi.");
+    }
+}
+
+#[cfg(test)]
+mod home_tests {
+    use super::{interleave_shelves, Section};
+
+    fn sec(t: &str, style: i32) -> Section {
+        Section { title: t.into(), items: Vec::new(), cards: Vec::new(), style }
+    }
+
+    #[test]
+    fn same_look_shelves_are_split() {
+        let mut v = vec![sec("hızlı", 1), sec("özel", 5), sec("ytm", 7), sec("çünkü", 7), sec("listeler", 2), sec("benzer", 0)];
+        interleave_shelves(&mut v);
+        let t: Vec<&str> = v.iter().map(|s| s.title.as_str()).collect();
+        assert_eq!(t, ["hızlı", "özel", "ytm", "listeler", "çünkü", "benzer"]);
     }
 }

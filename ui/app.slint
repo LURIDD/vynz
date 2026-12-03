@@ -502,8 +502,16 @@ export component AppWindow inherits Window {
     in property <[Track]> queue;
     in property <int> queue-index: -1;
     in property <string> toast;
+    // Uzun süren işlem (liste aktarımı vb.): sağ altta ilerleme kartı. total 0 = belirsiz süre.
+    in property <bool> task-active;
+    in property <string> task-title;
+    in property <string> task-detail;
+    in property <int> task-done;
+    in property <int> task-total;
     // Bildirimde "Geri al" düğmesi (son yıkıcı işlem, 8 sn) ve Ctrl+Z
     in property <bool> toast-undo;
+    // Geri al yerine başka bir düğme ("Kitaplığa git" gibi); undo() ile aynı yoldan çalışır
+    in property <string> toast-action;
     callback undo();
 
     // Çalan
@@ -676,10 +684,20 @@ export component AppWindow inherits Window {
     in-out property <bool> yt-pl-open: false;
     in-out property <bool> yt-pl-loading: false;
     in-out property <[YtLibPlaylist]> yt-pl-items;
+    // YTM beğenileri aktarıldı: Beğendiklerim ile birleştirilsin mi sorusu
     callback yt-oauth-start();
     callback yt-oauth-copy-code();
     callback yt-oauth-cancel();
     callback yt-oauth-disconnect();
+    // İsteğe bağlı çerez oturumu: dinlemeler YouTube geçmişi yerine YTM geçmişine yazılsın.
+    in-out property <bool> yt-cookie-on: false;
+    in-out property <string> yt-cookie-account: "";
+    in-out property <string> yt-cookie-src: "";
+    in-out property <bool> yt-cookie-busy: false;
+    in-out property <bool> yt-cookie-pick: false;
+    callback yt-cookie-browser(string);
+    callback yt-cookie-paste();
+    callback yt-cookie-clear();
     callback yt-blend-algorithm();
     callback yt-fetch-playlists();
     callback yt-toggle-playlist(int);
@@ -849,6 +867,11 @@ export component AppWindow inherits Window {
 
     // Kaydedilen listeler
     in property <[PlaylistInfo]> playlists;
+    // Kenar çubuğunda görünenler (sıra kitaplıktaki gibi) ve gizlenen sayısı
+    in property <[PlaylistInfo]> side-playlists;
+    in property <int> hidden-playlists;
+    callback pl-move(int, int);
+    callback pl-toggle-hidden(int);
     in property <int> current-playlist: -1;
     in property <[Track]> playlist-tracks;
     in-out property <bool> pl-rename-open: false;
@@ -870,6 +893,7 @@ export component AppWindow inherits Window {
     in property <bool> has-mix;
     // Karışım rafının sırası (kahraman kapağı için; -1 yok)
     in property <int> mix-shelf: -1;
+    in property <int> mix-card-shelf: -1;
     property <Track> hero: !has-now && mix-shelf >= 0 && mix-shelf < shelves.length && shelves[mix-shelf].items.length > 0 ? shelves[mix-shelf].items[0] : now;
     callback play-mix();
     callback refresh-home();
@@ -1214,7 +1238,11 @@ export component AppWindow inherits Window {
                         Cover {
                             width: 224px; height: 224px;
                             radius: Theme.r-lg;
-                            art: hero.art; has-art: hero.has-art && (has-now || has-mix);
+                            // Karışım ayrı raf değilse kapağı "Sana özel" kartından gelir.
+                            art: !has-now && mix-shelf < 0 && mix-card-shelf >= 0 && mix-card-shelf < shelves.length && shelves[mix-card-shelf].cards.length > 0
+                                ? shelves[mix-card-shelf].cards[0].art : hero.art;
+                            has-art: !has-now && mix-shelf < 0 && mix-card-shelf >= 0 && mix-card-shelf < shelves.length && shelves[mix-card-shelf].cards.length > 0
+                                ? shelves[mix-card-shelf].cards[0].has-art && has-mix : hero.has-art && (has-now || has-mix);
                             drop-shadow-blur: 56px; drop-shadow-offset-y: 28px; drop-shadow-color: #000000ad;
                             TouchArea {
                                 mouse-cursor: pointer;
@@ -1250,7 +1278,7 @@ export component AppWindow inherits Window {
                             if has-now && now.album != "": Text { text: "·"; font-size: 15px; color: Theme.text-secondary; }
                             if has-now: Text { text: now.album; font-size: 15px; font-weight: 500; color: Theme.text-secondary; overflow: elide; }
                             if !has-now: Text {
-                                text: has-mix ? @tr("Dinlediklerine göre seçildi; ne kadar dinlersen o kadar sana benzer.") : @tr("Bir şarkı seç ya da yukarıda ara; dinledikçe öneriler sana göre şekillenir.");
+                                text: has-mix ? (yt-connected && yt-seed-count > 0 ? @tr("Dinlediklerine ve YouTube Music zevkine göre seçildi.") : @tr("Dinlediklerine göre seçildi; ne kadar dinlersen o kadar sana benzer.")) : @tr("Bir şarkı seç ya da yukarıda ara; dinledikçe öneriler sana göre şekillenir.");
                                 font-size: 15px; color: Theme.text-secondary;
                             }
                             if has-now: SourceBadge { y: 0px; source: now.source; }
@@ -1974,8 +2002,9 @@ export component AppWindow inherits Window {
                                     }
                                 }
                                 Cover { width: 40px; height: 40px; y: 8px; radius: 8px; art: t.art; has-art: t.has-art; }
+                                // Sütunlar başlık uzunluğuna göre kaymasın: genişlik yalnız oranla dağıtılsın.
                                 VerticalLayout {
-                                    alignment: center; spacing: 1px; horizontal-stretch: 2;
+                                    alignment: center; spacing: 1px; horizontal-stretch: 2; min-width: 0px; preferred-width: 0px;
                                     Text {
                                         text: t.title; overflow: elide; font-size: 14px;
                                         font-weight: (has-now && t.key == now.key) ? 700 : 600;
@@ -1984,7 +2013,7 @@ export component AppWindow inherits Window {
                                     ArtistLink { text: t.artist; key: t.key; font-size: 12.5px; secondary(x, y) => { menu-x = x; menu-y = y; menu-open = true; menu-kind = 2; root.menu-for(2, i, 0); } }
                                 }
                                 Text {
-                                    horizontal-stretch: 1; text: t.album; overflow: elide;
+                                    horizontal-stretch: 1; min-width: 0px; preferred-width: 0px; text: t.album; overflow: elide;
                                     horizontal-alignment: left; vertical-alignment: center; font-size: 13px; color: Theme.text-secondary;
                                 }
                                 Text {
@@ -1996,7 +2025,7 @@ export component AppWindow inherits Window {
                                 pl-acts := HorizontalLayout {
                                     property <bool> hot-u: false;
                                     property <bool> hot-d: false;
-                                    spacing: 2px; alignment: end;
+                                    spacing: 2px; alignment: end; width: 88px;
                                     opacity: (plt-ta.has-hover || self.hot-u || self.hot-d || plx-ta.has-hover) ? 1 : 0;
                                     visible: self.opacity > 0.01;
                                     animate opacity { duration: Theme.micro; }
@@ -2096,6 +2125,136 @@ export component AppWindow inherits Window {
                     }
                 }
 
+                // ===== Kitaplık: bütün listeler; sıra ve kenar çubuğunda görünürlük buradan =====
+                if view == "library": VerticalLayout {
+                    spacing: 16px;
+                    HorizontalLayout {
+                        spacing: 10px;
+                        VerticalLayout {
+                            horizontal-stretch: 1; spacing: 4px; alignment: center;
+                            Text { text: @tr("Kitaplık"); font-family: Theme.display; font-size: 30px; font-weight: 800; letter-spacing: -0.8px; color: Theme.text-primary; }
+                            Text {
+                                text: hidden-playlists > 0
+                                    ? @tr("{} liste · {} tanesi kenar çubuğunda", playlists.length, playlists.length - hidden-playlists)
+                                    : @tr("{} liste · hepsi kenar çubuğunda", playlists.length);
+                                font-size: 12.5px; color: Theme.text-muted;
+                            }
+                        }
+                        PillButton { pill-height: 34px; text: @tr("Yeni liste"); y: (parent.height - self.height) / 2; clicked => { create-pl-name = ""; create-pl-open = true; } }
+                        PillButton { pill-height: 34px; text: @tr("İçe aktar"); y: (parent.height - self.height) / 2; clicked => { root.go("import"); } }
+                    }
+                    Text {
+                        text: @tr("Kartın üzerine gelince: iğne listeyi sol menüde gösterir, oklar sırasını değiştirir. Sol menüde olmayan listeler burada durur.");
+                        font-size: 12px; color: Theme.text-secondary; wrap: word-wrap;
+                    }
+                    // 9:16 kartlar; sütun sayısı genişliğe göre (en az 168 px).
+                    lib-grid := Rectangle {
+                        property <length> gap: 18px;
+                        property <int> cols: Math.max(2, Math.floor((self.width + gap) / (168px + gap)));
+                        property <length> cw: (self.width - gap * (cols - 1)) / cols;
+                        property <length> ch: cw * 16 / 9;
+                        property <int> total: playlists.length + 1;
+                        height: Math.ceil(total / cols) * (ch + gap) - gap;
+                        // Beğendiklerim: hep ilk kart, taşınmaz
+                        Rectangle {
+                            x: 0; y: 0; width: lib-grid.cw; height: lib-grid.ch;
+                            border-radius: 14px;
+                            background: @linear-gradient(160deg, #3B1F5E 0%, #1B1433 60%, #0E0B1A 100%);
+                            libk-ta := TouchArea { mouse-cursor: pointer; clicked => { root.go("liked"); } }
+                            Rectangle {
+                                x: 12px; y: 12px; width: parent.width - 24px; height: self.width;
+                                border-radius: 8px;
+                                background: @linear-gradient(135deg, #FB7185 0%, #A855F7 55%, #4338CA 100%);
+                                drop-shadow-blur: 22px; drop-shadow-offset-y: 10px; drop-shadow-color: #00000088;
+                                Icon { width: parent.width * 0.3; height: self.width; commands: Icons.heart; stroke: #FFFFFF; fill: #FFFFFF; stroke-width: 1.2px; }
+                            }
+                            VerticalLayout {
+                                x: 14px; width: parent.width - 28px; y: parent.width + 6px; height: parent.height - parent.width - 20px;
+                                alignment: end; spacing: 3px;
+                                Text { text: "VYNZ"; font-size: 10.5px; font-weight: 700; letter-spacing: 0.6px; color: #C9CCD4; }
+                                Text { text: @tr("Beğendiklerim"); font-family: Theme.display; font-size: 17px; font-weight: 700; color: #FFFFFF; overflow: elide; }
+                                Text { text: @tr("{n} şarkı" | "{n} şarkı" % liked-count); font-size: 12px; color: #C9CCD4; }
+                            }
+                        }
+                        for p[i] in playlists: Rectangle {
+                            property <int> slot: i + 1;
+                            x: Math.mod(slot, lib-grid.cols) * (lib-grid.cw + lib-grid.gap);
+                            y: Math.floor(slot / lib-grid.cols) * (lib-grid.ch + lib-grid.gap);
+                            width: lib-grid.cw; height: lib-grid.ch;
+                            border-radius: 14px;
+                            background: Theme.floating;
+                            // Yalnız zemin kırpılır: kırpılan katmandaki yazılar dokuya çizilip bulanık görünüyordu
+                            Rectangle {
+                                border-radius: 14px; clip: true;
+                                // Bulanık zemin: 12 px'lik kapak büyütülür; yoksa vurgu renginden koyu zemin
+                                if p.has-soft: Image {
+                                    x: -parent.width * 0.3; y: -parent.height * 0.1;
+                                    width: parent.width * 1.6; height: parent.height * 1.2;
+                                    source: p.soft; image-fit: fill; image-rendering: smooth;
+                                }
+                                if !p.has-soft: Rectangle { background: p.accent.darker(1.6); }
+                                Rectangle { background: @linear-gradient(180deg, #00000000 45%, #000000aa 100%); }
+                            }
+                            card-ta := TouchArea { mouse-cursor: pointer; clicked => { root.open-playlist(p.idx); root.go("playlist"); } }
+                            PlaylistCover {
+                                x: 12px; y: 12px; width: parent.width - 24px; height: self.width;
+                                radius: 8px; tile-gap: 1px; info: p;
+                                drop-shadow-blur: 22px; drop-shadow-offset-y: 10px; drop-shadow-color: #00000088;
+                            }
+                            // Sol menüde mi: iğne her zaman görünür, değilse yalnız üzerine gelince
+                            Rectangle {
+                                x: parent.width - 12px - 6px - self.width; y: 18px; width: 28px; height: 28px;
+                                border-radius: 14px; background: #090A0Dcc;
+                                visible: !p.hidden || card-ta.has-hover || pin-ta.has-hover;
+                                pin-ta := TouchArea { mouse-cursor: pointer; clicked => { root.pl-toggle-hidden(p.idx); } }
+                                Icon { width: 14px; height: 14px; commands: Icons.pin; stroke: p.hidden ? #A3A7B3 : Theme.accent; }
+                            }
+                            // Üzerine gelince: sırala ve sil
+                            HorizontalLayout {
+                                property <bool> hot: card-ta.has-hover || mv-l.has-hover || mv-r.has-hover || mv-t.has-hover || mv-d.has-hover || pin-ta.has-hover;
+                                x: 18px; y: parent.width - 12px - 6px - 30px; height: 30px; spacing: 4px; alignment: start;
+                                opacity: hot ? 1 : 0; visible: self.opacity > 0.01;
+                                animate opacity { duration: Theme.micro; }
+                                Rectangle {
+                                    width: 30px; border-radius: 15px; background: mv-l.has-hover ? #1F2230 : #090A0Dcc; opacity: i > 0 ? 1 : 0.4;
+                                    mv-l := TouchArea { enabled: i > 0; mouse-cursor: pointer; clicked => { root.pl-move(i, i - 1); } }
+                                    Icon { width: 14px; height: 14px; commands: Icons.chevron-left; stroke: #EDEEF2; }
+                                }
+                                Rectangle {
+                                    width: 30px; border-radius: 15px; background: mv-r.has-hover ? #1F2230 : #090A0Dcc; opacity: i < playlists.length - 1 ? 1 : 0.4;
+                                    mv-r := TouchArea { enabled: i < playlists.length - 1; mouse-cursor: pointer; clicked => { root.pl-move(i, i + 1); } }
+                                    Icon { width: 14px; height: 14px; commands: Icons.chevron-right; stroke: #EDEEF2; }
+                                }
+                                Rectangle {
+                                    width: 30px; border-radius: 15px; background: mv-t.has-hover ? #1F2230 : #090A0Dcc; opacity: i > 0 ? 1 : 0.4;
+                                    mv-t := TouchArea { enabled: i > 0; mouse-cursor: pointer; clicked => { root.pl-move(i, 0); } }
+                                    Icon { width: 14px; height: 14px; commands: Icons.list-start; stroke: #EDEEF2; }
+                                }
+                                Rectangle {
+                                    width: 30px; border-radius: 15px; background: mv-d.has-hover ? #3A1418 : #090A0Dcc;
+                                    mv-d := TouchArea { mouse-cursor: pointer; clicked => { del-pl-index = i; } }
+                                    Icon { width: 14px; height: 14px; commands: Icons.trash; stroke: #EDEEF2; }
+                                }
+                            }
+                            VerticalLayout {
+                                x: 14px; width: parent.width - 28px; y: parent.width + 6px; height: parent.height - parent.width - 20px;
+                                alignment: end; spacing: 3px;
+                                Text { text: p.source; font-size: 10.5px; font-weight: 700; letter-spacing: 0.6px; color: #C9CCD4; overflow: elide; }
+                                // En çok iki satır; fazlası "…" ile kısalır
+                                Rectangle {
+                                    height: Math.min(pl-name.preferred-height, 44px);
+                                    pl-name := Text {
+                                        width: parent.width; height: parent.height; vertical-alignment: top;
+                                        text: p.name; font-family: Theme.display; font-size: 17px; font-weight: 700; color: #FFFFFF;
+                                        wrap: word-wrap; overflow: elide;
+                                    }
+                                }
+                                Text { text: @tr("{n} şarkı" | "{n} şarkı" % p.count); font-size: 12px; color: #C9CCD4; overflow: elide; }
+                            }
+                        }
+                    }
+                }
+
                 // ===== Beğendiklerim =====
                 if view == "liked": VerticalLayout {
                     spacing: 20px;
@@ -2154,7 +2313,7 @@ export component AppWindow inherits Window {
                 }
 
                 // ===== Henüz yapılmayan ekranlar =====
-                if view != "home" && view != "search" && view != "import" && view != "playlist" && view != "liked" && view != "downloads" && view != "lyrics" && view != "collection" && view != "browse" && view != "profile": Rectangle {
+                if view != "home" && view != "search" && view != "import" && view != "playlist" && view != "liked" && view != "downloads" && view != "lyrics" && view != "collection" && view != "browse" && view != "profile" && view != "library": Rectangle {
                     height: 420px;
                     VerticalLayout {
                         alignment: center; spacing: 8px;
@@ -3072,6 +3231,7 @@ export component AppWindow inherits Window {
             Rectangle { height: 14px; }
 
             NavButton { icon: Icons.home; label: @tr("Ana Sayfa"); compact: compact; active: view == "home"; clicked => { root.go("home"); } }
+            NavButton { icon: Icons.list-music; label: @tr("Kitaplık"); compact: compact; active: view == "library"; clicked => { root.go("library"); } }
 
             Rectangle { height: 10px; }
             Rectangle { height: 1px; background: Theme.border; }
@@ -3171,15 +3331,15 @@ export component AppWindow inherits Window {
                     if !compact && playlists.length == 0: Text {
                         text: @tr("+ ile oluştur ya da aktar"); font-size: 11.5px; color: Theme.text-muted; x: 10px; height: 26px; vertical-alignment: center;
                     }
-                    for p[i] in playlists: Rectangle {
+                    for p in side-playlists: Rectangle {
                         height: compact ? 36px : 44px;
                         border-radius: Theme.r-sm;
-                        background: (view == "playlist" && current-playlist == i) ? Theme.surface-2
+                        background: (view == "playlist" && current-playlist == p.idx) ? Theme.surface-2
                             : pli-ta.has-hover ? Theme.surface-1 : transparent;
                         animate background { duration: Theme.micro; }
                         pli-ta := TouchArea {
                             mouse-cursor: pointer;
-                            clicked => { root.open-playlist(i); root.go("playlist"); }
+                            clicked => { root.open-playlist(p.idx); root.go("playlist"); }
                         }
                         HorizontalLayout {
                             padding-left: compact ? 8px : 8px;
@@ -3196,8 +3356,8 @@ export component AppWindow inherits Window {
                                 alignment: center; horizontal-stretch: 1; spacing: 1px;
                                 Text {
                                     text: p.name; font-size: 13px;
-                                    font-weight: (view == "playlist" && current-playlist == i) ? 700 : 600;
-                                    color: (view == "playlist" && current-playlist == i) ? Theme.accent : Theme.text-primary;
+                                    font-weight: (view == "playlist" && current-playlist == p.idx) ? 700 : 600;
+                                    color: (view == "playlist" && current-playlist == p.idx) ? Theme.accent : Theme.text-primary;
                                     overflow: elide;
                                 }
                                 Text {
@@ -3213,7 +3373,7 @@ export component AppWindow inherits Window {
                                 background: pld-ta.has-hover ? #FF4E4530 : transparent;
                                 pld-ta := TouchArea {
                                     mouse-cursor: pointer;
-                                    clicked => { del-pl-index = i; }
+                                    clicked => { del-pl-index = p.idx; }
                                 }
                                 Icon {
                                     width: 13px; height: 13px;
@@ -3222,6 +3382,12 @@ export component AppWindow inherits Window {
                                 }
                             }
                         }
+                    }
+                    if !compact && hidden-playlists > 0: Text {
+                        text: @tr("Kitaplık'ta {} liste daha", hidden-playlists);
+                        font-size: 11.5px; height: 28px; x: 10px; vertical-alignment: center;
+                        color: hh-ta.has-hover ? Theme.text-primary : Theme.text-muted;
+                        hh-ta := TouchArea { mouse-cursor: pointer; clicked => { root.go("library"); } }
                     }
                 }
             }
@@ -3959,7 +4125,42 @@ export component AppWindow inherits Window {
                                         }
                                     }
                                 }
-                                if yt-connected: SettingRow {
+                                SettingRow {
+                                    title: @tr("YTM geçmişi için çerez (isteğe bağlı)");
+                                    note: yt-cookie-on
+                                        ? @tr("Bağlı: {} ({}). Dinlemeler YouTube Music geçmişine yazılır.", yt-cookie-account, yt-cookie-src)
+                                        : yt-cookie-pick
+                                            ? @tr("Tarayıcında music.youtube.com'a giriş yapmış olman yeterli. Panodan yapıştırmak için: music.youtube.com'da geliştirici araçları > Ağ > bir isteğin Cookie başlığını kopyala. Windows'ta Chrome ve Edge çoğu zaman okunamıyor; Firefox ya da yapıştırma kullan.")
+                                            : @tr("OAuth dinlemeleri yalnız YouTube geçmişine yazabiliyor. Tarayıcındaki YouTube Music oturumunu bağlarsan YTM geçmişine yazılır. Çerezler yalnız bu bilgisayarda kalır.");
+                                    if yt-cookie-on: PillButton {
+                                        pill-height: 30px; text: @tr("Kaldır");
+                                        clicked => { root.yt-cookie-clear(); }
+                                    }
+                                    if !yt-cookie-on && !yt-cookie-pick: PillButton {
+                                        pill-height: 30px; text: @tr("Bağla");
+                                        clicked => { yt-cookie-pick = true; }
+                                    }
+                                    if !yt-cookie-on && yt-cookie-pick: VerticalLayout {
+                                        spacing: 6px;
+                                        HorizontalLayout {
+                                            spacing: 6px; alignment: end;
+                                            for b in [{ id: "firefox", name: "Firefox" }, { id: "zen", name: "Zen" }, { id: "chrome", name: "Chrome" }, { id: "edge", name: "Edge" }, { id: "brave", name: "Brave" }]: PillButton {
+                                                pill-height: 30px; text: b.name; enabled: !yt-cookie-busy;
+                                                clicked => { root.yt-cookie-browser(b.id); }
+                                            }
+                                        }
+                                        HorizontalLayout {
+                                            spacing: 6px; alignment: end;
+                                            PillButton {
+                                                pill-height: 30px; primary: true; enabled: !yt-cookie-busy;
+                                                text: yt-cookie-busy ? @tr("Okunuyor…") : @tr("Panodan yapıştır");
+                                                clicked => { root.yt-cookie-paste(); }
+                                            }
+                                            PillButton { pill-height: 30px; text: @tr("Vazgeç"); clicked => { yt-cookie-pick = false; } }
+                                        }
+                                    }
+                                }
+                                if yt-connected || yt-cookie-on: SettingRow {
                                     title: @tr("Dinlemeleri YouTube'a işle");
                                     note: @tr("Vynz'de dinlediğin şarkılar ve beğenilerin YouTube Music algoritmanı da güncel tutar.");
                                     PillButton { pill-height: 30px; text: @tr("Açık"); active: yt-sync-back; clicked => { yt-sync-back = true; root.settings-changed(); } }
@@ -4526,6 +4727,7 @@ export component AppWindow inherits Window {
             }
         }
     }
+
 
     // ---------- Listeye ekle (görsel seçici) ----------
     if pl-pick-open: Rectangle {
@@ -5156,14 +5358,53 @@ export component AppWindow inherits Window {
         border-radius: 18px; background: Theme.surface-3;
         drop-shadow-blur: 18px; drop-shadow-offset-y: 6px; drop-shadow-color: #00000080;
         trow := HorizontalLayout {
-            padding-left: 16px; padding-right: toast-undo ? 4px : 16px; spacing: 12px;
+            padding-left: 16px; padding-right: (toast-undo || toast-action != "") ? 4px : 16px; spacing: 12px;
             Text { text: toast; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; font-size: 13px; font-weight: 600; color: Theme.text-primary; }
-            if toast-undo: Rectangle {
+            if toast-undo || toast-action != "": Rectangle {
                 width: ut.preferred-width + 24px; height: 28px; y: 4px; border-radius: 14px;
                 background: ut-ta.has-hover ? Theme.accent.with-alpha(0.28) : Theme.accent.with-alpha(0.16);
                 animate background { duration: Theme.micro; }
                 ut-ta := TouchArea { mouse-cursor: pointer; clicked => { root.undo(); } }
-                ut := Text { text: @tr("Geri al"); font-size: 12.5px; font-weight: 700; color: Theme.accent; }
+                ut := Text { text: toast-undo ? @tr("Geri al") : toast-action; font-size: 12.5px; font-weight: 700; color: Theme.accent; }
+            }
+        }
+    }
+
+    // ---------- Süren işlem (sağ alt) ----------
+    // Bağlantıdan liste aktarımı da başka sayfaya geçilince burada izlenir.
+    if task-active || (import-busy && view != "import"): Rectangle {
+        property <bool> imp: !task-active;
+        property <string> t-title: imp ? @tr("Liste aktarılıyor") : task-title;
+        property <string> t-detail: imp ? (import-total > 0 ? @tr("Eşleştiriliyor: {} / {}", import-done, import-total) : @tr("Liste okunuyor…")) : task-detail;
+        property <int> t-done: imp ? import-done : task-done;
+        property <int> t-total: imp ? import-total : task-total;
+        width: Math.min(300px, root.width - 32px); height: 66px;
+        x: root.width - self.width - 20px;
+        y: root.height - Theme.player-clearance - 12px - self.height - 14px;
+        border-radius: Theme.r-md; background: Theme.floating;
+        border-width: 1px; border-color: Theme.border;
+        drop-shadow-blur: 18px; drop-shadow-offset-y: 6px; drop-shadow-color: #00000080;
+        VerticalLayout {
+            padding: 12px; padding-bottom: 11px; spacing: 6px;
+            HorizontalLayout {
+                spacing: 8px;
+                Text { text: t-title; horizontal-stretch: 1; overflow: elide; font-size: 12.5px; font-weight: 700; color: Theme.text-primary; }
+                if t-total > 0: Text { text: Math.round(Math.min(t-done, t-total) * 100 / t-total) + "%"; font-size: 12px; font-weight: 700; color: Theme.accent; }
+            }
+            Text { text: t-detail; overflow: elide; font-size: 11px; color: Theme.text-muted; }
+            Rectangle {
+                height: 4px; border-radius: 2px; background: Theme.text-muted.with-alpha(0.25); clip: true;
+                if t-total > 0: Rectangle {
+                    x: 0; height: parent.height; border-radius: 2px; background: Theme.accent;
+                    width: parent.width * Math.min(t-done, t-total) / t-total;
+                    animate width { duration: 300ms; easing: ease-out; }
+                }
+                // Toplam bilinmiyorsa kayan şerit
+                if t-total <= 0: Rectangle {
+                    height: parent.height; border-radius: 2px; background: Theme.accent;
+                    width: parent.width * 0.3;
+                    x: (mod(animation-tick(), 1400ms) / 1400ms) * (parent.width * 1.3) - self.width;
+                }
             }
         }
     }

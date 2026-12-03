@@ -58,6 +58,9 @@ META_OPS = {
     "yt_seed_profile",
     "yt_scrobble",
     "yt_rate",
+    "yt_cookie_set",
+    "yt_cookie_status",
+    "yt_cookie_clear",
 }
 local = threading.local()
 seq = 0
@@ -465,6 +468,34 @@ def _tv_playlist(pid, limit=5000):
     return title, thumb, tracks[:limit]
 
 
+def _tv_page_tracks(d):
+    out = []
+    for t in _find(d, "tileRenderer"):
+        tr = _tv_tile_track(t)
+        if tr:
+            out.append(tr)
+    nxt = next((c.get("continuation") for c in _find(d, "nextContinuationData") if c.get("continuation")), None)
+    return out, nxt
+
+
+def yt_playlist_page(pid, cont=None):
+    """Listeyi sayfa sayfa çek (uygulama ilerlemeyi gösterebilsin): ilk çağrıda başlık ve kapak da gelir."""
+    if cont:
+        tracks, nxt = _tv_page_tracks(_tv("browse", {"continuation": cont}))
+        return {"tracks": tracks, "next": nxt}
+    d = _tv("browse", {"browseId": "VL" + pid})
+    title, thumb = "", ""
+    for e in _find(d, "entityMetadataRenderer"):
+        title = _txt(e.get("title")) or title
+        th = (e.get("thumbnail") or {}).get("thumbnails") or []
+        thumb = th[-1]["url"] if th else thumb
+        break
+    if pid == "LM":
+        title = "Beğendiğim şarkılar"
+    tracks, nxt = _tv_page_tracks(d)
+    return {"title": title or "YouTube listesi", "thumb": thumb, "tracks": tracks, "next": nxt}
+
+
 def yt_playlist_tracks(pid):
     title, thumb, tracks = _tv_playlist(pid)
     if pid == "LM":
@@ -495,13 +526,209 @@ def yt_seed_profile():
     return {"tracks": out[:30]}
 
 
+# ---------- YouTube Music: isteğe bağlı çerez oturumu ----------
+# OAuth token'ı yalnız TV istemcisinde çalışıyor; TV'nin dinleme bildirimi YouTube geçmişine
+# düşüyor, YTM geçmişine değil. Kullanıcı tarayıcısındaki YTM oturumunu (çerez) bağlarsa
+# dinlemeler WEB_REMIX üzerinden YTM geçmişine yazılır. OAuth'un yerine geçmez, yanında durur.
+COOKIE_TTL = 30 * 60  # tarayıcı modunda çerezler dönüşür: yarım saatte bir yeniden okunur
+cookie_lock = threading.Lock()
+cookie_cache = {"y": None, "at": 0.0, "gen": 0}
+cookie_gen = 0
+
+
+def _cookie_cfg_path():
+    base = os.environ.get("VYNZ_DATA_DIR") or os.getcwd()
+    return os.path.join(base, "yt-cookies.json")
+
+
+def _zen_profile():
+    """Zen, Firefox tabanlı ama yt-dlp onu tanımıyor: en son kullanılan Zen profil klasörü."""
+    import glob
+    home = os.path.expanduser("~")
+    roots = [
+        os.path.join(home, ".zen"),
+        os.path.join(home, ".config", "zen"),
+        os.path.join(home, ".var", "app", "app.zen_browser.zen", ".zen"),
+        os.path.join(os.environ.get("APPDATA") or "", "zen", "Profiles"),
+        os.path.join(home, "Library", "Application Support", "zen", "Profiles"),
+    ]
+    found = []
+    for r in roots:
+        if r and os.path.isdir(r):
+            for f in glob.glob(os.path.join(glob.escape(r), "*", "cookies.sqlite")):
+                found.append((os.path.getmtime(f), os.path.dirname(f)))
+    if not found:
+        raise RuntimeError("Zen profili bulunamadı")
+    return max(found)[1]
+
+
+def _cookie_from_browser(browser):
+    from yt_dlp.cookies import extract_cookies_from_browser
+
+    class _Quiet:
+        def debug(self, *a, **k): pass
+        def info(self, *a, **k): pass
+        def warning(self, *a, **k): pass
+        def error(self, *a, **k): pass
+
+    if browser == "zen":
+        jar = extract_cookies_from_browser("firefox", _zen_profile(), logger=_Quiet())
+    else:
+        jar = extract_cookies_from_browser(browser, logger=_Quiet())
+    ck = {}
+    for c in jar:
+        if (c.domain or "").lstrip(".").endswith("youtube.com") and c.value is not None:
+            ck[c.name] = c.value
+    return "; ".join(f"{k}={v}" for k, v in ck.items())
+
+
+def _cookie_from_text(text):
+    """Yapıştırılan çerez: "Cookie:" başlığı, a=b; c=d dizisi, Netscape cookies.txt ya da JSON dışa aktarım."""
+    t = (text or "").strip()
+    if not t:
+        return ""
+    if t[:1] in "[{":
+        try:
+            arr = json.loads(t)
+            if isinstance(arr, dict):
+                arr = arr.get("cookies") or []
+            pairs = [(c.get("name"), c.get("value")) for c in arr
+                     if isinstance(c, dict) and "youtube.com" in (c.get("domain") or "youtube.com")]
+            return "; ".join(f"{k}={v}" for k, v in pairs if k)
+        except ValueError:
+            pass
+    lines = [ln for ln in t.splitlines() if ln.strip()]
+    if any(ln.count("\t") >= 6 for ln in lines):
+        pairs = []
+        for ln in lines:
+            if ln.startswith("#") and not ln.startswith("#HttpOnly_"):
+                continue
+            f = ln.split("\t")
+            if len(f) >= 7 and "youtube.com" in f[0]:
+                pairs.append((f[5], f[6]))
+        return "; ".join(f"{k}={v}" for k, v in pairs)
+    t = " ".join(lines)
+    if t.lower().startswith("cookie:"):
+        t = t[7:]
+    return t.strip().strip("'\"")
+
+
+def _cookie_ytm(header):
+    from ytmusicapi import YTMusic
+    if "__Secure-3PAPISID=" not in header:
+        raise RuntimeError("Çerezlerde YouTube oturumu yok (tarayıcıda music.youtube.com'a giriş yapılmış olmalı)")
+    auth = {
+        "cookie": header,
+        "x-goog-authuser": "0",
+        "origin": "https://music.youtube.com",
+        # ytmusicapi tarayıcı oturumunu bu başlıktan tanır; değeri her istekte yeniden hesaplanır.
+        "authorization": "SAPISIDHASH 0_0",
+    }
+    hl = os.environ.get("VYNZ_HL") or "tr"
+    try:
+        return YTMusic(json.dumps(auth), language=hl, location=os.environ.get("VYNZ_GL") or "TR")
+    except Exception:  # noqa: BLE001
+        return YTMusic(json.dumps(auth), language=hl if hl in ("tr", "en", "pt") else "en")
+
+
+def _cookie_account(y):
+    info = y.get_account_info()
+    if not isinstance(info, dict) or not (info.get("accountName") or info.get("channelHandle")):
+        raise RuntimeError("Oturum geçersiz ya da süresi dolmuş")
+    return info.get("accountName") or info.get("channelHandle") or ""
+
+
+def _cookie_client():
+    """Kayıtlı çerez oturumu (yoksa None). Tarayıcı modunda çerezler belli aralıkla tazelenir."""
+    p = _cookie_cfg_path()
+    if not os.path.isfile(p):
+        return None
+    with cookie_lock:
+        fresh = cookie_cache["y"] is not None and cookie_cache["gen"] == cookie_gen
+        with open(p, encoding="utf-8") as f:
+            cfg = json.load(f)
+        if fresh and (cfg.get("mode") != "browser" or time.time() - cookie_cache["at"] < COOKIE_TTL):
+            return cookie_cache["y"]
+        header = _cookie_from_browser(cfg.get("browser") or "firefox") if cfg.get("mode") == "browser" else cfg.get("cookie") or ""
+        y = _cookie_ytm(header)
+        cookie_cache.update(y=y, at=time.time(), gen=cookie_gen)
+        return y
+
+
+def yt_cookie_set(mode, browser, text):
+    global cookie_gen
+    if mode == "browser":
+        try:
+            header = _cookie_from_browser(browser)
+        except Exception as e:  # noqa: BLE001
+            msg = str(e).splitlines()[0][:200] if str(e) else "okunamadı"
+            return {"ok": False, "error": msg}
+        cfg = {"mode": "browser", "browser": browser}
+    else:
+        header = _cookie_from_text(text)
+        cfg = {"mode": "text", "cookie": header}
+    if not header:
+        return {"ok": False, "error": "Çerez bulunamadı"}
+    try:
+        account = _cookie_account(_cookie_ytm(header))
+    except Exception as e:  # noqa: BLE001
+        return {"ok": False, "error": str(e).splitlines()[0][:200] if str(e) else "doğrulanamadı"}
+    cfg["account"] = account
+    _write_secret_json(_cookie_cfg_path(), cfg)
+    with cookie_lock:
+        cookie_gen += 1
+    return {"ok": True, "account": account}
+
+
+def yt_cookie_status():
+    p = _cookie_cfg_path()
+    if not os.path.isfile(p):
+        return {"connected": False}
+    try:
+        with open(p, encoding="utf-8") as f:
+            cfg = json.load(f)
+    except (OSError, ValueError):
+        return {"connected": False}
+    return {"connected": True, "account": cfg.get("account") or "", "mode": cfg.get("mode") or "", "browser": cfg.get("browser") or ""}
+
+
+def yt_cookie_clear():
+    global cookie_gen
+    try:
+        os.remove(_cookie_cfg_path())
+    except OSError:
+        pass
+    with cookie_lock:
+        cookie_gen += 1
+        cookie_cache.update(y=None, at=0.0)
+    return {"ok": True}
+
+
+def _cookie_scrobble(video_id):
+    y = _cookie_client()
+    if y is None:
+        return None
+    song = y.get_song(video_id)
+    r = y.add_history_item(song)
+    return 200 <= r.status_code < 300
+
+
 def yt_scrobble(video_id):
     import random
     import string
     import urllib.parse
     import urllib.request
 
-    if not video_id or not os.path.isfile(_oauth_token_path()):
+    if not video_id:
+        return {"ok": False}
+    # Çerez oturumu varsa dinleme YTM geçmişine gider; olmazsa TV yoluna (YouTube geçmişi) düşülür.
+    try:
+        ok = _cookie_scrobble(video_id)
+        if ok:
+            return {"ok": True, "via": "ytm"}
+    except Exception as e:  # noqa: BLE001
+        print(f"çerezle dinleme bildirilemedi: {e}", file=sys.stderr, flush=True)
+    if not os.path.isfile(_oauth_token_path()):
         return {"ok": False}
     p = _tv("player", {"videoId": video_id})
     base = (((p or {}).get("playbackTracking") or {}).get("videostatsPlaybackUrl") or {}).get("baseUrl")
@@ -958,7 +1185,11 @@ def handle(req):
         return
     if op == "yt_playlist_tracks":
         try:
-            send({"rid": req["rid"], "ok": True, "data": yt_playlist_tracks(req.get("id") or "")})
+            if req.get("paged"):
+                data = yt_playlist_page(req.get("id") or "", req.get("cont"))
+            else:
+                data = yt_playlist_tracks(req.get("id") or "")
+            send({"rid": req["rid"], "ok": True, "data": data})
         except Exception as e:  # noqa: BLE001
             send({"rid": req["rid"], "ok": False, "error": str(e).splitlines()[0][:300] if str(e) else "hata"})
         return
@@ -971,6 +1202,18 @@ def handle(req):
     if op == "yt_scrobble":
         try:
             send({"rid": req["rid"], "ok": True, "data": yt_scrobble(req.get("id") or "")})
+        except Exception as e:  # noqa: BLE001
+            send({"rid": req["rid"], "ok": False, "error": str(e).splitlines()[0][:300] if str(e) else "hata"})
+        return
+    if op in ("yt_cookie_set", "yt_cookie_status", "yt_cookie_clear"):
+        try:
+            if op == "yt_cookie_set":
+                data = yt_cookie_set(req.get("mode") or "", req.get("browser") or "", req.get("text") or "")
+            elif op == "yt_cookie_status":
+                data = yt_cookie_status()
+            else:
+                data = yt_cookie_clear()
+            send({"rid": req["rid"], "ok": True, "data": data})
         except Exception as e:  # noqa: BLE001
             send({"rid": req["rid"], "ok": False, "error": str(e).splitlines()[0][:300] if str(e) else "hata"})
         return

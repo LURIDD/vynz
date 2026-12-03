@@ -128,6 +128,11 @@ pub struct Settings {
     /// YTM'den harmanlanan tohum şarkı sayısı (0 = henüz başarıyla harmanlanmadı; v0.5.0'da
     /// harmanlama sessizce boş bitip yt_seeded'i işaretliyordu, bu yüzden ayrı sayaç)
     pub yt_seed_count: u32,
+    /// YTM'den harmanlanan tohum şarkılar; ana sayfadaki "YouTube Music zevkinden" bölümü bunlardan
+    pub yt_seeds: Vec<crate::model::TrackInfo>,
+    /// Tekrar kipi: 0 kapalı, 1 kuyruk, 2 tek şarkı.
+    #[serde(default)]
+    pub repeat_mode: i32,
     /// Günde bir kez anonim sürüm/OS sayacı gönder (kişisel veri veya müzik bilgisi içermez)
     pub anon_ping: bool,
     /// İsteğe bağlı bulut girişi penceresi gösterildi/geçildi mi
@@ -184,6 +189,8 @@ impl Default for Settings {
             yt_sync_back: true,
             yt_seeded: false,
             yt_seed_count: 0,
+            yt_seeds: Vec::new(),
+            repeat_mode: 0,
             anon_ping: true,
             login_prompt_done: false,
         }
