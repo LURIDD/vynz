@@ -104,7 +104,7 @@ pub fn fetch(t: &TrackInfo, resolver: &Resolver) -> Result<Lyrics, String> {
     // Resmî kliplerde stüdyo sözleri (Unison/YTM/LRCLIB) giriş/ara sahneler yüzünden kayar;
     // videonun kendi manuel YouTube altyazısı varsa birebir zamanlıdır, önce ona bak.
     if t.source == Source::Ytm && !t.id.is_empty() && looks_like_video(t) {
-        if let Ok(l) = from_youtube_captions(&t.id) {
+        if let Ok(l) = from_youtube_captions(t) {
             return Ok(l);
         }
     }
@@ -119,7 +119,7 @@ pub fn fetch(t: &TrackInfo, resolver: &Resolver) -> Result<Lyrics, String> {
         other => {
             // Hiçbir kaynakta zamanlı söz yoksa YouTube manuel altyazısını yedek olarak dene.
             if t.source == Source::Ytm && !t.id.is_empty() {
-                if let Ok(cap) = from_youtube_captions(&t.id) {
+                if let Ok(cap) = from_youtube_captions(t) {
                     return Ok(cap);
                 }
             }
@@ -140,7 +140,7 @@ fn fetch_others(t: &TrackInfo, resolver: &Resolver) -> Result<Lyrics, String> {
                     // LRCLIB süresi videodan belirgin biçimde farklıysa (klip intro/outro)
                     // videonun kendi manuel altyazısı daha doğru zamanlı olur.
                     if diff >= 10.0 && !t.id.is_empty() {
-                        if let Ok(cap) = from_youtube_captions(&t.id) {
+                        if let Ok(cap) = from_youtube_captions(t) {
                             return Ok(cap);
                         }
                     }
@@ -153,7 +153,7 @@ fn fetch_others(t: &TrackInfo, resolver: &Resolver) -> Result<Lyrics, String> {
     match from_lrclib_with_diff(t) {
         Ok((z, diff)) => {
             if z.synced && diff >= 10.0 && t.source == Source::Ytm && !t.id.is_empty() {
-                if let Ok(cap) = from_youtube_captions(&t.id) {
+                if let Ok(cap) = from_youtube_captions(t) {
                     return Ok(cap);
                 }
             }
@@ -319,12 +319,52 @@ fn parse_yt_json3(body: &str) -> Result<Vec<Line>, String> {
     Ok(lines)
 }
 
+/// Dil kodunun ana parçası ("pt-BR" → "pt").
+fn lang_base(l: &str) -> String {
+    l.split(['-', '_']).next().unwrap_or("").to_ascii_lowercase()
+}
+
+/// Başlık ve sanatçıdan kaba dil tahmini; yalnız ayırt edici harfler varsa.
+fn guess_lang(text: &str) -> Option<&'static str> {
+    if text.chars().any(|c| matches!(c, 'ğ' | 'Ğ' | 'ş' | 'Ş' | 'ı' | 'İ')) {
+        return Some("tr");
+    }
+    if text.chars().any(|c| ('\u{0600}'..='\u{06FF}').contains(&c)) {
+        return Some("ar");
+    }
+    if text.chars().any(|c| ('\u{0400}'..='\u{04FF}').contains(&c)) {
+        return Some("ru");
+    }
+    None
+}
+
+/// Manuel altyazılardan şarkının dilindekini seç (F15: Türkçe şarkıya İngilizce çeviri altyazı geliyordu).
+/// Şarkının dili önce YouTube'un otomatik (asr) izinden, o yoksa başlık/sanatçı harflerinden anlaşılır.
+/// Dil biliniyor ama o dilde manuel iz yoksa çeviri göstermemek için hata döner; bilinmiyorsa ilk iz.
+fn pick_caption<'a>(tracks: &'a [crate::ytfast::CaptionTrack], text: &str) -> Result<&'a crate::ytfast::CaptionTrack, String> {
+    let manual: Vec<&crate::ytfast::CaptionTrack> = tracks.iter().filter(|c| !c.is_asr).collect();
+    if manual.is_empty() {
+        return Err("manuel altyazı yok".into());
+    }
+    let spoken = tracks
+        .iter()
+        .find(|c| c.is_asr && !c.lang.is_empty())
+        .map(|c| lang_base(&c.lang))
+        .or_else(|| guess_lang(text).map(str::to_string));
+    match spoken {
+        Some(want) => manual
+            .into_iter()
+            .find(|c| lang_base(&c.lang) == want)
+            .ok_or_else(|| format!("şarkının dilinde ({want}) altyazı yok")),
+        None => Ok(manual[0]),
+    }
+}
+
 /// YouTube videonun kendi manuel (otomatik olmayan) altyazılarını zamanlı söz olarak çeker.
 /// Resmî kliplerde klibin kendi zaman çizelgesine birebir uyar.
-fn from_youtube_captions(video_id: &str) -> Result<Lyrics, String> {
-    let tracks = crate::ytfast::caption_tracks(video_id)?;
-    let manual: Vec<_> = tracks.into_iter().filter(|c| !c.is_asr).collect();
-    let pick = manual.first().ok_or("manuel altyazı yok")?;
+fn from_youtube_captions(t: &TrackInfo) -> Result<Lyrics, String> {
+    let tracks = crate::ytfast::caption_tracks(&t.id)?;
+    let pick = pick_caption(&tracks, &format!("{} {}", t.title, t.artist))?;
     let url = with_json3_fmt(&pick.base_url);
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .timeout_global(Some(Duration::from_secs(8)))
@@ -702,7 +742,30 @@ pub fn gap(l: &Lyrics, pos: f32) -> Option<f32> {
 
 /// Satırları çevir (Google Çeviri'nin herkese açık uç noktası, tek istekte).
 /// Dönen: (kaynak dil, çeviriler). Kaynak hedefle aynıysa çeviri boş döner.
-pub fn translate(lines: &[String], target: &str) -> Result<(String, Vec<String>), String> {
+/// Bir istekteki metin sınırı (bayt). Google GET adresi ~16 KB'ta 400 veriyor; Türkçe harf yüzde
+/// kodlamada 6 karaktere çıktığı için 2000 bayt en kötü durumda ~12 KB eder.
+const TRANSLATE_CHUNK: usize = 2000;
+
+/// Satırları sırayı koruyarak `TRANSLATE_CHUNK` baytı aşmayan gruplara böl (uzun tek satır kendi grubunda).
+fn translate_batches(lines: &[String]) -> Vec<&[String]> {
+    let mut out = Vec::new();
+    let (mut start, mut size) = (0, 0);
+    for (i, l) in lines.iter().enumerate() {
+        let n = l.len() + 1;
+        if i > start && size + n > TRANSLATE_CHUNK {
+            out.push(&lines[start..i]);
+            start = i;
+            size = 0;
+        }
+        size += n;
+    }
+    if start < lines.len() {
+        out.push(&lines[start..]);
+    }
+    out
+}
+
+fn translate_once(lines: &[String], target: &str) -> Result<(String, Vec<String>), String> {
     let text = lines.join("\n");
     let mut resp = ureq::get("https://translate.googleapis.com/translate_a/single")
         .query("client", "gtx")
@@ -716,9 +779,6 @@ pub fn translate(lines: &[String], target: &str) -> Result<(String, Vec<String>)
     let body = resp.body_mut().read_to_string().map_err(|e| e.to_string())?;
     let v: Value = serde_json::from_str(&body).map_err(|e| e.to_string())?;
     let src = v.get(2).and_then(Value::as_str).unwrap_or("").to_string();
-    if src == target {
-        return Ok((src, Vec::new()));
-    }
     let joined: String = v
         .get(0)
         .and_then(Value::as_array)
@@ -729,9 +789,39 @@ pub fn translate(lines: &[String], target: &str) -> Result<(String, Vec<String>)
     Ok((src, out))
 }
 
+/// Sözü hedef dile çevir. Dönüş: (kaynak dil, satırlar); şarkı zaten hedef dildeyse satırlar boş.
+/// Uzun sözler gruplara bölünür (tek istekte adres sınırı aşılıyordu: 15 dk'lık şarkıda "Çeviri alınamadı").
+pub fn translate(lines: &[String], target: &str) -> Result<(String, Vec<String>), String> {
+    let mut src = String::new();
+    let mut out = Vec::with_capacity(lines.len());
+    for (i, batch) in translate_batches(lines).into_iter().enumerate() {
+        let (s, v) = translate_once(batch, target)?;
+        if i == 0 {
+            if s == target {
+                return Ok((s, Vec::new()));
+            }
+            src = s;
+        }
+        out.extend(v);
+    }
+    Ok((src, out))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn translate_batching() {
+        let lines: Vec<String> = (0..300).map(|i| format!("satır {i} çöp kusarak üç denize")).collect();
+        let b = translate_batches(&lines);
+        assert!(b.len() > 1);
+        assert_eq!(b.iter().map(|x| x.len()).sum::<usize>(), lines.len());
+        assert!(b.iter().all(|x| x.iter().map(|l| l.len() + 1).sum::<usize>() <= TRANSLATE_CHUNK));
+        let long = vec!["x".repeat(5000), "y".into()];
+        assert_eq!(translate_batches(&long).len(), 2);
+        assert!(translate_batches(&[]).is_empty());
+    }
 
     #[test]
     fn rtl_detection() {
@@ -872,5 +962,27 @@ mod tests {
         assert!(looks_like_video(&mk("Never Gonna Give You Up (Official Video)")));
         assert!(looks_like_video(&mk("Şarkı (Resmi Klip)")));
         assert!(!looks_like_video(&mk("Never Gonna Give You Up")));
+    }
+
+    fn cap(lang: &str, asr: bool) -> crate::ytfast::CaptionTrack {
+        crate::ytfast::CaptionTrack { lang: lang.into(), base_url: format!("u-{lang}-{asr}"), is_asr: asr }
+    }
+
+    #[test]
+    fn caption_language_pick() {
+        // F15: Türkçe şarkıda yalnız İngilizce manuel iz → çeviriyi söz diye gösterme
+        let t = [cap("en", false), cap("tr", true)];
+        assert!(pick_caption(&t, "Susamam Şanışer").is_err());
+        // Türkçe manuel iz varsa sıradan bağımsız o seçilir
+        let t = [cap("en", false), cap("tr", false), cap("tr", true)];
+        assert_eq!(pick_caption(&t, "Susamam").unwrap().lang, "tr");
+        // asr yok: başlıktaki harflerden tahmin
+        let t = [cap("en", false), cap("tr-TR", false)];
+        assert_eq!(pick_caption(&t, "Sığamıyorum Bengü").unwrap().lang, "tr-TR");
+        // dil bilinmiyor: eski davranış, ilk manuel iz
+        let t = [cap("en", false), cap("de", false)];
+        assert_eq!(pick_caption(&t, "Never Gonna Give You Up").unwrap().lang, "en");
+        // yalnız asr: hata
+        assert!(pick_caption(&[cap("en", true)], "x").is_err());
     }
 }

@@ -20,6 +20,13 @@ export struct Track {
     has-art: bool,
 }
 
+// Geçmiş sayfasında bir gün grubu (Y12). start: düz listedeki ilk şarkının sırası (çalmak için).
+export struct HistDay {
+    title: string,
+    start: int,
+    tracks: [Track],
+}
+
 export struct DlItem {
     title: string,
     progress: float,

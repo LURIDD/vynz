@@ -3,7 +3,7 @@
 
 export const SUPPORT_EMAIL = "vynz-support@googlegroups.com";
 const ISSUES = "https://github.com/LURIDD/vynz/issues";
-const UPDATED = "2026-12-04";
+const UPDATED = "2026-12-05";
 
 const PRIVACY = {
   en: {
@@ -19,7 +19,7 @@ const PRIVACY = {
 <p>Vynz's use and transfer of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements. Vynz uses YouTube API Services; by connecting YouTube Music you also agree to the <a href="https://www.youtube.com/t/terms">YouTube Terms of Service</a>, and Google's handling of your data is described in the <a href="https://policies.google.com/privacy">Google Privacy Policy</a>. You can disconnect in Vynz Settings, and revoke access at any time at <a href="https://myaccount.google.com/permissions">Google security settings</a>.</p>
 
 <h2>Optional YouTube Music cookie session</h2>
-<p>You may also connect your browser's YouTube Music session (read from a browser you choose, or pasted by you) so that plays are written to your YouTube Music history. These cookies are stored <b>only on your computer</b> (file permission 0600), are sent only to YouTube, and never reach our servers. You can remove them at any time in Settings → Connections.</p>
+<p>You may also connect your browser's YouTube Music session (read from a browser you choose, pasted by you, or signed in through Vynz's own sign-in window) so that plays are written to your YouTube Music history. Your password is entered on Google's own page and never seen by Vynz; the sign-in window keeps nothing on disk. A pasted or signed-in cookie is stored <b>only on your computer</b>, in the operating system's keyring (Windows Credential Manager, or GNOME Keyring / KWallet on Linux); with a browser session nothing is saved and cookies are read from the browser when needed. Cookies are sent only to YouTube, and never reach our servers. If your account is age-verified by Google, the same session is also used to play age-restricted songs. You can remove them at any time in Settings → Connections.</p>
 
 <h2>Anonymous install counter (opt-out)</h2>
 <p>Once a day Vynz sends a hashed random install ID, the app version and the operating system to count active installations. No IP address, account, hardware ID or listening activity is recorded. You can turn it off in Settings.</p>
@@ -46,7 +46,7 @@ const PRIVACY = {
 <p>Vynz'in Google API'lerinden aldığı bilgileri kullanması ve aktarması, Sınırlı Kullanım şartları dahil <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Hizmetleri Kullanıcı Verileri Politikası</a>'na uyar. Vynz YouTube API Hizmetlerini kullanır; YouTube Music'i bağlayarak <a href="https://www.youtube.com/t/terms">YouTube Hizmet Şartları</a>'nı da kabul etmiş olursun. Google'ın verilerini nasıl işlediği <a href="https://policies.google.com/privacy">Google Gizlilik Politikası</a>'nda anlatılır. Bağlantıyı Vynz Ayarlar'dan kesebilir, erişimi istediğin zaman <a href="https://myaccount.google.com/permissions">Google güvenlik ayarlarından</a> kaldırabilirsin.</p>
 
 <h2>İsteğe bağlı YouTube Music çerez oturumu</h2>
-<p>Dinlemelerin YouTube Music geçmişine yazılması için tarayıcındaki YouTube Music oturumunu da bağlayabilirsin (seçtiğin tarayıcıdan okunur ya da senin yapıştırdığın). Bu çerezler <b>yalnızca bilgisayarında</b> (0600 izinli dosyada) saklanır, yalnızca YouTube'a gönderilir, sunucularımıza hiç ulaşmaz. İstediğin zaman Ayarlar → Bağlantılar'dan kaldırabilirsin.</p>
+<p>Dinlemelerin YouTube Music geçmişine yazılması için tarayıcındaki YouTube Music oturumunu da bağlayabilirsin (seçtiğin tarayıcıdan okunur, senin yapıştırdığın ya da Vynz'in kendi giriş penceresiyle alınır). Şifreni Google'ın kendi sayfasına girersin, Vynz görmez; giriş penceresi diske hiçbir şey bırakmaz. Yapıştırılan ya da girişle alınan çerez <b>yalnızca bilgisayarında</b>, işletim sisteminin kasasında (Windows Kimlik Bilgisi Yöneticisi, Linux'ta GNOME Keyring / KWallet) saklanır; tarayıcı oturumunda hiçbir şey kaydedilmez, çerezler gerektiğinde tarayıcıdan okunur. Çerezler yalnızca YouTube'a gönderilir, sunucularımıza hiç ulaşmaz. Hesabının yaşı Google'da doğrulanmışsa aynı oturum yaş kısıtlı şarkıları çalmak için de kullanılır. İstediğin zaman Ayarlar → Bağlantılar'dan kaldırabilirsin.</p>
 
 <h2>Anonim kurulum sayacı (kapatılabilir)</h2>
 <p>Vynz günde bir kez etkin kurulumları saymak için karması alınmış rastgele bir kurulum kimliği, uygulama sürümü ve işletim sistemini gönderir. IP adresi, hesap, donanım kimliği ya da dinleme etkinliği kaydedilmez. Ayarlar'dan kapatabilirsin.</p>

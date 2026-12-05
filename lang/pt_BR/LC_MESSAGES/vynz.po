@@ -368,6 +368,17 @@ msgstr "Baixar tudo"
 msgid "Henüz beğendiğin şarkı yok. Çalarken kalp simgesine basarak ekleyebilirsin."
 msgstr "Você ainda não curtiu nenhuma música. Toque no coração enquanto uma música toca para adicioná-la."
 
+msgid "Geçmiş"
+msgstr "Histórico"
+
+msgid "Son {n} dinleme"
+msgid_plural "Son {n} dinleme"
+msgstr[0] "{n} reprodução recente"
+msgstr[1] "{n} reproduções recentes"
+
+msgid "Henüz dinleme geçmişin yok. Dinlediğin şarkılar burada günlere göre görünür."
+msgstr "Ainda não há histórico. As músicas que você ouvir aparecem aqui, agrupadas por dia."
+
 msgid "Bu ekran sonraki aşamada"
 msgstr "Esta tela vem depois"
 
@@ -838,6 +849,9 @@ msgstr "Cookie para o histórico do YTM (opcional)"
 msgid "Bağlı: {} ({}). Dinlemeler YouTube Music geçmişine yazılır."
 msgstr "Conectado: {} ({}). As reproduções vão para o histórico do YouTube Music."
 
+msgid "En kolayı: Vynz içinde giriş yap (Google girişi ayrı pencerede açılır, oturum diske yazılmaz). "
+msgstr "Mais fácil: entre dentro do Vynz (o login do Google abre em uma janela separada; a sessão não é gravada no disco). "
+
 msgid "Tarayıcında music.youtube.com'a giriş yapmış olman yeterli. Panodan yapıştırmak için: music.youtube.com'da geliştirici araçları > Ağ > bir isteğin Cookie başlığını kopyala. Windows'ta Chrome ve Edge çoğu zaman okunamıyor; Firefox ya da yapıştırma kullan."
 msgstr "Basta estar conectado ao music.youtube.com no navegador. Para colar: no music.youtube.com abra as ferramentas de desenvolvedor > Rede > copie o cabeçalho Cookie de uma requisição. No Windows, Chrome e Edge muitas vezes não podem ser lidos; use o Firefox ou cole."
 
@@ -846,6 +860,9 @@ msgstr "O OAuth só consegue registrar reproduções no histórico do YouTube. C
 
 msgid "Bağla"
 msgstr "Conectar"
+
+msgid "Vynz içinde giriş yap"
+msgstr "Entrar dentro do Vynz"
 
 msgid "Okunuyor…"
 msgstr "Lendo…"
@@ -1408,8 +1425,14 @@ msgstr "Ir para a Biblioteca"
 msgid "Geri alındı"
 msgstr "Desfeito"
 
+msgid "Vynz girişi"
+msgstr "login do Vynz"
+
 msgid "yapıştırılan çerez"
 msgstr "cookie colado"
+
+msgid "YTM geçmişi bağlandı: {}. Sistem kasası kullanılamadı; çerez yalnız Vynz kapanana kadar tutulur"
+msgstr "Histórico do YTM conectado: {}. O cofre do sistema não está disponível; o cookie fica guardado só até o Vynz fechar"
 
 msgid "YTM geçmişi bağlandı: {}"
 msgstr "Histórico do YTM conectado: {}"
@@ -1456,8 +1479,11 @@ msgstr "A música já está neste idioma"
 msgid "Çeviri alınamadı"
 msgstr "Falha na tradução"
 
-msgid "Yaş doğrulaması gerekiyor, atlandı: {}"
-msgstr "Verificação de idade necessária, pulada: {}"
+msgid "Yaş doğrulaması gerekiyor, atlandı: {}. Bağlı hesabın Google'da yaş doğrulaması yapılmamış olabilir"
+msgstr "Verificação de idade necessária, pulada: {}. Sua conta vinculada pode não ter a idade verificada no Google"
+
+msgid "Yaş doğrulaması gerekiyor, atlandı: {}. Ayarlar → Bağlantılar'dan YTM çerezini bağlarsan açılabilir"
+msgstr "Verificação de idade necessária, pulada: {}. Vincule um cookie do YTM em Configurações → Conexões para tocar"
 
 msgid "akış ilerlemedi"
 msgstr "o stream travou"
@@ -1485,6 +1511,18 @@ msgstr "Fila limpa ({} músicas)"
 
 msgid "Karıştırma kapalı, özgün sıraya dönüldü"
 msgstr "Aleatório desativado, ordem original restaurada"
+
+msgid "Bugün"
+msgstr "Hoje"
+
+msgid "Dün"
+msgstr "Ontem"
+
+msgid "Bu ay"
+msgstr "Este mês"
+
+msgid "Daha eski"
+msgstr "Mais antigas"
 
 msgid "akış indirilemez"
 msgstr "o stream não pode ser baixado"
@@ -1750,6 +1788,9 @@ msgstr "Esta versão será pulada; você ainda pode instalá-la nas Configuraç�
 msgid "{} {} şarkı sözleri"
 msgstr "{} {} letra"
 
+msgid "YTM geçmişi çerezi sistem kasasında bulunamadı; Ayarlar'dan yeniden bağla"
+msgstr "O cookie do histórico do YTM não foi encontrado no cofre do sistema; conecte de novo nas Configurações"
+
 msgid "Kod panoya kopyalandı, tarayıcıda onayla"
 msgstr "Código copiado; aprove no navegador"
 
@@ -1770,6 +1811,12 @@ msgstr "Código copiado: {}"
 
 msgid "YouTube Music bağlantısı kesildi"
 msgstr "YouTube Music desconectado"
+
+msgid "Giriş penceresi kapatıldı"
+msgstr "Janela de login fechada"
+
+msgid "Giriş penceresi açılamadı: {}"
+msgstr "Não foi possível abrir a janela de login: {}"
 
 msgid "Panoda çerez yok"
 msgstr "Nenhum cookie na área de transferência"

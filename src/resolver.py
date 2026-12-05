@@ -75,9 +75,23 @@ def send(obj):
         sys.stdout.flush()
 
 
-def ydl(fast, cookies):
+def _jar_add(jar, header):
+    """Yapıştırılmış "a=b; c=d" çerez başlığını yt-dlp çerez kavanozuna youtube.com için ekle."""
+    import http.cookiejar
+
+    for part in (header or "").split(";"):
+        name, _, value = part.strip().partition("=")
+        if not name:
+            continue
+        jar.set_cookie(http.cookiejar.Cookie(
+            0, name, value, None, False, ".youtube.com", True, True, "/", True,
+            True, 2147483647, False, None, None, {}))
+
+
+def ydl(fast, cookies, auth=None):
     # Her iş parçacığı kendi örneğini tutar: çerezler ve oynatıcı önbelleği bir kez yüklenir.
-    key = (fast, cookies)
+    # auth (Y7): yaş kısıtlı içerik için YTM çerez oturumu, {"browser": ad} ya da {"cookie": başlık}.
+    key = (fast, cookies, json.dumps(auth, sort_keys=True) if auth else None)
     cache = getattr(local, "cache", None)
     if cache is None:
         cache = local.cache = {}
@@ -89,14 +103,23 @@ def ydl(fast, cookies):
             "format": "bestaudio/best",
             "skip_download": True,
             "noplaylist": True,
+            # YouTube'un n/imza bulmacası için yt-dlp'nin EJS çözücüsü (deno ile çalışır); yoksa
+            # bazı biçimler eksik kalıyor ve yaş kısıtlı videoda hiç biçim gelmiyor.
+            "remote_components": ["ejs:github"],
         }
-        if cookies:
+        if auth and auth.get("browser"):
+            b = auth["browser"]
+            opts["cookiesfrombrowser"] = ("firefox", _zen_profile()) if b == "zen" else (b,)
+        elif cookies:
             opts["cookiesfrombrowser"] = (cookies,)
         if fast:
             opts["extractor_args"] = FAST_ARGS
         if DENO_PATH:
             opts["js_runtimes"] = {"deno": {"path": DENO_PATH}}
-        cache[key] = yt_dlp.YoutubeDL(opts)
+        y = yt_dlp.YoutubeDL(opts)
+        if auth and auth.get("cookie"):
+            _jar_add(y.cookiejar, auth["cookie"])
+        cache[key] = y
     return cache[key]
 
 
@@ -108,15 +131,18 @@ def expire_of(url):
         return int(time.time()) + 3 * 3600
 
 
-def resolve(url, cookies):
+def resolve(url, cookies, auth=None):
     is_yt = "youtube.com" in url or "youtu.be" in url
     attempts = [(True, cookies), (False, cookies)] if is_yt else [(False, None)]
     if is_yt and cookies:
         attempts.append((False, None))  # çerez sorunluysa girişsiz dene
+    if is_yt and auth:
+        # Yaş kısıtlı (Y7): girişsiz yollar zaten denendi, yalnız oturumla tam istemci listesi.
+        attempts = [(False, None)]
     last = None
     for fast, ck in attempts:
         try:
-            info = ydl(fast, ck).extract_info(url, download=False)
+            info = ydl(fast, ck, auth if is_yt else None).extract_info(url, download=False)
             stream = info.get("url")
             if not stream and info.get("requested_formats"):
                 stream = info["requested_formats"][0].get("url")
@@ -151,6 +177,53 @@ def L(s):
 def _oauth_token_path():
     base = os.environ.get("VYNZ_DATA_DIR") or os.getcwd()
     return os.path.join(base, "yt-oauth.json")
+
+
+# Kasa kipi (Y14): Vynz işletim sistemi kasasını kullanabiliyorsa VYNZ_VAULT=1 verir. Token o zaman
+# diske yazılmaz: açılışta stdin'den {"op": "secrets"} satırıyla gelir, yenilenince
+# {"event": "secret"} ile Rust'a geri verilir. Kasa yoksa eski 0600 dosya yolu sürer.
+VAULT = os.environ.get("VYNZ_VAULT") == "1"
+oauth_mem = None  # kasa kipinde token sözlüğü
+
+
+def _oauth_load():
+    """Token sözlüğü ya da None."""
+    if oauth_mem is not None:
+        return dict(oauth_mem)
+    tp = _oauth_token_path()
+    if os.path.isfile(tp):
+        with open(tp, "r", encoding="utf-8") as f:
+            return json.load(f)
+    return None
+
+
+def _oauth_present():
+    return oauth_mem is not None or os.path.isfile(_oauth_token_path())
+
+
+def _oauth_save(tok):
+    global oauth_mem
+    if VAULT:
+        oauth_mem = dict(tok)
+        # Önce eski dosyayı sil, sonra bildir: kasa yazılamazsa Rust yedek dosyayı yazar, silinmemeli.
+        try:
+            os.remove(_oauth_token_path())
+        except OSError:
+            pass
+        send({"event": "secret", "name": "yt-oauth", "value": json.dumps(tok)})
+    else:
+        _write_secret_json(_oauth_token_path(), tok)
+
+
+def _oauth_forget():
+    global oauth_mem
+    oauth_mem = None
+    if VAULT:
+        send({"event": "secret", "name": "yt-oauth", "value": None})
+    try:
+        os.remove(_oauth_token_path())
+    except OSError:
+        pass
 
 
 def _oauth_client_path():
@@ -218,17 +291,19 @@ def ytmusic(auth=False):
     hl = os.environ.get("VYNZ_HL") or "tr"
     gl = os.environ.get("VYNZ_GL") or "TR"
     if auth:
-        tp = _oauth_token_path()
-        if os.path.isfile(tp):
+        tok = _oauth_load()
+        if tok:
             cur = getattr(local, "ytm_auth", None)
             cur_gen = getattr(local, "ytm_auth_gen", -1)
             if cur is not None and cur_gen == oauth_gen:
                 return cur
             creds = _oauth_credentials()
+            # Dosya yolu verilirse ytmusicapi yenilenen token'ı diske yazar; JSON metni verilince yazmaz.
+            src = json.dumps(tok)
             try:
-                y = YTMusic(tp, oauth_credentials=creds, language=hl, location=gl)
+                y = YTMusic(src, oauth_credentials=creds, language=hl, location=gl)
             except Exception:  # noqa: BLE001
-                y = YTMusic(tp, oauth_credentials=creds, language=hl if hl in ("tr", "en", "pt") else "en")
+                y = YTMusic(src, oauth_credentials=creds, language=hl if hl in ("tr", "en", "pt") else "en")
             local.ytm_auth = y
             local.ytm_auth_gen = oauth_gen
             return y
@@ -268,7 +343,7 @@ def yt_oauth_poll(device_code):
     if not tok.get("access_token"):
         return {"status": "pending"}
     tok.setdefault("expires_at", int(time.time()) + int(tok.get("expires_in") or 3600))
-    _write_secret_json(_oauth_token_path(), tok)
+    _oauth_save(tok)
     with oauth_lock:
         oauth_gen += 1
     account = ""
@@ -282,8 +357,7 @@ def yt_oauth_poll(device_code):
 
 
 def yt_oauth_status():
-    tp = _oauth_token_path()
-    if not os.path.isfile(tp):
+    if not _oauth_present():
         return {"connected": False, "account": ""}
     account = ""
     try:
@@ -297,12 +371,7 @@ def yt_oauth_status():
 
 def yt_oauth_disconnect():
     global oauth_gen
-    tp = _oauth_token_path()
-    try:
-        if os.path.isfile(tp):
-            os.remove(tp)
-    except OSError:
-        pass
+    _oauth_forget()
     with oauth_lock:
         oauth_gen += 1
     return {"ok": True}
@@ -317,18 +386,16 @@ tv_lock = threading.Lock()
 
 
 def _tv_token():
-    tp = _oauth_token_path()
-    if not os.path.isfile(tp):
-        raise RuntimeError("YouTube hesabı bağlı değil")
     with tv_lock:
-        with open(tp, "r", encoding="utf-8") as f:
-            tok = json.load(f)
+        tok = _oauth_load()
+        if not tok:
+            raise RuntimeError("YouTube hesabı bağlı değil")
         if int(tok.get("expires_at") or 0) < time.time() + 120 and tok.get("refresh_token"):
             fresh = _oauth_credentials().refresh_token(tok["refresh_token"])
             if isinstance(fresh, dict) and fresh.get("access_token"):
                 tok.update({k: v for k, v in fresh.items() if v})
                 tok["expires_at"] = int(time.time()) + int(fresh.get("expires_in") or 3600)
-                _write_secret_json(tp, tok)
+                _oauth_save(tok)
         return tok.get("access_token") or ""
 
 
@@ -351,12 +418,11 @@ def _tv(endpoint, body, retry=True):
     except urllib.error.HTTPError as e:
         if e.code == 401 and retry:
             # Token sunucu tarafında erken düşmüş olabilir: zorla yenile, bir kez dene.
-            tp = _oauth_token_path()
             with tv_lock:
-                with open(tp, "r", encoding="utf-8") as f:
-                    tok = json.load(f)
+                tok = _oauth_load() or {}
                 tok["expires_at"] = 0
-                _write_secret_json(tp, tok)
+                if tok.get("refresh_token"):
+                    _oauth_save(tok)
             return _tv(endpoint, body, retry=False)
         raise RuntimeError(f"YouTube HTTP {e.code}") from e
 
@@ -646,24 +712,39 @@ def _cookie_account(y):
     return info.get("accountName") or info.get("channelHandle") or ""
 
 
-def _cookie_client():
-    """Kayıtlı çerez oturumu (yoksa None). Tarayıcı modunda çerezler belli aralıkla tazelenir."""
+def _cookie_client(external=None):
+    """Kayıtlı çerez oturumu (yoksa None). Tarayıcı modunda çerezler belli aralıkla tazelenir.
+    Yapıştırılan çerez işletim sistemi kasasındaysa (cfg "external") dosyada değildir;
+    Rust her istekte `external` olarak verir."""
     p = _cookie_cfg_path()
     if not os.path.isfile(p):
         return None
     with cookie_lock:
-        fresh = cookie_cache["y"] is not None and cookie_cache["gen"] == cookie_gen
         with open(p, encoding="utf-8") as f:
             cfg = json.load(f)
+        if cfg.get("mode") == "browser":
+            key = "browser:" + (cfg.get("browser") or "firefox")
+        elif cfg.get("external"):
+            if not external:
+                return None
+            key = "ext:" + external
+        else:
+            key = "file"
+        fresh = cookie_cache["y"] is not None and cookie_cache["gen"] == cookie_gen and cookie_cache.get("key") == key
         if fresh and (cfg.get("mode") != "browser" or time.time() - cookie_cache["at"] < COOKIE_TTL):
             return cookie_cache["y"]
-        header = _cookie_from_browser(cfg.get("browser") or "firefox") if cfg.get("mode") == "browser" else cfg.get("cookie") or ""
+        if cfg.get("mode") == "browser":
+            header = _cookie_from_browser(cfg.get("browser") or "firefox")
+        elif cfg.get("external"):
+            header = external
+        else:
+            header = cfg.get("cookie") or ""
         y = _cookie_ytm(header)
-        cookie_cache.update(y=y, at=time.time(), gen=cookie_gen)
+        cookie_cache.update(y=y, at=time.time(), gen=cookie_gen, key=key)
         return y
 
 
-def yt_cookie_set(mode, browser, text):
+def yt_cookie_set(mode, browser, text, external=False, via=""):
     global cookie_gen
     def fail(e, code):
         detail = str(e).splitlines()[0][:200] if str(e) else ""
@@ -677,7 +758,8 @@ def yt_cookie_set(mode, browser, text):
         cfg = {"mode": "browser", "browser": browser}
     else:
         header = _cookie_from_text(text)
-        cfg = {"mode": "text", "cookie": header}
+        # Kasaya yazılacaksa (Rust) dosyada yalnız işaret kalır.
+        cfg = {"mode": "text", "external": True} if external else {"mode": "text", "cookie": header}
     if not header:
         return {"ok": False, "code": "empty", "error": ""}
     try:
@@ -685,10 +767,15 @@ def yt_cookie_set(mode, browser, text):
     except Exception as e:  # noqa: BLE001
         return fail(e, "invalid")
     cfg["account"] = account
+    if via:
+        cfg["via"] = via  # "login": Vynz içindeki giriş penceresi (Y15)
     _write_secret_json(_cookie_cfg_path(), cfg)
     with cookie_lock:
         cookie_gen += 1
-    return {"ok": True, "account": account}
+    out = {"ok": True, "account": account}
+    if external and mode != "browser":
+        out["cookie"] = header
+    return out
 
 
 def yt_cookie_status():
@@ -700,7 +787,8 @@ def yt_cookie_status():
             cfg = json.load(f)
     except (OSError, ValueError):
         return {"connected": False}
-    return {"connected": True, "account": cfg.get("account") or "", "mode": cfg.get("mode") or "", "browser": cfg.get("browser") or ""}
+    return {"connected": True, "account": cfg.get("account") or "", "mode": cfg.get("mode") or "",
+            "browser": cfg.get("browser") or "", "external": bool(cfg.get("external")), "via": cfg.get("via") or ""}
 
 
 def yt_cookie_clear():
@@ -715,8 +803,8 @@ def yt_cookie_clear():
     return {"ok": True}
 
 
-def _cookie_scrobble(video_id):
-    y = _cookie_client()
+def _cookie_scrobble(video_id, external=None):
+    y = _cookie_client(external)
     if y is None:
         return None
     song = y.get_song(video_id)
@@ -724,7 +812,7 @@ def _cookie_scrobble(video_id):
     return 200 <= r.status_code < 300
 
 
-def yt_scrobble(video_id):
+def yt_scrobble(video_id, cookie=None):
     import random
     import string
     import urllib.parse
@@ -734,12 +822,12 @@ def yt_scrobble(video_id):
         return {"ok": False}
     # Çerez oturumu varsa dinleme YTM geçmişine gider; olmazsa TV yoluna (YouTube geçmişi) düşülür.
     try:
-        ok = _cookie_scrobble(video_id)
+        ok = _cookie_scrobble(video_id, cookie)
         if ok:
             return {"ok": True, "via": "ytm"}
     except Exception as e:  # noqa: BLE001
         print(f"çerezle dinleme bildirilemedi: {e}", file=sys.stderr, flush=True)
-    if not os.path.isfile(_oauth_token_path()):
+    if not _oauth_present():
         return {"ok": False}
     p = _tv("player", {"videoId": video_id})
     base = (((p or {}).get("playbackTracking") or {}).get("videostatsPlaybackUrl") or {}).get("baseUrl")
@@ -752,15 +840,15 @@ def yt_scrobble(video_id):
         return {"ok": 200 <= r.status < 300}
 
 
-def yt_rate(video_id, rating):
+def yt_rate(video_id, rating, cookie=None):
     ep = {"LIKE": "like/like", "DISLIKE": "like/dislike", "INDIFFERENT": "like/removelike"}.get(rating)
     if not video_id or not ep:
         return {"ok": False}
-    if os.path.isfile(_oauth_token_path()):
+    if _oauth_present():
         _tv(ep, {"target": {"videoId": video_id}})
         return {"ok": True}
     # Yalnız çerez oturumu varsa beğeni de onunla gider.
-    y = _cookie_client()
+    y = _cookie_client(cookie)
     if y is None:
         return {"ok": False}
     y._send_request(ep, {"target": {"videoId": video_id}})
@@ -1217,14 +1305,14 @@ def handle(req):
         return
     if op == "yt_scrobble":
         try:
-            send({"rid": req["rid"], "ok": True, "data": yt_scrobble(req.get("id") or "")})
+            send({"rid": req["rid"], "ok": True, "data": yt_scrobble(req.get("id") or "", req.get("cookie"))})
         except Exception as e:  # noqa: BLE001
             send({"rid": req["rid"], "ok": False, "error": str(e).splitlines()[0][:300] if str(e) else "hata"})
         return
     if op in ("yt_cookie_set", "yt_cookie_status", "yt_cookie_clear"):
         try:
             if op == "yt_cookie_set":
-                data = yt_cookie_set(req.get("mode") or "", req.get("browser") or "", req.get("text") or "")
+                data = yt_cookie_set(req.get("mode") or "", req.get("browser") or "", req.get("text") or "", bool(req.get("external")), req.get("via") or "")
             elif op == "yt_cookie_status":
                 data = yt_cookie_status()
             else:
@@ -1235,7 +1323,7 @@ def handle(req):
         return
     if op == "yt_rate":
         try:
-            send({"rid": req["rid"], "ok": True, "data": yt_rate(req.get("id") or "", req.get("rating") or "")})
+            send({"rid": req["rid"], "ok": True, "data": yt_rate(req.get("id") or "", req.get("rating") or "", req.get("cookie"))})
         except Exception as e:  # noqa: BLE001
             send({"rid": req["rid"], "ok": False, "error": str(e).splitlines()[0][:300] if str(e) else "hata"})
         return
@@ -1260,7 +1348,7 @@ def handle(req):
             send({"rid": req["rid"], "ok": False, "error": str(e)[:300]})
         return
     try:
-        res = resolve(req["url"], req.get("cookies"))
+        res = resolve(req["url"], req.get("cookies"), req.get("auth"))
         res.update({"rid": req["rid"], "ok": True})
         send(res)
     except Exception as e:  # noqa: BLE001
@@ -1297,7 +1385,7 @@ def meta_worker():
 
 
 def main():
-    global seq
+    global seq, oauth_mem, oauth_gen
     threading.Thread(target=urgent_worker, daemon=True).start()
     for _ in range(2):
         threading.Thread(target=worker, daemon=True).start()
@@ -1311,6 +1399,17 @@ def main():
         try:
             req = json.loads(line)
         except ValueError:
+            continue
+        if req.get("op") == "secrets":
+            # Kasadaki sırlar (Y14): yalnız Vynz açılışta, ilk satır olarak gönderir.
+            raw = req.get("yt_oauth")
+            if raw:
+                try:
+                    oauth_mem = json.loads(raw)
+                except ValueError:
+                    oauth_mem = None
+                with oauth_lock:
+                    oauth_gen += 1
             continue
         seq += 1
         if req.get("op") in META_OPS:

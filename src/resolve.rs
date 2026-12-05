@@ -83,6 +83,8 @@ struct Inner {
 pub struct Resolver {
     inner: Arc<Mutex<Inner>>,
     cookies: Arc<Mutex<Option<String>>>,
+    /// Y7: yaş kısıtlı içerikte yt-dlp'ye verilecek YTM çerez oturumu
+    auth: Arc<Mutex<Option<serde_json::Value>>>,
 }
 
 fn now() -> u64 {
@@ -91,6 +93,49 @@ fn now() -> u64 {
 
 fn data_dir() -> PathBuf {
     crate::paths::cache_dir()
+}
+
+/// Kasadaki YTM OAuth token'ının adı (JSON metni).
+pub const OAUTH_SECRET: &str = "yt-oauth";
+
+/// v0.5.3 ve öncesinin düz `yt-oauth.json` dosyasını kasaya taşı; kasaya yazılamazsa dosyaya dokunma.
+fn migrate_oauth_file(dir: &std::path::Path) {
+    let path = dir.join("yt-oauth.json");
+    let Ok(text) = std::fs::read_to_string(&path) else { return };
+    if serde_json::from_str::<serde_json::Value>(&text).is_err() {
+        return;
+    }
+    if crate::secrets::set(OAUTH_SECRET, &text).is_ok() {
+        let _ = std::fs::remove_file(&path);
+    }
+}
+
+/// Çözücü token'ı yeniledi ya da bağlantı kesildi: kasaya yaz / kasadan sil.
+/// Kasaya yazılamazsa (o arada kasa kapandı) token kaybolmasın diye eski 0600 dosyaya düşülür.
+fn store_secret(name: &str, value: Option<&str>) {
+    if name != OAUTH_SECRET {
+        return;
+    }
+    let path = data_dir().join("yt-oauth.json");
+    match value {
+        Some(v) => {
+            if crate::secrets::set(OAUTH_SECRET, v).is_err() {
+                let tmp = path.with_extension("json.tmp");
+                if std::fs::write(&tmp, v).is_ok() {
+                    #[cfg(unix)]
+                    {
+                        use std::os::unix::fs::PermissionsExt;
+                        let _ = std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600));
+                    }
+                    let _ = std::fs::rename(&tmp, &path);
+                }
+            }
+        }
+        None => {
+            crate::secrets::delete(OAUTH_SECRET);
+            let _ = std::fs::remove_file(&path);
+        }
+    }
 }
 
 /// Adresteki sorgu parametresi (`?ip=...&` biçimi).
@@ -112,7 +157,7 @@ impl Resolver {
                 inner.cache = map.into_iter().filter(|(_, r)| r.expire > t + EXPIRY_MARGIN).collect();
             }
         }
-        let r = Resolver { inner: Arc::new(Mutex::new(inner)), cookies: Arc::new(Mutex::new(cookies)) };
+        let r = Resolver { inner: Arc::new(Mutex::new(inner)), cookies: Arc::new(Mutex::new(cookies)), auth: Arc::new(Mutex::new(None)) };
         r.start_janitor();
         r
     }
@@ -190,10 +235,21 @@ impl Resolver {
                         crate::dbg(&format!("ytfast {key}: {} ms", t0.elapsed().as_millis()));
                         me.finish(&key, Ok(r));
                     }
-                    // Yaş doğrulaması oturumsuz hiçbir istemcide geçmez: diğer yolları bekletme.
+                    // Yaş doğrulaması oturumsuz hiçbir istemcide geçmez: diğer oturumsuz yolları bekletme.
+                    // YTM çerez oturumu bağlıysa (Y7) yt-dlp o oturumla dener (hesap yaş doğrulamalı olmalı).
                     Err(e) if e.to_lowercase().contains("confirm your age") => {
-                        crate::dbg(&format!("ytfast {key}: {e}; yaş doğrulaması, yedek yol yok"));
-                        me.finish(&key, Err(e));
+                        let auth = me.auth.lock().unwrap().clone();
+                        match auth {
+                            Some(a) => {
+                                crate::dbg(&format!("ytfast {key}: {e}; yaş doğrulaması, oturumla yt-dlp"));
+                                let g = me.inner.lock().unwrap();
+                                me.send_helper(g, &key, &page_url, prio, Some(a));
+                            }
+                            None => {
+                                crate::dbg(&format!("ytfast {key}: {e}; yaş doğrulaması, oturum yok"));
+                                me.finish(&key, Err(e));
+                            }
+                        }
                     }
                     Err(e) => {
                         crate::dbg(&format!("ytfast {key}: {e}; web istemcisi deneniyor"));
@@ -209,13 +265,18 @@ impl Resolver {
                             }
                         }
                         let g = me.inner.lock().unwrap();
-                        me.send_helper(g, &key, &page_url, prio);
+                        me.send_helper(g, &key, &page_url, prio, None);
                     }
                 }
             });
             return;
         }
-        self.send_helper(g, key, page_url, prio);
+        self.send_helper(g, key, page_url, prio, None);
+    }
+
+    /// Yaş kısıtlı içerik için kullanılacak YTM çerez oturumu (Y7); `None` = oturum yok.
+    pub fn set_auth(&self, auth: Option<serde_json::Value>) {
+        *self.auth.lock().unwrap() = auth;
     }
 
     /// Hızlı yolun sonucunu önbelleğe yaz ve bekleyenlere bildir.
@@ -234,7 +295,7 @@ impl Resolver {
     }
 
     /// İsteği yt-dlp yardımcısına gönder (bekleyenler `waiting` içinde hazır).
-    fn send_helper(&self, mut g: std::sync::MutexGuard<'_, Inner>, key: &str, page_url: &str, prio: Prio) {
+    fn send_helper(&self, mut g: std::sync::MutexGuard<'_, Inner>, key: &str, page_url: &str, prio: Prio, auth: Option<serde_json::Value>) {
         if let Err(e) = self.ensure_proc(&mut g) {
             let waiters = g.waiting.remove(key).unwrap_or_default();
             drop(g);
@@ -246,12 +307,15 @@ impl Resolver {
         g.next_rid += 1;
         let rid = g.next_rid;
         g.rids.insert(rid, key.to_string());
-        let req = serde_json::json!({
+        let mut req = serde_json::json!({
             "rid": rid,
             "url": page_url,
             "prio": prio as u8,
             "cookies": *self.cookies.lock().unwrap(),
         });
+        if let Some(a) = auth {
+            req["auth"] = a;
+        }
         let line = format!("{req}\n");
         let ok = g.proc.as_mut().map(|p| p.stdin.write_all(line.as_bytes()).and_then(|_| p.stdin.flush()).is_ok());
         if ok != Some(true) {
@@ -302,6 +366,12 @@ impl Resolver {
                 cmd.env("PATH", joined);
             }
         }
+        // Y14: kasa kullanılabiliyorsa YTM OAuth token'ı diske değil kasaya. Eski düz dosya önce taşınır.
+        let vault = crate::secrets::usable();
+        if vault {
+            migrate_oauth_file(&dir);
+            cmd.env("VYNZ_VAULT", "1");
+        }
         let (hl, gl) = crate::i18n::content();
         cmd.env("VYNZ_HL", hl)
             .env("VYNZ_GL", gl)
@@ -317,8 +387,15 @@ impl Resolver {
         let mut child = cmd
             .spawn()
             .map_err(|e| format!("çözücü python başlatılamadı ({}): {e}", rt.python.display()))?;
-        let stdin = child.stdin.take().ok_or("stdin yok")?;
+        let mut stdin = child.stdin.take().ok_or("stdin yok")?;
         let stdout = child.stdout.take().ok_or("stdout yok")?;
+        // Kasadaki sırlar ilk satırda; çözücü bunları yalnız bellekte tutar.
+        if vault {
+            if let Some(tok) = crate::secrets::get(OAUTH_SECRET) {
+                let line = format!("{}\n", serde_json::json!({"op": "secrets", "yt_oauth": tok}));
+                let _ = stdin.write_all(line.as_bytes()).and_then(|_| stdin.flush());
+            }
+        }
         g.generation += 1;
         let generation = g.generation;
         let inner = self.inner.clone();
@@ -429,6 +506,13 @@ impl Resolver {
 #[derive(Deserialize)]
 struct Reply {
     rid: Option<u64>,
+    /// Kendiliğinden gelen olay (rid yok): "secret" = kasaya yazılacak token
+    #[serde(default)]
+    event: Option<String>,
+    #[serde(default)]
+    name: Option<String>,
+    #[serde(default)]
+    value: Option<serde_json::Value>,
     #[serde(default)]
     ok: bool,
     #[serde(default)]
@@ -445,6 +529,12 @@ fn read_loop(inner: Arc<Mutex<Inner>>, stdout: std::process::ChildStdout, genera
     for line in BufReader::new(stdout).lines() {
         let Ok(line) = line else { break };
         let Ok(rep) = serde_json::from_str::<Reply>(&line) else { continue };
+        if rep.event.as_deref() == Some("secret") {
+            if let Some(name) = rep.name.as_deref() {
+                store_secret(name, rep.value.as_ref().and_then(serde_json::Value::as_str));
+            }
+            continue;
+        }
         let Some(rid) = rep.rid else { continue }; // "ready" satırı
         let mut g = inner.lock().unwrap();
         if let Some(done) = g.calls.remove(&rid) {

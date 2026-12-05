@@ -27,6 +27,7 @@ mod player;
 mod recommend;
 mod resolve;
 mod runtime;
+mod secrets;
 mod settings;
 mod share;
 mod single;
@@ -826,6 +827,12 @@ fn for_art_models(ui: &AppWindow, mut rows: impl FnMut(&ModelRc<Track>), mut car
     ] {
         rows(&m);
     }
+    let hd = ui.get_history_days();
+    for i in 0..hd.row_count() {
+        if let Some(d) = hd.row_data(i) {
+            rows(&d.tracks);
+        }
+    }
 }
 
 /// Modellerdeki kapak kopyalarını bırak (önbellek LRU'su modellerin tuttuğu görüntüleri
@@ -1041,7 +1048,9 @@ fn mpris_caps() {
 fn yt_oauth_ready() -> bool {
     // Çözücü token'ı kendi klasörüne (önbellek) yazar; v0.5.0 burada veri klasörüne bakıyordu ve
     // YTM'yi hiç bağlı saymıyordu (harmanlama, dinleme ve beğeni gönderimi hiç çalışmadı).
-    paths::cache_dir().join("yt-oauth.json").exists()
+    // Y14: token kasadaysa dosya yoktur. Ana iş parçacığında kasaya (D-Bus, kilit penceresi) gidilmez:
+    // açılıştaki arka plan ısıtması belleğe aldıktan sonra burada görünür.
+    paths::cache_dir().join("yt-oauth.json").exists() || secrets::cached(resolve::OAUTH_SECRET).is_some()
 }
 
 /// İsteğe bağlı çerez oturumu (YTM geçmişi için). Çözücü OAuth token'ının yanına yazar.
@@ -1052,7 +1061,9 @@ fn yt_cookie_ready() -> bool {
 fn apply_cookie_status(ui: &AppWindow, d: &serde_json::Value) {
     let on = d.get("connected").and_then(serde_json::Value::as_bool).unwrap_or(false);
     let account = d.get("account").and_then(serde_json::Value::as_str).unwrap_or("").to_string();
+    let via_login = d.get("via").and_then(serde_json::Value::as_str) == Some("login");
     let src = match d.get("browser").and_then(serde_json::Value::as_str).unwrap_or("") {
+        "" if via_login => tr!("Vynz girişi"),
         "" => tr!("yapıştırılan çerez"),
         "firefox" => "Firefox".into(),
         "zen" => "Zen".into(),
@@ -1067,6 +1078,99 @@ fn apply_cookie_status(ui: &AppWindow, d: &serde_json::Value) {
     ui.set_yt_cookie_pick(false);
 }
 
+/// Kasadaki YTM çerezinin adı (bkz. secrets.rs).
+const YT_COOKIE_SECRET: &str = "yt-cookie";
+
+/// Dinleme/beğeni isteğine eklenecek kasadaki çerez (çerez oturumu yoksa kasaya hiç sorulmaz).
+fn vault_cookie() -> Option<String> {
+    // Ana iş parçacığından çağrılır: yalnız bellek (açılışta arka planda kasadan ısıtılır).
+    if yt_cookie_ready() { secrets::cached(YT_COOKIE_SECRET) } else { None }
+}
+
+/// v0.5.2-0.5.3'te yapıştırılan çerez yt-cookies.json'da düz duruyordu: kasaya taşı, dosyada işaret bırak.
+/// Kasa yoksa dosyaya dokunma (çerez çalışmaya devam etsin).
+fn migrate_cookie_to_vault() {
+    let path = paths::cache_dir().join("yt-cookies.json");
+    let Ok(text) = std::fs::read_to_string(&path) else { return };
+    let Ok(mut cfg) = serde_json::from_str::<serde_json::Value>(&text) else { return };
+    if cfg.get("mode").and_then(serde_json::Value::as_str) != Some("text") {
+        return;
+    }
+    let Some(cookie) = cfg.get("cookie").and_then(serde_json::Value::as_str).map(str::to_string) else { return };
+    if cookie.is_empty() || secrets::set(YT_COOKIE_SECRET, &cookie).is_err() {
+        return;
+    }
+    if let Some(o) = cfg.as_object_mut() {
+        o.remove("cookie");
+        o.insert("external".into(), serde_json::Value::Bool(true));
+    }
+    let tmp = path.with_extension("json.tmp");
+    if std::fs::write(&tmp, cfg.to_string()).is_ok() {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600));
+        }
+        let _ = std::fs::rename(&tmp, &path);
+    }
+}
+
+/// Y15: Vynz içinde giriş yardımcısı. `VYNZ_LOGIN_BIN` ya da Vynz ile aynı klasördeki `vynz-login`.
+fn login_helper() -> Option<std::path::PathBuf> {
+    if let Some(p) = std::env::var_os("VYNZ_LOGIN_BIN") {
+        return Some(p.into()).filter(|p: &std::path::PathBuf| p.is_file());
+    }
+    let name = if cfg!(windows) { "vynz-login.exe" } else { "vynz-login" };
+    std::env::current_exe().ok()?.parent().map(|d| d.join(name)).filter(|p| p.is_file())
+}
+
+/// Giriş penceresini aç; dönüş: Ok(Some(çerez)), Ok(None) kapatıldı, Err açılamadı.
+fn run_login_helper(bin: &std::path::Path) -> Result<Option<String>, String> {
+    use std::io::BufRead;
+    let mut cmd = std::process::Command::new(bin);
+    cmd.stdin(std::process::Stdio::null()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::null());
+    let mut child = cmd.spawn().map_err(|e| e.to_string())?;
+    let mut line = String::new();
+    if let Some(out) = child.stdout.take() {
+        let _ = std::io::BufReader::new(out).read_line(&mut line);
+    }
+    let status = child.wait().map_err(|e| e.to_string())?;
+    let v: serde_json::Value = serde_json::from_str(line.trim()).map_err(|_| {
+        // Linux'ta en sık neden: WebKitGTK yok (yardımcı kütüphane yüklenemeden çıkar).
+        if cfg!(target_os = "linux") && !status.success() {
+            format!("yardımcı çalışmadı ({status}); webkit2gtk-4.1 kurulu mu?")
+        } else {
+            format!("yardımcı yanıt vermedi ({status})")
+        }
+    })?;
+    if let Some(c) = v.get("cookie").and_then(serde_json::Value::as_str) {
+        return Ok(Some(c.to_string()));
+    }
+    if v.get("cancel").is_some() {
+        return Ok(None);
+    }
+    Err(v.get("error").and_then(serde_json::Value::as_str).unwrap_or("bilinmeyen hata").to_string())
+}
+
+/// Y7: yaş kısıtlı içerikte yt-dlp'ye verilecek çerez oturumu (tarayıcı adı ya da kasadaki çerez).
+/// Arka plan iş parçacığından çağır (kasa okuması olabilir).
+fn age_auth() -> Option<serde_json::Value> {
+    let text = std::fs::read_to_string(paths::cache_dir().join("yt-cookies.json")).ok()?;
+    let cfg: serde_json::Value = serde_json::from_str(&text).ok()?;
+    match cfg.get("mode").and_then(serde_json::Value::as_str) {
+        Some("browser") => cfg.get("browser").and_then(serde_json::Value::as_str).map(|b| serde_json::json!({"browser": b})),
+        Some("text") => {
+            let c = if cfg.get("external").and_then(serde_json::Value::as_bool) == Some(true) {
+                secrets::get(YT_COOKIE_SECRET)
+            } else {
+                cfg.get("cookie").and_then(serde_json::Value::as_str).map(str::to_string)
+            };
+            c.filter(|c| !c.is_empty()).map(|c| serde_json::json!({"cookie": c}))
+        }
+        _ => None,
+    }
+}
+
 fn yt_cookie_set(ui: &AppWindow, req: serde_json::Value) {
     if ui.get_yt_cookie_busy() {
         return;
@@ -1077,16 +1181,30 @@ fn yt_cookie_set(ui: &AppWindow, req: serde_json::Value) {
     let w = ui.as_weak();
     thread::spawn(move || {
         let out = res.request_sync(req, Prio::Now);
+        // Yapıştırılan çerez kasaya (Y14); kasa yoksa yalnız bu oturum bellekte kalır.
+        let vault_err = out
+            .as_ref()
+            .ok()
+            .and_then(|d| d.get("cookie").and_then(serde_json::Value::as_str))
+            .and_then(|c| secrets::set(YT_COOKIE_SECRET, c).err());
         let status = res.request_sync(serde_json::json!({"op": "yt_cookie_status"}), Prio::Now).ok();
+        res.set_auth(age_auth());
         let _ = w.upgrade_in_event_loop(move |ui| {
             ui.set_yt_cookie_busy(false);
+            if let Some(e) = &vault_err {
+                eprintln!("kasa: {e}");
+            }
             match out {
                 Ok(d) if d.get("ok").and_then(serde_json::Value::as_bool) == Some(true) => {
                     if let Some(s) = status {
                         apply_cookie_status(&ui, &s);
                     }
                     let account = d.get("account").and_then(serde_json::Value::as_str).unwrap_or("");
-                    toast(&ui, &tr!("YTM geçmişi bağlandı: {}", account));
+                    if vault_err.is_some() {
+                        toast(&ui, &tr!("YTM geçmişi bağlandı: {}. Sistem kasası kullanılamadı; çerez yalnız Vynz kapanana kadar tutulur", account));
+                    } else {
+                        toast(&ui, &tr!("YTM geçmişi bağlandı: {}", account));
+                    }
                 }
                 Ok(d) => {
                     let err = d.get("error").and_then(serde_json::Value::as_str).unwrap_or("").to_string();
@@ -1110,7 +1228,7 @@ fn yt_cookie_set(ui: &AppWindow, req: serde_json::Value) {
 fn yt_scrobble_if_enabled(st: &State, t: &TrackInfo, played: f32) {
     if t.source == Source::Ytm && !t.id.is_empty() && played >= 30.0 && st.settings.yt_sync_back && (yt_oauth_ready() || yt_cookie_ready()) {
         st.resolver.request(
-            serde_json::json!({"op": "yt_scrobble", "id": t.id}),
+            serde_json::json!({"op": "yt_scrobble", "id": t.id, "cookie": vault_cookie()}),
             Prio::Maybe,
             Box::new(|_| {}),
         );
@@ -1120,7 +1238,7 @@ fn yt_scrobble_if_enabled(st: &State, t: &TrackInfo, played: f32) {
 fn yt_rate_if_enabled(st: &State, t: &TrackInfo, rating: &'static str) {
     if t.source == Source::Ytm && !t.id.is_empty() && st.settings.yt_sync_back && (yt_oauth_ready() || yt_cookie_ready()) {
         st.resolver.request(
-            serde_json::json!({"op": "yt_rate", "id": t.id, "rating": rating}),
+            serde_json::json!({"op": "yt_rate", "id": t.id, "rating": rating, "cookie": vault_cookie()}),
             Prio::Maybe,
             Box::new(|_| {}),
         );
@@ -1721,7 +1839,13 @@ fn on_resolved_now(ui: &AppWindow, seq: u64, key: String, res: Result<resolve::R
         if is_age_gate(e) {
             eprintln!("yaş doğrulaması gerekiyor ({key}): {e}");
             let title = with_state(|st| st.index.and_then(|i| st.queue.get(i)).map(|t| t.title.clone())).unwrap_or_default();
-            toast(ui, &tr!("Yaş doğrulaması gerekiyor, atlandı: {}", title));
+            // Oturum varken de geldiyse hesap yaş doğrulamalı değil (Google'da doğrulanmalı).
+            let has_session = yt_cookie_ready();
+            if has_session {
+                toast(ui, &tr!("Yaş doğrulaması gerekiyor, atlandı: {}. Bağlı hesabın Google'da yaş doğrulaması yapılmamış olabilir", title));
+            } else {
+                toast(ui, &tr!("Yaş doğrulaması gerekiyor, atlandı: {}. Ayarlar → Bağlantılar'dan YTM çerezini bağlarsan açılabilir", title));
+            }
             // Aramadan tek şarkı çalınınca kuyruk radyoyla arkadan doluyor: dolunca atla.
             let wait = with_state(|st| {
                 let last = st.index.is_none_or(|i| i + 1 >= st.queue.len());
@@ -2675,6 +2799,80 @@ fn refresh_liked(ui: &AppWindow) {
     ui.set_liked_tracks(model_of(&likes));
 }
 
+// ---------- Geçmiş (Y12) ----------
+
+/// Geçmiş sayfasında en çok bu kadar dinleme.
+const HISTORY_SHOWN: usize = 300;
+
+thread_local! {
+    /// Geçmiş sayfasında gösterilen düz liste (play-history dizini buna göre).
+    static HISTORY_LIST: RefCell<Vec<TrackInfo>> = RefCell::new(Vec::new());
+}
+
+/// Son dinlemeler (yeniden eskiye; atlananlar ve arka arkaya aynı şarkı hariç), zamanlarıyla.
+fn history_rows(st: &State) -> Vec<(u64, TrackInfo)> {
+    let mut out: Vec<(u64, TrackInfo)> = Vec::new();
+    for l in st.history.listens.iter().rev() {
+        if l.skipped() || st.history.is_disliked(&l.track) {
+            continue;
+        }
+        if out.last().is_some_and(|(_, t)| t.key() == l.track.key()) {
+            continue;
+        }
+        out.push((l.ts, l.track.clone()));
+        if out.len() >= HISTORY_SHOWN {
+            break;
+        }
+    }
+    out
+}
+
+/// Gün grubu başlığı: Bugün, Dün, Bu hafta, Bu ay, Daha eski (yerel saate göre).
+fn history_bucket(ts: u64, now: u64, off: i64) -> usize {
+    let day = |t: u64| (t as i64 + off).div_euclid(86400);
+    let d = day(now) - day(ts);
+    match d {
+        i64::MIN..=0 => 0,
+        1 => 1,
+        2..=6 => 2,
+        7..=29 => 3,
+        _ => 4,
+    }
+}
+
+fn refresh_history(ui: &AppWindow) {
+    let rows = with_state(|st| {
+        let rows = history_rows(st);
+        for (_, t) in rows.iter().take(40) {
+            request_art(st, t);
+        }
+        rows
+    });
+    let titles = [tr!("Bugün"), tr!("Dün"), tr!("Bu hafta"), tr!("Bu ay"), tr!("Daha eski")];
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    let off = stats::utc_offset();
+    let mut days: Vec<HistDay> = Vec::new();
+    let mut cur: Option<(usize, usize, Vec<TrackInfo>)> = None; // (grup, başlangıç, şarkılar)
+    for (i, (ts, t)) in rows.iter().enumerate() {
+        let b = history_bucket(*ts, now, off);
+        match &mut cur {
+            Some((g, _, list)) if *g == b => list.push(t.clone()),
+            _ => {
+                if let Some((g, start, list)) = cur.take() {
+                    days.push(HistDay { title: titles[g].clone().into(), start: start as i32, tracks: model_of(&list) });
+                }
+                cur = Some((b, i, vec![t.clone()]));
+            }
+        }
+    }
+    if let Some((g, start, list)) = cur.take() {
+        days.push(HistDay { title: titles[g].clone().into(), start: start as i32, tracks: model_of(&list) });
+    }
+    HISTORY_LIST.with(|h| *h.borrow_mut() = rows.iter().map(|(_, t)| t.clone()).collect());
+    ui.set_history_count(rows.len() as i32);
+    ui.set_history_days(ModelRc::new(VecModel::from(days)));
+}
+
 // ---------- İndirilenler ----------
 
 fn refresh_downloads(ui: &AppWindow) {
@@ -2820,6 +3018,8 @@ fn menu_target(st: &State, kind: i32, a: i32, b: i32) -> Option<TrackInfo> {
         6 => st.history.likes.get(a).cloned(),
         7 => st.index.and_then(|i| st.queue.get(i)).cloned(),
         8 => st.dl_list.get(a).cloned(),
+        // Geçmiş sayfası (Y12): ekranda görünen düz liste
+        9 => HISTORY_LIST.with(|h| h.borrow().get(a).cloned()),
         _ => None,
     }
 }
@@ -5929,6 +6129,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
     std::thread::spawn(share::register_handler);
+    // Y14: kasayı pencere kurulurken arka planda ısıt; çözücünün ilk başlatılması (ana iş parçacığında
+    // olabilir) böylece kasaya değil belleğe bakar. Doğrulanmadı: kilitli kasada kilit penceresi
+    // açıkken ilk istek bu ısıtma bitene kadar bekleyebilir (OnceLock).
+    std::thread::spawn(|| {
+        if secrets::usable() {
+            let _ = secrets::get(resolve::OAUTH_SECRET);
+            let _ = secrets::get(YT_COOKIE_SECRET);
+        }
+    });
     let ui = AppWindow::new()?;
     // Dil: Slint çevirisi platform hazır olunca seçilebiliyor (AppWindow::new sonrası)
     i18n::set(i18n::resolve(&Settings::load().lang));
@@ -6963,6 +7172,26 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
     });
+    ui.on_history_open({
+        let weak = weak.clone();
+        move || {
+            if let Some(ui) = weak.upgrade() {
+                refresh_history(&ui);
+            }
+        }
+    });
+    ui.on_play_history({
+        let weak = weak.clone();
+        move |i| {
+            let Some(ui) = weak.upgrade() else { return };
+            // Ekranda görünen liste (sayfa açıkken yeni dinleme eklense de sıra kaymasın)
+            let list = HISTORY_LIST.with(|h| h.borrow().clone());
+            if !list.is_empty() {
+                let idx = (i.max(0) as usize).min(list.len() - 1);
+                play_list(&ui, list, idx);
+            }
+        }
+    });
     ui.on_play_liked({
         let weak = weak.clone();
         move |i| {
@@ -7000,17 +7229,44 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let weak = weak.clone();
         let res = resolver.clone();
         thread::spawn(move || {
-            if let Ok(d) = res.request_sync(serde_json::json!({"op": "yt_cookie_status"}), Prio::Maybe) {
-                let _ = weak.upgrade_in_event_loop(move |ui| apply_cookie_status(&ui, &d));
+            migrate_cookie_to_vault();
+            if let Ok(mut d) = res.request_sync(serde_json::json!({"op": "yt_cookie_status"}), Prio::Maybe) {
+                // Kasadaki çerez kaybolduysa (kasa sıfırlandı vb.) yarım bağlantı bırakma.
+                let external = d.get("external").and_then(serde_json::Value::as_bool).unwrap_or(false);
+                // Yalnız "kasada kesin yok" ise; kilitli kasa bağlantıyı silmez (dinleme o oturumda TV yoluna düşer).
+                let lost = external && matches!(secrets::lookup(YT_COOKIE_SECRET), Ok(None));
+                if lost {
+                    let _ = res.request_sync(serde_json::json!({"op": "yt_cookie_clear"}), Prio::Maybe);
+                    d = serde_json::json!({"connected": false});
+                }
+                let connected = d.get("connected").and_then(serde_json::Value::as_bool).unwrap_or(false);
+                res.set_auth(if connected { age_auth() } else { None });
+                let _ = weak.upgrade_in_event_loop(move |ui| {
+                    apply_cookie_status(&ui, &d);
+                    if lost {
+                        toast(&ui, &tr!("YTM geçmişi çerezi sistem kasasında bulunamadı; Ayarlar'dan yeniden bağla"));
+                    }
+                });
             }
         });
     }
-    // YouTube Music OAuth durumu (açılışta arka planda kontrol et)
+    // YouTube Music OAuth durumu (açılışta arka planda kontrol et). Önce kasa ısıtılır (Y14):
+    // ilk kasa erişimi kilit açma penceresi bekletebilir, ana iş parçacığında yapılmaz.
     if yt_oauth_ready() {
         ui.set_yt_connected(true);
+    }
+    {
         let weak = weak.clone();
         let res = resolver.clone();
         thread::spawn(move || {
+            // Isıtma başta başladı; burada bitmesini bekle (bu iş parçacığında sorun değil).
+            if secrets::usable() {
+                let _ = secrets::get(resolve::OAUTH_SECRET);
+            }
+            if !yt_oauth_ready() {
+                return;
+            }
+            let _ = weak.upgrade_in_event_loop(|ui| ui.set_yt_connected(true));
             if let Ok(d) = res.request_sync(serde_json::json!({"op": "yt_oauth_status"}), Prio::Soon) {
                 let connected = d.get("connected").and_then(serde_json::Value::as_bool).unwrap_or(false);
                 let account = d.get("account").and_then(serde_json::Value::as_str).unwrap_or("").to_string();
@@ -7157,13 +7413,39 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
     });
+    ui.set_yt_login_available(login_helper().is_some());
+    ui.on_yt_cookie_login({
+        let weak = weak.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let Some(bin) = login_helper() else { return };
+            if ui.get_yt_cookie_busy() {
+                return;
+            }
+            ui.set_yt_cookie_busy(true);
+            let w = weak.clone();
+            thread::spawn(move || {
+                let res = run_login_helper(&bin);
+                let _ = w.upgrade_in_event_loop(move |ui| {
+                    ui.set_yt_cookie_busy(false);
+                    match res {
+                        Ok(Some(cookie)) => {
+                            yt_cookie_set(&ui, serde_json::json!({"op": "yt_cookie_set", "mode": "text", "text": cookie, "external": true, "via": "login"}));
+                        }
+                        Ok(None) => toast(&ui, &tr!("Giriş penceresi kapatıldı")),
+                        Err(e) => toast(&ui, &tr!("Giriş penceresi açılamadı: {}", e)),
+                    }
+                });
+            });
+        }
+    });
     ui.on_yt_cookie_paste({
         let weak = weak.clone();
         move || {
             let Some(ui) = weak.upgrade() else { return };
             match share::paste() {
                 Ok(text) if !text.trim().is_empty() => {
-                    yt_cookie_set(&ui, serde_json::json!({"op": "yt_cookie_set", "mode": "text", "text": text}));
+                    yt_cookie_set(&ui, serde_json::json!({"op": "yt_cookie_set", "mode": "text", "text": text, "external": true}));
                 }
                 _ => toast(&ui, &tr!("Panoda çerez yok")),
             }
@@ -7176,6 +7458,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let w = weak.clone();
             thread::spawn(move || {
                 let _ = res.request_sync(serde_json::json!({"op": "yt_cookie_clear"}), Prio::Now);
+                secrets::delete(YT_COOKIE_SECRET);
+                res.set_auth(None);
                 let _ = w.upgrade_in_event_loop(|ui| {
                     apply_cookie_status(&ui, &serde_json::json!({"connected": false}));
                     toast(&ui, &tr!("Çerez oturumu kaldırıldı; dinlemeler yeniden YouTube geçmişine gider"));
@@ -8250,5 +8534,22 @@ mod home_tests {
         interleave_shelves(&mut v);
         let t: Vec<&str> = v.iter().map(|s| s.title.as_str()).collect();
         assert_eq!(t, ["hızlı", "özel", "ytm", "listeler", "çünkü", "benzer"]);
+    }
+}
+
+#[cfg(test)]
+mod history_page_tests {
+    use super::history_bucket;
+
+    #[test]
+    fn day_buckets() {
+        let off = 3 * 3600; // TR
+        let now = 1_765_000_000; // yerel öğleden sonra
+        assert_eq!(history_bucket(now - 60, now, off), 0);
+        assert_eq!(history_bucket(now - 86400, now, off), 1);
+        assert_eq!(history_bucket(now - 3 * 86400, now, off), 2);
+        assert_eq!(history_bucket(now - 10 * 86400, now, off), 3);
+        assert_eq!(history_bucket(now - 40 * 86400, now, off), 4);
+        assert_eq!(history_bucket(now + 30, now, off), 0); // saat kayması
     }
 }

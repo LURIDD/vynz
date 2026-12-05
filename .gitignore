@@ -4,3 +4,4 @@ __pycache__/
 GECE-NOTU.md
 notes/fix/
 share-page/.wrangler/
+/tools/*/target

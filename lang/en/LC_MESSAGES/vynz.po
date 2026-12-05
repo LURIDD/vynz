@@ -368,6 +368,17 @@ msgstr "Download all"
 msgid "Henüz beğendiğin şarkı yok. Çalarken kalp simgesine basarak ekleyebilirsin."
 msgstr "No liked songs yet. Tap the heart while a song is playing to add it."
 
+msgid "Geçmiş"
+msgstr "History"
+
+msgid "Son {n} dinleme"
+msgid_plural "Son {n} dinleme"
+msgstr[0] "{n} recent play"
+msgstr[1] "{n} recent plays"
+
+msgid "Henüz dinleme geçmişin yok. Dinlediğin şarkılar burada günlere göre görünür."
+msgstr "No listening history yet. Songs you play show up here, grouped by day."
+
 msgid "Bu ekran sonraki aşamada"
 msgstr "This screen is coming later"
 
@@ -838,6 +849,9 @@ msgstr "Cookie for YTM history (optional)"
 msgid "Bağlı: {} ({}). Dinlemeler YouTube Music geçmişine yazılır."
 msgstr "Connected: {} ({}). Plays are written to your YouTube Music history."
 
+msgid "En kolayı: Vynz içinde giriş yap (Google girişi ayrı pencerede açılır, oturum diske yazılmaz). "
+msgstr "Easiest: sign in inside Vynz (Google sign-in opens in a separate window; the session is not written to disk). "
+
 msgid "Tarayıcında music.youtube.com'a giriş yapmış olman yeterli. Panodan yapıştırmak için: music.youtube.com'da geliştirici araçları > Ağ > bir isteğin Cookie başlığını kopyala. Windows'ta Chrome ve Edge çoğu zaman okunamıyor; Firefox ya da yapıştırma kullan."
 msgstr "You only need to be signed in to music.youtube.com in your browser. To paste instead: on music.youtube.com open developer tools > Network > copy the Cookie header of a request. On Windows, Chrome and Edge often can't be read; use Firefox or paste."
 
@@ -846,6 +860,9 @@ msgstr "OAuth can only write plays to your YouTube history. Connect your browser
 
 msgid "Bağla"
 msgstr "Connect"
+
+msgid "Vynz içinde giriş yap"
+msgstr "Sign in inside Vynz"
 
 msgid "Okunuyor…"
 msgstr "Reading…"
@@ -1408,8 +1425,14 @@ msgstr "Go to Library"
 msgid "Geri alındı"
 msgstr "Undone"
 
+msgid "Vynz girişi"
+msgstr "Vynz sign-in"
+
 msgid "yapıştırılan çerez"
 msgstr "pasted cookie"
+
+msgid "YTM geçmişi bağlandı: {}. Sistem kasası kullanılamadı; çerez yalnız Vynz kapanana kadar tutulur"
+msgstr "YTM history connected: {}. The system keyring isn't available; the cookie is kept only until Vynz closes"
 
 msgid "YTM geçmişi bağlandı: {}"
 msgstr "YTM history connected: {}"
@@ -1456,8 +1479,11 @@ msgstr "The song is already in this language"
 msgid "Çeviri alınamadı"
 msgstr "Translation failed"
 
-msgid "Yaş doğrulaması gerekiyor, atlandı: {}"
-msgstr "Age verification required, skipped: {}"
+msgid "Yaş doğrulaması gerekiyor, atlandı: {}. Bağlı hesabın Google'da yaş doğrulaması yapılmamış olabilir"
+msgstr "Age verification required, skipped: {}. Your linked account may not be age-verified on Google"
+
+msgid "Yaş doğrulaması gerekiyor, atlandı: {}. Ayarlar → Bağlantılar'dan YTM çerezini bağlarsan açılabilir"
+msgstr "Age verification required, skipped: {}. Link a YTM cookie in Settings → Connections to play it"
 
 msgid "akış ilerlemedi"
 msgstr "the stream stalled"
@@ -1485,6 +1511,18 @@ msgstr "Queue cleared ({} songs)"
 
 msgid "Karıştırma kapalı, özgün sıraya dönüldü"
 msgstr "Shuffle off, back to the original order"
+
+msgid "Bugün"
+msgstr "Today"
+
+msgid "Dün"
+msgstr "Yesterday"
+
+msgid "Bu ay"
+msgstr "This month"
+
+msgid "Daha eski"
+msgstr "Older"
 
 msgid "akış indirilemez"
 msgstr "the stream can't be downloaded"
@@ -1750,6 +1788,9 @@ msgstr "This version will be skipped; you can still install it from Settings"
 msgid "{} {} şarkı sözleri"
 msgstr "{} {} lyrics"
 
+msgid "YTM geçmişi çerezi sistem kasasında bulunamadı; Ayarlar'dan yeniden bağla"
+msgstr "The YTM history cookie wasn't found in the system keyring; connect it again in Settings"
+
 msgid "Kod panoya kopyalandı, tarayıcıda onayla"
 msgstr "Code copied to clipboard; approve in your browser"
 
@@ -1770,6 +1811,12 @@ msgstr "Code copied: {}"
 
 msgid "YouTube Music bağlantısı kesildi"
 msgstr "YouTube Music disconnected"
+
+msgid "Giriş penceresi kapatıldı"
+msgstr "Sign-in window closed"
+
+msgid "Giriş penceresi açılamadı: {}"
+msgstr "Couldn't open the sign-in window: {}"
 
 msgid "Panoda çerez yok"
 msgstr "No cookie in the clipboard"

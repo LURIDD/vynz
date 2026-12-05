@@ -5,7 +5,7 @@ import "fonts/InstrumentSerif-Regular.ttf";
 import "fonts/InstrumentSerif-Italic.ttf";
 
 import { Theme, Icons, Icon } from "theme.slint";
-import { Track, Shelf, ImportRow, PlaylistInfo, PlaylistCover, TasteGenre, LyricWord, LyricRow, LyricLine, LyricStyle, KaraokeWord, GapDots, Ambience, CoverBg, HaloGlow, Motion, ArtistStat, Status, Sources, SourceBadge, Fmt, Cover, EqBars, NavButton, IconButton, TipLayer, PillButton, ConfirmPill, Scrubber, TrackCard, TrackRow, ImportLine, Tile, MenuItem, CardUi, CardTile, MoodTile, PagerArrow, ArtistLink, Nav, EqSlider, DlItem } from "parts.slint";
+import { HistDay, Track, Shelf, ImportRow, PlaylistInfo, PlaylistCover, TasteGenre, LyricWord, LyricRow, LyricLine, LyricStyle, KaraokeWord, GapDots, Ambience, CoverBg, HaloGlow, Motion, ArtistStat, Status, Sources, SourceBadge, Fmt, Cover, EqBars, NavButton, IconButton, TipLayer, PillButton, ConfirmPill, Scrubber, TrackCard, TrackRow, ImportLine, Tile, MenuItem, CardUi, CardTile, MoodTile, PagerArrow, ArtistLink, Nav, EqSlider, DlItem } from "parts.slint";
 export { Nav }
 
 export struct YtLibPlaylist {
@@ -689,6 +689,11 @@ export component AppWindow inherits Window {
     callback yt-oauth-copy-code();
     callback yt-oauth-cancel();
     callback yt-oauth-disconnect();
+    // Geçmiş sayfası (Y12): açılırken Rust günlere göre doldurur
+    in property <[HistDay]> history-days;
+    in property <int> history-count;
+    callback history-open();
+    callback play-history(int);
     // İsteğe bağlı çerez oturumu: dinlemeler YouTube geçmişi yerine YTM geçmişine yazılsın.
     in-out property <bool> yt-cookie-on: false;
     in-out property <string> yt-cookie-account: "";
@@ -697,6 +702,9 @@ export component AppWindow inherits Window {
     in-out property <bool> yt-cookie-pick: false;
     callback yt-cookie-browser(string);
     callback yt-cookie-paste();
+    // Y15: Vynz içinde giriş penceresi (vynz-login yardımcısı varsa)
+    in property <bool> yt-login-available: false;
+    callback yt-cookie-login();
     callback yt-cookie-clear();
     callback yt-blend-algorithm();
     callback yt-fetch-playlists();
@@ -2312,8 +2320,38 @@ export component AppWindow inherits Window {
                     }
                 }
 
+                // ===== Geçmiş (Y12) =====
+                if view == "history": VerticalLayout {
+                    spacing: 20px;
+                    VerticalLayout {
+                        spacing: 4px;
+                        Text { text: @tr("Geçmiş"); font-family: Theme.display; font-size: 38px; font-weight: 800; letter-spacing: -1.4px; color: Theme.text-primary; }
+                        Text {
+                            text: history-count > 0 ? @tr("Son {n} dinleme" | "Son {n} dinleme" % history-count) : "";
+                            font-family: Theme.mono; font-size: 12.5px; color: Theme.text-secondary;
+                        }
+                    }
+                    if history-days.length == 0: Text {
+                        text: @tr("Henüz dinleme geçmişin yok. Dinlediğin şarkılar burada günlere göre görünür.");
+                        font-size: 13.5px; color: Theme.text-muted;
+                    }
+                    for d in history-days: VerticalLayout {
+                        spacing: 6px;
+                        Text { text: d.title; font-size: 13px; font-weight: 800; letter-spacing: 0.6px; color: Theme.accent; }
+                        VerticalLayout {
+                            spacing: 0px;
+                            for t[i] in d.tracks: TrackRow {
+                                track: t; index: d.start + i;
+                                playing: has-now && t.key == now.key; is-running: playing && !buffering;
+                                clicked => { root.play-history(d.start + i); }
+                                menu(x, y) => { menu-x = x; menu-y = y; menu-open = true; menu-pl-open = false; menu-kind = 9; root.menu-for(9, d.start + i, 0); }
+                            }
+                        }
+                    }
+                }
+
                 // ===== Henüz yapılmayan ekranlar =====
-                if view != "home" && view != "search" && view != "import" && view != "playlist" && view != "liked" && view != "downloads" && view != "lyrics" && view != "collection" && view != "browse" && view != "profile" && view != "library": Rectangle {
+                if view != "home" && view != "search" && view != "import" && view != "playlist" && view != "liked" && view != "downloads" && view != "lyrics" && view != "collection" && view != "browse" && view != "profile" && view != "library" && view != "history": Rectangle {
                     height: 420px;
                     VerticalLayout {
                         alignment: center; spacing: 8px;
@@ -3232,6 +3270,7 @@ export component AppWindow inherits Window {
 
             NavButton { icon: Icons.home; label: @tr("Ana Sayfa"); compact: compact; active: view == "home"; clicked => { root.go("home"); } }
             NavButton { icon: Icons.list-music; label: @tr("Kitaplık"); compact: compact; active: view == "library"; clicked => { root.go("library"); } }
+            NavButton { icon: Icons.history; label: @tr("Geçmiş"); compact: compact; active: view == "history"; clicked => { root.history-open(); root.go("history"); } }
 
             Rectangle { height: 10px; }
             Rectangle { height: 1px; background: Theme.border; }
@@ -4130,7 +4169,7 @@ export component AppWindow inherits Window {
                                     note: yt-cookie-on
                                         ? @tr("Bağlı: {} ({}). Dinlemeler YouTube Music geçmişine yazılır.", yt-cookie-account, yt-cookie-src)
                                         : yt-cookie-pick
-                                            ? @tr("Tarayıcında music.youtube.com'a giriş yapmış olman yeterli. Panodan yapıştırmak için: music.youtube.com'da geliştirici araçları > Ağ > bir isteğin Cookie başlığını kopyala. Windows'ta Chrome ve Edge çoğu zaman okunamıyor; Firefox ya da yapıştırma kullan.")
+                                            ? (yt-login-available ? @tr("En kolayı: Vynz içinde giriş yap (Google girişi ayrı pencerede açılır, oturum diske yazılmaz). ") : "") + @tr("Tarayıcında music.youtube.com'a giriş yapmış olman yeterli. Panodan yapıştırmak için: music.youtube.com'da geliştirici araçları > Ağ > bir isteğin Cookie başlığını kopyala. Windows'ta Chrome ve Edge çoğu zaman okunamıyor; Firefox ya da yapıştırma kullan.")
                                             : @tr("OAuth dinlemeleri yalnız YouTube geçmişine yazabiliyor. Tarayıcındaki YouTube Music oturumunu bağlarsan YTM geçmişine yazılır. Çerezler yalnız bu bilgisayarda kalır.");
                                     if yt-cookie-on: PillButton {
                                         pill-height: 30px; text: @tr("Kaldır");
@@ -4151,8 +4190,13 @@ export component AppWindow inherits Window {
                                         }
                                         HorizontalLayout {
                                             spacing: 6px; alignment: end;
-                                            PillButton {
+                                            if yt-login-available: PillButton {
                                                 pill-height: 30px; primary: true; enabled: !yt-cookie-busy;
+                                                text: @tr("Vynz içinde giriş yap");
+                                                clicked => { root.yt-cookie-login(); }
+                                            }
+                                            PillButton {
+                                                pill-height: 30px; primary: !yt-login-available; enabled: !yt-cookie-busy;
                                                 text: yt-cookie-busy ? @tr("Okunuyor…") : @tr("Panodan yapıştır");
                                                 clicked => { root.yt-cookie-paste(); }
                                             }

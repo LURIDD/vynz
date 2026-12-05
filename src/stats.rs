@@ -19,8 +19,20 @@ pub struct Stats {
     pub hours: [f32; 24],
 }
 
+/// Yerel saat farkı (sn). Windows'ta `date +%z` yok (önceden hep UTC sayılıyordu): saat dilimi API'si.
+#[cfg(target_os = "windows")]
+pub fn utc_offset() -> i64 {
+    use windows::Win32::System::Time::{GetTimeZoneInformation, TIME_ZONE_INFORMATION};
+    let mut tz = TIME_ZONE_INFORMATION::default();
+    // Dönüş 2 = yaz saati etkin. UTC = yerel + Bias (dakika).
+    let id = unsafe { GetTimeZoneInformation(&mut tz) };
+    let bias = tz.Bias + if id == 2 { tz.DaylightBias } else { tz.StandardBias };
+    -(bias as i64) * 60
+}
+
 /// Yerel saat farkı (sn): `date +%z` ile, ek bağımlılık olmadan.
-fn utc_offset() -> i64 {
+#[cfg(not(target_os = "windows"))]
+pub fn utc_offset() -> i64 {
     std::process::Command::new("date")
         .arg("+%z")
         .output()

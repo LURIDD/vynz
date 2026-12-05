@@ -28,6 +28,8 @@ ureq = "3.5.2"
 zip = { version = "2", default-features = false, features = ["deflate"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
+# İşletim sistemi kasası: Linux'ta Secret Service (GNOME Keyring / KWallet), saf Rust (zbus)
+keyring = { version = "3", features = ["async-secret-service", "async-io", "crypto-rust"] }
 async-channel = "2.5.0"
 async-io = "2.6.0"
 futures-lite = "2.6.1"
@@ -40,6 +42,7 @@ rfd = { version = "0.15", default-features = false, features = ["xdg-portal", "t
 rfd = "0.15"
 
 [target.'cfg(target_os = "windows")'.dependencies]
+keyring = { version = "3", features = ["windows-native"] }
 cpal = "0.15"
 souvlaki = "0.8"
 tray-icon = "0.19"
@@ -50,6 +53,7 @@ windows = { version = "0.58", features = [
     "Win32_System_LibraryLoader",
     "Win32_System_Registry",
     "Win32_System_Threading",
+    "Win32_System_Time",
     "Win32_UI_WindowsAndMessaging",
 ] }
 

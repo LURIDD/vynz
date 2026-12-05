@@ -243,7 +243,9 @@ pub fn install(u: &Update, cancel: &AtomicBool, progress: impl Fn(f32)) -> Resul
         let lower = name.to_string_lossy().to_ascii_lowercase();
         let is_exe = lower == "vynz" || lower == "vynz.exe";
         let is_lib = lower.ends_with(".dll") || lower.ends_with(".so");
-        if !is_exe && !is_lib {
+        // Y15 giriş penceresi yardımcısı Vynz'in yanında durur (main.rs login_helper).
+        let is_helper = lower == "vynz-login" || lower == "vynz-login.exe";
+        if !is_exe && !is_lib && !is_helper {
             continue; // LICENSE, README
         }
         let dest = if is_exe { target_dir.join(&exe_name) } else { target_dir.join(&name) };
