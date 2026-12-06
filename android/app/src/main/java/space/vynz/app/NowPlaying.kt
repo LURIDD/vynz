@@ -1,181 +1,304 @@
 package space.vynz.app
 
-import android.widget.Toast
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
 import androidx.media3.common.Player
-import coil3.compose.AsyncImage
 
-/** Tam ekran çalan parça: kapak, sarma, denetimler, karıştır/tekrar ve sıra. */
+/** Tam ekran çalan parça (Atmosfer tasarımı A): kapak, bilgi, sarma, denetimler ve alt çekmece. */
 @Composable
-fun NowPlaying(p: PlayerUi, onMenu: (MenuTarget) -> Unit, onClose: () -> Unit) {
-    val list = rememberLazyListState()
-    val context = LocalContext.current
+fun NowPlaying(p: PlayerUi, onMenu: (MenuTarget) -> Unit, onLyrics: () -> Unit, onQueue: () -> Unit, onClose: () -> Unit) {
+    val accent = LocalAccent.current
     val current = p.c.currentMediaItem?.toTrack()
-    Box(
-        Modifier
-            .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(VynzColors.Raised, VynzColors.Canvas, VynzColors.Canvas))),
-    ) {
-        LazyColumn(state = list, modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
-            item {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onClose) { Icon(painterResource(R.drawable.ic_chevron_down), contentDescription = "Kapat") }
-                    Text(
-                        "Şimdi çalıyor",
-                        Modifier.weight(1f),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    if (current != null) {
-                        // Masaüstündeki "çalandan radyo": çalan şarkı sürer, sıranın gerisi radyo olur.
-                        IconButton(onClick = {
-                            p.c.startRadio(current)
-                            Toast.makeText(context, "Radyo: ${current.title}", Toast.LENGTH_SHORT).show()
-                        }) {
-                            Icon(painterResource(R.drawable.ic_radio), contentDescription = "Bu şarkıdan radyo")
-                        }
-                        IconButton(onClick = { context.shareText(ShareLinks.track(current.id)) }) {
-                            Icon(painterResource(R.drawable.ic_share), contentDescription = "Paylaş")
-                        }
+    val context = LocalContext.current
+    Box(Modifier.fillMaxSize()) {
+        AmbientBackground(accent, strength = 1.35f)
+        Column(
+            Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(start = 24.dp, end = 24.dp, top = 6.dp, bottom = 14.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                CircleIcon(R.drawable.ic_chevron_down, "Kapat", Modifier.offset(x = (-6).dp), tint = VynzColors.Text, onClick = onClose)
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("ŞİMDİ ÇALIYOR", fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.12.em, color = VynzColors.TextMuted)
+                    val album = current?.album.orEmpty()
+                    if (album.isNotEmpty()) {
+                        Text(album, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
                     }
                 }
+                CircleIcon(R.drawable.ic_more, "Şarkı menüsü", Modifier.offset(x = 6.dp), tint = VynzColors.Text, enabled = current != null) {
+                    current?.let { onMenu(MenuTarget(it, null)) }
+                }
             }
-            item {
-                AsyncImage(
-                    model = p.meta.artworkUri,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
+            // Kapak kalan alana sığar: uzun ekranda tam genişlik, kısa ekranda küçülür.
+            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                val side = minOf(maxWidth, maxHeight - 16.dp)
+                val shape = RoundedCornerShape(24.dp)
+                Cover(
+                    p.meta.artworkUri,
+                    side,
                     modifier = Modifier
-                        .padding(horizontal = 28.dp, vertical = 16.dp)
-                        .fillMaxWidth()
-                        .aspectRatio(1f)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(VynzColors.Raised),
+                        .shadow(48.dp, shape, ambientColor = accent.color, spotColor = Color.Black)
+                        .border(1.dp, Color(0x1FFFFFFF), shape),
+                    shape = shape,
                 )
             }
-            item {
-                Row(Modifier.padding(start = 28.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(p.meta.titleText, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Text(p.meta.artistText, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(p.meta.titleText, fontFamily = VynzFonts.Display, fontSize = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.025).em, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(p.meta.artistText, fontSize = 14.sp, color = VynzColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
+                }
+                HeartButton(current, circle = true)
+                CircleIcon(R.drawable.ic_radio, "Bu şarkıdan radyo", size = 40.dp, iconSize = 19.dp, tint = VynzColors.Text, enabled = current != null) {
+                    current?.let {
+                        p.c.startRadio(it)
+                        android.widget.Toast.makeText(context, "Radyo: ${it.title}", android.widget.Toast.LENGTH_SHORT).show()
                     }
-                    HeartButton(p.c.currentMediaItem?.toTrack())
                 }
             }
-            item { Seek(p) }
-            item { Controls(p) }
-            item {
-                Text(
-                    "Sıradaki",
-                    Modifier.padding(start = 16.dp, top = 24.dp, bottom = 8.dp),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
-            items(p.upNext, key = { (i, it) -> "$i-${it.mediaId}" }) { (i, item) ->
-                val t = item.toTrack()
-                TrackRow(t, playing = i == p.c.currentMediaItemIndex, onLongClick = { onMenu(MenuTarget(t, i)) }) { p.c.seekTo(i, 0) }
-            }
+            Spacer(Modifier.height(14.dp))
+            Scrubber(p, trackHeight = 4.dp)
+            TimeRow(p)
+            Spacer(Modifier.height(6.dp))
+            Transport(p)
+            Spacer(Modifier.height(10.dp))
+            Drawer(p, onLyrics, onQueue)
         }
     }
 }
 
 @Composable
-private fun Seek(p: PlayerUi) {
-    val max = p.duration.coerceAtLeast(1f)
-    Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
-        Slider(
-            value = p.position.coerceIn(0f, max),
-            onValueChange = { p.dragging = true; p.position = it },
-            onValueChangeFinished = { p.c.seekTo((p.position * 1000).toLong()); p.dragging = false },
-            valueRange = 0f..max,
-            enabled = p.duration > 0,
-            colors = SliderDefaults.colors(thumbColor = VynzColors.Text, activeTrackColor = VynzColors.Text, inactiveTrackColor = VynzColors.Border),
-        )
-        Row(Modifier.padding(horizontal = 4.dp)) {
-            Text(clock(p.position), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.weight(1f))
-            Text(clock(p.duration), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+fun TimeRow(p: PlayerUi) {
+    Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+        Text(clock(p.position), fontFamily = VynzFonts.Mono, fontSize = 12.sp, color = VynzColors.TextMuted)
+        Spacer(Modifier.weight(1f))
+        Text(clock(p.duration), fontFamily = VynzFonts.Mono, fontSize = 12.sp, color = VynzColors.TextMuted)
+    }
+}
+
+/** Sarma çubuğu: vurgu dolgusu, beyaz tutamak; dokunarak ya da sürükleyerek sarılır. */
+@Composable
+fun Scrubber(p: PlayerUi, modifier: Modifier = Modifier, trackHeight: Dp = 4.dp) {
+    val accent = LocalAccent.current.color
+    var width by remember { mutableFloatStateOf(1f) }
+    val dur = p.duration
+    val frac = if (dur > 0) (p.position / dur).coerceIn(0f, 1f) else 0f
+    fun seekTo(x: Float) {
+        if (dur <= 0) return
+        p.position = (x / width).coerceIn(0f, 1f) * dur
+    }
+    val thumb = 12.dp
+    Box(
+        modifier
+            .fillMaxWidth()
+            .height(28.dp)
+            .onSizeChanged { width = it.width.toFloat().coerceAtLeast(1f) }
+            .semantics {
+                contentDescription = "Şarkı konumu"
+                progressBarRangeInfo = ProgressBarRangeInfo(p.position, 0f..dur.coerceAtLeast(1f))
+                setProgress { v -> p.c.seekTo((v * 1000).toLong()); true }
+            }
+            .pointerInput(dur) {
+                detectTapGestures { o ->
+                    seekTo(o.x)
+                    p.c.seekTo((p.position * 1000).toLong())
+                }
+            }
+            .pointerInput(dur) {
+                detectHorizontalDragGestures(
+                    onDragStart = { o -> p.dragging = true; seekTo(o.x) },
+                    onDragEnd = { p.c.seekTo((p.position * 1000).toLong()); p.dragging = false },
+                    onDragCancel = { p.dragging = false },
+                ) { change, _ -> seekTo(change.position.x) }
+            },
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Box(Modifier.fillMaxWidth().height(trackHeight).clip(CircleShape).background(Color(0x24FFFFFF))) {
+            Box(Modifier.fillMaxHeight().fillMaxWidth(frac).background(accent))
+        }
+        val px = with(LocalDensity.current) { (width * frac).toDp() }
+        Box(
+            Modifier
+                .offset(x = px - thumb / 2)
+                .size(thumb + 6.dp)
+                .offset(x = (-3).dp)
+                .clip(CircleShape)
+                .background(accent.copy(alpha = 0.32f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(Modifier.size(thumb).clip(CircleShape).background(VynzColors.Text))
         }
     }
 }
 
 @Composable
-private fun Controls(p: PlayerUi) {
+private fun Transport(p: PlayerUi) {
+    val accent = LocalAccent.current.color
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+        IconTap(
+            R.drawable.ic_shuffle,
+            if (p.shuffle) "Karıştırmayı kapat" else "Karıştır",
+            tint = if (p.shuffle) accent else VynzColors.TextSecondary,
+        ) { p.c.shuffleModeEnabled = !p.shuffle }
+        IconTap(R.drawable.ic_skip_previous, "Önceki", size = 28.dp) { p.c.seekToPrevious() }
+        Box(
+            Modifier
+                .size(66.dp)
+                .shadow(16.dp, CircleShape, spotColor = Color.Black)
+                .clip(CircleShape)
+                .background(VynzColors.Text)
+                .clickable(role = Role.Button) { p.toggle() },
+            contentAlignment = Alignment.Center,
+        ) {
+            PlayPauseIcon(p, 28.dp, tint = VynzColors.OnPrimary)
+        }
+        IconTap(R.drawable.ic_skip_next, "Sonraki", size = 28.dp, enabled = p.c.hasNextMediaItem()) { p.c.seekToNext() }
+        IconTap(
+            if (p.repeat == Player.REPEAT_MODE_ONE) R.drawable.ic_repeat_one else R.drawable.ic_repeat,
+            when (p.repeat) {
+                Player.REPEAT_MODE_OFF -> "Tekrarla"
+                Player.REPEAT_MODE_ALL -> "Tek parçayı tekrarla"
+                else -> "Tekrarı kapat"
+            },
+            tint = if (p.repeat != Player.REPEAT_MODE_OFF) accent else VynzColors.TextSecondary,
+        ) { p.cycleRepeat() }
+    }
+}
+
+@Composable
+fun IconTap(icon: Int, description: String, size: Dp = 22.dp, tint: Color = VynzColors.Text, enabled: Boolean = true, onClick: () -> Unit) {
+    Box(
+        Modifier.size(48.dp).clip(CircleShape).clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(painterResource(icon), contentDescription = description, tint = if (enabled) tint else tint.copy(alpha = 0.35f), modifier = Modifier.size(size))
+    }
+}
+
+/** Alt cam çekmece: sıradaki parça, Sözler ve Sıra düğmeleri. */
+@Composable
+private fun Drawer(p: PlayerUi, onLyrics: () -> Unit, onQueue: () -> Unit) {
+    val accent = LocalAccent.current.color
+    val shape = RoundedCornerShape(22.dp)
+    val next = p.upNext.getOrNull(1)?.second?.toTrack()
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(Color(0xD113151C))
+            .border(1.dp, Color(0x1AFFFFFF), shape)
+            .padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(Modifier.align(Alignment.CenterHorizontally).width(36.dp).height(3.5.dp).clip(CircleShape).background(Color(0x38FFFFFF)))
+        if (next != null) {
+            Row(Modifier.clip(RoundedCornerShape(10.dp)).clickable(onClickLabel = "Sırayı aç", onClick = onQueue).padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                Cover(next.thumb, 34.dp, modifier = Modifier.border(1.dp, Color(0x1AFFFFFF), RoundedCornerShape(8.dp)), shape = RoundedCornerShape(8.dp))
+                Spacer(Modifier.width(10.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Sıradaki", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = VynzColors.TextMuted)
+                    Text(
+                        listOf(next.title, next.artist).filter { it.isNotEmpty() }.joinToString(" · "),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            DrawerButton(R.drawable.ic_lyrics, "Sözler", "Şarkı sözlerini aç", Modifier.weight(1f), accent, onLyrics)
+            DrawerButton(R.drawable.ic_queue, "Sıra", "Çalma sırasını aç", Modifier.weight(1f), null, onQueue)
+        }
+    }
+}
+
+@Composable
+private fun DrawerButton(icon: Int, label: String, description: String, modifier: Modifier, accent: Color?, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(13.dp)
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.SpaceEvenly,
+        modifier
+            .height(44.dp)
+            .clip(shape)
+            .background(accent?.copy(alpha = 0.18f) ?: Color(0x0FFFFFFF))
+            .border(1.dp, accent?.copy(alpha = 0.36f) ?: Color(0x17FFFFFF), shape)
+            .clickable(role = Role.Button, onClickLabel = description, onClick = onClick),
+        horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(onClick = { p.c.shuffleModeEnabled = !p.shuffle }) {
-            Icon(
-                painterResource(R.drawable.ic_shuffle),
-                contentDescription = if (p.shuffle) "Karıştırmayı kapat" else "Karıştır",
-                tint = if (p.shuffle) VynzColors.Live else MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        IconButton(onClick = { p.c.seekToPrevious() }, modifier = Modifier.size(56.dp)) {
-            Icon(painterResource(R.drawable.ic_skip_previous), contentDescription = "Önceki", modifier = Modifier.size(32.dp))
-        }
-        FilledIconButton(
-            onClick = { p.toggle() },
-            modifier = Modifier.size(72.dp),
-            shape = CircleShape,
-            colors = IconButtonDefaults.filledIconButtonColors(containerColor = VynzColors.Text, contentColor = VynzColors.Canvas),
-        ) {
-            PlayPauseIcon(p, 34.dp, tint = VynzColors.Canvas)
-        }
-        IconButton(onClick = { p.c.seekToNext() }, modifier = Modifier.size(56.dp)) {
-            Icon(painterResource(R.drawable.ic_skip_next), contentDescription = "Sonraki", modifier = Modifier.size(32.dp))
-        }
-        IconButton(onClick = { p.cycleRepeat() }) {
-            Icon(
-                painterResource(if (p.repeat == Player.REPEAT_MODE_ONE) R.drawable.ic_repeat_one else R.drawable.ic_repeat),
-                contentDescription = when (p.repeat) {
-                    Player.REPEAT_MODE_OFF -> "Tekrarla"
-                    Player.REPEAT_MODE_ALL -> "Tek parçayı tekrarla"
-                    else -> "Tekrarı kapat"
-                },
-                tint = if (p.repeat != Player.REPEAT_MODE_OFF) VynzColors.Live else MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+        val c = if (accent != null) VynzColors.Text else VynzColors.TextSecondary
+        Icon(painterResource(icon), contentDescription = null, tint = c, modifier = Modifier.size(16.dp))
+        Spacer(Modifier.width(7.dp))
+        Text(label, fontFamily = VynzFonts.Display, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = c)
+    }
+}
+
+/** Çalma sırası çekmecesi: çalma sırasıyla; dokununca o parçaya geçer, uzun basınca menü. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun QueueSheet(p: PlayerUi, onMenu: (MenuTarget) -> Unit, onDismiss: () -> Unit) {
+    val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state, containerColor = VynzColors.Floating) {
+        Text("Sıra", style = androidx.compose.material3.MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 18.dp, bottom = 8.dp))
+        LazyColumn(Modifier.fillMaxWidth().navigationBarsPadding()) {
+            items(p.upNext, key = { (i, it) -> "$i-${it.mediaId}" }) { (i, item) ->
+                val t = item.toTrack()
+                TrackRow(t, playing = i == p.c.currentMediaItemIndex, active = p.playing, onLongClick = { onMenu(MenuTarget(t, i)) }) { p.c.seekTo(i, 0) }
+            }
         }
     }
-    Spacer(Modifier.height(8.dp))
 }

@@ -1,53 +1,65 @@
 package space.vynz.app
 
 import android.Manifest
+import android.app.Activity
 import android.content.ComponentName
+import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.graphics.Color as AndroidColor
 import android.os.Build
 import android.os.Bundle
 import android.view.inputmethod.InputMethodManager
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.isImeVisible
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsTopHeight
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
@@ -65,6 +77,7 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
         )
         Library.init(this)
+        UiPrefs.init(this)
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {
@@ -93,6 +106,18 @@ enum class Tab(val label: String, val icon: Int) {
     Library("Kitaplık", R.drawable.ic_library),
 }
 
+/**
+ * Ekran yönü: uygulama dikey; sözler açıkken telefonun yönünü izler (döndürme kilidi açıksa
+ * kilide uyar). Döndür düğmesi kilitten bağımsız olarak istenen yöne zorlar.
+ */
+private fun Activity.orient(lyrics: Boolean, forced: Int?) {
+    requestedOrientation = when {
+        !lyrics -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        forced != null -> forced
+        else -> ActivityInfo.SCREEN_ORIENTATION_FULL_USER
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun App(controller: MediaController?) {
@@ -101,10 +126,12 @@ fun App(controller: MediaController?) {
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
     val view = LocalView.current
+    val density = LocalDensity.current
 
     val home = remember { HomeModel(ytm, scope) }
     val search = remember { SearchModel(ytm, scope) }
     val pages = remember { PageCache(ytm, scope) }
+    val lyrics = remember { LyricsModel(scope) }
     val roots: Map<Tab, LazyListState> = mapOf(
         Tab.Home to rememberLazyListState(),
         Tab.Search to rememberLazyListState(),
@@ -114,14 +141,31 @@ fun App(controller: MediaController?) {
     val stacks = remember { mutableStateMapOf<Tab, List<Card>>() }
     var tab by remember { mutableStateOf(Tab.Home) }
     var playerOpen by remember { mutableStateOf(false) }
+    var lyricsOpen by remember { mutableStateOf(false) }
+    var queueOpen by remember { mutableStateOf(false) }
+    var forced by remember { mutableStateOf<Int?>(null) }
+    var dockHeight by remember { mutableIntStateOf(0) }
     val holder = rememberSaveableStateHolder()
     val player = controller?.let { rememberPlayerUi(it) }
+    val accent = rememberAccent(player?.meta?.artworkUri?.toString())
+    val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+
+    val activity = context as? Activity
+    DisposableEffect(lyricsOpen, forced) {
+        activity?.orient(lyricsOpen, forced)
+        onDispose { }
+    }
 
     // LocalSoftwareKeyboardController.hide() + clearFocus ile klavye açık kalıyordu (HyperOS ve
     // emülatörde görüldü); doğrudan InputMethodManager ile kapatılır.
     fun hideKeyboard() {
         focus.clearFocus(force = true)
         context.getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(view.windowToken, 0)
+    }
+
+    fun closeLyrics() {
+        lyricsOpen = false
+        forced = null
     }
 
     val stack = stacks[tab].orEmpty()
@@ -131,84 +175,129 @@ fun App(controller: MediaController?) {
         playOne = { t -> controller?.playWithRadio(t) },
         menu = { t, qi -> menu = MenuTarget(t, qi) },
         open = { card -> stacks[tab] = stacks[tab].orEmpty() + card },
+        playCard = { card ->
+            pages.withPage(card, onError = { Toast.makeText(context, "Yüklenemedi: $it", Toast.LENGTH_SHORT).show() }) { page ->
+                controller?.playTracks(page.tracks, 0, false)
+            }
+        },
         currentId = { player?.mediaId },
+        openLibrary = {
+            stacks[Tab.Library] = emptyList()
+            tab = Tab.Library
+        },
     )
 
-    BackHandler(enabled = playerOpen || stack.isNotEmpty() || tab != Tab.Home) {
+    BackHandler(enabled = lyricsOpen || playerOpen || stack.isNotEmpty() || tab != Tab.Home) {
         when {
+            lyricsOpen -> closeLyrics()
             playerOpen -> playerOpen = false
             stack.isNotEmpty() -> stacks[tab] = stack.dropLast(1)
             else -> tab = Tab.Home
         }
     }
 
-    Box(Modifier.fillMaxSize()) {
-        Scaffold(
-            modifier = Modifier.imePadding(),
-            contentWindowInsets = WindowInsets(0),
-            bottomBar = {
-                Column {
-                    if (player != null) MiniPlayer(player) { hideKeyboard(); playerOpen = true }
-                    // Klavye açıkken gezinme çubuğu gizlenir; mini oynatıcı klavyenin üstünde kalır.
-                    if (!WindowInsets.isImeVisible) {
-                        NavigationBar(containerColor = VynzColors.Drawer) {
-                            Tab.entries.forEach { t ->
-                                NavigationBarItem(
-                                    selected = t == tab,
-                                    onClick = {
-                                        if (t == tab) {
-                                            // Seçili sekmeye yeniden dokunmak köke döner, kökteyse başa kayar.
-                                            if (stacks[t].isNullOrEmpty()) scope.launch { roots.getValue(t).animateScrollToItem(0) }
-                                            stacks[t] = emptyList()
-                                        }
-                                        tab = t
-                                    },
-                                    icon = { Icon(painterResource(t.icon), contentDescription = null, modifier = Modifier.size(22.dp)) },
-                                    label = { Text(t.label) },
-                                    colors = NavigationBarItemDefaults.colors(indicatorColor = VynzColors.LiveBg),
-                                )
-                            }
+    CompositionLocalProvider(LocalAccent provides accent) {
+        Box(Modifier.fillMaxSize()) {
+            AmbientBackground(accent)
+            val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+            val bottom = with(density) { dockHeight.toDp() }
+            val pad = PaddingValues(top = status, bottom = bottom + 8.dp)
+            Box(Modifier.fillMaxSize().imePadding()) {
+                val top = stack.lastOrNull()
+                val key = if (top == null) tab.name else "${tab.name}/${stack.size}/${top.kind}:${top.key}"
+                holder.SaveableStateProvider(key) {
+                    if (top != null) {
+                        DetailScreen(top, pages, rememberLazyListState(), actions, pad) { stacks[tab] = stack.dropLast(1) }
+                    } else {
+                        when (tab) {
+                            Tab.Home -> HomeScreen(home, roots.getValue(Tab.Home), actions, pad)
+                            Tab.Search -> SearchScreen(search, roots.getValue(Tab.Search), actions, pad, ::hideKeyboard)
+                            Tab.Library -> LibraryScreen(roots.getValue(Tab.Library), actions, pad)
                         }
                     }
                 }
-            },
-        ) { pad ->
-            val top = stack.lastOrNull()
-            val key = if (top == null) tab.name else "${tab.name}/${stack.size}/${top.kind}:${top.key}"
-            holder.SaveableStateProvider(key) {
-                if (top != null) {
-                    DetailScreen(top, pages, rememberLazyListState(), actions, pad) { stacks[tab] = stack.dropLast(1) }
-                } else {
-                    when (tab) {
-                        Tab.Home -> HomeScreen(home, roots.getValue(Tab.Home), actions, pad)
-                        Tab.Search -> SearchScreen(search, roots.getValue(Tab.Search), actions, pad, ::hideKeyboard)
-                        Tab.Library -> LibraryScreen(roots.getValue(Tab.Library), actions, pad)
+                // Kaydırılan içerik durum çubuğunun altında okunaksız kalmasın.
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .windowInsetsTopHeight(WindowInsets.statusBars)
+                        .background(Brush.verticalGradient(listOf(VynzColors.Canvas.copy(alpha = 0.9f), VynzColors.Canvas.copy(alpha = 0.6f)))),
+                )
+                // Yüzen alt bölme: mini oynatıcı ve gezinme hapı. Klavye açıkken gezinme gizlenir.
+                Column(
+                    Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .background(Brush.verticalGradient(listOf(Color.Transparent, VynzColors.Canvas.copy(alpha = 0.75f))))
+                        .navigationBarsPadding()
+                        .padding(start = 12.dp, end = 12.dp, top = 16.dp, bottom = 10.dp)
+                        .onSizeChanged { dockHeight = it.height },
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (player != null) MiniPlayer(player) { hideKeyboard(); playerOpen = true }
+                    if (!WindowInsets.isImeVisible) {
+                        NavPill(tab) { t ->
+                            if (t == tab) {
+                                // Seçili sekmeye yeniden dokunmak köke döner, kökteyse başa kayar.
+                                if (stacks[t].isNullOrEmpty()) scope.launch { roots.getValue(t).animateScrollToItem(0) }
+                                stacks[t] = emptyList()
+                            }
+                            tab = t
+                        }
                     }
                 }
             }
-        }
-        // Kaydırılan içerik durum çubuğunun altında okunaksız kalmasın.
-        Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(VynzColors.Canvas.copy(alpha = 0.92f)))
-        AnimatedVisibility(
-            visible = playerOpen && player != null,
-            enter = slideInVertically { it },
-            exit = slideOutVertically { it },
-        ) {
-            player?.let { NowPlaying(it, onMenu = { m -> menu = m }) { playerOpen = false } }
-        }
-        menu?.let { m ->
-            TrackMenu(
-                m,
-                controller,
-                onSearchArtist = { name ->
-                    // Masaüstündeki "Sanatçıyı ara": arama sekmesinde sanatçı adıyla ara.
-                    playerOpen = false
-                    stacks[Tab.Search] = emptyList()
-                    tab = Tab.Search
-                    search.query = name
-                    search.search()
-                },
-            ) { menu = null }
+            AnimatedVisibility(
+                visible = playerOpen && player != null,
+                enter = slideInVertically { it },
+                exit = slideOutVertically { it },
+            ) {
+                player?.let {
+                    NowPlaying(
+                        it,
+                        onMenu = { m -> menu = m },
+                        onLyrics = { lyricsOpen = true },
+                        onQueue = { queueOpen = true },
+                    ) { playerOpen = false }
+                }
+            }
+            AnimatedVisibility(
+                visible = lyricsOpen && player != null,
+                enter = fadeIn() + slideInVertically { it / 6 },
+                exit = fadeOut() + slideOutVertically { it / 6 },
+            ) {
+                player?.let {
+                    LyricsScreen(
+                        it,
+                        lyrics,
+                        landscape,
+                        onRotate = {
+                            forced = if (landscape) ActivityInfo.SCREEN_ORIENTATION_PORTRAIT else ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                        },
+                        onQueue = { queueOpen = true },
+                    ) { closeLyrics() }
+                }
+            }
+            if (queueOpen && player != null) {
+                QueueSheet(player, onMenu = { m -> menu = m }) { queueOpen = false }
+            }
+            menu?.let { m ->
+                TrackMenu(
+                    m,
+                    controller,
+                    onSearchArtist = { name ->
+                        // Masaüstündeki "Sanatçıyı ara": arama sekmesinde sanatçı adıyla ara.
+                        closeLyrics()
+                        playerOpen = false
+                        queueOpen = false
+                        stacks[Tab.Search] = emptyList()
+                        tab = Tab.Search
+                        search.query = name
+                        search.search()
+                    },
+                ) { menu = null }
+            }
         }
     }
 }
+

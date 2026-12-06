@@ -204,3 +204,55 @@ impl Ytm {
         self.inner.radio(&video_id).map(|v| v.into_iter().map(Track::from).collect()).map_err(fail)
     }
 }
+
+/// Zamanlı söz satırı (saniye).
+#[derive(uniffi::Record)]
+pub struct LyricLine {
+    pub t: f32,
+    pub end: f32,
+    pub text: String,
+}
+
+#[derive(uniffi::Record)]
+pub struct Lyrics {
+    /// Satırlar zamanlı mı; değilse `t` ve `end` 0.
+    pub synced: bool,
+    /// Kaynağın adı ("LRCLIB").
+    pub source: String,
+    pub lines: Vec<LyricLine>,
+}
+
+/// Şarkının sözleri (LRCLIB; zamanlı olan, sonra süresi en yakın). `agent`: uygulamanın kimliği.
+#[uniffi::export]
+pub fn lyrics(track: Track, agent: String) -> Result<Lyrics, VynzError> {
+    let t = TrackInfo {
+        source: vynz_core::model::Source::Ytm,
+        id: track.id,
+        title: track.title,
+        artist: track.artist,
+        album: track.album,
+        duration: track.duration,
+        thumb: track.thumb,
+        url: None,
+    };
+    let (l, _) = vynz_core::lyrics::lrclib(&t, &agent).map_err(fail)?;
+    Ok(Lyrics {
+        synced: l.synced,
+        source: l.source,
+        lines: l.lines.into_iter().map(|x| LyricLine { t: x.t, end: x.end, text: x.text }).collect(),
+    })
+}
+
+#[derive(uniffi::Record)]
+pub struct Translation {
+    /// Algılanan kaynak dil.
+    pub lang: String,
+    /// Satır satır çeviri; şarkı zaten hedef dildeyse boş.
+    pub lines: Vec<String>,
+}
+
+/// Satırları `target` diline çevir.
+#[uniffi::export]
+pub fn translate(lines: Vec<String>, target: String) -> Result<Translation, VynzError> {
+    vynz_core::lyrics::translate(&lines, &target).map(|(lang, lines)| Translation { lang, lines }).map_err(fail)
+}
