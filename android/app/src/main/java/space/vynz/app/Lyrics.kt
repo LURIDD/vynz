@@ -190,10 +190,18 @@ fun LyricsScreen(p: PlayerUi, model: LyricsModel, landscape: Boolean, onRotate: 
         }
     }
     val note = id?.let(model::translationNote)
+    // Çeviri açıldığında sonuç henüz yoksa not, çeviri isteği bitince gösterilir.
+    var asked by remember { mutableStateOf(false) }
+    LaunchedEffect(note, asked) {
+        if (asked && note != null) {
+            Toast.makeText(context, note, Toast.LENGTH_SHORT).show()
+            asked = false
+        }
+    }
     val onTranslate = {
         val on = !UiPrefs.translate
         UiPrefs.toggleTranslate(on)
-        if (on && note != null) Toast.makeText(context, note, Toast.LENGTH_SHORT).show()
+        asked = on
     }
     Box(Modifier.fillMaxSize()) {
         AmbientBackground(accent, strength = 1.25f)
