@@ -2,6 +2,7 @@
 //! doğrudan, Android (Kotlin) `android/ffi` üzerinden UniFFI ile kullanır.
 
 pub mod innertube;
+pub mod lyrics;
 pub mod model;
 pub mod source;
 pub mod ytfast;
