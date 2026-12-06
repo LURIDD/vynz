@@ -813,31 +813,16 @@ def _cookie_scrobble(video_id, external=None):
 
 
 def yt_scrobble(video_id, cookie=None):
-    import random
-    import string
-    import urllib.parse
-    import urllib.request
-
+    # Dinleme yalnız çerez oturumuyla YouTube Music geçmişine yazılır. Çerez yoksa ya da
+    # yazılamazsa hiçbir şey yapılmaz: TV (OAuth) yolu YouTube video geçmişine düştüğü için kaldırıldı.
     if not video_id:
         return {"ok": False}
-    # Çerez oturumu varsa dinleme YTM geçmişine gider; olmazsa TV yoluna (YouTube geçmişi) düşülür.
     try:
         ok = _cookie_scrobble(video_id, cookie)
-        if ok:
-            return {"ok": True, "via": "ytm"}
     except Exception as e:  # noqa: BLE001
         print(f"çerezle dinleme bildirilemedi: {e}", file=sys.stderr, flush=True)
-    if not _oauth_present():
-        return {"ok": False}
-    p = _tv("player", {"videoId": video_id})
-    base = (((p or {}).get("playbackTracking") or {}).get("videostatsPlaybackUrl") or {}).get("baseUrl")
-    if not base:
-        return {"ok": False}
-    cpn = "".join(random.choice(string.ascii_letters + string.digits + "-_") for _ in range(16))
-    url = base + "&" + urllib.parse.urlencode({"ver": 2, "c": TV_CLIENT["clientName"], "cver": TV_CLIENT["clientVersion"], "cpn": cpn})
-    req = urllib.request.Request(url, headers={"Authorization": "Bearer " + _tv_token()})
-    with urllib.request.urlopen(req, timeout=15) as r:
-        return {"ok": 200 <= r.status < 300}
+        ok = False
+    return {"ok": bool(ok), "via": "ytm"} if ok else {"ok": False}
 
 
 def yt_rate(video_id, rating, cookie=None):

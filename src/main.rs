@@ -1128,6 +1128,7 @@ fn login_helper() -> Option<std::path::PathBuf> {
 fn run_login_helper(bin: &std::path::Path) -> Result<Option<String>, String> {
     use std::io::BufRead;
     let mut cmd = std::process::Command::new(bin);
+    cmd.arg("--title").arg(tr!("Vynz · YouTube Music girişi"));
     cmd.stdin(std::process::Stdio::null()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::null());
     let mut child = cmd.spawn().map_err(|e| e.to_string())?;
     let mut line = String::new();
@@ -1226,7 +1227,7 @@ fn yt_cookie_set(ui: &AppWindow, req: serde_json::Value) {
 }
 
 fn yt_scrobble_if_enabled(st: &State, t: &TrackInfo, played: f32) {
-    if t.source == Source::Ytm && !t.id.is_empty() && played >= 30.0 && st.settings.yt_sync_back && (yt_oauth_ready() || yt_cookie_ready()) {
+    if t.source == Source::Ytm && !t.id.is_empty() && played >= 30.0 && st.settings.yt_sync_back && yt_cookie_ready() {
         st.resolver.request(
             serde_json::json!({"op": "yt_scrobble", "id": t.id, "cookie": vault_cookie()}),
             Prio::Maybe,

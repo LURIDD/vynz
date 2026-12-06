@@ -1431,6 +1431,9 @@ msgstr "Vynz sign-in"
 msgid "yapıştırılan çerez"
 msgstr "pasted cookie"
 
+msgid "Vynz · YouTube Music girişi"
+msgstr "Vynz · YouTube Music sign-in"
+
 msgid "YTM geçmişi bağlandı: {}. Sistem kasası kullanılamadı; çerez yalnız Vynz kapanana kadar tutulur"
 msgstr "YTM history connected: {}. The system keyring isn't available; the cookie is kept only until Vynz closes"
 

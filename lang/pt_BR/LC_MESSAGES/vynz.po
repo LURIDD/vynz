@@ -1431,6 +1431,9 @@ msgstr "login do Vynz"
 msgid "yapıştırılan çerez"
 msgstr "cookie colado"
 
+msgid "Vynz · YouTube Music girişi"
+msgstr "Vynz · Login do YouTube Music"
+
 msgid "YTM geçmişi bağlandı: {}. Sistem kasası kullanılamadı; çerez yalnız Vynz kapanana kadar tutulur"
 msgstr "Histórico do YTM conectado: {}. O cofre do sistema não está disponível; o cookie fica guardado só até o Vynz fechar"
 

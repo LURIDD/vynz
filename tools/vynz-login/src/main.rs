@@ -51,10 +51,12 @@ fn main() {
     let args: Vec<String> = std::env::args().collect();
     let out_path = args.iter().position(|a| a == "--out").and_then(|i| args.get(i + 1)).cloned();
     let user_agent = std::env::var("VYNZ_LOGIN_UA").ok();
+    let title = args.iter().position(|a| a == "--title").and_then(|i| args.get(i + 1)).cloned()
+        .unwrap_or_else(|| "Vynz · YouTube Music".to_string());
 
     let event_loop = EventLoop::new();
     let window = match WindowBuilder::new()
-        .with_title("Vynz · YouTube Music girişi")
+        .with_title(&title)
         .with_inner_size(LogicalSize::new(520.0, 760.0))
         .build(&event_loop)
     {
