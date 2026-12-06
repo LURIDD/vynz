@@ -7,6 +7,7 @@ license = "MIT"
 repository = "https://github.com/LURIDD/vynz"
 
 [dependencies]
+vynz-core = { path = "core" }
 arboard = { version = "3.7", default-features = false, features = ["wayland-data-control"] }
 ctrlc = { version = "3.5.2", features = ["termination"] }
 dirs = "6"
@@ -66,3 +67,10 @@ winresource = "0.1"
 [profile.release]
 lto = "thin"
 strip = true
+
+[workspace]
+# Masaüstü uygulaması (kök paket), ortak çekirdek ve Android için UniFFI katmanı.
+# `cargo build` kökte yalnız masaüstünü derler (default-members kök pakettir).
+members = [".", "core", "android/ffi"]
+# Giriş yardımcısı kendi Cargo.lock'u ile ayrı derlenir.
+exclude = ["tools/vynz-login"]

@@ -1,0 +1,13 @@
+[package]
+name = "vynz-core"
+version = "0.1.0"
+edition = "2024"
+description = "Vynz ortak çekirdeği: veri modeli ve YouTube Music istemcisi (masaüstü ve Android)"
+license = "MIT"
+publish = false
+
+[dependencies]
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+# Masaüstüyle aynı sürüm: 3.5.x rustls + ring kullanır (3.6 aws-lc-rs'e geçti, NDK'da cmake ister).
+ureq = "3.5.2"

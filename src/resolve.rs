@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 
 const HELPER: &str = include_str!("resolver.py");
 /// Boşta bu kadar kalınca yardımcı kapanır (ilk tıklama sıcak kalsın diye uzun).
@@ -19,13 +19,7 @@ const IDLE_SECS: u64 = 900;
 /// Adresin bitmesine bu kadar kala yeniden çöz.
 const EXPIRY_MARGIN: u64 = 120;
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct Resolved {
-    pub stream: String,
-    pub expire: u64,
-    #[serde(default)]
-    pub ext: Option<String>,
-}
+pub use vynz_core::ytfast::Resolved;
 
 pub type Done = Box<dyn FnOnce(Result<Resolved, String>) + Send>;
 
@@ -558,7 +552,7 @@ fn read_loop(inner: Arc<Mutex<Inner>>, stdout: std::process::ChildStdout, genera
         let Some(key) = g.rids.remove(&rid) else { continue };
         let result = match (rep.ok, rep.stream) {
             (true, Some(stream)) => {
-                let r = Resolved { stream, expire: rep.expire.unwrap_or(now() + 3600), ext: rep.ext };
+                let r = Resolved { stream, expire: rep.expire.unwrap_or(now() + 3600), ext: rep.ext, content_length: None };
                 g.cache.insert(key.clone(), r.clone());
                 g.dirty = true;
                 Ok(r)
