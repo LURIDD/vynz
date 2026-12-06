@@ -855,8 +855,8 @@ msgstr "Mais fácil: entre dentro do Vynz (o login do Google abre em uma janela 
 msgid "Tarayıcında music.youtube.com'a giriş yapmış olman yeterli. Panodan yapıştırmak için: music.youtube.com'da geliştirici araçları > Ağ > bir isteğin Cookie başlığını kopyala. Windows'ta Chrome ve Edge çoğu zaman okunamıyor; Firefox ya da yapıştırma kullan."
 msgstr "Basta estar conectado ao music.youtube.com no navegador. Para colar: no music.youtube.com abra as ferramentas de desenvolvedor > Rede > copie o cabeçalho Cookie de uma requisição. No Windows, Chrome e Edge muitas vezes não podem ser lidos; use o Firefox ou cole."
 
-msgid "OAuth dinlemeleri yalnız YouTube geçmişine yazabiliyor. Tarayıcındaki YouTube Music oturumunu bağlarsan YTM geçmişine yazılır. Çerezler yalnız bu bilgisayarda kalır."
-msgstr "O OAuth só consegue registrar reproduções no histórico do YouTube. Conecte a sessão do YouTube Music do seu navegador para registrá-las no histórico do YTM. Os cookies ficam neste computador."
+msgid "Dinlemeler yalnız bu çerez bağlıyken YouTube Music geçmişine yazılır. Tarayıcındaki YouTube Music oturumunu bağla; çerezler yalnız bu bilgisayarda kalır."
+msgstr "As reproduções só são gravadas no histórico do YouTube Music enquanto este cookie estiver vinculado. Conecte a sessão do YouTube Music do seu navegador; os cookies ficam só neste computador."
 
 msgid "Bağla"
 msgstr "Conectar"

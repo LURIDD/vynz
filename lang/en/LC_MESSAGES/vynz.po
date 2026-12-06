@@ -855,8 +855,8 @@ msgstr "Easiest: sign in inside Vynz (Google sign-in opens in a separate window;
 msgid "Tarayıcında music.youtube.com'a giriş yapmış olman yeterli. Panodan yapıştırmak için: music.youtube.com'da geliştirici araçları > Ağ > bir isteğin Cookie başlığını kopyala. Windows'ta Chrome ve Edge çoğu zaman okunamıyor; Firefox ya da yapıştırma kullan."
 msgstr "You only need to be signed in to music.youtube.com in your browser. To paste instead: on music.youtube.com open developer tools > Network > copy the Cookie header of a request. On Windows, Chrome and Edge often can't be read; use Firefox or paste."
 
-msgid "OAuth dinlemeleri yalnız YouTube geçmişine yazabiliyor. Tarayıcındaki YouTube Music oturumunu bağlarsan YTM geçmişine yazılır. Çerezler yalnız bu bilgisayarda kalır."
-msgstr "OAuth can only write plays to your YouTube history. Connect your browser's YouTube Music session to write them to your YTM history instead. Cookies stay on this computer."
+msgid "Dinlemeler yalnız bu çerez bağlıyken YouTube Music geçmişine yazılır. Tarayıcındaki YouTube Music oturumunu bağla; çerezler yalnız bu bilgisayarda kalır."
+msgstr "Plays are written to your YouTube Music history only while this cookie is linked. Connect your browser's YouTube Music session; cookies stay on this computer."
 
 msgid "Bağla"
 msgstr "Connect"

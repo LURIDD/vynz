@@ -4170,7 +4170,7 @@ export component AppWindow inherits Window {
                                         ? @tr("Bağlı: {} ({}). Dinlemeler YouTube Music geçmişine yazılır.", yt-cookie-account, yt-cookie-src)
                                         : yt-cookie-pick
                                             ? (yt-login-available ? @tr("En kolayı: Vynz içinde giriş yap (Google girişi ayrı pencerede açılır, oturum diske yazılmaz). ") : "") + @tr("Tarayıcında music.youtube.com'a giriş yapmış olman yeterli. Panodan yapıştırmak için: music.youtube.com'da geliştirici araçları > Ağ > bir isteğin Cookie başlığını kopyala. Windows'ta Chrome ve Edge çoğu zaman okunamıyor; Firefox ya da yapıştırma kullan.")
-                                            : @tr("OAuth dinlemeleri yalnız YouTube geçmişine yazabiliyor. Tarayıcındaki YouTube Music oturumunu bağlarsan YTM geçmişine yazılır. Çerezler yalnız bu bilgisayarda kalır.");
+                                            : @tr("Dinlemeler yalnız bu çerez bağlıyken YouTube Music geçmişine yazılır. Tarayıcındaki YouTube Music oturumunu bağla; çerezler yalnız bu bilgisayarda kalır.");
                                     if yt-cookie-on: PillButton {
                                         pill-height: 30px; text: @tr("Kaldır");
                                         clicked => { root.yt-cookie-clear(); }
@@ -5311,9 +5311,15 @@ export component AppWindow inherits Window {
                     border-radius: Theme.r-sm; background: Theme.surface-1;
                     height: Math.min(nt.preferred-height + 20px, 150px);
                     clip: true;
-                    nt := Text {
-                        x: 12px; y: 10px; width: parent.width - 24px;
-                        text: update-notes; font-size: 11.5px; color: Theme.text-secondary; wrap: word-wrap;
+                    // Uzun notlar güncelleme sürerken de kaydırılarak okunabilsin.
+                    nf := Flickable {
+                        x: 12px; y: 10px; width: parent.width - 24px; height: parent.height - 20px;
+                        content-width: self.width;
+                        content-height: nt.preferred-height;
+                        nt := Text {
+                            width: nf.width;
+                            text: update-notes; font-size: 11.5px; color: Theme.text-secondary; wrap: word-wrap;
+                        }
                     }
                 }
                 if update-state == 1 || update-state == 3: HorizontalLayout {

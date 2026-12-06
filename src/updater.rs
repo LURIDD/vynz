@@ -108,7 +108,7 @@ pub fn check() -> Result<Option<Update>, String> {
             .map(str::to_string)
     };
     let Some(asset_url) = find(asset_name()) else { return Ok(None) };
-    let notes: String = plain_notes(&localized_body(v["body"].as_str().unwrap_or(""))).chars().take(600).collect();
+    let notes: String = plain_notes(&localized_body(v["body"].as_str().unwrap_or(""))).chars().take(2000).collect();
     Ok(Some(Update {
         version: tag.trim_start_matches('v').to_string(),
         notes,
