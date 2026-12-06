@@ -1,0 +1,104 @@
+import javax.inject.Inject
+
+plugins {
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.compose)
+}
+
+/** vynz-ffi'yi (Rust) derler: .so dosyaları ve UniFFI Kotlin bağları. */
+abstract class BuildRust : DefaultTask() {
+    @get:InputFiles abstract val sources: ConfigurableFileCollection
+    @get:InputFile abstract val script: RegularFileProperty
+    @get:Input abstract val profile: Property<String>
+    @get:OutputDirectory abstract val jniOut: DirectoryProperty
+    @get:OutputDirectory abstract val kotlinOut: DirectoryProperty
+    @get:Inject abstract val exec: ExecOperations
+
+    @TaskAction
+    fun run() {
+        jniOut.get().asFile.deleteRecursively()
+        kotlinOut.get().asFile.deleteRecursively()
+        exec.exec {
+            commandLine(
+                script.get().asFile.absolutePath,
+                jniOut.get().asFile.absolutePath,
+                kotlinOut.get().asFile.absolutePath,
+                profile.get(),
+            )
+        }
+    }
+}
+
+val repoRoot = rootProject.layout.projectDirectory.dir("..")
+val buildRust = tasks.register<BuildRust>("buildRust") {
+    sources.from(
+        repoRoot.dir("core/src"),
+        repoRoot.dir("android/ffi/src"),
+        repoRoot.file("android/ffi/uniffi.toml"),
+        repoRoot.file("core/Cargo.toml"),
+        repoRoot.file("android/ffi/Cargo.toml"),
+        repoRoot.file("Cargo.lock"),
+    )
+    script.set(rootProject.layout.projectDirectory.file("build-rust.sh"))
+    profile.set("release")
+    jniOut.set(layout.buildDirectory.dir("rust/jniLibs"))
+    kotlinOut.set(layout.buildDirectory.dir("rust/kotlin"))
+}
+
+android {
+    namespace = "space.vynz.app"
+    // Compose BOM 2026.12 en az 37.1 istiyor; targetSdk ayrı kalır.
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
+    }
+
+    defaultConfig {
+        applicationId = "space.vynz.app"
+        minSdk = 26
+        targetSdk = 36
+        versionCode = 2
+        versionName = "0.2.0"
+        ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = false
+        }
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
+}
+
+androidComponents {
+    onVariants { variant ->
+        variant.sources.jniLibs?.addGeneratedSourceDirectory(buildRust, BuildRust::jniOut)
+        variant.sources.kotlin?.addGeneratedSourceDirectory(buildRust, BuildRust::kotlinOut)
+    }
+}
+
+dependencies {
+    implementation(platform(libs.compose.bom))
+    implementation(libs.compose.ui)
+    implementation(libs.compose.material3)
+    implementation(libs.compose.material.icons)
+    implementation(libs.compose.ui.tooling.preview)
+    debugImplementation(libs.compose.ui.tooling)
+    implementation(libs.activity.compose)
+    implementation(libs.lifecycle.viewmodel.compose)
+    implementation(libs.lifecycle.runtime.compose)
+    implementation(libs.core.ktx)
+    implementation(libs.coroutines.android)
+    implementation(libs.coroutines.guava)
+    implementation(libs.media3.exoplayer)
+    implementation(libs.media3.session)
+    implementation(libs.coil.compose)
+    implementation(libs.coil.network)
+    implementation("${libs.jna.get()}@aar")
+}

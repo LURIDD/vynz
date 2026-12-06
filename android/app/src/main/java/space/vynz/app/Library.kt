@@ -1,0 +1,100 @@
+package space.vynz.app
+
+import android.content.Context
+import android.util.Log
+import java.io.File
+import java.util.concurrent.Executors
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import org.json.JSONArray
+import org.json.JSONObject
+import space.vynz.ffi.Track
+
+/**
+ * Cihazdaki kitaplık: beğeniler ve son dinlenenler. Tek bir JSON dosyasında durur
+ * (filesDir/library.json); arayüz ve çalma hizmeti aynı süreçte, aynı nesneyi kullanır.
+ */
+object Library {
+    private const val RECENT_MAX = 100
+
+    private var file: File? = null
+    private val writer = Executors.newSingleThreadExecutor()
+
+    private val _likes = MutableStateFlow<List<Track>>(emptyList())
+    private val _recents = MutableStateFlow<List<Track>>(emptyList())
+    val likes: StateFlow<List<Track>> = _likes.asStateFlow()
+    val recents: StateFlow<List<Track>> = _recents.asStateFlow()
+
+    @Synchronized
+    fun init(context: Context) {
+        if (file != null) return
+        val f = File(context.applicationContext.filesDir, "library.json")
+        file = f
+        if (!f.exists()) return
+        try {
+            val o = JSONObject(f.readText())
+            _likes.value = o.optJSONArray("likes").tracks()
+            _recents.value = o.optJSONArray("recents").tracks()
+        } catch (e: Exception) {
+            Log.w("VynzLibrary", "kitaplık okunamadı", e)
+        }
+    }
+
+    fun isLiked(id: String): Boolean = _likes.value.any { it.id == id }
+
+    @Synchronized
+    fun toggleLike(t: Track) {
+        _likes.value = if (isLiked(t.id)) _likes.value.filter { it.id != t.id } else listOf(t) + _likes.value
+        save()
+    }
+
+    @Synchronized
+    fun addRecent(t: Track) {
+        if (t.id.isEmpty() || _recents.value.firstOrNull()?.id == t.id) return
+        _recents.value = (listOf(t) + _recents.value.filter { it.id != t.id }).take(RECENT_MAX)
+        save()
+    }
+
+    private fun save() {
+        val f = file ?: return
+        val text = JSONObject()
+            .put("likes", _likes.value.json())
+            .put("recents", _recents.value.json())
+            .toString()
+        writer.execute { writeAtomic(f, text) }
+    }
+
+}
+
+fun List<Track>.json(): JSONArray = JSONArray().also { a ->
+    forEach {
+        a.put(
+            JSONObject()
+                .put("id", it.id).put("title", it.title).put("artist", it.artist)
+                .put("album", it.album).put("duration", it.duration.toDouble()).put("thumb", it.thumb),
+        )
+    }
+}
+
+fun JSONArray?.tracks(): List<Track> {
+    if (this == null) return emptyList()
+    return (0 until length()).mapNotNull { i ->
+        val o = optJSONObject(i) ?: return@mapNotNull null
+        Track(
+            id = o.optString("id").takeIf { it.isNotEmpty() } ?: return@mapNotNull null,
+            title = o.optString("title"),
+            artist = o.optString("artist"),
+            album = o.optString("album"),
+            duration = o.optDouble("duration", 0.0).toFloat(),
+            thumb = o.optString("thumb"),
+        )
+    }
+}
+
+/** Dosyayı yarım bırakmadan yazar: önce geçici dosyaya, sonra yerine taşır. */
+fun writeAtomic(f: File, text: String) {
+    val tmp = File(f.parentFile, f.name + ".tmp")
+    tmp.writeText(text)
+    if (!tmp.renameTo(f)) Log.w("Vynz", "yazılamadı: ${f.name}")
+}
