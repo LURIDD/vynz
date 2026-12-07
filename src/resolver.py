@@ -1142,6 +1142,10 @@ def home(use_auth=False):
                     t["kind"] = "track"
                     sec_items.append(t)
             elif it.get("playlistId"):
+                # YTM'nin otomatik "Beğendiğim müzikler" listesi ana sayfada gösterilmez;
+                # YTM beğenileri zaten Beğendiklerim'e katılıyor.
+                if it["playlistId"] in ("LM", "VLLM"):
+                    continue
                 sec_items.append({
                     "kind": "playlist",
                     "key": it["playlistId"],
