@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- design/logo/vynz-icon.svg işareti; uyarlanabilir simgenin 66dp güvenli alanına sığar. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <group android:scaleX="2.5" android:scaleY="2.5" android:translateX="24" android:translateY="24">
+        <path android:pathData="M 3.8 6.5 L 8.8 18.2 L 11.8 11.2 M 12.2 7.2 A 5 5 0 0 1 14.8 16.5 M 12.2 3.5 A 8.7 8.7 0 0 1 11.5 20.5"
+            android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round">
+            <aapt:attr name="android:strokeColor">
+                <gradient android:type="linear" android:startX="3" android:startY="3" android:endX="21" android:endY="21">
+                    <item android:offset="0" android:color="#FFB8C4FF" />
+                    <item android:offset="1" android:color="#FF7C6CFF" />
+                </gradient>
+            </aapt:attr>
+        </path>
+    </group>
+</vector>

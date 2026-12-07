@@ -1,0 +1,509 @@
+//! vynz-core'un Kotlin'e açılan yüzü. Çekirdek UniFFI'den habersiz kalsın diye tipler burada
+//! aynalanır; çağrılar engelleyicidir, Kotlin tarafı Dispatchers.IO üzerinden çağırır.
+
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+
+use vynz_core::model::{Feed as CoreFeed, Page as CorePage, Section, TrackInfo};
+use vynz_core::source::MusicSource;
+
+uniffi::setup_scaffolding!();
+
+#[derive(Debug, uniffi::Error)]
+pub enum VynzError {
+    Failed { detail: String },
+}
+
+impl std::fmt::Display for VynzError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            VynzError::Failed { detail } => f.write_str(detail),
+        }
+    }
+}
+
+impl std::error::Error for VynzError {}
+
+#[derive(uniffi::Record)]
+pub struct Track {
+    pub id: String,
+    pub title: String,
+    pub artist: String,
+    pub album: String,
+    /// Saniye; bilinmiyorsa 0.
+    pub duration: f32,
+    pub thumb: String,
+}
+
+impl From<TrackInfo> for Track {
+    fn from(t: TrackInfo) -> Self {
+        Self { id: t.id, title: t.title, artist: t.artist, album: t.album, duration: t.duration, thumb: t.thumb }
+    }
+}
+
+/// Albüm, çalma listesi ya da sanatçı kartı.
+#[derive(uniffi::Record)]
+pub struct Card {
+    /// "album" | "playlist" | "artist"
+    pub kind: String,
+    /// Albüm `MPRE...`, liste öneksiz kimlik, sanatçı `UC...`.
+    pub key: String,
+    pub title: String,
+    pub sub: String,
+    pub thumb: String,
+}
+
+/// Aramanın en iyi sonucu ve kartları (tek istek).
+#[derive(uniffi::Record)]
+pub struct SearchTop {
+    /// Türün yerel adı ("Sanatçı", "Şarkı", "Video"); en iyi sonuç yoksa boş.
+    pub label: String,
+    pub card: Option<Card>,
+    pub track: Option<Track>,
+    pub cards: Vec<Card>,
+}
+
+/// Yatay raf: şarkılar ya da kartlar.
+#[derive(uniffi::Record)]
+pub struct Shelf {
+    pub title: String,
+    pub tracks: Vec<Track>,
+    pub cards: Vec<Card>,
+    /// Sütun başına satır (liste rafları 3–4; kart rafları 0).
+    pub rows: u32,
+    /// Sıralı liste (sıra numarası gösterilir).
+    pub ranked: bool,
+}
+
+impl From<Section> for Shelf {
+    fn from(s: Section) -> Self {
+        Self {
+            title: s.title,
+            tracks: s.items.into_iter().map(Track::from).collect(),
+            cards: s
+                .cards
+                .into_iter()
+                .map(|c| Card { kind: c.kind, key: c.key, title: c.title, sub: c.sub, thumb: c.thumb })
+                .collect(),
+            rows: s.rows,
+            ranked: s.ranked,
+        }
+    }
+}
+
+#[derive(uniffi::Record)]
+pub struct Feed {
+    pub shelves: Vec<Shelf>,
+    /// Sonraki parçanın belirteci; `None` ise akış bitti.
+    pub cont: Option<String>,
+}
+
+impl From<CoreFeed> for Feed {
+    fn from(f: CoreFeed) -> Self {
+        Self { shelves: f.sections.into_iter().map(Shelf::from).collect(), cont: f.cont }
+    }
+}
+
+fn write_cache(path: &str, sections: &[Section]) {
+    if let Ok(s) = serde_json::to_string(sections) {
+        let tmp = format!("{path}.tmp");
+        if std::fs::write(&tmp, s).is_ok() {
+            let _ = std::fs::rename(&tmp, path);
+        }
+    }
+}
+
+/// `home_cached`/`charts_cached`'in yazdığı raflar; dosya yoksa ya da bozuksa boş.
+#[uniffi::export]
+pub fn cached_shelves(path: String) -> Vec<Shelf> {
+    std::fs::read(&path)
+        .ok()
+        .and_then(|b| serde_json::from_slice::<Vec<Section>>(&b).ok())
+        .map(|v| v.into_iter().map(Shelf::from).collect())
+        .unwrap_or_default()
+}
+
+#[derive(uniffi::Record)]
+pub struct Page {
+    pub title: String,
+    pub sub: String,
+    pub thumb: String,
+    pub tracks: Vec<Track>,
+    pub shelves: Vec<Shelf>,
+}
+
+impl From<CorePage> for Page {
+    fn from(p: CorePage) -> Self {
+        Self {
+            title: p.title,
+            sub: p.sub,
+            thumb: p.thumb,
+            tracks: p.tracks.into_iter().map(Track::from).collect(),
+            shelves: p.sections.into_iter().map(Shelf::from).collect(),
+        }
+    }
+}
+
+fn fail(detail: String) -> VynzError {
+    VynzError::Failed { detail }
+}
+
+/// Çalınabilir ses adresi.
+#[derive(uniffi::Record, Clone)]
+pub struct Stream {
+    pub url: String,
+    /// Unix saniyesi.
+    pub expire: u64,
+    /// Bayt; bilinmiyorsa `None`.
+    pub content_length: Option<u64>,
+    /// "webm" | "m4a"
+    pub ext: Option<String>,
+}
+
+/// Adresin bitmesine bu kadar kala yeniden çöz (masaüstündeki EXPIRY_MARGIN ile aynı).
+const EXPIRY_MARGIN: u64 = 120;
+
+#[derive(uniffi::Object)]
+pub struct Ytm {
+    inner: vynz_core::innertube::Client,
+    streams: Mutex<HashMap<String, Stream>>,
+}
+
+#[uniffi::export]
+impl Ytm {
+    /// `state_dir`: visitorData gibi küçük durum dosyalarının klasörü (uygulamanın filesDir'i).
+    #[uniffi::constructor]
+    pub fn new(hl: String, gl: String, state_dir: String) -> Arc<Self> {
+        vynz_core::ytfast::set_state_dir(PathBuf::from(state_dir));
+        Arc::new(Self { inner: vynz_core::innertube::Client::new(&hl, &gl), streams: Mutex::new(HashMap::new()) })
+    }
+
+    /// Video kimliğinin ses adresi (visionOS istemcisi). Süresi dolmamışsa önbellekten döner.
+    pub fn resolve_stream(&self, video_id: String) -> Result<Stream, VynzError> {
+        let now = vynz_core::ytfast::now();
+        if let Some(s) = self.streams.lock().unwrap().get(&video_id) {
+            if s.expire > now + EXPIRY_MARGIN {
+                return Ok(s.clone());
+            }
+        }
+        let r = vynz_core::ytfast::resolve(&format!("https://music.youtube.com/watch?v={video_id}"))
+            .map_err(|detail| VynzError::Failed { detail })?;
+        let s = Stream { url: r.stream, expire: r.expire, content_length: r.content_length, ext: r.ext };
+        self.streams.lock().unwrap().insert(video_id, s.clone());
+        Ok(s)
+    }
+
+    /// Adres reddedildiyse (ör. HTTP 403) önbellekten at; sonraki çağrı yeniden çözer.
+    pub fn forget_stream(&self, video_id: String) {
+        self.streams.lock().unwrap().remove(&video_id);
+    }
+
+    pub fn search_songs(&self, query: String) -> Result<Vec<Track>, VynzError> {
+        self.inner
+            .search_songs(&query)
+            .map(|v| v.into_iter().map(Track::from).collect())
+            .map_err(|detail| VynzError::Failed { detail })
+    }
+
+    /// Aramanın en iyi sonucu ve sanatçı, albüm, liste kartları.
+    pub fn search_top(&self, query: String) -> Result<SearchTop, VynzError> {
+        let card = |c: vynz_core::model::Card| Card { kind: c.kind, key: c.key, title: c.title, sub: c.sub, thumb: c.thumb };
+        let (top, cards) = self.inner.search_top(&query).map_err(fail)?;
+        let (label, top_card, track) = match top {
+            Some(t) => (t.label, t.card.map(card), t.track.map(Track::from)),
+            None => (String::new(), None, None),
+        };
+        Ok(SearchTop { label, card: top_card, track, cards: cards.into_iter().map(card).collect() })
+    }
+
+    /// Aramadaki sanatçı, albüm ve liste kartları.
+    pub fn search_cards(&self, query: String) -> Result<Vec<Card>, VynzError> {
+        self.inner
+            .search_cards(&query)
+            .map(|v| v.into_iter().map(|c| Card { kind: c.kind, key: c.key, title: c.title, sub: c.sub, thumb: c.thumb }).collect())
+            .map_err(fail)
+    }
+
+    pub fn home(&self) -> Result<Feed, VynzError> {
+        self.inner.home().map(Feed::from).map_err(fail)
+    }
+
+    /// Ana sayfa; başarılıysa raflar `cache` dosyasına da yazılır (açılışta hemen çizmek için).
+    pub fn home_cached(&self, cache: String) -> Result<Feed, VynzError> {
+        let f = self.inner.home().map_err(fail)?;
+        write_cache(&cache, &f.sections);
+        Ok(Feed::from(f))
+    }
+
+    /// Listeler sayfasının sıralı rafları; başarılıysa `cache` dosyasına da yazılır.
+    pub fn charts_cached(&self, country: String, cache: String) -> Result<Vec<Shelf>, VynzError> {
+        let v = self.inner.charts(&country).map_err(fail)?;
+        write_cache(&cache, &v);
+        Ok(v.into_iter().map(Shelf::from).collect())
+    }
+
+    /// Listeler sayfasındaki sıralı raflar (ör. popüler sanatçılar); `country` "TR" gibi.
+    pub fn charts(&self, country: String) -> Result<Vec<Shelf>, VynzError> {
+        self.inner.charts(&country).map(|v| v.into_iter().map(Shelf::from).collect()).map_err(fail)
+    }
+
+    pub fn home_more(&self, cont: String) -> Result<Feed, VynzError> {
+        self.inner.home_more(&cont).map(Feed::from).map_err(fail)
+    }
+
+    pub fn album(&self, id: String) -> Result<Page, VynzError> {
+        self.inner.album(&id).map(Page::from).map_err(fail)
+    }
+
+    pub fn playlist(&self, id: String) -> Result<Page, VynzError> {
+        self.inner.playlist(&id).map(Page::from).map_err(fail)
+    }
+
+    pub fn artist(&self, id: String) -> Result<Page, VynzError> {
+        self.inner.artist(&id).map(Page::from).map_err(fail)
+    }
+
+    /// Parçadan başlayan radyo sırası (parçanın kendisi hariç).
+    /// YouTube Music oturum çerezini bağlar (`None`: çıkış). Ana sayfa hesaba göre gelir.
+    pub fn set_cookie(&self, cookie: Option<String>) -> Result<(), VynzError> {
+        self.inner.set_cookie(cookie).map_err(fail)
+    }
+
+    pub fn account_name(&self) -> Result<String, VynzError> {
+        self.inner.account_name().map_err(fail)
+    }
+
+    /// Dinlemeyi hesabın YouTube Music geçmişine yazar.
+    pub fn add_history(&self, video_id: String) -> Result<(), VynzError> {
+        self.inner.add_history(&video_id).map_err(fail)
+    }
+
+    /// YouTube Music beğenileri (LM), tamamı; Beğendiklerim'e katılmak için.
+    pub fn liked_music(&self) -> Result<Vec<Track>, VynzError> {
+        Ok(self.inner.liked_music().map_err(fail)?.into_iter().map(Track::from).collect())
+    }
+
+    /// Hesapta beğen ya da beğeniyi kaldır.
+    pub fn rate(&self, video_id: String, like: bool) -> Result<(), VynzError> {
+        self.inner.rate(&video_id, like).map_err(fail)
+    }
+
+    pub fn radio(&self, video_id: String) -> Result<Vec<Track>, VynzError> {
+        self.inner.radio(&video_id).map(|v| v.into_iter().map(Track::from).collect()).map_err(fail)
+    }
+}
+
+/// Kelimenin söylendiği aralık (saniye).
+#[derive(uniffi::Record)]
+pub struct WordSpan {
+    pub t: f32,
+    pub end: f32,
+}
+
+/// Zamanlı söz satırı (saniye).
+#[derive(uniffi::Record)]
+pub struct LyricLine {
+    pub t: f32,
+    pub end: f32,
+    pub text: String,
+    /// Kelime aralıkları (sayısı boşlukla ayrılmış kelime sayısı). Kaynak kelime zamanı
+    /// vermiyorsa satır süresine hece ağırlığıyla bölünmüş tahmin (masaüstüyle aynı).
+    pub words: Vec<WordSpan>,
+    /// `words` gerçek kelime zamanı mı (tahmin değil).
+    pub timed_words: bool,
+}
+
+#[derive(uniffi::Record)]
+pub struct Lyrics {
+    /// Satırlar zamanlı mı; değilse `t` ve `end` 0.
+    pub synced: bool,
+    /// Kaynağın adı ("Unison", "LRCLIB").
+    pub source: String,
+    pub lines: Vec<LyricLine>,
+    /// Unison sözlerinde zorunlu atıf (yoksa null).
+    pub credit: Option<LyricsCredit>,
+}
+
+/// Unison atfı: "Lyrics from Unison", gönderen kişi ve bağlantılar.
+#[derive(uniffi::Record)]
+pub struct LyricsCredit {
+    pub user: String,
+    pub song_url: String,
+    pub user_url: String,
+}
+
+/// Şarkının sözleri: önce Unison (hece zamanlı TTML), sonra LRCLIB. `agent`: uygulamanın
+/// kimliği; `cache_dir`: Unison ETag önbelleği (boşsa önbelleksiz).
+#[uniffi::export]
+pub fn lyrics(track: Track, agent: String, cache_dir: String) -> Result<Lyrics, VynzError> {
+    let t = TrackInfo {
+        source: vynz_core::model::Source::Ytm,
+        id: track.id,
+        title: track.title,
+        artist: track.artist,
+        album: track.album,
+        duration: track.duration,
+        thumb: track.thumb,
+        url: None,
+    };
+    let dir = (!cache_dir.is_empty()).then(|| std::path::PathBuf::from(&cache_dir));
+    let l = vynz_core::lyrics::fetch(&t, &agent, dir.as_deref()).map_err(fail)?;
+    Ok(Lyrics {
+        synced: l.synced,
+        source: l.source,
+        credit: l.credit.map(|c| LyricsCredit { user: c.user, song_url: c.song_url, user_url: c.user_url }),
+        lines: l
+            .lines
+            .into_iter()
+            .map(|x| {
+                let words = if l.synced {
+                    vynz_core::lyrics::word_spans(&x).into_iter().map(|(t, end)| WordSpan { t, end }).collect()
+                } else {
+                    Vec::new()
+                };
+                LyricLine { timed_words: !x.words.is_empty(), t: x.t, end: x.end, text: x.text, words }
+            })
+            .collect(),
+    })
+}
+
+#[derive(uniffi::Record)]
+pub struct Translation {
+    /// Algılanan kaynak dil.
+    pub lang: String,
+    /// Satır satır çeviri; şarkı zaten hedef dildeyse boş.
+    pub lines: Vec<String>,
+}
+
+/// Satırları `target` diline çevir.
+#[uniffi::export]
+pub fn translate(lines: Vec<String>, target: String) -> Result<Translation, VynzError> {
+    vynz_core::lyrics::translate(&lines, &target).map(|(lang, lines)| Translation { lang, lines }).map_err(fail)
+}
+
+// ---------------------------------------------------------------- Vynz Hesap (bulut yedeği)
+
+fn ytm_info(t: Track) -> TrackInfo {
+    TrackInfo {
+        source: vynz_core::model::Source::Ytm,
+        id: t.id,
+        title: t.title,
+        artist: t.artist,
+        album: t.album,
+        duration: t.duration,
+        thumb: t.thumb,
+        url: None,
+    }
+}
+
+#[derive(uniffi::Record)]
+pub struct CloudSync {
+    /// Birleşmiş beğeniler (yalnız YouTube Music); yerel kayıt bununla değiştirilir.
+    pub likes: Vec<Track>,
+    /// Beğenilerin bir sonraki ortak tabanı.
+    pub likes_base: Vec<String>,
+    /// Birleşmiş listeler, masaüstü library.json biçiminde (JSON dizi). Telefonda çalınamayan
+    /// şarkılar da içinde durur; yerel kayıt bununla değiştirilir.
+    pub library: String,
+    /// Listelerin bir sonraki ortak tabanı (JSON nesne).
+    pub library_base: String,
+    /// Liste kapakları: dosya adı → base64 JPEG/PNG (masaüstü playlist-covers).
+    pub covers: HashMap<String, String>,
+    pub has_backup: bool,
+    /// Yükleme sıklık sınırına takıldıysa saniye.
+    pub retry_after: Option<u64>,
+    /// Birleşmiş dinleme geçmişi: masaüstü history.jsonl satırları, eskiden yeniye.
+    pub history: Vec<String>,
+    /// Bütün cihazların aylık özetleri (JSON: cihaz → ay → özet).
+    pub stats: String,
+}
+
+#[derive(uniffi::Record)]
+pub struct CloudStatus {
+    pub has_backup: bool,
+    pub max_bytes: u64,
+    pub days_left: u32,
+}
+
+/// Veri tasarrufu: açıkken düşük bit hızlı ses akışı seçilir.
+#[uniffi::export]
+pub fn set_data_saver(on: bool) {
+    vynz_core::ytfast::set_data_saver(on);
+}
+
+#[uniffi::export]
+pub fn cloud_login_url(provider: String) -> String {
+    vynz_core::sync::login_url(&provider)
+}
+
+#[uniffi::export]
+pub fn cloud_status(token: String) -> Result<CloudStatus, VynzError> {
+    let s = vynz_core::sync::check_me(&token).map_err(fail)?;
+    Ok(CloudStatus { has_backup: s.has_backup, max_bytes: s.max_bytes as u64, days_left: s.days_left })
+}
+
+/// Beğenileri ve listeleri bulutla iki yönlü eşitler. Bulutta telefonda çalınamayan
+/// (YouTube Music dışı) beğeniler korunur: telefonda hiç silinmemiş sayılır.
+#[uniffi::export]
+pub fn cloud_sync(
+    token: String,
+    likes_base: Vec<String>,
+    likes: Vec<Track>,
+    library: String,
+    library_base: String,
+    history: Vec<String>,
+    device: String,
+    utc_offset: i64,
+    history_max: u32,
+) -> Result<CloudSync, VynzError> {
+    use vynz_core::model::Source;
+    use vynz_core::sync as s;
+    let local_lib: Vec<s::Playlist> = if library.trim().is_empty() {
+        Vec::new()
+    } else {
+        serde_json::from_str(&library).map_err(|e| fail(format!("yerel listeler okunamadı: {e}")))?
+    };
+    let lib_base: s::LibraryBase = serde_json::from_str(&library_base).unwrap_or_default();
+    let remote = s::download(&token).map_err(fail)?;
+    let mut local: Vec<TrackInfo> = likes.into_iter().map(ytm_info).collect();
+    if let Some(b) = &remote {
+        local.extend(s::bundle_likes(b).into_iter().filter(|t| t.source != Source::Ytm));
+    }
+    // Bu cihazın aylık özeti yalnız kendi satırlarından (`device` alanı) çıkar.
+    let mut own = vynz_core::listens::StatsMonthly::new();
+    let months = vynz_core::listens::monthly_from_history(&history, &device, utc_offset);
+    if !months.is_empty() {
+        own.insert(device.clone(), months);
+    }
+    let r = s::sync_device(&token, &likes_base, &local, &lib_base, &local_lib, &history, &own, history_max as usize, remote).map_err(fail)?;
+    let covers = r
+        .bundle
+        .as_ref()
+        .map(|b| {
+            let used: std::collections::HashSet<&str> = r.library.iter().map(|p| p.image.as_str()).collect();
+            b.playlist_covers.iter().filter(|(k, _)| used.contains(k.as_str())).map(|(k, v)| (k.clone(), v.clone())).collect()
+        })
+        .unwrap_or_default();
+    Ok(CloudSync {
+        likes: r.likes.into_iter().filter(|t| t.source == Source::Ytm).map(Track::from).collect(),
+        likes_base: r.likes_base,
+        library: serde_json::to_string(&r.library).map_err(|e| fail(e.to_string()))?,
+        library_base: serde_json::to_string(&r.library_base).map_err(|e| fail(e.to_string()))?,
+        covers,
+        has_backup: r.bundle.is_some(),
+        retry_after: r.retry_after,
+        history: r.history,
+        stats: serde_json::to_string(&r.stats).map_err(|e| fail(e.to_string()))?,
+    })
+}
+
+#[uniffi::export]
+pub fn cloud_logout(token: String) {
+    vynz_core::sync::logout_remote(&token);
+}
+
+#[uniffi::export]
+pub fn cloud_delete(token: String) -> Result<(), VynzError> {
+    vynz_core::sync::delete_remote(&token).map_err(fail)
+}

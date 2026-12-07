@@ -1,0 +1,842 @@
+package space.vynz.app
+
+import android.content.Context
+import android.content.SharedPreferences
+import android.widget.Toast
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.Animatable
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.withLink
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.Path
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.layout
+import androidx.compose.foundation.lazy.LazyListLayoutInfo
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
+import java.util.Locale
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import space.vynz.ffi.Lyrics
+import space.vynz.ffi.Track
+import space.vynz.ffi.lyrics as fetchLyrics
+import space.vynz.ffi.translate as translateLines
+
+/** Söz yazı stilleri (Atmosfer sözler tasarımı). */
+enum class LyricStyle(val label: String) {
+    Modern("Modern"),
+    Serif("Editoryal"),
+    Center("Ortalı odak"),
+}
+
+/** Kalıcı küçük arayüz tercihleri. */
+object UiPrefs {
+    private lateinit var prefs: SharedPreferences
+    var lyricStyle by mutableStateOf(LyricStyle.Modern)
+        private set
+    var translate by mutableStateOf(false)
+        private set
+
+    fun init(context: Context) {
+        if (::prefs.isInitialized) return
+        prefs = context.getSharedPreferences("ui", Context.MODE_PRIVATE)
+        lyricStyle = runCatching { LyricStyle.valueOf(prefs.getString("lyric_style", null) ?: "") }.getOrDefault(LyricStyle.Modern)
+        translate = prefs.getBoolean("lyric_translate", false)
+    }
+
+    fun setStyle(s: LyricStyle) {
+        lyricStyle = s
+        prefs.edit().putString("lyric_style", s.name).apply()
+    }
+
+    fun toggleTranslate(on: Boolean) {
+        translate = on
+        prefs.edit().putBoolean("lyric_translate", on).apply()
+    }
+}
+
+/** Sözler ve çevirileri; parça kimliğine göre önbellekte. */
+/** `cacheDir`: Unison ETag önbelleği (uygulamanın önbellek dizininde). */
+class LyricsModel(private val scope: CoroutineScope, private val cacheDir: String = "") {
+    private val found = mutableStateMapOf<String, Lyrics>()
+    private val failed = mutableStateMapOf<String, String>()
+    private val translations = mutableStateMapOf<String, List<String>>()
+    /** Çevirisi gereksiz (zaten hedef dilde) ya da alınamayan parçalar ve nedeni. */
+    private val noTranslation = mutableStateMapOf<String, String>()
+    private val busy = HashSet<String>()
+    private val trBusy = HashSet<String>()
+
+    fun lyrics(id: String) = found[id]
+    fun error(id: String) = failed[id]
+    fun translation(id: String) = translations[id]
+    fun translationNote(id: String) = noTranslation[id]
+    fun translating(id: String) = id in trBusy
+
+    fun load(t: Track) {
+        if (t.id in found || t.id in failed || !busy.add(t.id)) return
+        scope.launch {
+            try {
+                found[t.id] = withContext(Dispatchers.IO) { fetchLyrics(t, LYRICS_AGENT, cacheDir) }
+            } catch (e: Exception) {
+                failed[t.id] = e.message ?: e.toString()
+            } finally {
+                busy.remove(t.id)
+            }
+        }
+    }
+
+    fun retry(t: Track) {
+        failed.remove(t.id)
+        load(t)
+    }
+
+    fun translate(id: String, target: String) {
+        val l = found[id] ?: return
+        if (id in translations || id in noTranslation || !trBusy.add(id)) return
+        scope.launch {
+            try {
+                val r = withContext(Dispatchers.IO) { translateLines(l.lines.map { it.text }, target) }
+                if (r.lines.isEmpty()) noTranslation[id] = "Sözler zaten bu dilde" else translations[id] = r.lines
+            } catch (e: Exception) {
+                noTranslation[id] = "Çeviri alınamadı"
+            } finally {
+                trBusy.remove(id)
+            }
+        }
+    }
+}
+
+/** LRCLIB istemciden kendini tanıtan bir User-Agent ister (masaüstündeki lyrics::USER_AGENT gibi). */
+private const val LYRICS_AGENT = "Vynz/0.2 Android (https://github.com/LURIDD/vynz)"
+
+/** Satırın zamanından biraz önce geçilir (masaüstündeki LINE_LEAD). */
+private const val LINE_LEAD = 0.115f
+
+/**
+ * Sözler ekranı. Dikeyde tek sütun, yatayda iki sütun (Atmosfer B ve C).
+ * `landscape`: ekranın şu anki yönü; `onRotate`: döndürme kilidi açık olanlar için elle döndür.
+ */
+@Composable
+fun LyricsScreen(p: PlayerUi, model: LyricsModel, landscape: Boolean, onRotate: () -> Unit, onQueue: () -> Unit, onClose: () -> Unit) {
+    val accent = LocalAccent.current
+    val context = LocalContext.current
+    val track = p.c.currentMediaItem?.toTrack()
+    val id = track?.id
+    LaunchedEffect(id) { track?.let(model::load) }
+    val target = AppPrefs.translationTarget()
+    LaunchedEffect(id, UiPrefs.translate, model.lyrics(id ?: "")) {
+        if (id != null && UiPrefs.translate) model.translate(id, target)
+    }
+    // Söz satırı için konum: oynatıcıdan sık okunur (mini oynatıcının yarım saniyelik adımı kaba kalır).
+    var pos by remember { mutableFloatStateOf(p.c.currentPosition / 1000f) }
+    LaunchedEffect(p.c) {
+        while (true) {
+            pos = p.c.currentPosition.coerceAtLeast(0) / 1000f
+            delay(if (p.c.isPlaying) 80 else 300)
+        }
+    }
+    val note = id?.let(model::translationNote)
+    // Çeviri açıldığında sonuç henüz yoksa not, çeviri isteği bitince gösterilir.
+    var asked by remember { mutableStateOf(false) }
+    LaunchedEffect(note, asked) {
+        if (asked && note != null) {
+            Toast.makeText(context, note, Toast.LENGTH_SHORT).show()
+            asked = false
+        }
+    }
+    val onTranslate = {
+        val on = !UiPrefs.translate
+        UiPrefs.toggleTranslate(on)
+        asked = on
+    }
+    // Kelime dolumu için her karede ilerleyen konum (yalnız çizimde okunur; yeniden düzen yok).
+    val smooth = remember { mutableFloatStateOf(pos) }
+    LaunchedEffect(p.c) {
+        var base = p.c.currentPosition.coerceAtLeast(0) / 1000f
+        var baseAt = System.nanoTime()
+        var last = 0L
+        while (true) {
+            withFrameNanos { now ->
+                // Denetleyiciden konum ara ara alınır, aradaki kareler saatle ilerletilir.
+                if (now - last > 250_000_000L) {
+                    base = p.c.currentPosition.coerceAtLeast(0) / 1000f
+                    baseAt = now
+                    last = now
+                }
+                smooth.floatValue = if (p.c.isPlaying) base + (now - baseAt) / 1e9f else base
+            }
+        }
+    }
+    Box(Modifier.fillMaxSize()) {
+        AmbientBackground(accent, strength = 1.25f)
+        CompositionLocalProvider(LocalLyricClock provides { smooth.floatValue }) {
+        if (landscape) {
+            Landscape(p, model, track, pos, onTranslate, onRotate, onQueue, onClose)
+        } else {
+            Portrait(p, model, track, pos, onTranslate, onRotate, onClose)
+        }
+        }
+    }
+}
+
+/** Kelime dolumu saati (sn); her karede ilerler. */
+private val LocalLyricClock = staticCompositionLocalOf<() -> Float> { { 0f } }
+
+/** Kelime dolumu satırdan biraz önde gider (masaüstündeki kelime öne alması). */
+private const val WORD_LEAD = 0.06f
+
+@Composable
+private fun Portrait(p: PlayerUi, model: LyricsModel, track: Track?, pos: Float, onTranslate: () -> Unit, onRotate: () -> Unit, onClose: () -> Unit) {
+    // Üst satırdan (kapak/başlık) aşağı sürükleyince sözler parmağı izler; bırakınca eşik
+    // geçildiyse bir seviye geri (çalan şarkı ekranı) döner. Söz listesinin kaydırması ayrı.
+    val scope = rememberCoroutineScope()
+    val drag = remember { Animatable(0f) }
+    var height by remember { mutableFloatStateOf(1f) }
+    Column(
+        Modifier
+            .fillMaxSize()
+            .onSizeChanged { height = it.height.toFloat().coerceAtLeast(1f) }
+            .graphicsLayer {
+                translationY = drag.value
+                alpha = 1f - (drag.value / height).coerceIn(0f, 1f) * 0.5f
+            }
+            .windowInsetsPadding(WindowInsets.safeDrawing)
+            .padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 14.dp),
+    ) {
+        Row(
+            Modifier.draggable(
+                state = rememberDraggableState { d -> scope.launch { drag.snapTo((drag.value + d).coerceAtLeast(0f)) } },
+                orientation = Orientation.Vertical,
+                onDragStopped = { v ->
+                    if (drag.value > height * 0.25f || v > 1200f) onClose() else drag.animateTo(0f, spring(dampingRatio = 0.8f))
+                },
+            ),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            CircleIcon(R.drawable.ic_chevron_down, "Sözleri kapat", Modifier.offset(x = (-6).dp), tint = VynzColors.Text, onClick = onClose)
+            MiniTrack(p, Modifier.weight(1f))
+            CircleIcon(R.drawable.ic_rotate_landscape, "Yatay görünüme döndür", Modifier.offset(x = 6.dp), tint = VynzColors.Text, onClick = onRotate)
+        }
+        Stage(p, model, track, pos, landscape = false, modifier = Modifier.weight(1f))
+        Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 6.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            SourceNote(track?.id?.let(model::lyrics), Modifier.weight(1f))
+            Text(UiPrefs.lyricStyle.label, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = VynzColors.TextMuted)
+        }
+        val shape = RoundedCornerShape(22.dp)
+        Column(
+            Modifier.fillMaxWidth().clip(shape).background(Color(0xD113151C)).border(1.dp, Color(0x1AFFFFFF), shape).padding(horizontal = 14.dp, vertical = 10.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(clock(p.position), fontFamily = VynzFonts.Mono, fontSize = 12.sp, color = VynzColors.TextMuted)
+                Spacer(Modifier.width(10.dp))
+                Scrubber(p, Modifier.weight(1f), trackHeight = 3.5.dp)
+                Spacer(Modifier.width(10.dp))
+                Text(clock(p.duration), fontFamily = VynzFonts.Mono, fontSize = 12.sp, color = VynzColors.TextMuted)
+            }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                TranslatePill(onTranslate)
+                Spacer(Modifier.weight(1f))
+                IconTap(R.drawable.ic_skip_previous, "Önceki", size = 22.dp) { p.c.seekToPrevious() }
+                PlayButton(p, 48.dp)
+                IconTap(R.drawable.ic_skip_next, "Sonraki", size = 22.dp, enabled = p.c.hasNextMediaItem()) { p.c.seekToNext() }
+                Spacer(Modifier.weight(1f))
+                StylePill(showName = false)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Landscape(p: PlayerUi, model: LyricsModel, track: Track?, pos: Float, onTranslate: () -> Unit, onRotate: () -> Unit, onQueue: () -> Unit, onClose: () -> Unit) {
+    val accent = LocalAccent.current
+    // Arka plan ve sol panel ekranı kenardan kenara doldurur; yalnız içerik sistem çubukları ve
+    // kamera çentiği kadar içeriden başlar.
+    val safe = WindowInsets.safeDrawing
+    Row(Modifier.fillMaxSize()) {
+        Column(
+            Modifier
+                .fillMaxHeight()
+                .background(Color(0x3D090A0D))
+                .drawWithContent {
+                    drawContent()
+                    drawLine(Color(0x12FFFFFF), androidx.compose.ui.geometry.Offset(size.width, 0f), androidx.compose.ui.geometry.Offset(size.width, size.height), 1.dp.toPx())
+                }
+                .windowInsetsPadding(safe.only(WindowInsetsSides.Start + WindowInsetsSides.Vertical))
+                .width(300.dp)
+                .padding(start = 18.dp, end = 18.dp, top = 10.dp, bottom = 14.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            // Sistem çubukları gizli: saat burada, Wi-Fi ve pil sağ altta.
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                CircleIcon(R.drawable.ic_chevron_down, "Sözleri kapat", Modifier.offset(x = (-6).dp), tint = VynzColors.Text, onClick = onClose)
+                Spacer(Modifier.weight(1f))
+                SystemClock()
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                val shape = RoundedCornerShape(18.dp)
+                Cover(
+                    p.meta.artworkUri,
+                    112.dp,
+                    modifier = Modifier.shadow(28.dp, shape, ambientColor = accent.color, spotColor = Color.Black).border(1.dp, Color(0x21FFFFFF), shape),
+                    shape = shape,
+                )
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(p.meta.titleText, fontFamily = VynzFonts.Display, fontSize = 18.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.02).em, maxLines = 3, overflow = TextOverflow.Ellipsis, lineHeight = 22.sp)
+                    Text(p.meta.artistText, fontSize = 13.sp, color = VynzColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+                    val album = track?.album.orEmpty()
+                    if (album.isNotEmpty()) {
+                        Text(
+                            album,
+                            fontSize = 12.sp,
+                            color = VynzColors.TextMuted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 8.dp).clip(CircleShape).background(Color(0x0FFFFFFF)).border(1.dp, VynzColors.Border, CircleShape).padding(horizontal = 9.dp, vertical = 3.dp),
+                        )
+                    }
+                }
+            }
+            val shape = RoundedCornerShape(18.dp)
+            Column(Modifier.fillMaxWidth().clip(shape).background(Color(0xB813151C)).border(1.dp, Color(0x17FFFFFF), shape).padding(horizontal = 12.dp, vertical = 6.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(clock(p.position), fontFamily = VynzFonts.Mono, fontSize = 12.sp, color = VynzColors.TextMuted)
+                    Spacer(Modifier.width(8.dp))
+                    Scrubber(p, Modifier.weight(1f), trackHeight = 3.5.dp)
+                    Spacer(Modifier.width(8.dp))
+                    Text(clock(p.duration), fontFamily = VynzFonts.Mono, fontSize = 12.sp, color = VynzColors.TextMuted)
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    HeartButton(track)
+                    IconTap(R.drawable.ic_skip_previous, "Önceki", size = 20.dp) { p.c.seekToPrevious() }
+                    PlayButton(p, 44.dp)
+                    IconTap(R.drawable.ic_skip_next, "Sonraki", size = 20.dp, enabled = p.c.hasNextMediaItem()) { p.c.seekToNext() }
+                    IconTap(R.drawable.ic_queue, "Sırayı aç", size = 20.dp, tint = VynzColors.TextSecondary, onClick = onQueue)
+                }
+            }
+        }
+        Column(Modifier.weight(1f).fillMaxHeight().windowInsetsPadding(safe.only(WindowInsetsSides.End + WindowInsetsSides.Vertical)).padding(start = 26.dp, end = 18.dp, top = 10.dp, bottom = 8.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
+                TranslatePill(onTranslate)
+                StylePill(showName = true)
+                CircleIcon(R.drawable.ic_rotate_portrait, "Dikey görünüme döndür", tint = VynzColors.Text, onClick = onRotate)
+            }
+            Stage(p, model, track, pos, landscape = true, modifier = Modifier.weight(1f))
+            Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                SourceNote(track?.id?.let(model::lyrics), Modifier.weight(1f))
+                StatusIcons()
+            }
+        }
+    }
+}
+
+@Composable
+private fun MiniTrack(p: PlayerUi, modifier: Modifier) {
+    val shape = RoundedCornerShape(14.dp)
+    Row(
+        modifier.padding(horizontal = 4.dp).clip(shape).background(Color(0x0BFFFFFF)).border(1.dp, VynzColors.Border, shape).padding(start = 5.dp, end = 10.dp, top = 5.dp, bottom = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Cover(p.meta.artworkUri, 36.dp, modifier = Modifier.border(1.dp, Color(0x1AFFFFFF), RoundedCornerShape(10.dp)), shape = RoundedCornerShape(10.dp))
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(p.meta.titleText, fontFamily = VynzFonts.Display, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, lineHeight = 17.sp)
+            Text(p.meta.artistText, fontSize = 12.sp, color = VynzColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
+private fun PlayButton(p: PlayerUi, size: androidx.compose.ui.unit.Dp) {
+    Box(
+        Modifier.padding(horizontal = 4.dp).size(size).shadow(10.dp, CircleShape, spotColor = Color.Black).clip(CircleShape).background(VynzColors.Text).clickable(role = Role.Button) { p.toggle() },
+        contentAlignment = Alignment.Center,
+    ) {
+        PlayPauseIcon(p, size * 0.42f, tint = VynzColors.OnPrimary)
+    }
+}
+
+@Composable
+private fun TranslatePill(onClick: () -> Unit) {
+    SmallPill(R.drawable.ic_translate, "Çeviri", active = if (UiPrefs.translate) LocalAccent.current.color else null, onClick = onClick)
+}
+
+@Composable
+private fun StylePill(showName: Boolean) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        SmallPill(R.drawable.ic_text_style, if (showName) UiPrefs.lyricStyle.label else "Stil") { open = true }
+        DropdownMenu(
+            expanded = open,
+            onDismissRequest = { open = false },
+            shape = RoundedCornerShape(16.dp),
+            containerColor = Color(0xF012141B),
+        ) {
+            Text("Yazı stili", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = VynzColors.TextMuted, modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp))
+            LyricStyle.entries.forEach { s ->
+                val on = s == UiPrefs.lyricStyle
+                DropdownMenuItem(
+                    text = { Text(s.label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (on) VynzColors.Text else VynzColors.TextSecondary) },
+                    trailingIcon = {
+                        Text(
+                            if (s == LyricStyle.Center) "≡" else "Aa",
+                            fontFamily = if (s == LyricStyle.Serif) VynzFonts.Serif else VynzFonts.Display,
+                            fontSize = 14.sp,
+                            color = VynzColors.TextSecondary,
+                        )
+                    },
+                    onClick = { UiPrefs.setStyle(s); open = false },
+                    modifier = Modifier.padding(horizontal = 6.dp).clip(RoundedCornerShape(10.dp)).background(if (on) LocalAccent.current.color.copy(alpha = 0.18f) else Color.Transparent),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SourceNote(l: Lyrics?, modifier: Modifier = Modifier) {
+    if (l == null) {
+        Spacer(modifier)
+        return
+    }
+    val accent = LocalAccent.current.color
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(6.dp).clip(CircleShape).background(accent.copy(alpha = 0.8f)))
+        Spacer(Modifier.width(6.dp))
+        val credit = l.credit
+        if (credit != null) {
+            // Lisansın istediği metin (Unison Community License 1.0, 3.1), adres görünür; gönderen
+            // adı sığmazsa alt satıra geçer. İkisi de dokununca bağlantıyı açar.
+            val link = androidx.compose.ui.text.TextLinkStyles(androidx.compose.ui.text.SpanStyle(color = VynzColors.TextMuted))
+            val text = androidx.compose.ui.text.buildAnnotatedString {
+                withLink(androidx.compose.ui.text.LinkAnnotation.Url(credit.songUrl, link)) {
+                    append("Lyrics from Unison (unison.betterlyrics.org)")
+                }
+                if (credit.user.isNotEmpty()) {
+                    append(" · ")
+                    if (credit.userUrl.isNotEmpty()) {
+                        withLink(androidx.compose.ui.text.LinkAnnotation.Url(credit.userUrl, link)) { append(credit.user) }
+                    } else {
+                        append(credit.user)
+                    }
+                }
+            }
+            Text(text, fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Medium, color = VynzColors.TextMuted, maxLines = 2)
+        } else {
+            Text(
+                (if (l.synced) "Senkron sözler · " else "Sözler · ") + l.source,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+                color = VynzColors.TextMuted,
+            )
+        }
+    }
+}
+
+/** Söz akışı: geçmiş soluk, çalan belirgin, sıradakiler yarı soluk; çalan satır ortada tutulur. */
+@Composable
+private fun Stage(p: PlayerUi, model: LyricsModel, track: Track?, pos: Float, landscape: Boolean, modifier: Modifier) {
+    val id = track?.id
+    val l = id?.let(model::lyrics)
+    val err = id?.let(model::error)
+    Box(
+        modifier
+            .fillMaxWidth(),
+        contentAlignment = Alignment.Center,
+    ) {
+        when {
+            track == null -> Message("Çalan şarkı yok")
+            l != null -> Lines(p, model, l, id, pos, landscape)
+            err != null -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Message("Bu şarkının sözleri bulunamadı")
+                SmallPill(R.drawable.ic_repeat, "Yeniden dene") { model.retry(track) }
+            }
+            else -> Loading()
+        }
+    }
+}
+
+@Composable
+private fun Message(text: String) {
+    Text(text, fontSize = 15.sp, color = VynzColors.TextSecondary, textAlign = TextAlign.Center, modifier = Modifier.padding(16.dp))
+}
+
+@Composable
+private fun Lines(p: PlayerUi, model: LyricsModel, l: Lyrics, id: String, pos: Float, landscape: Boolean) {
+    val style = UiPrefs.lyricStyle
+    val accent = LocalAccent.current.color
+    val tr = if (UiPrefs.translate) model.translation(id) else null
+    val active = if (l.synced) l.lines.indexOfLast { it.t <= pos + LINE_LEAD } else -1
+    val list = rememberLazyListState()
+    // Elle kaydırınca birkaç saniye otomatik takip bekler.
+    var auto by remember { mutableStateOf(false) }
+    var userAt by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(list) {
+        snapshotFlow { list.isScrollInProgress }.collect { if (it && !auto) userAt = System.currentTimeMillis() }
+    }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val h = maxHeight
+        LaunchedEffect(active, id) {
+            if (active < 0 || System.currentTimeMillis() - userAt < 3500) return@LaunchedEffect
+            auto = true
+            // Üst boşluk görünür alanın %40'ı: kaydırılan satır oraya, yani ortanın biraz üstüne gelir.
+            list.animateScrollToItem(active)
+            auto = false
+        }
+        LazyColumn(
+            state = list,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(top = h * 0.4f, bottom = h * 0.55f, start = 4.dp, end = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(if (landscape) 4.dp else 8.dp),
+        ) {
+            itemsIndexed(l.lines, key = { i, _ -> i }) { i, line ->
+                val edge = { edgeAlpha(list.layoutInfo, i, landscape) }
+                val state = when {
+                    !l.synced -> LineState.Upcoming
+                    i < active -> LineState.Past
+                    i == active -> LineState.Active
+                    else -> LineState.Upcoming
+                }
+                LyricLine(
+                    line.text,
+                    line.words,
+                    tr?.getOrNull(i)?.takeIf { state == LineState.Active && it.isNotBlank() && !it.equals(line.text, ignoreCase = true) },
+                    state,
+                    style,
+                    landscape,
+                    accent,
+                    enabled = l.synced,
+                    edge = edge,
+                ) { p.c.seekTo((line.t * 1000).toLong()); userAt = 0 }
+            }
+        }
+    }
+}
+
+private enum class LineState { Past, Active, Upcoming }
+
+// Söz alanının üst ve alt kenarında solma (konum → opaklık). Ekran dışı katman yerine satır
+// opaklığıyla yapılır: katman her karede yeniden çizilince 120 Hz'te kare kaçırıyordu.
+private val EDGE_PORTRAIT = floatArrayOf(0f, 0f, 0.11f, 0.92f, 0.22f, 1f, 0.82f, 1f, 0.92f, 0.85f, 1f, 0f)
+private val EDGE_LANDSCAPE = floatArrayOf(0f, 0f, 0.14f, 0.85f, 0.26f, 1f, 0.76f, 1f, 0.88f, 0.8f, 1f, 0f)
+
+/** `index` satırının ortasının görünür alandaki yerine göre kenar opaklığı. */
+private fun edgeAlpha(info: LazyListLayoutInfo, index: Int, landscape: Boolean): Float {
+    val item = info.visibleItemsInfo.firstOrNull { it.index == index } ?: return 1f
+    val h = (info.viewportEndOffset - info.viewportStartOffset).toFloat()
+    if (h <= 0f) return 1f
+    val y = ((item.offset + item.size / 2f - info.viewportStartOffset) / h).coerceIn(0f, 1f)
+    val s = if (landscape) EDGE_LANDSCAPE else EDGE_PORTRAIT
+    var k = 0
+    while (k + 3 < s.size && y > s[k + 2]) k += 2
+    val (x0, a0, x1, a1) = listOf(s[k], s[k + 1], s[k + 2], s[k + 3])
+    return if (x1 <= x0) a1 else a0 + (a1 - a0) * ((y - x0) / (x1 - x0))
+}
+
+@Composable
+private fun LyricLine(
+    text: String,
+    words: List<space.vynz.ffi.WordSpan>,
+    translation: String?,
+    state: LineState,
+    style: LyricStyle,
+    landscape: Boolean,
+    accent: Color,
+    enabled: Boolean,
+    edge: () -> Float,
+    onClick: () -> Unit,
+) {
+    val serif = style == LyricStyle.Serif
+    val center = style == LyricStyle.Center
+    // Bütün satırlar etkin boyda dizilir; etkin olmayanlar küçültülüp soldurulur. Satır
+    // değişince ölçek ve opaklık yumuşakça geçer (yazı yeniden ölçülmez).
+    val size = if (serif) (if (landscape) 24 else 27) else (if (landscape) 22 else 25)
+    val weight = when {
+        serif -> if (state == LineState.Active) FontWeight.SemiBold else FontWeight.Medium
+        state == LineState.Active -> FontWeight.ExtraBold
+        else -> FontWeight.Bold
+    }
+    val scale by animateFloatAsState(if (state == LineState.Active) 1f else 0.86f, tween(320), label = "lyricScale")
+    val alpha by animateFloatAsState(
+        when (state) {
+            LineState.Active -> 1f
+            LineState.Past -> 0.3f
+            LineState.Upcoming -> 0.55f
+        },
+        tween(320),
+        label = "lyricAlpha",
+    )
+    val family: FontFamily = if (serif) VynzFonts.Serif else VynzFonts.Display
+    val base = TextStyle(
+        fontFamily = family,
+        fontSize = size.sp,
+        fontWeight = weight,
+        lineHeight = (size * if (landscape) 1.16f else 1.2f).sp,
+        letterSpacing = if (serif) (-0.01).em else (-0.02).em,
+        textAlign = if (center) TextAlign.Center else TextAlign.Start,
+    )
+    // Parlama: kapak renginden, beyaza yakın.
+    val glow = remember(accent) { lerp(accent, Color.White, 0.55f) }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            // Kırpma yok: etkin satırın parlaması satır kutusunun dışına taşar.
+            .clickable(enabled = enabled, onClickLabel = "Bu satıra git", onClick = onClick)
+            .padding(horizontal = 4.dp, vertical = 2.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+                this.alpha = alpha * edge()
+                // Ekran dışı tampon yok (o tampon satır sınırında kırpar); opaklık her çizime uygulanır.
+                compositingStrategy = CompositingStrategy.ModulateAlpha
+                transformOrigin = TransformOrigin(if (center) 0.5f else 0f, 0.5f)
+            },
+        horizontalAlignment = if (center) Alignment.CenterHorizontally else Alignment.Start,
+    ) {
+        if (state == LineState.Active && words.isNotEmpty()) {
+            KaraokeText(text, words, base, glow)
+        } else {
+            Text(
+                text,
+                style = base.copy(
+                    color = if (state == LineState.Active) Color.White else Color(0xFFF5F6F8),
+                    shadow = if (state == LineState.Active) Shadow(glow.copy(alpha = 0.6f), blurRadius = 26f) else null,
+                ),
+            )
+        }
+        if (translation != null) {
+            val trStyle = TextStyle(
+                fontFamily = VynzFonts.Body,
+                fontSize = (if (landscape) 13.5f else 14f).sp,
+                fontWeight = FontWeight.Medium,
+                fontStyle = if (serif) FontStyle.Italic else FontStyle.Normal,
+                lineHeight = 20.sp,
+                color = if (center) accent.copy(alpha = 0.95f) else Color(0xC7F5F6F8),
+                textAlign = if (center) TextAlign.Center else TextAlign.Start,
+            )
+            if (center) {
+                Text(translation, style = trStyle, modifier = Modifier.padding(top = if (landscape) 5.dp else 7.dp))
+            } else {
+                Row(Modifier.padding(top = if (landscape) 5.dp else 7.dp).height(androidx.compose.foundation.layout.IntrinsicSize.Min)) {
+                    Box(Modifier.width(2.dp).fillMaxHeight().background(accent))
+                    Spacer(Modifier.width(11.dp))
+                    Text(translation, style = trStyle)
+                }
+            }
+        }
+    }
+}
+
+
+/**
+ * Etkin satır, kelime kelime dolum: soluk taban yazının üstüne parlak yazı, söylenen kısma
+ * kırpılarak çizilir. Şu anki kelime soldan sağa dolar. Konum her karede çizimde okunur.
+ */
+@Composable
+private fun KaraokeText(text: String, words: List<space.vynz.ffi.WordSpan>, style: TextStyle, glow: Color) {
+    val clock = LocalLyricClock.current
+    val ranges = remember(text) { Regex("\\S+").findAll(text).map { it.range.first to it.range.last + 1 }.toList() }
+    var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+    val path = remember { Path() }
+    Box {
+        // Taban: dolmamış kısım da etkin satıra ait; hafif parlama tüm satırda, dolan kısımda güçlenir.
+        Text(text, style = style.copy(color = Color(0x80F5F6F8), shadow = Shadow(glow.copy(alpha = 0.28f), blurRadius = 26f)), onTextLayout = { layout = it })
+        Text(
+            text,
+            style = style.copy(color = Color.White, shadow = Shadow(glow.copy(alpha = 0.7f), blurRadius = 26f)),
+            // Ayrı katman: dolumun ucu yumuşak geçişle silinebilsin (DstOut). Katman yazının her
+            // yanından GLOW_BLEED kadar geniş: parlama katman sınırında kesilmesin.
+            modifier = Modifier.bleed(GLOW_BLEED).graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen).drawWithContent {
+                val lay = layout ?: return@drawWithContent
+                val g = GLOW_BLEED.toPx()
+                val t = clock() + WORD_LEAD
+                val n = minOf(ranges.size, words.size)
+                // Söylenmiş kelime sayısı ve şu anki kelimenin dolumu.
+                var k = 0
+                var frac = 0f
+                while (k < n) {
+                    val w = words[k]
+                    if (t < w.end) {
+                        frac = if (t <= w.t) 0f else ((t - w.t) / (w.end - w.t).coerceAtLeast(0.01f)).coerceIn(0f, 1f)
+                        break
+                    }
+                    k++
+                }
+                if (k == 0 && frac == 0f) return@drawWithContent
+                path.reset()
+                val pad = 18f
+                if (k > 0) {
+                    // Tamamlanan kelimeler (aradaki boşluklarla): satır satır kutular.
+                    val end = if (k < n) ranges[k].first else text.length
+                    lineBoxes(lay, 0, end, pad, g).forEach { path.addRect(it) }
+                }
+                var edge: Rect? = null
+                var edgeX = 0f
+                var ltr = true
+                if (k < n && frac > 0f) {
+                    val (a, b) = ranges[k]
+                    val first = lay.getBoundingBox(a)
+                    val last = lay.getBoundingBox(b - 1)
+                    if (lay.getLineForOffset(a) == lay.getLineForOffset(b - 1)) {
+                        ltr = last.right >= first.left
+                        val x0 = if (ltr) first.left else first.right
+                        val x1 = if (ltr) last.right else last.left
+                        edgeX = x0 + (x1 - x0) * frac
+                        val line = lay.getLineForOffset(a)
+                        val r = Rect(minOf(x0, x1) - pad, lay.getLineTop(line) - pad, maxOf(x0, x1) + pad, lay.getLineBottom(line) + pad)
+                        path.addRect(outerEdges(lay, line, a, r, g))
+                        edge = r
+                    } else {
+                        // Kelime iki satıra bölünmüş (nadir): harf harf.
+                        val upto = a + ((b - a) * frac).toInt()
+                        if (upto > a) lineBoxes(lay, a, upto, pad, g).forEach { path.addRect(it) }
+                    }
+                }
+                path.translate(Offset(g, g))
+                clipPath(path) { this@drawWithContent.drawContent() }
+                edge?.let { r ->
+                    // Dolum ucunu yumuşat: ucun ötesi silinir, uçta kısa bir geçiş.
+                    val fade = 14f
+                    val brush = if (ltr) {
+                        Brush.horizontalGradient(listOf(Color.Transparent, Color.Black), startX = edgeX - fade, endX = edgeX + fade)
+                    } else {
+                        Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), startX = edgeX - fade, endX = edgeX + fade)
+                    }
+                    drawRect(brush, topLeft = r.topLeft + Offset(g, g), size = r.size, blendMode = BlendMode.DstOut)
+                }
+            }.padding(GLOW_BLEED),
+        )
+    }
+}
+
+/** Parlamanın yazıdan taşabileceği pay (blurRadius 26 px ≈ 10 dp, biraz fazlası). */
+private val GLOW_BLEED = 14.dp
+
+/**
+ * Çizim alanını her yandan `pad` kadar genişletir, yerleşimdeki boyutu değiştirmez: içerik
+ * `pad` dolgusuyla ölçülür, kutu dolgusuz boyutta bildirilir ve `-pad` konumuna yerleştirilir.
+ */
+private fun Modifier.bleed(pad: androidx.compose.ui.unit.Dp): Modifier = layout { m, c ->
+    val p = pad.roundToPx()
+    val inner = c.copy(
+        minWidth = c.minWidth + 2 * p,
+        maxWidth = if (c.hasBoundedWidth) c.maxWidth + 2 * p else c.maxWidth,
+        minHeight = c.minHeight + 2 * p,
+        maxHeight = if (c.hasBoundedHeight) c.maxHeight + 2 * p else c.maxHeight,
+    )
+    val pl = m.measure(inner)
+    layout(pl.width - 2 * p, pl.height - 2 * p) { pl.place(-p, -p) }
+}
+
+/** [start, end) aralığının satır satır kutuları (parlama için dikeyde `pad` kadar geniş). */
+private fun lineBoxes(lay: TextLayoutResult, start: Int, end: Int, pad: Float, outer: Float = 0f): List<Rect> {
+    if (end <= start) return emptyList()
+    val out = ArrayList<Rect>()
+    val l0 = lay.getLineForOffset(start)
+    val l1 = lay.getLineForOffset(end - 1)
+    for (line in l0..l1) {
+        val s = maxOf(start, lay.getLineStart(line))
+        val e = minOf(end, lay.getLineEnd(line, visibleEnd = true))
+        if (e <= s) continue
+        val a = lay.getBoundingBox(s)
+        val b = lay.getBoundingBox(e - 1)
+        val left = minOf(a.left, b.left, a.right, b.right)
+        val right = maxOf(a.left, b.left, a.right, b.right)
+        out += outerEdges(lay, line, s, Rect(left - pad, lay.getLineTop(line) - pad, right + pad, lay.getLineBottom(line) + pad), outer)
+    }
+    return out
+}
+
+/**
+ * Satırın başındaki parça ile ilk/son satırın dış kenarları parlama payının (`outer`) sonuna kadar
+ * açılır: oralarda dolmamış yazı yok, parlama düz kesilmesin.
+ */
+private fun outerEdges(lay: TextLayoutResult, line: Int, start: Int, r: Rect, outer: Float): Rect {
+    if (outer <= 0f) return r
+    val rtl = lay.getParagraphDirection(start) == androidx.compose.ui.text.style.ResolvedTextDirection.Rtl
+    val atLineStart = start <= lay.getLineStart(line)
+    return Rect(
+        left = if (atLineStart && !rtl) -outer else r.left,
+        top = if (line == 0) -outer else r.top,
+        right = if (atLineStart && rtl) lay.size.width + outer else r.right,
+        bottom = if (line == lay.lineCount - 1) lay.size.height + outer else r.bottom,
+    )
+}

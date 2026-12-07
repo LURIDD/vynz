@@ -1,0 +1,138 @@
+package space.vynz.app
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.Player
+import androidx.media3.session.MediaController
+import kotlin.random.Random
+import kotlinx.coroutines.delay
+import space.vynz.ffi.Track
+
+/** Denetleyicinin arayüzde izlenen durumu; mini oynatıcı ve tam ekran aynı nesneyi kullanır. */
+class PlayerUi(val c: MediaController) {
+    var meta by mutableStateOf(c.mediaMetadata)
+    var mediaId by mutableStateOf(c.currentMediaItem?.mediaId)
+    var playing by mutableStateOf(c.isPlaying)
+    var buffering by mutableStateOf(c.playbackState == Player.STATE_BUFFERING)
+    var shuffle by mutableStateOf(c.shuffleModeEnabled)
+    var repeat by mutableIntStateOf(c.repeatMode)
+    /** Çalan parça ve sonrakiler, çalma sırasıyla (karıştırma açıksa karışık sıra): (sıra içi konum, öğe). */
+    var upNext by mutableStateOf(upNext(c))
+    var position by mutableFloatStateOf(0f)
+    var duration by mutableFloatStateOf(0f)
+    var dragging by mutableStateOf(false)
+
+    val hasItem get() = mediaId != null
+
+    fun sync() {
+        meta = c.mediaMetadata
+        mediaId = c.currentMediaItem?.mediaId
+        playing = c.isPlaying
+        buffering = c.playbackState == Player.STATE_BUFFERING
+        shuffle = c.shuffleModeEnabled
+        repeat = c.repeatMode
+        upNext = upNext(c)
+    }
+
+    fun tick() {
+        if (!dragging) position = c.currentPosition.coerceAtLeast(0) / 1000f
+        duration = c.duration.takeIf { it > 0 }?.div(1000f) ?: 0f
+    }
+
+    fun toggle() = if (c.isPlaying) c.pause() else c.play()
+
+    fun cycleRepeat() {
+        c.repeatMode = when (c.repeatMode) {
+            Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+            Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+            else -> Player.REPEAT_MODE_OFF
+        }
+    }
+
+    companion object {
+        fun upNext(c: MediaController): List<Pair<Int, MediaItem>> {
+            val out = ArrayList<Pair<Int, MediaItem>>()
+            val timeline = c.currentTimeline
+            var i = c.currentMediaItemIndex
+            while (i != C.INDEX_UNSET && i < c.mediaItemCount && out.size < c.mediaItemCount) {
+                out += i to c.getMediaItemAt(i)
+                i = timeline.getNextWindowIndex(i, Player.REPEAT_MODE_OFF, c.shuffleModeEnabled)
+            }
+            return out
+        }
+    }
+}
+
+@Composable
+fun rememberPlayerUi(c: MediaController): PlayerUi {
+    val ui = remember(c) { PlayerUi(c) }
+    DisposableEffect(c) {
+        val l = object : Player.Listener {
+            override fun onEvents(player: Player, events: Player.Events) {
+                ui.sync()
+            }
+        }
+        c.addListener(l)
+        onDispose { c.removeListener(l) }
+    }
+    LaunchedEffect(c) {
+        while (true) {
+            ui.tick()
+            delay(500)
+        }
+    }
+    return ui
+}
+
+/** Listeyi sıraya koyup çalar. `shuffle` açıksa rastgele bir parçadan, karışık sırayla başlar. */
+fun MediaController.playTracks(tracks: List<Track>, start: Int = 0, shuffle: Boolean = false) {
+    if (tracks.isEmpty()) return
+    // Önce kapat, listeyi kur, sonra aç: hizmet açılışta çalan parçayı başa alarak karıştırır.
+    shuffleModeEnabled = false
+    val first = if (shuffle) Random.nextInt(tracks.size) else start.coerceIn(0, tracks.size - 1)
+    setMediaItems(tracks.map { it.toMediaItem() }, first, 0)
+    prepare()
+    if (shuffle) shuffleModeEnabled = true
+    play()
+}
+
+val MediaMetadata.titleText get() = title?.toString() ?: ""
+val MediaMetadata.artistText get() = artist?.toString() ?: ""
+
+/** Tek şarkı seçimi (arama, ana sayfa şarkı kartı): masaüstündeki gibi şarkı + radyosu çalar. Radyoyu hizmet ekler. */
+fun MediaController.playWithRadio(t: Track) = playTracks(listOf(t))
+
+/** Çalan parçadan sonra çalsın; sırada (sonra) zaten varsa öne alınır. */
+fun MediaController.playNext(t: Track) {
+    if (mediaItemCount == 0) return playWithRadio(t)
+    val cur = currentMediaItemIndex
+    (cur + 1 until mediaItemCount).firstOrNull { getMediaItemAt(it).mediaId == t.id }?.let { removeMediaItem(it) }
+    addMediaItem(cur + 1, t.toMediaItem())
+}
+
+fun MediaController.addToQueue(t: Track) {
+    if (mediaItemCount == 0) return playWithRadio(t)
+    addMediaItem(t.toMediaItem())
+}
+
+/**
+ * Parçanın radyosunu başlat. Çalan parçaysa kesilmez: sıranın geri kalanı atılır, radyoyu hizmet
+ * ekler (masaüstündeki start_radio ile aynı).
+ */
+fun MediaController.startRadio(t: Track) {
+    if (currentMediaItem?.mediaId != t.id) return playWithRadio(t)
+    shuffleModeEnabled = false
+    val cur = currentMediaItemIndex
+    if (cur + 1 < mediaItemCount) removeMediaItems(cur + 1, mediaItemCount)
+    if (cur > 0) removeMediaItems(0, cur)
+}

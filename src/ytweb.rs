@@ -458,7 +458,7 @@ pub fn resolve(page_url: &str) -> Result<Resolved, String> {
         }
     }
     let expire = get_param(&url, "expire").and_then(|e| e.parse().ok()).unwrap_or(ytfast::now() + 3 * 3600);
-    Ok(Resolved { stream: url, expire, ext: Some(c.ext) })
+    Ok(Resolved { stream: url, expire, ext: Some(c.ext), content_length: None })
 }
 
 #[cfg(test)]
