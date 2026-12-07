@@ -237,7 +237,7 @@ fun ProfileScreen(list: LazyListState, actions: Actions, pad: PaddingValues, onY
         item {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 StatTile("Bu hafta", duration(st.weekSeconds), Modifier.weight(1f))
-                StatTile("Seri", "${st.streak} gün", Modifier.weight(1f))
+                StatTile("Dinleme serisi", "${st.streak} gün", Modifier.weight(1f))
             }
         }
         st.allTimeSeconds?.let { all ->
@@ -344,7 +344,7 @@ private fun CacheRow(context: Context) {
         Column(Modifier.weight(1f)) {
             Text("Önbellek", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             Text(
-                if (size < 0) "Hesaplanıyor…" else "Kapaklar: %.1f MB".format(size / 1_048_576.0),
+                if (size < 0) "Hesaplanıyor…" else String.format(Locale.getDefault(), "Kapaklar: %.1f MB", size / 1_048_576.0),
                 fontSize = 12.sp,
                 color = VynzColors.TextMuted,
             )

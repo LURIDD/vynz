@@ -25,6 +25,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -185,3 +189,34 @@ fun featuredOf(shelves: List<Shelf>): Pair<Int, Card>? {
     if (i < 0) return null
     return i to shelves[i].cards.first()
 }
+
+/** Ana sayfa yüklenirken raf iskeletleri: başlık çizgisi ve kart yer tutucuları, hafif parıltıyla. */
+@Composable
+fun SkeletonShelves() {
+    val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "iskelet")
+    val a by t.animateFloat(
+        0.05f, 0.11f,
+        androidx.compose.animation.core.infiniteRepeatable(
+            androidx.compose.animation.core.tween(900),
+            androidx.compose.animation.core.RepeatMode.Reverse,
+        ),
+        label = "parıltı",
+    )
+    val fill = Color.White.copy(alpha = a)
+    Column(Modifier.loadingSemantics()) {
+        repeat(3) {
+            Box(Modifier.padding(start = 16.dp, top = 26.dp, bottom = 12.dp).size(140.dp, 18.dp).clip(RoundedCornerShape(6.dp)).background(fill))
+            Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                repeat(3) {
+                    Column {
+                        Box(Modifier.size(140.dp).clip(RoundedCornerShape(14.dp)).background(fill))
+                        Box(Modifier.padding(top = 10.dp).size(110.dp, 13.dp).clip(RoundedCornerShape(4.dp)).background(fill))
+                        Box(Modifier.padding(top = 6.dp).size(80.dp, 11.dp).clip(RoundedCornerShape(4.dp)).background(fill))
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun Modifier.loadingSemantics() = this.then(Modifier.clearAndSetSemantics { contentDescription = "Yükleniyor" })

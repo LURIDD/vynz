@@ -105,6 +105,25 @@ impl From<CoreFeed> for Feed {
     }
 }
 
+fn write_cache(path: &str, sections: &[Section]) {
+    if let Ok(s) = serde_json::to_string(sections) {
+        let tmp = format!("{path}.tmp");
+        if std::fs::write(&tmp, s).is_ok() {
+            let _ = std::fs::rename(&tmp, path);
+        }
+    }
+}
+
+/// `home_cached`/`charts_cached`'in yazdığı raflar; dosya yoksa ya da bozuksa boş.
+#[uniffi::export]
+pub fn cached_shelves(path: String) -> Vec<Shelf> {
+    std::fs::read(&path)
+        .ok()
+        .and_then(|b| serde_json::from_slice::<Vec<Section>>(&b).ok())
+        .map(|v| v.into_iter().map(Shelf::from).collect())
+        .unwrap_or_default()
+}
+
 #[derive(uniffi::Record)]
 pub struct Page {
     pub title: String,
@@ -208,6 +227,20 @@ impl Ytm {
 
     pub fn home(&self) -> Result<Feed, VynzError> {
         self.inner.home().map(Feed::from).map_err(fail)
+    }
+
+    /// Ana sayfa; başarılıysa raflar `cache` dosyasına da yazılır (açılışta hemen çizmek için).
+    pub fn home_cached(&self, cache: String) -> Result<Feed, VynzError> {
+        let f = self.inner.home().map_err(fail)?;
+        write_cache(&cache, &f.sections);
+        Ok(Feed::from(f))
+    }
+
+    /// Listeler sayfasının sıralı rafları; başarılıysa `cache` dosyasına da yazılır.
+    pub fn charts_cached(&self, country: String, cache: String) -> Result<Vec<Shelf>, VynzError> {
+        let v = self.inner.charts(&country).map_err(fail)?;
+        write_cache(&cache, &v);
+        Ok(v.into_iter().map(Shelf::from).collect())
     }
 
     /// Listeler sayfasındaki sıralı raflar (ör. popüler sanatçılar); `country` "TR" gibi.

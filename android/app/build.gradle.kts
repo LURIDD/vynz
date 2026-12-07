@@ -61,13 +61,29 @@ android {
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
     }
 
+    // Yayın imzası: dört ortam değişkeni de tanımlıysa yayın anahtarı, değilse hata ayıklama
+    // anahtarı (başkalarının ve CI'ın derlemesi bozulmasın). Değişkenler için:
+    // . ~/.local/share/vynz-dev/android-imza-env.sh (parola keyring'den; depoya hiçbir şey girmez).
+    val releaseKey = listOf("VYNZ_KEYSTORE", "VYNZ_KEY_ALIAS", "VYNZ_KEYSTORE_PASSWORD", "VYNZ_KEY_PASSWORD")
+        .map { System.getenv(it) }
+        .takeIf { v -> v.all { !it.isNullOrEmpty() } && file(v[0]!!).exists() }
+    signingConfigs {
+        if (releaseKey != null) {
+            create("release") {
+                storeFile = file(releaseKey[0]!!)
+                keyAlias = releaseKey[1]
+                storePassword = releaseKey[2]
+                keyPassword = releaseKey[3]
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // Sabit yayın anahtarı henüz yok: şimdilik hata ayıklama anahtarıyla imzalanır.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName(if (releaseKey != null) "release" else "debug")
         }
     }
     compileOptions {

@@ -337,7 +337,7 @@ private fun Transport(p: PlayerUi) {
             if (p.repeat == Player.REPEAT_MODE_ONE) R.drawable.ic_repeat_one else R.drawable.ic_repeat,
             when (p.repeat) {
                 Player.REPEAT_MODE_OFF -> "Tekrarla"
-                Player.REPEAT_MODE_ALL -> "Tek parçayı tekrarla"
+                Player.REPEAT_MODE_ALL -> "Bu şarkıyı tekrarla"
                 else -> "Tekrarı kapat"
             },
             tint = if (p.repeat != Player.REPEAT_MODE_OFF) accent else VynzColors.TextSecondary,

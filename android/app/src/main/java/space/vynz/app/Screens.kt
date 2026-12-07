@@ -76,6 +76,7 @@ import space.vynz.ffi.Page
 import space.vynz.ffi.Shelf
 import space.vynz.ffi.Track
 import space.vynz.ffi.Ytm
+import space.vynz.ffi.cachedShelves
 
 /** Ekranlar arası paylaşılan eylemler. */
 class Actions(
@@ -97,8 +98,12 @@ class Actions(
 
 // ---------------------------------------------------------------- ana sayfa
 
-/** Ana sayfa verisi; sekme değişince kaybolmasın diye ekrandan yukarıda tutulur. */
-class HomeModel(private val ytm: Ytm, private val scope: CoroutineScope) {
+/**
+ * Ana sayfa verisi; sekme değişince kaybolmasın diye ekrandan yukarıda tutulur.
+ * Son yüklenen raflar diske yazılır: açılışta önce onlar hemen çizilir, taze akış gelince
+ * yerlerini alır (masaüstündeki home_cache gibi).
+ */
+class HomeModel(private val ytm: Ytm, private val scope: CoroutineScope, dir: java.io.File) {
     val shelves = mutableStateListOf<Shelf>()
     var cont: String? = null
         private set
@@ -106,51 +111,85 @@ class HomeModel(private val ytm: Ytm, private val scope: CoroutineScope) {
         private set
     var error by mutableStateOf<String?>(null)
         private set
+    /** Ekrandakiler önbellekten; taze akış henüz gelmedi. */
+    var stale by mutableStateOf(false)
+        private set
 
-    val canLoadMore get() = cont != null && !loading && error == null
+    private val homeCache = java.io.File(dir, "home.json").path
+    private val chartsCache = java.io.File(dir, "charts.json").path
+    private var cacheTried = false
 
-    /** Listeler sayfasının sıralı rafları (popüler sanatçılar) ilk sayfanın arasına girer. */
-    private fun addCharts() {
-        scope.launch {
-            val country = java.util.Locale.getDefault().country.takeIf { it.length == 2 } ?: "TR"
-            val charts = runCatching { withContext(Dispatchers.IO) { ytm.charts(country) } }.getOrDefault(emptyList())
-            if (charts.isNotEmpty()) shelves.addAll(minOf(3, shelves.size), charts)
-        }
-    }
+    val canLoadMore get() = cont != null && !loading && error == null && !stale
 
-    /** Oturum değişince ana sayfayı baştan yükler. */
+    /** Oturum değişince ana sayfayı baştan yükler; eski hesabın önbelleği silinir. */
     fun reload() {
+        java.io.File(homeCache).delete()
         shelves.clear()
         cont = null
         error = null
         loading = false
+        stale = false
         load()
     }
 
     fun load() {
         if (loading) return
         val token = cont
-        if (shelves.isNotEmpty() && token == null) return
+        if (shelves.isNotEmpty() && token == null && !stale) return
         loading = true
         error = null
         scope.launch {
+            if (token == null && !cacheTried) {
+                cacheTried = true
+                val cached = withContext(Dispatchers.IO) {
+                    val h = cachedShelves(homeCache)
+                    if (h.isEmpty()) h else insertCharts(h, cachedShelves(chartsCache))
+                }
+                if (cached.isNotEmpty() && shelves.isEmpty()) {
+                    shelves.addAll(cached)
+                    stale = true
+                }
+            }
             try {
-                val f = withContext(Dispatchers.IO) { if (token == null) ytm.home() else ytm.homeMore(token) }
-                shelves.addAll(f.shelves)
-                cont = f.cont
-                if (token == null) addCharts()
+                if (token == null) {
+                    val f = withContext(Dispatchers.IO) { ytm.homeCached(homeCache) }
+                    val charts = withContext(Dispatchers.IO) {
+                        val country = java.util.Locale.getDefault().country.takeIf { it.length == 2 } ?: "TR"
+                        runCatching { ytm.chartsCached(country, chartsCache) }.getOrDefault(emptyList())
+                    }
+                    shelves.clear()
+                    shelves.addAll(insertCharts(f.shelves, charts))
+                    cont = f.cont
+                    stale = false
+                } else {
+                    val f = withContext(Dispatchers.IO) { ytm.homeMore(token) }
+                    shelves.addAll(f.shelves)
+                    cont = f.cont
+                }
             } catch (e: Exception) {
-                error = e.message ?: e.toString()
+                // Önbellek ekrandaysa ağ hatası gösterilmez; ekrandaki akış kalır.
+                android.util.Log.w("VynzHome", "ana sayfa yüklenemedi", e)
+                if (!stale) error = e.message ?: e.toString()
             } finally {
                 loading = false
             }
         }
+    }
+
+    /** Listeler sayfasının sıralı rafları (popüler sanatçılar) ilk sayfanın 3. rafı olur. */
+    private fun insertCharts(home: List<Shelf>, charts: List<Shelf>): List<Shelf> {
+        if (charts.isEmpty()) return home
+        val i = minOf(3, home.size)
+        return home.take(i) + charts + home.drop(i)
     }
 }
 
 @Composable
 fun HomeScreen(model: HomeModel, list: LazyListState, actions: Actions, pad: PaddingValues) {
     LaunchedEffect(Unit) { if (model.shelves.isEmpty()) model.load() }
+    // Açılış ölçümü: raflar ilk kez ekrandayken sisteme "tam çizildi" bildirilir (logcat: Fully drawn).
+    val activity = androidx.compose.ui.platform.LocalContext.current as? android.app.Activity
+    LaunchedEffect(model.shelves.isNotEmpty()) { if (model.shelves.isNotEmpty()) activity?.reportFullyDrawn() }
     // Sona iki raf kala devamını iste.
     LaunchedEffect(list) {
         snapshotFlow { list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }.collect { last ->
@@ -170,8 +209,9 @@ fun HomeScreen(model: HomeModel, list: LazyListState, actions: Actions, pad: Pad
         }
         item {
             when {
-                model.loading -> Loading()
-                model.error != null -> ErrorBox("Yüklenemedi: ${model.error}") { model.load() }
+                model.loading && model.shelves.isEmpty() -> SkeletonShelves()
+                model.loading && !model.stale -> Loading()
+                model.error != null -> ErrorBox("Ana sayfa yüklenemedi.") { model.load() }
             }
         }
     }
@@ -243,6 +283,7 @@ class SearchModel(private val ytm: Ytm, private val scope: CoroutineScope) {
                 // En iyi sonuç kartı rafta yinelenmesin.
                 cards = t?.cards.orEmpty().filterNot { c -> t?.card?.let { it.kind == c.kind && it.key == c.key } == true }
             } catch (e: Exception) {
+                android.util.Log.w("VynzSearch", "arama yapılamadı", e)
                 error = e.message ?: e.toString()
             } finally {
                 busy = false
@@ -258,7 +299,7 @@ fun SearchScreen(model: SearchModel, list: LazyListState, actions: Actions, pad:
         item {
             when {
                 model.busy -> Loading()
-                model.error != null -> ErrorBox("Arama başarısız: ${model.error}") { model.search() }
+                model.error != null -> ErrorBox("Arama yapılamadı.") { model.search() }
             }
         }
         if (!model.busy) {
@@ -461,7 +502,7 @@ fun AccountCard() {
                 androidx.compose.material3.TextButton(onClick = {
                     confirmDelete = false
                     Cloud.deleteAccount { err ->
-                        android.widget.Toast.makeText(context, err?.let { "Silinemedi: $it" } ?: "Hesap silindi", android.widget.Toast.LENGTH_SHORT).show()
+                        android.widget.Toast.makeText(context, if (err != null) "Hesap silinemedi. Bağlantını denetleyip yeniden dene." else "Hesap silindi", android.widget.Toast.LENGTH_SHORT).show()
                     }
                 }) { Text("Sil") }
             },
@@ -493,7 +534,7 @@ fun YtmCard(actions: Actions, onLogin: () -> Unit) {
                 Text("YouTube Music", fontFamily = VynzFonts.Display, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 Text(
                     name?.let { n -> if (n.isEmpty()) "Bağlı" else "$n olarak bağlı" }
-                        ?: "Bağlanırsan ana sayfa sana göre gelir; dinlediklerin ve beğenilerin hesabına yazılır.",
+                        ?: "Bağlanırsan ana sayfa sana özel olur; dinlediklerin ve beğenilerin hesabına yazılır.",
                     fontSize = 13.sp,
                     color = VynzColors.TextSecondary,
                     modifier = Modifier.padding(top = 2.dp),
@@ -554,6 +595,7 @@ class PageCache(private val ytm: Ytm, private val scope: CoroutineScope) {
             try {
                 pages[id] = withContext(Dispatchers.IO) { fetch(card) }
             } catch (e: Exception) {
+                android.util.Log.w("VynzPage", "sayfa yüklenemedi: $id", e)
                 errors[id] = e.message ?: e.toString()
             } finally {
                 loading.remove(id)
@@ -570,6 +612,7 @@ class PageCache(private val ytm: Ytm, private val scope: CoroutineScope) {
                 pages[id(card)] = p
                 then(p)
             } catch (e: Exception) {
+                android.util.Log.w("VynzPage", "sayfa yüklenemedi", e)
                 onError(e.message ?: e.toString())
             }
         }
@@ -597,8 +640,11 @@ fun DetailScreen(card: Card, cache: PageCache, list: LazyListState, actions: Act
     Box(Modifier.fillMaxSize()) {
         LazyColumn(state = list, contentPadding = PaddingValues(bottom = pad.calculateBottomPadding()), modifier = Modifier.fillMaxSize()) {
             item {
-                if (artist) ArtistHeader(page?.thumb ?: card.thumb, page?.title ?: card.title, page?.sub ?: "")
-                else CollectionHeader(page?.thumb ?: card.thumb, page?.title ?: card.title, page?.sub ?: card.sub, pad)
+                // Yüklenen sayfada boş gelen alan, karttan gelen değeri silmesin.
+                val thumb = page?.thumb?.ifEmpty { null } ?: card.thumb
+                val title = page?.title?.ifEmpty { null } ?: card.title
+                if (artist) ArtistHeader(thumb, title, page?.sub ?: "")
+                else CollectionHeader(thumb, title, page?.sub?.ifEmpty { null } ?: card.sub, pad)
             }
             when {
                 page != null -> {
@@ -643,7 +689,7 @@ fun DetailScreen(card: Card, cache: PageCache, list: LazyListState, actions: Act
                     }
                     itemsIndexed(page.shelves, key = { i, s -> "s$i-${s.title}" }, contentType = { _, _ -> "shelf" }) { _, s -> ShelfRow(s, actions) }
                 }
-                error != null -> item { ErrorBox("Yüklenemedi: $error") { cache.load(card) } }
+                error != null -> item { ErrorBox("Sayfa yüklenemedi.") { cache.load(card) } }
                 else -> item { Loading() }
             }
         }

@@ -18,7 +18,10 @@ import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.datasource.TransferListener
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.session.CommandButton
 import androidx.media3.session.MediaSession
+import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionResult
 import androidx.media3.session.MediaSessionService
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
@@ -184,6 +187,29 @@ class PlaybackService : MediaSessionService() {
 
         session = MediaSession.Builder(this, player)
             .setCallback(object : MediaSession.Callback {
+                // Bildirim ve kilit ekranında beğen düğmesi (özel komut).
+                override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult =
+                    MediaSession.ConnectionResult.AcceptedResultBuilder(session)
+                        .setAvailableSessionCommands(
+                            MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon().add(LIKE_COMMAND).build(),
+                        )
+                        .setMediaButtonPreferences(likeButtons(player))
+                        .build()
+
+                override fun onCustomCommand(
+                    session: MediaSession,
+                    controller: MediaSession.ControllerInfo,
+                    customCommand: SessionCommand,
+                    args: android.os.Bundle,
+                ): ListenableFuture<SessionResult> {
+                    if (customCommand.customAction == LIKE_ACTION) {
+                        player.currentMediaItem?.toTrack()?.let { Library.toggleLike(it) }
+                        session.setMediaButtonPreferences(likeButtons(player))
+                        return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+                    }
+                    return super.onCustomCommand(session, controller, customCommand, args)
+                }
+
                 // Denetleyiciden gelen öğelerde adres taşınmayabilir: kimlikten yeniden kur.
                 override fun onAddMediaItems(
                     mediaSession: MediaSession,
@@ -195,6 +221,26 @@ class PlaybackService : MediaSessionService() {
                     )
             })
             .build()
+        // Şarkı değişince ya da uygulamada beğeni değişince düğme güncellenir.
+        player.addListener(object : Player.Listener {
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                session?.setMediaButtonPreferences(likeButtons(player))
+            }
+        })
+        scope.launch { Library.likes.collect { session?.setMediaButtonPreferences(likeButtons(player)) } }
+    }
+
+    /** Beğen düğmesi: kalp dolu/boş; önceki/sonraki düğmeleri sistemde kalır. */
+    private fun likeButtons(player: Player): List<CommandButton> {
+        val id = player.currentMediaItem?.mediaId ?: return emptyList()
+        val liked = Library.isLiked(id)
+        return listOf(
+            CommandButton.Builder(if (liked) CommandButton.ICON_HEART_FILLED else CommandButton.ICON_HEART_UNFILLED)
+                .setDisplayName(if (liked) "Beğeniyi kaldır" else "Beğen")
+                .setSessionCommand(LIKE_COMMAND)
+                .setSlots(CommandButton.SLOT_FORWARD_SECONDARY, CommandButton.SLOT_OVERFLOW)
+                .build(),
+        )
     }
 
     private var retried: String? = null
@@ -335,3 +381,6 @@ class PlaybackService : MediaSessionService() {
         fun uriOf(videoId: String): Uri = Uri.parse("$SCHEME:$videoId")
     }
 }
+
+private const val LIKE_ACTION = "space.vynz.app.LIKE"
+private val LIKE_COMMAND = SessionCommand(LIKE_ACTION, android.os.Bundle.EMPTY)

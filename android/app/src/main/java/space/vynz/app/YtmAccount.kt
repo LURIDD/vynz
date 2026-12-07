@@ -211,7 +211,7 @@ fun YtmLoginScreen(onDone: (String?) -> Unit) {
                                     r.onSuccess { onDone(it) }.onFailure {
                                         taken = false
                                         Log.w("VynzYtm", "çerez kabul edilmedi", it)
-                                        android.widget.Toast.makeText(ctx, "Oturum alınamadı: ${it.message}", android.widget.Toast.LENGTH_LONG).show()
+                                        android.widget.Toast.makeText(ctx, "Oturum alınamadı. Yeniden dene.", android.widget.Toast.LENGTH_LONG).show()
                                     }
                                 }
                             }

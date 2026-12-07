@@ -99,14 +99,16 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-        Library.init(this)
-        Playlists.init(this)
-        History.init(this)
-        UiPrefs.init(this)
-        AppPrefs.init(this)
-        Cloud.init(this)
-        YtmAccount.init(this)
+        val t = StartTimer()
+        Library.init(this); t("library")
+        Playlists.init(this); t("playlists")
+        History.init(this); t("history")
+        UiPrefs.init(this); t("uiprefs")
+        AppPrefs.init(this); t("appprefs")
+        Cloud.init(this); t("cloud")
+        YtmAccount.init(this); t("ytm")
         Cloud.handle(intent?.data)
+        t.done()
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {
@@ -165,7 +167,7 @@ fun App(controller: MediaController?) {
     val view = LocalView.current
     val density = LocalDensity.current
 
-    val home = remember { HomeModel(ytm, scope) }
+    val home = remember { HomeModel(ytm, scope, context.cacheDir) }
     val search = remember { SearchModel(ytm, scope) }
     val pages = remember { PageCache(ytm, scope) }
     val lyrics = remember { LyricsModel(scope, java.io.File(context.cacheDir, "unison").path) }
@@ -201,14 +203,9 @@ fun App(controller: MediaController?) {
         activity?.orient(lyricsOpen, forced)
         onDispose { }
     }
-    // Tam ekranlar: yatay sözlerde bütün sistem çubukları, dikey sözlerde ve çalan şarkıda yalnız
-    // durum çubuğu gizlenir (alt hareket çubuğu geri hareketi için kalır). Kenardan kaydırınca
-    // çubuklar geçici görünür; ekrandan çıkınca geri gelir.
-    val hidden = when {
-        lyricsOpen && landscape -> WindowInsetsCompat.Type.systemBars()
-        lyricsOpen || sheet.isOpen -> WindowInsetsCompat.Type.statusBars()
-        else -> 0
-    }
+    // Yalnız yatay sözlerde sistem çubukları gizlenir (kenardan kaydırınca geçici görünür).
+    // Dikey oynatıcıda ve sözlerde durum çubuğu (saat, pil) şeffaf olarak görünür kalır.
+    val hidden = if (lyricsOpen && landscape) WindowInsetsCompat.Type.systemBars() else 0
     DisposableEffect(hidden) {
         val bars = activity?.window?.let { WindowCompat.getInsetsController(it, view) }
         bars?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
@@ -239,7 +236,7 @@ fun App(controller: MediaController?) {
         menuIn = { t, name -> menu = MenuTarget(t, null, name) },
         open = { card -> stacks[tab] = stacks[tab].orEmpty() + card },
         playCard = { card ->
-            pages.withPage(card, onError = { Toast.makeText(context, "Yüklenemedi: $it", Toast.LENGTH_SHORT).show() }) { page ->
+            pages.withPage(card, onError = { Toast.makeText(context, "Sayfa açılamadı.", Toast.LENGTH_SHORT).show() }) { page ->
                 controller?.playTracks(page.tracks, 0, false)
             }
         },
@@ -386,3 +383,16 @@ fun App(controller: MediaController?) {
     }
 }
 
+/** Açılış adımlarının süresi (yalnız hata ayıklama derlemesinde, logcat: VynzStart). */
+private class StartTimer {
+    private var last = android.os.SystemClock.elapsedRealtime()
+    private val parts = StringBuilder()
+    operator fun invoke(name: String) {
+        val now = android.os.SystemClock.elapsedRealtime()
+        parts.append(name).append('=').append(now - last).append("ms ")
+        last = now
+    }
+    fun done() {
+        if (BuildConfig.DEBUG) android.util.Log.i("VynzStart", parts.toString())
+    }
+}

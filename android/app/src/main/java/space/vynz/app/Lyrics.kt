@@ -74,6 +74,7 @@ import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.Animatable
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.geometry.Rect
@@ -388,7 +389,7 @@ private fun Landscape(p: PlayerUi, model: LyricsModel, track: Track?, pos: Float
                     IconTap(R.drawable.ic_skip_previous, "Önceki", size = 20.dp) { p.c.seekToPrevious() }
                     PlayButton(p, 44.dp)
                     IconTap(R.drawable.ic_skip_next, "Sonraki", size = 20.dp, enabled = p.c.hasNextMediaItem()) { p.c.seekToNext() }
-                    IconTap(R.drawable.ic_queue, "Çalma sırasını aç", size = 20.dp, tint = VynzColors.TextSecondary, onClick = onQueue)
+                    IconTap(R.drawable.ic_queue, "Sırayı aç", size = 20.dp, tint = VynzColors.TextSecondary, onClick = onQueue)
                 }
             }
         }
@@ -482,31 +483,23 @@ private fun SourceNote(l: Lyrics?, modifier: Modifier = Modifier) {
         Spacer(Modifier.width(6.dp))
         val credit = l.credit
         if (credit != null) {
-            // Unison lisansı: "Lyrics from Unison" ve gönderen kişi, bağlantılı.
-            val context = LocalContext.current
-            val open = { url: String ->
-                runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))) }
-                Unit
+            // Lisansın istediği metin (Unison Community License 1.0, 3.1), adres görünür; gönderen
+            // adı sığmazsa alt satıra geçer. İkisi de dokununca bağlantıyı açar.
+            val link = androidx.compose.ui.text.TextLinkStyles(androidx.compose.ui.text.SpanStyle(color = VynzColors.TextMuted))
+            val text = androidx.compose.ui.text.buildAnnotatedString {
+                withLink(androidx.compose.ui.text.LinkAnnotation.Url(credit.songUrl, link)) {
+                    append("Lyrics from Unison (unison.betterlyrics.org)")
+                }
+                if (credit.user.isNotEmpty()) {
+                    append(" · ")
+                    if (credit.userUrl.isNotEmpty()) {
+                        withLink(androidx.compose.ui.text.LinkAnnotation.Url(credit.userUrl, link)) { append(credit.user) }
+                    } else {
+                        append(credit.user)
+                    }
+                }
             }
-            Text(
-                "Lyrics from Unison",
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Medium,
-                color = VynzColors.TextSecondary,
-                modifier = Modifier.clickable(onClickLabel = "Unison sayfasını aç") { open(credit.songUrl) },
-            )
-            if (credit.user.isNotEmpty()) {
-                Text(" · ", fontSize = 12.sp, color = VynzColors.TextMuted)
-                Text(
-                    credit.user,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = VynzColors.TextMuted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.clickable(enabled = credit.userUrl.isNotEmpty(), onClickLabel = "Gönderenin sayfasını aç") { open(credit.userUrl) },
-                )
-            }
+            Text(text, fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Medium, color = VynzColors.TextMuted, maxLines = 2)
         } else {
             Text(
                 (if (l.synced) "Senkron sözler · " else "Sözler · ") + l.source,
@@ -724,7 +717,8 @@ private fun KaraokeText(text: String, words: List<space.vynz.ffi.WordSpan>, styl
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
     val path = remember { Path() }
     Box {
-        Text(text, style = style.copy(color = Color(0x80F5F6F8)), onTextLayout = { layout = it })
+        // Taban: dolmamış kısım da etkin satıra ait; hafif parlama tüm satırda, dolan kısımda güçlenir.
+        Text(text, style = style.copy(color = Color(0x80F5F6F8), shadow = Shadow(glow.copy(alpha = 0.28f), blurRadius = 26f)), onTextLayout = { layout = it })
         Text(
             text,
             style = style.copy(color = Color.White, shadow = Shadow(glow.copy(alpha = 0.7f), blurRadius = 26f)),
@@ -752,7 +746,7 @@ private fun KaraokeText(text: String, words: List<space.vynz.ffi.WordSpan>, styl
                 if (k > 0) {
                     // Tamamlanan kelimeler (aradaki boşluklarla): satır satır kutular.
                     val end = if (k < n) ranges[k].first else text.length
-                    lineBoxes(lay, 0, end, pad).forEach { path.addRect(it) }
+                    lineBoxes(lay, 0, end, pad, g).forEach { path.addRect(it) }
                 }
                 var edge: Rect? = null
                 var edgeX = 0f
@@ -766,13 +760,14 @@ private fun KaraokeText(text: String, words: List<space.vynz.ffi.WordSpan>, styl
                         val x0 = if (ltr) first.left else first.right
                         val x1 = if (ltr) last.right else last.left
                         edgeX = x0 + (x1 - x0) * frac
-                        val r = Rect(minOf(x0, x1) - pad, first.top - pad, maxOf(x0, x1) + pad, first.bottom + pad)
-                        path.addRect(r)
+                        val line = lay.getLineForOffset(a)
+                        val r = Rect(minOf(x0, x1) - pad, lay.getLineTop(line) - pad, maxOf(x0, x1) + pad, lay.getLineBottom(line) + pad)
+                        path.addRect(outerEdges(lay, line, a, r, g))
                         edge = r
                     } else {
                         // Kelime iki satıra bölünmüş (nadir): harf harf.
                         val upto = a + ((b - a) * frac).toInt()
-                        if (upto > a) lineBoxes(lay, a, upto, pad).forEach { path.addRect(it) }
+                        if (upto > a) lineBoxes(lay, a, upto, pad, g).forEach { path.addRect(it) }
                     }
                 }
                 path.translate(Offset(g, g))
@@ -812,7 +807,7 @@ private fun Modifier.bleed(pad: androidx.compose.ui.unit.Dp): Modifier = layout 
 }
 
 /** [start, end) aralığının satır satır kutuları (parlama için dikeyde `pad` kadar geniş). */
-private fun lineBoxes(lay: TextLayoutResult, start: Int, end: Int, pad: Float): List<Rect> {
+private fun lineBoxes(lay: TextLayoutResult, start: Int, end: Int, pad: Float, outer: Float = 0f): List<Rect> {
     if (end <= start) return emptyList()
     val out = ArrayList<Rect>()
     val l0 = lay.getLineForOffset(start)
@@ -825,7 +820,23 @@ private fun lineBoxes(lay: TextLayoutResult, start: Int, end: Int, pad: Float): 
         val b = lay.getBoundingBox(e - 1)
         val left = minOf(a.left, b.left, a.right, b.right)
         val right = maxOf(a.left, b.left, a.right, b.right)
-        out += Rect(left - pad, lay.getLineTop(line) - pad, right + pad, lay.getLineBottom(line) + pad)
+        out += outerEdges(lay, line, s, Rect(left - pad, lay.getLineTop(line) - pad, right + pad, lay.getLineBottom(line) + pad), outer)
     }
     return out
+}
+
+/**
+ * Satırın başındaki parça ile ilk/son satırın dış kenarları parlama payının (`outer`) sonuna kadar
+ * açılır: oralarda dolmamış yazı yok, parlama düz kesilmesin.
+ */
+private fun outerEdges(lay: TextLayoutResult, line: Int, start: Int, r: Rect, outer: Float): Rect {
+    if (outer <= 0f) return r
+    val rtl = lay.getParagraphDirection(start) == androidx.compose.ui.text.style.ResolvedTextDirection.Rtl
+    val atLineStart = start <= lay.getLineStart(line)
+    return Rect(
+        left = if (atLineStart && !rtl) -outer else r.left,
+        top = if (line == 0) -outer else r.top,
+        right = if (atLineStart && rtl) lay.size.width + outer else r.right,
+        bottom = if (line == lay.lineCount - 1) lay.size.height + outer else r.bottom,
+    )
 }

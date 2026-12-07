@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android 12+ sistem açılış ekranı: koyu arka plan ve Vynz simgesi. -->
+    <style name="Theme.Vynz" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/vynz_canvas</item>
+        <item name="android:colorBackground">@color/vynz_canvas</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowSplashScreenBackground">@color/vynz_canvas</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+    </style>
+</resources>

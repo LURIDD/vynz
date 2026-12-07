@@ -118,3 +118,17 @@ fn charts_ranked_artists() {
     assert!(a.cards.iter().all(|c| c.kind == "artist"));
     assert!(!a.cards[0].title.is_empty());
 }
+
+/// Hesabın kendi listesi: başlık `musicEditablePlaylistDetailHeaderRenderer` içinde (elle kurulmuş örnek).
+#[test]
+fn own_playlist_header() {
+    let v = serde_json::json!({"contents": {"twoColumnBrowseResultsRenderer": {"tabs": [{"tabRenderer": {"content": {"sectionListRenderer": {"contents": [
+        {"musicEditablePlaylistDetailHeaderRenderer": {"header": {"musicResponsiveHeaderRenderer": {
+            "title": {"runs": [{"text": "Favoriler"}]},
+            "thumbnail": {"musicThumbnailRenderer": {"thumbnail": {"thumbnails": [{"url": "https://x/a.jpg", "width": 544, "height": 544}]}}}
+        }}}}
+    ]}}}}]}}});
+    let (p, _) = parse_collection(&v);
+    assert_eq!(p.title, "Favoriler");
+    assert!(!p.thumb.is_empty());
+}

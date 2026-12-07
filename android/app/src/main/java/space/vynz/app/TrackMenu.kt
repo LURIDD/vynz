@@ -52,8 +52,8 @@ fun TrackMenu(target: MenuTarget, c: MediaController?, onSearchArtist: (String) 
             HorizontalDivider(color = VynzColors.Border)
             if (c != null) {
                 Item(R.drawable.ic_play, "Şimdi çal") { c.playTracks(listOf(t)); done() }
-                Item(R.drawable.ic_skip_next, "Sıradaki çal") { c.playNext(t); done("Sıradaki: ${t.title}") }
-                Item(R.drawable.ic_library, "Kuyruğa ekle") { c.addToQueue(t); done("Kuyruğa eklendi: ${t.title}") }
+                Item(R.drawable.ic_skip_next, "Sonra çal") { c.playNext(t); done("Sıradaki: ${t.title}") }
+                Item(R.drawable.ic_library, "Sıraya ekle") { c.addToQueue(t); done("Sıraya eklendi: ${t.title}") }
                 Item(R.drawable.ic_radio, "Radyo başlat") { c.startRadio(t); done("Radyo: ${t.title}") }
             }
             val liked = Library.isLiked(t.id)

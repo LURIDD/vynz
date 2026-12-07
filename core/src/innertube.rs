@@ -442,7 +442,12 @@ fn without_liked_music(mut s: Section) -> Option<Section> {
 /// Albüm ya da çalma listesi sayfası; ikincisi sonraki parçaların devam belirteci.
 pub fn parse_collection(v: &Value) -> (Page, Option<String>) {
     let two = &v["contents"]["twoColumnBrowseResultsRenderer"];
-    let h = &two["tabs"][0]["tabRenderer"]["content"]["sectionListRenderer"]["contents"][0]["musicResponsiveHeaderRenderer"];
+    let first = &two["tabs"][0]["tabRenderer"]["content"]["sectionListRenderer"]["contents"][0];
+    // Hesabın kendi listelerinde başlık düzenleme sarmalayıcısının içinde gelir.
+    let h = match &first["musicEditablePlaylistDetailHeaderRenderer"]["header"]["musicResponsiveHeaderRenderer"] {
+        Value::Null => &first["musicResponsiveHeaderRenderer"],
+        x => x,
+    };
     let title = text(&h["title"]);
     let mut owner = text(&h["straplineTextOne"]);
     if owner.is_empty() {
