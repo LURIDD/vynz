@@ -3,12 +3,13 @@
 // (masaüstü src/sync.rs, Android Library.kt).
 
 use std::collections::{HashMap, HashSet};
+use std::sync::RwLock;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
 use crate::listens::{merge_history, merge_stats, StatsMonthly, MAX_HISTORY_TAIL};
-use crate::model::TrackInfo;
+use crate::model::{norm_artist, TrackInfo};
 
 const API_BASE: &str = "https://vynz.space";
 pub const MAX_BACKUP_BYTES: usize = 2 * 1024 * 1024;
@@ -83,7 +84,21 @@ pub fn now_unix() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
 }
 
+static API_BASE_OVERRIDE: RwLock<Option<String>> = RwLock::new(None);
+
+/// Test amaçlı API taban adresini çalışma zamanında değiştirir (Android emülatör testi vb.).
+pub fn set_api_base(url: Option<String>) {
+    if let Ok(mut g) = API_BASE_OVERRIDE.write() {
+        *g = url.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+    }
+}
+
 fn api_base() -> String {
+    if let Ok(g) = API_BASE_OVERRIDE.read() {
+        if let Some(u) = g.as_ref() {
+            return u.clone();
+        }
+    }
     std::env::var("VYNZ_API_BASE").ok().filter(|s| !s.trim().is_empty()).unwrap_or_else(|| API_BASE.to_string())
 }
 
@@ -304,6 +319,85 @@ pub fn merge_tracks(base: &[String], local: &[TrackInfo], remote: &[TrackInfo], 
     if new_first { fresh.into_iter().chain(kept).collect() } else { kept.into_iter().chain(fresh).collect() }
 }
 
+/// Beğenilmeyen şarkılar ve sanatçılar (masaüstü dislikes.json biçimi).
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct Dislikes {
+    #[serde(default)]
+    pub tracks: Vec<TrackInfo>,
+    #[serde(default)]
+    pub artists: Vec<String>,
+}
+
+/// Beğenmemelerin ortak tabanı: şarkı anahtarları (`TrackInfo::key`) ve normalleştirilmiş sanatçılar.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DislikesBase {
+    #[serde(default)]
+    pub tracks: Vec<String>,
+    #[serde(default)]
+    pub artists: Vec<String>,
+}
+
+impl Dislikes {
+    pub fn base(&self) -> DislikesBase {
+        DislikesBase {
+            tracks: self.tracks.iter().map(TrackInfo::key).collect(),
+            artists: self.artists.iter().map(|a| norm_artist(a)).filter(|s| !s.is_empty()).collect(),
+        }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.tracks.is_empty() && self.artists.is_empty()
+    }
+}
+
+/// Paketteki beğenmemeler (masaüstü dislikes.json). Okunamayan öğeler atlanır.
+pub fn bundle_dislikes(b: &BackupBundle) -> Dislikes {
+    let Some(obj) = b.dislikes.as_ref().and_then(serde_json::Value::as_object) else {
+        return Dislikes::default();
+    };
+    let tracks = obj
+        .get("tracks")
+        .and_then(serde_json::Value::as_array)
+        .map(|a| a.iter().filter_map(|v| serde_json::from_value(v.clone()).ok()).collect())
+        .unwrap_or_default();
+    let artists = obj
+        .get("artists")
+        .and_then(serde_json::Value::as_array)
+        .map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).filter(|s| !norm_artist(s).is_empty()).collect())
+        .unwrap_or_default();
+    Dislikes { tracks, artists }
+}
+
+/// Üç yönlü beğenmeme birleştirmesi. Şarkılar `TrackInfo::key` ile (`merge_likes`), sanatçılar
+/// `norm_artist` ile eşleştirilir. Bir tarafta yeni eklenen korunur (başa gelir), bir tarafta
+/// silinen (tabanda olup o tarafta olmayan) iki taraftan da düşer.
+pub fn merge_dislikes(base: &DislikesBase, local: &Dislikes, remote: &Dislikes) -> Dislikes {
+    let tracks = merge_likes(&base.tracks, &local.tracks, &remote.tracks);
+    let base_artists: HashSet<String> = base.artists.iter().map(|a| norm_artist(a)).filter(|s| !s.is_empty()).collect();
+    let local_keys: HashSet<String> = local.artists.iter().map(|a| norm_artist(a)).filter(|s| !s.is_empty()).collect();
+    let remote_keys: HashSet<String> = remote.artists.iter().map(|a| norm_artist(a)).filter(|s| !s.is_empty()).collect();
+    let mut seen = HashSet::new();
+    let fresh: Vec<String> = local
+        .artists
+        .iter()
+        .filter(|a| {
+            let k = norm_artist(a);
+            !k.is_empty() && !base_artists.contains(&k) && !remote_keys.contains(&k) && seen.insert(k)
+        })
+        .cloned()
+        .collect();
+    let kept: Vec<String> = remote
+        .artists
+        .iter()
+        .filter(|a| {
+            let k = norm_artist(a);
+            !k.is_empty() && !(base_artists.contains(&k) && !local_keys.contains(&k)) && seen.insert(k)
+        })
+        .cloned()
+        .collect();
+    Dislikes { tracks, artists: fresh.into_iter().chain(kept).collect() }
+}
+
 /// Kayıtlı liste (masaüstü library.json öğesi). Bilinmeyen alanlar korunur.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Playlist {
@@ -320,27 +414,42 @@ pub struct Playlist {
     pub extra: serde_json::Map<String, serde_json::Value>,
 }
 
+/// `unique_names` için liste adına erişim (masaüstü ve çekirdek `Playlist` türleri ortak kullanır).
+pub trait PlaylistName {
+    fn playlist_name(&self) -> &str;
+    fn set_playlist_name(&mut self, name: String);
+}
+
+impl PlaylistName for Playlist {
+    fn playlist_name(&self) -> &str {
+        &self.name
+    }
+    fn set_playlist_name(&mut self, name: String) {
+        self.name = name;
+    }
+}
+
 /// Aynı adlı listelere " (2)", " (3)" ekler; değiştiyse true. Bulut senkronu listeleri adla
-/// eşleştirir: aynı adlı iki liste birbirinin üzerine yazılmasın. Masaüstündeki
-/// `library::unique_names` ile aynı kural: ilk geçen ad kalır, sonrakiler ilk boş " (n)"yi alır.
-pub fn unique_names(lists: &mut [Playlist]) -> bool {
+/// eşleştirir: aynı adlı iki liste birbirinin üzerine yazılmasın. İlk geçen ad kalır,
+/// sonrakiler ilk boş " (n)"yi alır.
+pub fn unique_names<T: PlaylistName>(lists: &mut [T]) -> bool {
     let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
     let mut changed = false;
     for i in 0..lists.len() {
-        if seen.insert(lists[i].name.clone()) {
+        let cur = lists[i].playlist_name().to_string();
+        if seen.insert(cur.clone()) {
             continue;
         }
-        let base = lists[i].name.clone();
         let mut n = 2;
         let name = loop {
-            let cand = format!("{base} ({n})");
-            if !seen.contains(&cand) && !lists.iter().any(|p| p.name == cand) {
+            let cand = format!("{cur} ({n})");
+            if !seen.contains(&cand) && !lists.iter().any(|p| p.playlist_name() == cand) {
                 break cand;
             }
             n += 1;
         };
         seen.insert(name.clone());
-        lists[i].name = name;
+        lists[i].set_playlist_name(name);
         changed = true;
     }
     changed
@@ -408,6 +517,10 @@ pub struct DeviceSync {
     pub likes: Vec<TrackInfo>,
     /// Beğenilerin bir sonraki ortak tabanı.
     pub likes_base: Vec<String>,
+    /// Birleşmiş beğenmemeler: yerel kayıt bununla değiştirilir.
+    pub dislikes: Dislikes,
+    /// Beğenmemelerin bir sonraki ortak tabanı.
+    pub dislikes_base: DislikesBase,
     /// Birleşmiş listeler.
     pub library: Vec<Playlist>,
     pub library_base: LibraryBase,
@@ -421,7 +534,7 @@ pub struct DeviceSync {
     pub retry_after: Option<u64>,
 }
 
-/// Beğenileri, listeleri, dinleme geçmişini ve aylık özetleri bulutla iki yönlü eşitler.
+/// Beğenileri, beğenmemeleri, listeleri, dinleme geçmişini ve aylık özetleri bulutla iki yönlü eşitler.
 /// Değişen varsa yalnız bu alanlar güncellenip yüklenir; ayarlar ve kapaklar olduğu gibi kalır.
 /// `remote_bundle`: önceden indirilmiş bulut yedeği. `history_max`: yerelde tutulacak satır.
 #[allow(clippy::too_many_arguments)]
@@ -429,6 +542,8 @@ pub fn sync_device(
     token: &str,
     likes_base: &[String],
     local_likes: &[TrackInfo],
+    dislikes_base: &DislikesBase,
+    local_dislikes: &Dislikes,
     lib_base: &LibraryBase,
     local_lib: &[Playlist],
     local_history: &[String],
@@ -436,12 +551,49 @@ pub fn sync_device(
     history_max: usize,
     remote_bundle: Option<BackupBundle>,
 ) -> Result<DeviceSync, String> {
+    sync_device_with(
+        likes_base,
+        local_likes,
+        dislikes_base,
+        local_dislikes,
+        lib_base,
+        local_lib,
+        local_history,
+        local_stats,
+        history_max,
+        remote_bundle,
+        |b| upload(token, b, 0),
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn sync_device_with<F>(
+    likes_base: &[String],
+    local_likes: &[TrackInfo],
+    dislikes_base: &DislikesBase,
+    local_dislikes: &Dislikes,
+    lib_base: &LibraryBase,
+    local_lib: &[Playlist],
+    local_history: &[String],
+    local_stats: &StatsMonthly,
+    history_max: usize,
+    remote_bundle: Option<BackupBundle>,
+    do_upload: F,
+) -> Result<DeviceSync, String>
+where
+    F: FnOnce(&BackupBundle) -> Result<Upload, String>,
+{
     let remote_likes = remote_bundle.as_ref().map(bundle_likes).unwrap_or_default();
+    let remote_dislikes = remote_bundle.as_ref().map(bundle_dislikes).unwrap_or_default();
     let remote_lib = remote_bundle.as_ref().map(bundle_library).unwrap_or_default();
     let likes = merge_likes(likes_base, local_likes, &remote_likes);
+    let dislikes = merge_dislikes(dislikes_base, local_dislikes, &remote_dislikes);
     let library = merge_library(lib_base, local_lib, &remote_lib);
     let likes_keys: Vec<String> = likes.iter().map(TrackInfo::key).collect();
     let remote_likes_keys: Vec<String> = remote_likes.iter().map(TrackInfo::key).collect();
+    let dislikes_keys = dislikes.base();
+    let remote_dislikes_keys = remote_dislikes.base();
+    let same_dislikes = dislikes_keys == remote_dislikes_keys;
     let same_lib = serde_json::to_value(&library).ok() == serde_json::to_value(&remote_lib).ok();
     let remote_tail = remote_bundle.as_ref().map(|b| b.history_tail.clone()).unwrap_or_default();
     let remote_stats = remote_bundle.as_ref().and_then(|b| b.stats_monthly.clone()).unwrap_or_default();
@@ -450,27 +602,52 @@ pub fn sync_device(
     let stats = merge_stats(local_stats, &remote_stats);
     let same_history = tail == remote_tail;
     let same_stats = stats == remote_stats || (stats.is_empty() && remote_bundle.as_ref().is_some_and(|b| b.stats_monthly.is_none()));
-    if likes_keys == remote_likes_keys && same_lib && same_history && same_stats {
+    if likes_keys == remote_likes_keys && same_dislikes && same_lib && same_history && same_stats {
         let library_base = library_base(&library);
-        return Ok(DeviceSync { likes, likes_base: likes_keys, library, library_base, history, stats, bundle: remote_bundle, retry_after: None });
+        return Ok(DeviceSync {
+            likes,
+            likes_base: likes_keys,
+            dislikes,
+            dislikes_base: dislikes_keys,
+            library,
+            library_base,
+            history,
+            stats,
+            bundle: remote_bundle,
+            retry_after: None,
+        });
     }
     let mut bundle = remote_bundle.clone().unwrap_or(BackupBundle { version: 1, ..Default::default() });
     bundle.likes = Some(serde_json::to_value(&likes).map_err(|e| e.to_string())?);
+    bundle.dislikes = Some(serde_json::to_value(&dislikes).map_err(|e| e.to_string())?);
     bundle.library = Some(serde_json::to_value(&library).map_err(|e| e.to_string())?);
     bundle.history_tail = tail;
     if !stats.is_empty() {
         bundle.stats_monthly = Some(stats.clone());
     }
     bundle.exported_at = now_unix();
-    match upload(token, &bundle, 0)? {
+    match do_upload(&bundle)? {
         Upload::Ok => {
             let library_base = library_base(&library);
-            Ok(DeviceSync { likes, likes_base: likes_keys, library, library_base, history, stats, bundle: Some(bundle), retry_after: None })
+            Ok(DeviceSync {
+                likes,
+                likes_base: likes_keys,
+                dislikes,
+                dislikes_base: dislikes_keys,
+                library,
+                library_base,
+                history,
+                stats,
+                bundle: Some(bundle),
+                retry_after: None,
+            })
         }
         // Yüklenemedi: tabanlar buluttaki hâl kalır, yerel değişiklikler bir sonraki denemede gider.
         Upload::RateLimited { retry_after } => Ok(DeviceSync {
             likes,
             likes_base: remote_likes_keys,
+            dislikes,
+            dislikes_base: remote_dislikes_keys,
             library,
             library_base: library_base(&remote_lib),
             history,
@@ -583,5 +760,73 @@ mod tests {
         let v = serde_json::json!({"name": "x", "tracks": [], "image": "a.jpg", "yeni": 7});
         let p: Playlist = serde_json::from_value(v.clone()).unwrap();
         assert_eq!(serde_json::to_value(&p).unwrap(), serde_json::json!({"name": "x", "origin": "", "tracks": [], "image": "a.jpg", "yeni": 7}));
+    }
+
+    #[test]
+    fn dislikes_merge_both_sides_add() {
+        let local = Dislikes {
+            tracks: vec![t("a"), t("b")],
+            artists: vec!["Şebnem Ferah".into(), "Mor ve Ötesi".into()],
+        };
+        let remote = Dislikes {
+            tracks: vec![t("b"), t("c")],
+            artists: vec!["Sebnem Ferah".into(), "Duman".into()],
+        };
+        let m = merge_dislikes(&DislikesBase::default(), &local, &remote);
+        assert_eq!(ids(&m.tracks), ["a", "b", "c"]);
+        // "Şebnem Ferah" ve "Sebnem Ferah" aynı norm_artist ("sebnem ferah"): yinelenmez, buluttaki kalır.
+        assert_eq!(m.artists, ["Mor ve Ötesi", "Sebnem Ferah", "Duman"]);
+    }
+
+    #[test]
+    fn dislikes_merge_deletions_stick() {
+        let base = DislikesBase {
+            tracks: keys(&["a", "b", "c"]),
+            artists: vec!["sebnem ferah".into(), "duman".into(), "teoman".into()],
+        };
+        // Yerelde: b ve "duman" silindi, e ve "Tarkan" eklendi.
+        // Uzakta: c ve "teoman" silindi, d ve "Sertab" eklendi.
+        let local = Dislikes {
+            tracks: vec![t("e"), t("a"), t("c")],
+            artists: vec!["Tarkan".into(), "Şebnem Ferah".into(), "Teoman".into()],
+        };
+        let remote = Dislikes {
+            tracks: vec![t("d"), t("a"), t("b")],
+            artists: vec!["Sertab".into(), "Sebnem Ferah".into(), "Duman".into()],
+        };
+        let m = merge_dislikes(&base, &local, &remote);
+        assert_eq!(ids(&m.tracks), ["e", "d", "a"]);
+        assert_eq!(m.artists, ["Tarkan", "Sertab", "Sebnem Ferah"]);
+    }
+
+    #[test]
+    fn sync_device_dislikes_rate_limit_keeps_remote_base() {
+        let remote_dislikes = Dislikes { tracks: vec![t("r1")], artists: vec!["Duman".into()] };
+        let remote_bundle = BackupBundle {
+            version: 1,
+            dislikes: Some(serde_json::to_value(&remote_dislikes).unwrap()),
+            ..Default::default()
+        };
+        let local_dislikes = Dislikes { tracks: vec![t("l1"), t("r1")], artists: vec!["Tarkan".into(), "Duman".into()] };
+        let ds = sync_device_with(
+            &[],
+            &[],
+            &remote_dislikes.base(),
+            &local_dislikes,
+            &LibraryBase::default(),
+            &[],
+            &[],
+            &StatsMonthly::default(),
+            500,
+            Some(remote_bundle),
+            |_| Ok(Upload::RateLimited { retry_after: 120 }),
+        )
+        .unwrap();
+        assert_eq!(ds.retry_after, Some(120));
+        // Birleşmiş sonuç yereldeki eklemeleri içerir.
+        assert_eq!(ids(&ds.dislikes.tracks), ["l1", "r1"]);
+        assert_eq!(ds.dislikes.artists, ["Tarkan", "Duman"]);
+        // Ama 429 olduğu için taban buluttaki hâl kalır ki sonraki eşitlemede tekrar yüklensin.
+        assert_eq!(ds.dislikes_base, remote_dislikes.base());
     }
 }

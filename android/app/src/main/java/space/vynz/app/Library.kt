@@ -51,6 +51,15 @@ object Library {
         YtmAccount.rate(t.id, liked)
     }
 
+    /** Beğenilmişse kaldırır (ör. "Bunu önerme" seçildiğinde). */
+    @Synchronized
+    fun unlike(id: String) {
+        if (!isLiked(id)) return
+        _likes.value = _likes.value.filter { it.id != id }
+        save()
+        YtmAccount.rate(id, false)
+    }
+
     /** Listede olmayanları sona ekler (YouTube Music beğenileri); eklenen sayısı. */
     @Synchronized
     fun addLikes(list: List<Track>): Int {

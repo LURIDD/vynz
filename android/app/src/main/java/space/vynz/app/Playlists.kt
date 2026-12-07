@@ -114,6 +114,27 @@ object Playlists {
         save()
     }
 
+    /** Liste adını değiştirir. Aynı ad (büyük/küçük harf duyarsız) başka listede varsa false. */
+    @Synchronized
+    fun rename(oldName: String, newName: String): Boolean {
+        val n = newName.trim()
+        if (n.isEmpty()) return false
+        if (_lists.value.any { it.name != oldName && it.name.equals(n, ignoreCase = true) }) return false
+        val o = find(oldName) ?: return false
+        if (oldName == n) return true
+        o.put("name", n)
+        if (oldName in _pinned.value) {
+            _pinned.value = _pinned.value - oldName + n
+            prefs?.edit()?.putStringSet("pinned", _pinned.value)?.apply()
+        }
+        if (oldName in _order.value) {
+            _order.value = _order.value.map { if (it == oldName) n else it }
+            saveOrder()
+        }
+        save()
+        return true
+    }
+
     fun contains(name: String, id: String) = _lists.value.firstOrNull { it.name == name }?.tracks?.any { it.id == id } == true
 
     /** Listeye ekler; zaten varsa false. */

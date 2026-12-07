@@ -41,6 +41,48 @@ impl TrackInfo {
     pub fn key(&self) -> String {
         format!("{}-{}", self.source.index(), self.id)
     }
+
+    /// Asıl sanatçı, karşılaştırma için sadeleştirilmiş.
+    pub fn artist_id(&self) -> String {
+        norm_artist(&self.artist)
+    }
+}
+
+fn fold_char(c: char) -> char {
+    match c {
+        'ç' => 'c',
+        'ğ' => 'g',
+        'ı' | 'î' | 'í' | 'ì' => 'i',
+        'ö' | 'ó' | 'ò' | 'ô' => 'o',
+        'ş' => 's',
+        'ü' | 'ú' | 'ù' | 'û' => 'u',
+        'â' | 'á' | 'à' | 'ä' | 'ã' => 'a',
+        'é' | 'è' | 'ê' | 'ë' => 'e',
+        'ñ' => 'n',
+        _ => c,
+    }
+}
+
+/// Küçük harf, aksansız; parantez içleri ve "- Remastered" gibi ekler atılır.
+pub fn norm_text(s: &str) -> String {
+    let lower: String = s.to_lowercase().chars().map(fold_char).collect();
+    let mut out = String::new();
+    let mut depth = 0;
+    for c in lower.chars() {
+        match c {
+            '(' | '[' => depth += 1,
+            ')' | ']' => depth = (depth - 1).max(0),
+            _ if depth == 0 => out.push(c),
+            _ => {}
+        }
+    }
+    let out = out.split(" - ").next().unwrap_or(&out).to_string();
+    out.chars().map(|c| if c.is_alphanumeric() { c } else { ' ' }).collect::<String>()
+}
+
+/// Asıl sanatçı adını karşılaştırma için sadeleştirir (virgülden öncesi, küçük harf, aksansız).
+pub fn norm_artist(name: &str) -> String {
+    norm_text(name.split(',').next().unwrap_or("")).split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 /// Şarkı olmayan öğe: liste, albüm, sanatçı, ruh hâli ya da kayıtlı liste.

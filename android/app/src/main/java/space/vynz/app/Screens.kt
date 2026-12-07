@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -27,9 +28,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -198,13 +204,23 @@ fun HomeScreen(model: HomeModel, list: LazyListState, actions: Actions, pad: Pad
     }
     val recents by Library.recents.collectAsState()
     val likes by Library.likes.collectAsState()
+    val disTracks by Dislikes.tracks.collectAsState()
+    val disArtists by Dislikes.artists.collectAsState()
+    val visibleRecents = remember(recents, disTracks, disArtists) {
+        recents.filterNot { Dislikes.isDisliked(it, disTracks, disArtists) }
+    }
+    val visibleShelves = remember(model.shelves.toList(), disTracks, disArtists) {
+        model.shelves
+            .map { Dislikes.filterShelf(it, disTracks, disArtists) }
+            .filter { it.tracks.isNotEmpty() || it.cards.isNotEmpty() }
+    }
     LazyColumn(state = list, contentPadding = pad, modifier = Modifier.fillMaxSize()) {
         item { HomeTopBar(actions) }
-        if (recents.isNotEmpty() || likes.isNotEmpty()) item { QuickPicks(recents, likes, actions) }
+        if (visibleRecents.isNotEmpty() || likes.isNotEmpty()) item { QuickPicks(visibleRecents, likes, actions) }
         // Öne çıkan kart: ilk kart rafının ilk öğesi büyük gösterilir, rafta yinelenmez.
-        val featured = featuredOf(model.shelves)
-        featured?.let { (i, c) -> item(key = "featured") { FeaturedCard(c, model.shelves[i].title, actions) } }
-        itemsIndexed(model.shelves, key = { i, s -> "s$i-${s.title}" }, contentType = { _, s -> if (s.rows >= 2u) "cols" else "shelf" }) { i, s ->
+        val featured = featuredOf(visibleShelves)
+        featured?.let { (i, c) -> item(key = "featured") { FeaturedCard(c, visibleShelves[i].title, actions) } }
+        itemsIndexed(visibleShelves, key = { i, s -> "s$i-${s.title}" }, contentType = { _, s -> if (s.rows >= 2u) "cols" else "shelf" }) { i, s ->
             ShelfRow(if (featured?.first == i) s.copy(cards = s.cards.drop(1)) else s, actions)
         }
         item {
@@ -619,16 +635,27 @@ class PageCache(private val ytm: Ytm, private val scope: CoroutineScope) {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DetailScreen(card: Card, cache: PageCache, list: LazyListState, actions: Actions, pad: PaddingValues, onBack: () -> Unit) {
+fun DetailScreen(
+    card: Card,
+    cache: PageCache,
+    list: LazyListState,
+    actions: Actions,
+    pad: PaddingValues,
+    onBack: () -> Unit,
+    onRename: (String) -> Unit = {},
+) {
     val id = card.kind + ":" + card.key
     // Kayıtlı listeler ve beğeniler ağdan değil, telefondaki kayıttan canlı gelir.
     val local = card.kind == "saved" || card.kind == "liked"
     LaunchedEffect(id) { if (!local) cache.load(card) }
     val lists by Playlists.lists.collectAsState()
+    val pinned by Playlists.pinned.collectAsState()
     val likes by Library.likes.collectAsState()
+    val savedList = if (card.kind == "saved") lists.firstOrNull { it.name == card.key } else null
     val page = when (card.kind) {
-        "saved" -> lists.firstOrNull { it.name == card.key }?.let(::savedPage)
+        "saved" -> savedList?.let(::savedPage)
         "liked" -> likedPage(likes)
         else -> cache.pages[id]
     }
@@ -637,6 +664,9 @@ fun DetailScreen(card: Card, cache: PageCache, list: LazyListState, actions: Act
     val album = card.kind == "album"
     val context = androidx.compose.ui.platform.LocalContext.current
     var expanded by rememberSaveable { mutableStateOf(false) }
+    var listMenuOpen by remember { mutableStateOf(false) }
+    var renaming by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxSize()) {
         LazyColumn(state = list, contentPadding = PaddingValues(bottom = pad.calculateBottomPadding()), modifier = Modifier.fillMaxSize()) {
             item {
@@ -701,6 +731,67 @@ fun DetailScreen(card: Card, cache: PageCache, list: LazyListState, actions: Act
             tint = VynzColors.Text,
             background = Color(0x8C090A0D),
             onClick = onBack,
+        )
+        if (savedList != null) {
+            CircleIcon(
+                R.drawable.ic_more,
+                "Liste seçenekleri",
+                Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(end = 6.dp, top = 2.dp),
+                size = 36.dp,
+                tint = VynzColors.Text,
+                background = Color(0x8C090A0D),
+                onClick = { listMenuOpen = true },
+            )
+        }
+    }
+    if (listMenuOpen && savedList != null) {
+        val isPinned = savedList.name in pinned
+        ModalBottomSheet(onDismissRequest = { listMenuOpen = false }, containerColor = VynzColors.Floating) {
+            Column(Modifier.navigationBarsPadding().padding(bottom = 8.dp)) {
+                Text(savedList.name, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+                HorizontalDivider(color = VynzColors.Border)
+                SheetItem(R.drawable.ic_edit, "Adını değiştir") {
+                    listMenuOpen = false
+                    renaming = true
+                }
+                SheetItem(if (isPinned) R.drawable.ic_pin_off else R.drawable.ic_pin, if (isPinned) "Sabitlemeyi kaldır" else "Sabitle") {
+                    Playlists.setPinned(savedList.name, !isPinned)
+                    listMenuOpen = false
+                }
+                SheetItem(R.drawable.ic_trash, "Listeyi sil") {
+                    listMenuOpen = false
+                    confirmDelete = true
+                }
+            }
+        }
+    }
+    if (renaming && savedList != null) {
+        RenameListDialog(savedList.name, onDismiss = { renaming = false }) { newName ->
+            val trimmed = newName.trim()
+            Playlists.rename(savedList.name, trimmed).also { ok ->
+                if (ok) {
+                    android.widget.Toast.makeText(context, "Liste adı değiştirildi", android.widget.Toast.LENGTH_SHORT).show()
+                    renaming = false
+                    onRename(trimmed)
+                }
+            }
+        }
+    }
+    if (confirmDelete && savedList != null) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            containerColor = VynzColors.Floating,
+            title = { Text("\"${savedList.name}\" silinsin mi?") },
+            text = { Text("Liste Vynz Hesap ile eşitlendiğinde bilgisayardaki Vynz'den de silinir.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    Playlists.delete(savedList.name)
+                    android.widget.Toast.makeText(context, "Liste silindi", android.widget.Toast.LENGTH_SHORT).show()
+                    confirmDelete = false
+                    onBack()
+                }) { Text("Sil") }
+            },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Vazgeç") } },
         )
     }
 }

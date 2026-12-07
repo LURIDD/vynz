@@ -403,6 +403,14 @@ pub struct CloudSync {
     pub likes: Vec<Track>,
     /// Beğenilerin bir sonraki ortak tabanı.
     pub likes_base: Vec<String>,
+    /// Birleşmiş beğenilmeyen şarkılar (yalnız YouTube Music).
+    pub dislikes_tracks: Vec<Track>,
+    /// Birleşmiş beğenilmeyen sanatçılar.
+    pub dislikes_artists: Vec<String>,
+    /// Beğenilmeyen şarkıların bir sonraki ortak tabanı.
+    pub dislikes_base_tracks: Vec<String>,
+    /// Beğenilmeyen sanatçıların bir sonraki ortak tabanı.
+    pub dislikes_base_artists: Vec<String>,
     /// Birleşmiş listeler, masaüstü library.json biçiminde (JSON dizi). Telefonda çalınamayan
     /// şarkılar da içinde durur; yerel kayıt bununla değiştirilir.
     pub library: String,
@@ -432,6 +440,12 @@ pub fn set_data_saver(on: bool) {
     vynz_core::ytfast::set_data_saver(on);
 }
 
+/// Test amaçlı bulut API taban adresini değiştirir (yalnız debug derlemesinde çağrılır).
+#[uniffi::export]
+pub fn cloud_set_api_base(url: Option<String>) {
+    vynz_core::sync::set_api_base(url);
+}
+
 #[uniffi::export]
 pub fn cloud_login_url(provider: String) -> String {
     vynz_core::sync::login_url(&provider)
@@ -443,13 +457,19 @@ pub fn cloud_status(token: String) -> Result<CloudStatus, VynzError> {
     Ok(CloudStatus { has_backup: s.has_backup, max_bytes: s.max_bytes as u64, days_left: s.days_left })
 }
 
-/// Beğenileri ve listeleri bulutla iki yönlü eşitler. Bulutta telefonda çalınamayan
-/// (YouTube Music dışı) beğeniler korunur: telefonda hiç silinmemiş sayılır.
+/// Beğenileri, beğenmemeleri ve listeleri bulutla iki yönlü eşitler. Bulutta telefonda
+/// çalınamayan (YouTube Music dışı) beğeniler ve beğenmemeler korunur: telefonda hiç
+/// silinmemiş sayılır.
 #[uniffi::export]
+#[allow(clippy::too_many_arguments)]
 pub fn cloud_sync(
     token: String,
     likes_base: Vec<String>,
     likes: Vec<Track>,
+    dislikes_base_tracks: Vec<String>,
+    dislikes_base_artists: Vec<String>,
+    dislikes_tracks: Vec<Track>,
+    dislikes_artists: Vec<String>,
     library: String,
     library_base: String,
     history: Vec<String>,
@@ -471,16 +491,33 @@ pub fn cloud_sync(
     let lib_base: s::LibraryBase = serde_json::from_str(&library_base).unwrap_or_default();
     let remote = s::download(&token).map_err(fail)?;
     let mut local: Vec<TrackInfo> = likes.into_iter().map(ytm_info).collect();
+    let mut local_dis_tracks: Vec<TrackInfo> = dislikes_tracks.into_iter().map(ytm_info).collect();
     if let Some(b) = &remote {
         local.extend(s::bundle_likes(b).into_iter().filter(|t| t.source != Source::Ytm));
+        local_dis_tracks.extend(s::bundle_dislikes(b).tracks.into_iter().filter(|t| t.source != Source::Ytm));
     }
+    let local_dislikes = s::Dislikes { tracks: local_dis_tracks, artists: dislikes_artists };
+    let dislikes_base = s::DislikesBase { tracks: dislikes_base_tracks, artists: dislikes_base_artists };
     // Bu cihazın aylık özeti yalnız kendi satırlarından (`device` alanı) çıkar.
     let mut own = vynz_core::listens::StatsMonthly::new();
     let months = vynz_core::listens::monthly_from_history(&history, &device, utc_offset);
     if !months.is_empty() {
         own.insert(device.clone(), months);
     }
-    let r = s::sync_device(&token, &likes_base, &local, &lib_base, &local_lib, &history, &own, history_max as usize, remote).map_err(fail)?;
+    let r = s::sync_device(
+        &token,
+        &likes_base,
+        &local,
+        &dislikes_base,
+        &local_dislikes,
+        &lib_base,
+        &local_lib,
+        &history,
+        &own,
+        history_max as usize,
+        remote,
+    )
+    .map_err(fail)?;
     let covers = r
         .bundle
         .as_ref()
@@ -492,6 +529,10 @@ pub fn cloud_sync(
     Ok(CloudSync {
         likes: r.likes.into_iter().filter(|t| t.source == Source::Ytm).map(Track::from).collect(),
         likes_base: r.likes_base,
+        dislikes_tracks: r.dislikes.tracks.into_iter().filter(|t| t.source == Source::Ytm).map(Track::from).collect(),
+        dislikes_artists: r.dislikes.artists,
+        dislikes_base_tracks: r.dislikes_base.tracks,
+        dislikes_base_artists: r.dislikes_base.artists,
         library: serde_json::to_string(&r.library).map_err(|e| fail(e.to_string()))?,
         library_base: serde_json::to_string(&r.library_base).map_err(|e| fail(e.to_string()))?,
         covers,

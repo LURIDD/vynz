@@ -241,16 +241,50 @@ fun NewListDialog(onDismiss: () -> Unit, onCreate: (String) -> Boolean) {
     )
 }
 
-/** Liste kartına uzun basınca: sabitle, taşı, sil. */
+@Composable
+fun RenameListDialog(currentName: String, onDismiss: () -> Unit, onRename: (String) -> Boolean) {
+    var name by remember(currentName) { mutableStateOf(currentName) }
+    var error by remember { mutableStateOf<String?>(null) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = VynzColors.Floating,
+        title = { Text("Liste adını değiştir") },
+        text = {
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it; error = null },
+                singleLine = true,
+                label = { Text("Yeni ad") },
+                isError = error != null,
+                supportingText = error?.let { e -> { Text(e) } },
+                colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = LocalAccent.current.color, cursorColor = LocalAccent.current.color),
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                when {
+                    name.isBlank() -> error = "Bir ad yaz"
+                    !onRename(name) -> error = "Bu adda bir liste zaten var"
+                    else -> onDismiss()
+                }
+            }) { Text("Kaydet") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Vazgeç") } },
+    )
+}
+
+/** Liste kartına uzun basınca: adını değiştir, sabitle, taşı, sil. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ListMenu(l: SavedList, pinned: Boolean, visible: List<String>, onDismiss: () -> Unit) {
     val context = LocalContext.current
     var confirm by remember { mutableStateOf(false) }
+    var renaming by remember { mutableStateOf(false) }
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = VynzColors.Floating) {
         Column(Modifier.navigationBarsPadding().padding(bottom = 8.dp)) {
             Text(l.name, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
             HorizontalDivider(color = VynzColors.Border)
+            SheetItem(R.drawable.ic_edit, "Adını değiştir") { renaming = true }
             SheetItem(if (pinned) R.drawable.ic_pin_off else R.drawable.ic_pin, if (pinned) "Sabitlemeyi kaldır" else "Sabitle") {
                 Playlists.setPinned(l.name, !pinned)
                 onDismiss()
@@ -259,6 +293,17 @@ private fun ListMenu(l: SavedList, pinned: Boolean, visible: List<String>, onDis
             if (i > 0) SheetItem(R.drawable.ic_arrow_up, "Öne taşı") { Playlists.move(l.name, -1, visible); onDismiss() }
             if (i in 0 until visible.lastIndex) SheetItem(R.drawable.ic_arrow_down, "Geriye taşı") { Playlists.move(l.name, 1, visible); onDismiss() }
             SheetItem(R.drawable.ic_trash, "Listeyi sil") { confirm = true }
+        }
+    }
+    if (renaming) {
+        RenameListDialog(l.name, onDismiss = { renaming = false }) { newName ->
+            Playlists.rename(l.name, newName).also { ok ->
+                if (ok) {
+                    Toast.makeText(context, "Liste adı değiştirildi", Toast.LENGTH_SHORT).show()
+                    renaming = false
+                    onDismiss()
+                }
+            }
         }
     }
     if (confirm) {

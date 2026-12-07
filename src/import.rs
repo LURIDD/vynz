@@ -382,37 +382,7 @@ fn split_dash(title: &str, uploader: &str) -> (String, String) {
 
 // ---------- Eşleştirme ----------
 
-fn fold(c: char) -> char {
-    match c {
-        'ç' => 'c',
-        'ğ' => 'g',
-        'ı' | 'î' | 'í' | 'ì' => 'i',
-        'ö' | 'ó' | 'ò' | 'ô' => 'o',
-        'ş' => 's',
-        'ü' | 'ú' | 'ù' | 'û' => 'u',
-        'â' | 'á' | 'à' | 'ä' | 'ã' => 'a',
-        'é' | 'è' | 'ê' | 'ë' => 'e',
-        'ñ' => 'n',
-        _ => c,
-    }
-}
-
-/// Küçük harf, aksansız; parantez içleri ve "- Remastered" gibi ekler atılır.
-pub fn norm(s: &str) -> String {
-    let lower: String = s.to_lowercase().chars().map(fold).collect();
-    let mut out = String::new();
-    let mut depth = 0;
-    for c in lower.chars() {
-        match c {
-            '(' | '[' => depth += 1,
-            ')' | ']' => depth = (depth - 1).max(0),
-            _ if depth == 0 => out.push(c),
-            _ => {}
-        }
-    }
-    let out = out.split(" - ").next().unwrap_or(&out).to_string();
-    out.chars().map(|c| if c.is_alphanumeric() { c } else { ' ' }).collect::<String>()
-}
+pub use vynz_core::model::norm_text as norm;
 
 fn tokens(s: &str) -> Vec<String> {
     norm(s).split_whitespace().filter(|w| !matches!(*w, "feat" | "ft" | "the" | "and" | "ve")).map(str::to_string).collect()

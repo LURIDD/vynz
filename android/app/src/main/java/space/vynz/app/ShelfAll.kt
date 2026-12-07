@@ -17,6 +17,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -68,7 +71,12 @@ fun ShelfAllLink(shelf: Shelf, actions: Actions) {
 
 @Composable
 fun ShelfAllScreen(card: Card, list: LazyListState, actions: Actions, pad: PaddingValues, onBack: () -> Unit) {
-    val shelf = ShelfStore.get(card.key)
+    val rawShelf = ShelfStore.get(card.key)
+    val disTracks by Dislikes.tracks.collectAsState()
+    val disArtists by Dislikes.artists.collectAsState()
+    val shelf = remember(rawShelf, disTracks, disArtists) {
+        rawShelf?.let { Dislikes.filterShelf(it, disTracks, disArtists) }
+    }
     LazyColumn(state = list, contentPadding = PaddingValues(bottom = pad.calculateBottomPadding()), modifier = Modifier.fillMaxSize()) {
         item {
             Row(

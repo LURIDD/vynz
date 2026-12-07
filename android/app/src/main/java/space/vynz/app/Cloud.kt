@@ -30,6 +30,7 @@ import org.json.JSONObject
 import space.vynz.ffi.cloudDelete
 import space.vynz.ffi.cloudLoginUrl
 import space.vynz.ffi.cloudLogout
+import space.vynz.ffi.cloudSetApiBase
 import space.vynz.ffi.cloudSync
 
 /**
@@ -106,6 +107,8 @@ object Cloud {
     private val lock = Mutex()
     private var file: File? = null
     private var base: List<String> = emptyList()
+    private var dislikesBaseTracks: List<String> = emptyList()
+    private var dislikesBaseArtists: List<String> = emptyList()
     /** Listelerin ortak tabanı (JSON nesne: ad → şarkı anahtarları). */
     private var libBase: String = "{}"
     private var retryJob: Job? = null
@@ -126,6 +129,16 @@ object Cloud {
     fun init(context: Context) {
         if (file != null) return
         Secrets.init(context)
+        // Test amaçlı bulut adresi (yalnız debug derlemesinde etkin; yayında kapalı).
+        if (BuildConfig.DEBUG) {
+            val overrideFile = File(context.applicationContext.filesDir, "debug-api-base.txt")
+            if (overrideFile.exists()) {
+                runCatching { overrideFile.readText().trim() }
+                    .getOrNull()
+                    ?.takeIf { it.isNotEmpty() }
+                    ?.let { cloudSetApiBase(it) }
+            }
+        }
         val f = File(context.applicationContext.filesDir, "cloud.json")
         file = f
         if (f.exists()) {
@@ -133,6 +146,8 @@ object Cloud {
                 val o = JSONObject(f.readText())
                 o.optJSONObject("account")?.let { _account.value = CloudAccount(it.optString("provider"), it.optString("name")) }
                 base = o.optJSONArray("base").strings()
+                dislikesBaseTracks = o.optJSONArray("dislikes_base_tracks").strings()
+                dislikesBaseArtists = o.optJSONArray("dislikes_base_artists").strings()
                 _lastSync.value = o.optLong("last_sync")
                 libBase = o.optString("library_base", "{}")
             } catch (e: Exception) {
@@ -145,6 +160,9 @@ object Cloud {
             Library.likes.drop(1).collect {
                 if (it !== applied && _account.value != null) schedule(8_000)
             }
+        }
+        scope.launch {
+            Dislikes.edits.drop(1).collect { if (_account.value != null) schedule(8_000) }
         }
         scope.launch {
             Playlists.edits.drop(1).collect { if (_account.value != null) schedule(8_000) }
@@ -170,6 +188,8 @@ object Cloud {
         _account.value = CloudAccount(uri.getQueryParameter("provider").orEmpty(), uri.getQueryParameter("name").orEmpty())
         // Yeni hesap: ortak taban yok, ilk eşitleme iki tarafın birleşimi olur.
         base = emptyList()
+        dislikesBaseTracks = emptyList()
+        dislikesBaseArtists = emptyList()
         libBase = "{}"
         save()
         sync()
@@ -196,14 +216,28 @@ object Cloud {
             // YTM bağlıysa beğenileri önce Beğendiklerim'e katılır, sonra buluta gider.
             YtmAccount.mergeLikes()
             val r = cloudSync(
-                token, base, Library.likes.value, Playlists.json(), libBase,
-                History.lines(), History.deviceId, History.utcOffset(), History.MAX_LINES.toUInt(),
+                token,
+                base,
+                Library.likes.value,
+                dislikesBaseTracks,
+                dislikesBaseArtists,
+                Dislikes.tracks.value,
+                Dislikes.artists.value,
+                Playlists.json(),
+                libBase,
+                History.lines(),
+                History.deviceId,
+                History.utcOffset(),
+                History.MAX_LINES.toUInt(),
             )
             History.replaceFromSync(r.history, r.stats)
             applied = r.likes
             Library.replaceLikes(r.likes)
+            Dislikes.replaceFromCloud(r.dislikesTracks, r.dislikesArtists)
             Playlists.replaceFromCloud(r.library, r.covers)
             base = r.likesBase
+            dislikesBaseTracks = r.dislikesBaseTracks
+            dislikesBaseArtists = r.dislikesBaseArtists
             libBase = r.libraryBase
             _status.value = null
             val wait = r.retryAfter
@@ -251,6 +285,8 @@ object Cloud {
         _account.value = null
         _status.value = null
         base = emptyList()
+        dislikesBaseTracks = emptyList()
+        dislikesBaseArtists = emptyList()
         libBase = "{}"
         save()
     }
@@ -261,6 +297,8 @@ object Cloud {
         val o = JSONObject()
             .put("account", a?.let { JSONObject().put("provider", it.provider).put("name", it.name) })
             .put("base", JSONArray(base))
+            .put("dislikes_base_tracks", JSONArray(dislikesBaseTracks))
+            .put("dislikes_base_artists", JSONArray(dislikesBaseArtists))
             .put("last_sync", _lastSync.value)
             .put("library_base", libBase)
         writeAtomic(f, o.toString())

@@ -9,8 +9,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
-use crate::import::norm;
 use crate::model::TrackInfo;
+pub use vynz_core::model::norm_artist;
 
 /// Sinyallerin yarı ömrü (gün): eski dinlemeler daha az sayılır.
 const HALF_LIFE_DAYS: f64 = 21.0;
@@ -65,7 +65,7 @@ fn dir() -> PathBuf {
 
 /// Asıl sanatçı, karşılaştırma için sadeleştirilmiş.
 pub fn artist_id(t: &TrackInfo) -> String {
-    norm(t.artist.split(',').next().unwrap_or("")).split_whitespace().collect::<Vec<_>>().join(" ")
+    t.artist_id()
 }
 
 #[derive(Default)]
@@ -93,10 +93,6 @@ struct DislikesFile {
     tracks: Vec<TrackInfo>,
     #[serde(default)]
     artists: Vec<String>,
-}
-
-pub fn norm_artist(name: &str) -> String {
-    norm(name.split(',').next().unwrap_or("")).split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 impl History {
@@ -239,6 +235,18 @@ impl History {
         let nid = norm_artist(artist);
         self.disliked_artists.retain(|a| norm_artist(a) != nid);
         self.save_dislikes();
+    }
+
+    /// Bulut senkronundan gelen birleşik beğenmemeler.
+    pub fn set_dislikes(&mut self, tracks: Vec<TrackInfo>, artists: Vec<String>) {
+        self.disliked_tracks = tracks;
+        self.disliked_artists = artists;
+        let _ = std::fs::create_dir_all(dir());
+        let f = DislikesFile { tracks: self.disliked_tracks.clone(), artists: self.disliked_artists.clone() };
+        let tmp = dir().join("dislikes.json.tmp");
+        if std::fs::write(&tmp, serde_json::to_vec_pretty(&f).unwrap_or_default()).is_ok() {
+            let _ = std::fs::rename(tmp, dir().join("dislikes.json"));
+        }
     }
 
     pub fn disliked_track_keys(&self) -> std::collections::HashSet<String> {

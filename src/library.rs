@@ -21,6 +21,15 @@ pub struct Playlist {
     pub hidden: bool,
 }
 
+impl vynz_core::sync::PlaylistName for Playlist {
+    fn playlist_name(&self) -> &str {
+        &self.name
+    }
+    fn set_playlist_name(&mut self, name: String) {
+        self.name = name;
+    }
+}
+
 fn path() -> PathBuf {
     crate::paths::data_dir().join("library.json")
 }
@@ -28,35 +37,10 @@ fn path() -> PathBuf {
 pub fn load() -> Vec<Playlist> {
     let mut lists: Vec<Playlist> = std::fs::read(path()).ok().and_then(|raw| serde_json::from_slice(&raw).ok()).unwrap_or_default();
     // Eski sürümlerde aynı liste iki kez aktarılabiliyordu: birebir kopyaları ayıkla.
-    if (dedupe(&mut lists) > 0) | unique_names(&mut lists) {
+    if (dedupe(&mut lists) > 0) | vynz_core::sync::unique_names(&mut lists) {
         let _ = save(&lists);
     }
     lists
-}
-
-/// Aynı adlı listelere " (2)", " (3)" ekler; değiştiyse true. Bulut senkronu listeleri adla
-/// eşleştirir: aynı adlı iki liste birbirinin üzerine yazılmasın.
-pub fn unique_names(lists: &mut [Playlist]) -> bool {
-    let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
-    let mut changed = false;
-    for i in 0..lists.len() {
-        if seen.insert(lists[i].name.clone()) {
-            continue;
-        }
-        let base = lists[i].name.clone();
-        let mut n = 2;
-        let name = loop {
-            let cand = format!("{base} ({n})");
-            if !seen.contains(&cand) && !lists.iter().any(|p| p.name == cand) {
-                break cand;
-            }
-            n += 1;
-        };
-        seen.insert(name.clone());
-        lists[i].name = name;
-        changed = true;
-    }
-    changed
 }
 
 /// Kaynak bağlantısını karşılaştırılabilir biçime getirir: aynı YouTube listesi
@@ -145,9 +129,9 @@ mod unique_tests {
     #[test]
     fn duplicate_names_get_suffix() {
         let mut v = vec![pl("a"), pl("a"), pl("a (2)"), pl("b"), pl("a")];
-        assert!(unique_names(&mut v));
+        assert!(vynz_core::sync::unique_names(&mut v));
         let names: Vec<&str> = v.iter().map(|p| p.name.as_str()).collect();
         assert_eq!(names, ["a", "a (3)", "a (2)", "b", "a (4)"]);
-        assert!(!unique_names(&mut v));
+        assert!(!vynz_core::sync::unique_names(&mut v));
     }
 }

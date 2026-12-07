@@ -103,6 +103,7 @@ class MainActivity : ComponentActivity() {
         }
         val t = StartTimer()
         Library.init(this); t("library")
+        Dislikes.init(this); t("dislikes")
         Playlists.init(this); t("playlists")
         History.init(this); t("history")
         UiPrefs.init(this); t("uiprefs")
@@ -281,10 +282,21 @@ fun App(controller: MediaController?) {
                         val back = { stacks[t] = st.dropLast(1) }
                         when (top.kind) {
                             "history" -> HistoryScreen(rememberLazyListState(), actions, pad, back)
-                            "settings" -> SettingsScreen(rememberLazyListState(), pad, back)
+                            "settings" -> SettingsScreen(rememberLazyListState(), actions, pad, back)
+                            "dislikes" -> DislikesScreen(rememberLazyListState(), pad, back)
                             "shelf" -> ShelfAllScreen(top, rememberLazyListState(), actions, pad, back)
                             "profile" -> ProfileScreen(rememberLazyListState(), actions, pad, { hideKeyboard(); ytmLogin = true }, back)
-                            else -> DetailScreen(top, pages, rememberLazyListState(), actions, pad, back)
+                            else -> DetailScreen(
+                                top,
+                                pages,
+                                rememberLazyListState(),
+                                actions,
+                                pad,
+                                back,
+                                onRename = { newName ->
+                                    stacks[t] = st.dropLast(1) + top.copy(key = newName, title = newName)
+                                },
+                            )
                         }
                     } else {
                         when (t) {

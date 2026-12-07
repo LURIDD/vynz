@@ -65,6 +65,7 @@ class PlaybackService : MediaSessionService() {
         super.onCreate()
         val ytm = Core.ytm(this)
         Library.init(this)
+        Dislikes.init(this)
         Playlists.init(this)
         History.init(this)
         AppPrefs.init(this)
@@ -316,7 +317,7 @@ class PlaybackService : MediaSessionService() {
             try {
                 val tracks = withContext(Dispatchers.IO) { ytm.radio(seed) }
                 val have = (0 until player.mediaItemCount).mapTo(HashSet()) { player.getMediaItemAt(it).mediaId }
-                val add = tracks.filter { it.id !in have }.map { it.toMediaItem() }
+                val add = tracks.filter { it.id !in have && !Dislikes.isDisliked(it) }.map { it.toMediaItem() }
                 if (add.isEmpty()) radioDry.add(seed) else player.addMediaItems(add)
             } catch (e: Exception) {
                 // Ağ hatası: bir sonraki geçişte yeniden denenir.

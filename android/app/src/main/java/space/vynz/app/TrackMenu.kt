@@ -10,12 +10,15 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,8 +42,9 @@ fun TrackMenu(target: MenuTarget, c: MediaController?, onSearchArtist: (String) 
         msg?.let { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
         onDismiss()
     }
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = VynzColors.Floating) {
-        Column(Modifier.navigationBarsPadding().padding(bottom = 8.dp)) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, containerColor = VynzColors.Floating) {
+        Column(Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 8.dp)) {
             Row(Modifier.padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Cover(t.thumb, 48.dp)
                 Spacer(Modifier.width(12.dp))
@@ -67,6 +71,19 @@ fun TrackMenu(target: MenuTarget, c: MediaController?, onSearchArtist: (String) 
             }
             val artist = t.artist.split(",", " & ", " ve ").first().trim()
             if (artist.isNotEmpty()) Item(R.drawable.ic_search, "Sanatçıyı ara") { onSearchArtist(artist); done() }
+            Item(R.drawable.ic_ban, "Bunu önerme") {
+                Dislikes.dislikeTrack(t)
+                c?.purgeDisliked()
+                done("Önerilmeyecek: ${t.title}")
+            }
+            val primary = Dislikes.primaryArtist(t.artist)
+            if (primary.isNotEmpty()) {
+                Item(R.drawable.ic_ban, "Bu sanatçıyı önerme") {
+                    Dislikes.dislikeArtist(primary)
+                    c?.purgeDisliked()
+                    done("Önerilmeyecek: $primary")
+                }
+            }
             Item(R.drawable.ic_share, "Paylaş") { context.shareText(ShareLinks.track(t.id)); done() }
             val qi = target.queueIndex
             if (c != null && qi != null && qi != c.currentMediaItemIndex) {

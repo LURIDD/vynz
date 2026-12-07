@@ -136,3 +136,12 @@ fun MediaController.startRadio(t: Track) {
     if (cur + 1 < mediaItemCount) removeMediaItems(cur + 1, mediaItemCount)
     if (cur > 0) removeMediaItems(0, cur)
 }
+
+/** Sıradaki önerilmeyen parçaları (şu an çalan hariç) çıkarır. */
+fun MediaController.purgeDisliked() {
+    val cur = currentMediaItemIndex
+    for (i in mediaItemCount - 1 downTo 0) {
+        if (i == cur) continue
+        if (Dislikes.isDisliked(getMediaItemAt(i).toTrack())) removeMediaItem(i)
+    }
+}

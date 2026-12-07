@@ -275,15 +275,40 @@ fun ProfileScreen(list: LazyListState, actions: Actions, pad: PaddingValues, onY
     }
 }
 
-/** Ayarlar: ses kalitesi, önbellek, diller ve Hakkında (profilin sağ üstündeki dişliden). */
+/** Ayarlar: ses kalitesi, öneriler, önbellek, diller ve Hakkında (profilin sağ üstündeki dişliden). */
 @Composable
-fun SettingsScreen(list: LazyListState, pad: PaddingValues, onBack: () -> Unit) {
+fun SettingsScreen(list: LazyListState, actions: Actions, pad: PaddingValues, onBack: () -> Unit) {
     val context = LocalContext.current
+    val disTracks by Dislikes.tracks.collectAsState()
+    val disArtists by Dislikes.artists.collectAsState()
+    val totalDisliked = disTracks.size + disArtists.size
     LazyColumn(state = list, contentPadding = PaddingValues(bottom = pad.calculateBottomPadding()), modifier = Modifier.fillMaxSize()) {
         item { PageHeader("Ayarlar", pad, onBack) }
         item { SectionTitle("Çalma") }
         item {
             SettingChoice("Ses kalitesi", listOf(false to "Yüksek", true to "Veri tasarrufu"), AppPrefs.dataSaver) { AppPrefs.updateDataSaver(it) }
+        }
+        item { SectionTitle("Öneriler") }
+        item {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clickable(role = Role.Button) { actions.open(Card("dislikes", "", "Önerilmeyenler", "", "")) }
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(painterResource(R.drawable.ic_ban), contentDescription = null, tint = VynzColors.TextSecondary, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Önerilmeyenler", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        if (totalDisliked == 0) "Önerilmeyen şarkı ya da sanatçı yok"
+                        else "${disTracks.size} şarkı, ${disArtists.size} sanatçı",
+                        fontSize = 12.sp,
+                        color = VynzColors.TextMuted,
+                    )
+                }
+            }
         }
         item { SectionTitle("Depolama") }
         item { CacheRow(context) }
@@ -294,6 +319,50 @@ fun SettingsScreen(list: LazyListState, pad: PaddingValues, onBack: () -> Unit) 
         item { SettingChoice("Söz çevirisi dili", LANGS, AppPrefs.translateTo) { AppPrefs.updateTranslateTo(it) } }
         item { SectionTitle("Hakkında") }
         item { About(context) }
+    }
+}
+
+/** Önerilmeyen şarkılar ve sanatçılar: tek dokunuşla geri alma. */
+@Composable
+fun DislikesScreen(list: LazyListState, pad: PaddingValues, onBack: () -> Unit) {
+    val disTracks by Dislikes.tracks.collectAsState()
+    val disArtists by Dislikes.artists.collectAsState()
+    LazyColumn(state = list, contentPadding = PaddingValues(bottom = pad.calculateBottomPadding()), modifier = Modifier.fillMaxSize()) {
+        item { PageHeader("Önerilmeyenler", pad, onBack) }
+        if (disTracks.isEmpty() && disArtists.isEmpty()) {
+            item { Hint("Önerilmeyen şarkı ya da sanatçı yok. Bir şarkının menüsünden \"Bunu önerme\" ya da \"Bu sanatçıyı önerme\" seçebilirsin.") }
+        }
+        if (disArtists.isNotEmpty()) {
+            item { SectionTitle("Sanatçılar") }
+            items(disArtists, key = { "da-$it" }) { artist ->
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(artist, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    Spacer(Modifier.width(10.dp))
+                    SmallPill(R.drawable.ic_close, "Geri al") { Dislikes.undislikeArtist(artist) }
+                }
+            }
+        }
+        if (disTracks.isNotEmpty()) {
+            item { SectionTitle("Şarkılar") }
+            items(disTracks, key = { "dt-${it.id}" }) { t ->
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Cover(t.thumb, 44.dp, shape = RoundedCornerShape(8.dp))
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(t.title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (t.artist.isNotEmpty()) Text(t.artist, fontSize = 12.sp, color = VynzColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    SmallPill(R.drawable.ic_close, "Geri al") { Dislikes.undislikeTrack(t.id) }
+                }
+            }
+        }
     }
 }
 
