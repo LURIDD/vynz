@@ -1,10 +1,17 @@
 //! Şarkı sözleri: veri türleri, LRCLIB araması, LRC ayrıştırma, satır/kelime ilerlemesi ve çeviri.
-//! Masaüstü bunlara kendi kaynaklarını (Unison, YouTube Music, altyazı) ekler; Android
-//! şimdilik LRCLIB ve çeviriyi kullanır.
+//! Unison (topluluk sözleri, https://unison.betterlyrics.org) önce sorulur; hece zamanlı TTML
+//! gelirse karaoke dolumu tahmin yerine gerçek zamanlarla yapılır. Lisans gereği "Lyrics from
+//! Unison" ve gönderen kişi bağlantılı gösterilir (bkz. Credit). Masaüstü ayrıca YouTube Music
+//! sözlerini ve altyazıları kullanır (masaüstü src/lyrics.rs).
+
+use std::path::Path;
+use std::time::Duration;
 
 use serde_json::Value;
 
-use crate::model::TrackInfo;
+use crate::model::{Source, TrackInfo};
+
+const UNISON: &str = "https://unison.betterlyrics.org";
 
 /// Gerçek zamanlı kelime: hecelerinin (başlangıç, bitiş, harf sayısı) listesi.
 #[derive(Clone, Debug)]
@@ -110,6 +117,216 @@ pub fn first_artist(artist: &str) -> &str {
         .iter()
         .fold(artist, |a, sep| a.split(sep).next().unwrap_or(a))
         .trim()
+}
+
+/// Sözü getir: önce Unison (zamanlıysa doğrudan), sonra LRCLIB; ikisinde de zamanlı yoksa
+/// Unison'un düz metni. `cache_dir`: Unison ETag önbelleği (yoksa önbelleksiz).
+pub fn fetch(t: &TrackInfo, agent: &str, cache_dir: Option<&Path>) -> Result<Lyrics, String> {
+    let uni = match from_unison(t, agent, cache_dir) {
+        Ok(l) if l.synced => return Ok(l),
+        Ok(l) => Some(l),
+        Err(_) => None,
+    };
+    match lrclib(t, agent) {
+        Ok((l, _)) if l.synced => Ok(l),
+        other => match uni {
+            Some(u) => Ok(u),
+            None => other.map(|(l, _)| l),
+        },
+    }
+}
+
+/// Unison'dan sözü getir. YouTube kimliği varsa onunla, yoksa şarkı+sanatçı+süre ile.
+/// Yanıt ETag'iyle diske yazılır; sonraki istekte If-None-Match gönderilir (304 = önbellek).
+/// 404 gelirse önbellek silinir (Unison'dan kaldırılan söz bizde de kalmasın).
+pub fn from_unison(t: &TrackInfo, agent: &str, cache_dir: Option<&Path>) -> Result<Lyrics, String> {
+    let (key, query): (String, Vec<(&str, String)>) = if t.source == Source::Ytm && !t.id.is_empty() {
+        (format!("v-{}", t.id), vec![("v", t.id.clone())])
+    } else {
+        let artist = t.artist.split(',').next().unwrap_or("").trim().to_string();
+        let mut q = vec![("song", t.title.clone()), ("artist", artist)];
+        if t.duration > 0.0 {
+            q.push(("duration", format!("{}", t.duration.round() as i64)));
+        }
+        let k: String = format!("q-{}-{}", t.title, t.artist).chars().map(|c| if c.is_alphanumeric() { c } else { '_' }).take(120).collect();
+        (k, q)
+    };
+    let path = cache_dir.map(|d| d.join(format!("{key}.json")));
+    let cached: Option<Value> = path.as_ref().and_then(|p| std::fs::read(p).ok()).and_then(|b| serde_json::from_slice(&b).ok());
+    let etag = cached.as_ref().and_then(|c| c.get("etag")).and_then(Value::as_str).map(str::to_string);
+
+    let http: ureq::Agent = ureq::Agent::config_builder()
+        .http_status_as_error(false)
+        .timeout_global(Some(Duration::from_secs(8)))
+        .build()
+        .into();
+    let mut req = http.get(format!("{UNISON}/lyrics")).header("User-Agent", agent);
+    for (k, v) in &query {
+        req = req.query(*k, v);
+    }
+    if let Some(e) = &etag {
+        req = req.header("If-None-Match", e);
+    }
+    let data: Value = match req.call() {
+        Ok(mut resp) => match resp.status().as_u16() {
+            304 => cached.as_ref().and_then(|c| c.get("data")).cloned().ok_or("önbellek bozuk")?,
+            200 => {
+                let new_etag = resp.headers().get("etag").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+                let body = resp.body_mut().with_config().limit(4 * 1024 * 1024).read_to_string().map_err(|e| e.to_string())?;
+                let v: Value = serde_json::from_str(&body).map_err(|e| e.to_string())?;
+                let data = v.get("data").cloned().ok_or("Unison: veri yok")?;
+                // Yalnız herkese aynı dönen ("primary") yanıt saklanır.
+                let variant = data.get("variant").and_then(Value::as_str).unwrap_or("primary");
+                if let (Some(p), true) = (&path, variant == "primary" && !new_etag.is_empty()) {
+                    if let Some(d) = p.parent() {
+                        let _ = std::fs::create_dir_all(d);
+                    }
+                    let _ = std::fs::write(p, serde_json::json!({"etag": new_etag, "data": data}).to_string());
+                }
+                data
+            }
+            404 => {
+                if let Some(p) = &path {
+                    let _ = std::fs::remove_file(p);
+                }
+                return Err("Unison: söz yok".into());
+            }
+            code => {
+                // Hız sınırı ya da geçici hata: elde kopya varsa onu kullan.
+                return cached.and_then(|c| c.get("data").cloned()).map(|d| unison_lyrics(&d, t)).unwrap_or(Err(format!("Unison: HTTP {code}")));
+            }
+        },
+        Err(e) => {
+            return cached.and_then(|c| c.get("data").cloned()).map(|d| unison_lyrics(&d, t)).unwrap_or(Err(format!("Unison: {e}")));
+        }
+    };
+    unison_lyrics(&data, t)
+}
+
+fn unison_lyrics(d: &Value, t: &TrackInfo) -> Result<Lyrics, String> {
+    if d.get("hidden").and_then(Value::as_bool) == Some(true) {
+        return Err("Unison: gizlenmiş söz".into());
+    }
+    let text = d.get("lyrics").and_then(Value::as_str).ok_or("Unison: söz alanı yok")?;
+    let format = d.get("format").and_then(Value::as_str).unwrap_or("");
+    let video = d.get("videoId").and_then(Value::as_str).filter(|v| !v.is_empty()).unwrap_or(&t.id).to_string();
+    let sub = d.get("submitter");
+    let credit = Some(Credit {
+        user: sub.and_then(|s| s.get("displayName")).and_then(Value::as_str).unwrap_or("").to_string(),
+        song_url: format!("{UNISON}/song/{video}"),
+        user_url: sub.and_then(|s| s.get("keyId")).and_then(Value::as_str).map(|k| format!("{UNISON}/curator/{k}")).unwrap_or_default(),
+    });
+    let mut lines = match format {
+        "ttml" => parse_ttml(text)?,
+        "lrc" => parse_lrc(text),
+        _ => text.lines().filter(|l| !l.trim().is_empty()).map(|l| Line { t: 0.0, end: 0.0, text: l.trim().into(), words: Vec::new() }).collect(),
+    };
+    if lines.is_empty() {
+        return Err("Unison: boş söz".into());
+    }
+    let synced = format != "plain" && lines.iter().any(|l| l.t > 0.0);
+    if synced {
+        fill_ends(&mut lines);
+    }
+    Ok(Lyrics { synced, source: "Unison".into(), lines, credit })
+}
+
+/// TTML zamanı: "2:30.140", "1:02:30.1", "00:02:30.140", "150.14s" ya da "150.14".
+fn ttml_time(s: &str) -> Option<f32> {
+    let s = s.trim();
+    if let Some(x) = s.strip_suffix("ms") {
+        return x.parse::<f32>().ok().map(|v| v / 1000.0);
+    }
+    if let Some(x) = s.strip_suffix('s') {
+        return x.parse().ok();
+    }
+    let mut acc = 0f32;
+    for part in s.split(':') {
+        acc = acc * 60.0 + part.parse::<f32>().ok()?;
+    }
+    Some(acc)
+}
+
+/// TTML'den satırlar: her <p> bir satır; içindeki <span>'ler hece/kelime.
+/// Aralarında boşluk olmayan ardışık span'ler aynı kelimenin heceleridir.
+/// Arka vokal, çeviri ve okunuş (ttm:role'lü span'ler) atlanır.
+pub fn parse_ttml(src: &str) -> Result<Vec<Line>, String> {
+    let doc = roxmltree::Document::parse(src).map_err(|e| format!("TTML: {e}"))?;
+    let ttm = "http://www.w3.org/ns/ttml#metadata";
+    let mut out = Vec::new();
+    for p in doc.descendants().filter(|n| n.has_tag_name("p")) {
+        let begin = p.attribute("begin").and_then(ttml_time);
+        let end = p.attribute("end").and_then(ttml_time);
+        // (metin parçası, zaman) dizisi; zaman None = boşluk/düz metin
+        let mut words: Vec<Word> = Vec::new();
+        let mut texts: Vec<String> = Vec::new();
+        let mut joined = false; // sonraki span önceki kelimeye eklensin mi
+        for c in p.children() {
+            if c.is_text() {
+                let tx = c.text().unwrap_or("");
+                if tx.chars().any(char::is_whitespace) {
+                    joined = false;
+                }
+                continue;
+            }
+            if !c.has_tag_name("span") || c.attribute((ttm, "role")).is_some() {
+                continue;
+            }
+            let tx: String = c.descendants().filter(|n| n.is_text()).filter_map(|n| n.text()).collect();
+            let (Some(a), Some(b)) = (c.attribute("begin").and_then(ttml_time), c.attribute("end").and_then(ttml_time)) else { continue };
+            let lead_space = tx.starts_with(char::is_whitespace);
+            let trail_space = tx.ends_with(char::is_whitespace);
+            let pieces: Vec<&str> = tx.split_whitespace().collect();
+            if pieces.is_empty() {
+                joined = false;
+                continue;
+            }
+            // Span içinde birden çok kelime varsa süre harf payına göre bölünür.
+            let total: usize = pieces.iter().map(|x| x.chars().count()).sum::<usize>().max(1);
+            let mut at = a;
+            for (i, piece) in pieces.iter().enumerate() {
+                let n = piece.chars().count();
+                let dur = (b - a) * n as f32 / total as f32;
+                let (sa, sb) = (at, at + dur);
+                at = sb;
+                if i == 0 && joined && !lead_space && !words.is_empty() {
+                    let w = words.last_mut().unwrap();
+                    w.end = sb;
+                    w.syl.push((sa, sb, n));
+                    texts.last_mut().unwrap().push_str(piece);
+                } else {
+                    words.push(Word { t: sa, end: sb, syl: vec![(sa, sb, n)] });
+                    texts.push((*piece).to_string());
+                }
+            }
+            joined = !trail_space;
+        }
+        let (t, e) = match (begin, words.first(), words.last()) {
+            (Some(bg), _, _) => (bg, end.unwrap_or(words.last().map(|w| w.end).unwrap_or(bg))),
+            (None, Some(f), Some(l)) => (f.t, l.end),
+            _ => {
+                // Zamansız düz satır
+                let tx: String = p.descendants().filter(|n| n.is_text()).filter_map(|n| n.text()).collect();
+                let tx = tx.split_whitespace().collect::<Vec<_>>().join(" ");
+                if !tx.is_empty() {
+                    out.push(Line { t: 0.0, end: 0.0, text: tx, words: Vec::new() });
+                }
+                continue;
+            }
+        };
+        let text = if texts.is_empty() {
+            let tx: String = p.descendants().filter(|n| n.is_text()).filter_map(|n| n.text()).collect();
+            tx.split_whitespace().collect::<Vec<_>>().join(" ")
+        } else {
+            texts.join(" ")
+        };
+        if text.is_empty() {
+            continue;
+        }
+        out.push(Line { t, end: e, text, words });
+    }
+    out.sort_by(|a, b| a.t.total_cmp(&b.t));
+    Ok(out)
 }
 
 /// "[mm:ss.xx] metin" satırları.
@@ -350,6 +567,33 @@ pub fn translate(lines: &[String], target: &str) -> Result<(String, Vec<String>)
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ttml_syllables_join_into_words() {
+        let src = r#"<tt xmlns="http://www.w3.org/ns/ttml" xmlns:ttm="http://www.w3.org/ns/ttml#metadata"><body><div>
+<p begin="2:33.757" end="2:37.159"><span begin="2:33.757" end="2:33.963">No</span><span begin="2:33.963" end="2:34.254">thing</span> <span begin="2:34.254" end="2:34.529">but</span> <span ttm:role="x-bg"><span begin="2:34.3" end="2:34.4">(ooh)</span></span> <span begin="2:34.529" end="2:34.924">plain</span></p>
+<p begin="10.5s" end="12s"><span begin="10.5s" end="12s">iki kelime</span></p>
+</div></body></tt>"#;
+        let l = parse_ttml(src).unwrap();
+        assert_eq!(l.len(), 2);
+        assert_eq!(l[0].text, "iki kelime"); // 10.5 sn: sıralamada önce
+        assert_eq!(l[1].text, "Nothing but plain");
+        assert_eq!(l[1].words.len(), 3);
+        assert_eq!(l[1].words[0].syl.len(), 2);
+        assert!((l[1].t - 153.757).abs() < 0.001);
+        assert_eq!(l[0].words.len(), 2);
+        let ly = Lyrics { synced: true, source: String::new(), lines: l, credit: None };
+        // "No" hecesinin ortası: ilk kelime, dolum < yarım (No = 2/7 harf)
+        let (i, k, f) = locate(&ly, 153.86).unwrap();
+        assert_eq!((i, k), (1, 0));
+        assert!(f > 0.1 && f < 0.2, "{f}");
+        // "but" bitti, "plain" başlamadı değil: plain 154.529'da başlar
+        let (_, k, _) = locate(&ly, 154.6).unwrap();
+        assert_eq!(k, 2);
+        let (_, k, f) = locate(&ly, 160.0).unwrap();
+        assert_eq!((k, f), (3, 1.0));
+    }
+
 
     #[test]
     fn first_artist_joiners() {

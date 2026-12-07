@@ -45,6 +45,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -219,7 +220,8 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier, action: (@Composab
  */
 @Composable
 fun ShelfRow(shelf: Shelf, actions: Actions) {
-    SectionTitle(shelf.title)
+    if (shelf.rows >= 2u) return ColumnShelf(shelf, actions)
+    SectionTitle(shelf.title) { ShelfAllLink(shelf, actions) }
     LazyRow(Modifier.keepHorizontal(), contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         itemsIndexed(shelf.cards, key = { _, c -> "c" + c.key }) { _, c ->
             CardTile(c, onPlay = if (c.kind == "artist") null else ({ actions.playCard(c) })) { actions.open(c) }
@@ -279,10 +281,17 @@ private fun Tile(
             }
         }
         Spacer(Modifier.height(8.dp))
-        Text(title, maxLines = 2, overflow = TextOverflow.Ellipsis, fontFamily = VynzFonts.Display, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, lineHeight = 17.sp)
-        if (sub.isNotEmpty()) {
-            Text(sub, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 12.sp, color = VynzColors.TextSecondary, modifier = Modifier.padding(top = 2.dp))
-        }
+        // Metin alanı sabit yükseklikte (başlık 2 satır + alt yazı 1 satır): raf kayarken kart
+        // yükseklikleri değişip alttaki raflar zıplamasın.
+        Text(
+            title, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            fontFamily = VynzFonts.Display, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, lineHeight = 17.sp,
+            textAlign = if (center) TextAlign.Center else TextAlign.Start,
+        )
+        Text(
+            sub, minLines = 1, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 12.sp, lineHeight = 16.sp,
+            color = VynzColors.TextSecondary, modifier = Modifier.padding(top = 2.dp),
+        )
     }
 }
 
@@ -304,9 +313,10 @@ fun QuickCard(thumb: String, title: String, sub: String, playing: Boolean, modif
     ) {
         Cover(thumb, 44.dp, shape = RoundedCornerShape(8.dp))
         Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f)) {
+        // Sabit yükseklik (2 satır başlık + 1 satır alt yazı sığar), metin dikeyde ortalı.
+        Column(Modifier.weight(1f).height(50.dp), verticalArrangement = Arrangement.Center) {
             Text(title, maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, lineHeight = 16.sp)
-            Text(sub, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 12.sp, color = VynzColors.TextSecondary, modifier = Modifier.padding(top = 2.dp))
+            Text(sub, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 12.sp, lineHeight = 16.sp, color = VynzColors.TextSecondary, modifier = Modifier.padding(top = 2.dp))
         }
     }
 }

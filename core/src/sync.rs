@@ -7,6 +7,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
+use crate::listens::{merge_history, merge_stats, StatsMonthly, MAX_HISTORY_TAIL};
 use crate::model::TrackInfo;
 
 const API_BASE: &str = "https://vynz.space";
@@ -59,6 +60,9 @@ pub struct BackupBundle {
     /// Özel veya aktarılmış liste kapakları (`playlist-covers/<ad>` → base64).
     #[serde(default, skip_serializing_if = "HashMap::is_empty")]
     pub playlist_covers: HashMap<String, String>,
+    /// Cihaz başına aylık dinleme özetleri (bkz. `listens`). Eski sürümler bu alanı tanımaz.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stats_monthly: Option<StatsMonthly>,
 }
 
 #[derive(Clone, Debug)]
@@ -381,21 +385,29 @@ pub struct DeviceSync {
     /// Birleşmiş listeler.
     pub library: Vec<Playlist>,
     pub library_base: LibraryBase,
+    /// Birleşmiş dinleme geçmişi (eskiden yeniye, en çok `history_max` satır).
+    pub history: Vec<String>,
+    /// Birleşmiş aylık özetler (bütün cihazlar).
+    pub stats: StatsMonthly,
     /// Buluttaki yedek (yoksa `None`): kapaklar ve öteki alanlar buradan okunur.
     pub bundle: Option<BackupBundle>,
     /// Yükleme sıklık sınırına takıldıysa kaç saniye sonra yeniden denenebilir.
     pub retry_after: Option<u64>,
 }
 
-/// Beğenileri ve listeleri bulutla iki yönlü eşitler. Değişen varsa yalnız `likes` ve `library`
-/// alanları güncellenip yüklenir; ayarlar, kapaklar ve geçmiş olduğu gibi kalır.
-/// `remote_bundle`: önceden indirilmiş bulut yedeği.
+/// Beğenileri, listeleri, dinleme geçmişini ve aylık özetleri bulutla iki yönlü eşitler.
+/// Değişen varsa yalnız bu alanlar güncellenip yüklenir; ayarlar ve kapaklar olduğu gibi kalır.
+/// `remote_bundle`: önceden indirilmiş bulut yedeği. `history_max`: yerelde tutulacak satır.
+#[allow(clippy::too_many_arguments)]
 pub fn sync_device(
     token: &str,
     likes_base: &[String],
     local_likes: &[TrackInfo],
     lib_base: &LibraryBase,
     local_lib: &[Playlist],
+    local_history: &[String],
+    local_stats: &StatsMonthly,
+    history_max: usize,
     remote_bundle: Option<BackupBundle>,
 ) -> Result<DeviceSync, String> {
     let remote_likes = remote_bundle.as_ref().map(bundle_likes).unwrap_or_default();
@@ -405,18 +417,29 @@ pub fn sync_device(
     let likes_keys: Vec<String> = likes.iter().map(TrackInfo::key).collect();
     let remote_likes_keys: Vec<String> = remote_likes.iter().map(TrackInfo::key).collect();
     let same_lib = serde_json::to_value(&library).ok() == serde_json::to_value(&remote_lib).ok();
-    if likes_keys == remote_likes_keys && same_lib {
+    let remote_tail = remote_bundle.as_ref().map(|b| b.history_tail.clone()).unwrap_or_default();
+    let remote_stats = remote_bundle.as_ref().and_then(|b| b.stats_monthly.clone()).unwrap_or_default();
+    let history = merge_history(local_history, &remote_tail, history_max.max(MAX_HISTORY_TAIL));
+    let tail = merge_history(&history, &[], MAX_HISTORY_TAIL);
+    let stats = merge_stats(local_stats, &remote_stats);
+    let same_history = tail == remote_tail;
+    let same_stats = stats == remote_stats || (stats.is_empty() && remote_bundle.as_ref().is_some_and(|b| b.stats_monthly.is_none()));
+    if likes_keys == remote_likes_keys && same_lib && same_history && same_stats {
         let library_base = library_base(&library);
-        return Ok(DeviceSync { likes, likes_base: likes_keys, library, library_base, bundle: remote_bundle, retry_after: None });
+        return Ok(DeviceSync { likes, likes_base: likes_keys, library, library_base, history, stats, bundle: remote_bundle, retry_after: None });
     }
     let mut bundle = remote_bundle.clone().unwrap_or(BackupBundle { version: 1, ..Default::default() });
     bundle.likes = Some(serde_json::to_value(&likes).map_err(|e| e.to_string())?);
     bundle.library = Some(serde_json::to_value(&library).map_err(|e| e.to_string())?);
+    bundle.history_tail = tail;
+    if !stats.is_empty() {
+        bundle.stats_monthly = Some(stats.clone());
+    }
     bundle.exported_at = now_unix();
     match upload(token, &bundle, 0)? {
         Upload::Ok => {
             let library_base = library_base(&library);
-            Ok(DeviceSync { likes, likes_base: likes_keys, library, library_base, bundle: Some(bundle), retry_after: None })
+            Ok(DeviceSync { likes, likes_base: likes_keys, library, library_base, history, stats, bundle: Some(bundle), retry_after: None })
         }
         // Yüklenemedi: tabanlar buluttaki hâl kalır, yerel değişiklikler bir sonraki denemede gider.
         Upload::RateLimited { retry_after } => Ok(DeviceSync {
@@ -424,6 +447,8 @@ pub fn sync_device(
             likes_base: remote_likes_keys,
             library,
             library_base: library_base(&remote_lib),
+            history,
+            stats,
             bundle: remote_bundle,
             retry_after: Some(retry_after),
         }),

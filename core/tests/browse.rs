@@ -104,3 +104,17 @@ fn search_cards() {
     assert!(c.iter().any(|x| x.kind == "playlist" && x.key == "PLOSWq66QRuQzX7ShTPc-pK-S6Gkedk_W4"));
     assert!(c.iter().all(|x| !x.key.starts_with("MPSP")), "podcastlar alınmaz");
 }
+
+/// Listeler sayfası (2026-12-07, hl=tr, gl=TR, kısaltıldı): yalnız sıralı raf kalır.
+#[test]
+fn charts_ranked_artists() {
+    let s = parse_charts(&load("charts"));
+    assert_eq!(s.len(), 1);
+    let a = &s[0];
+    assert_eq!(a.title, "Popüler sanatçılar");
+    assert!(a.ranked);
+    assert_eq!(a.rows, 4);
+    assert_eq!(a.cards.len(), 6);
+    assert!(a.cards.iter().all(|c| c.kind == "artist"));
+    assert!(!a.cards[0].title.is_empty());
+}

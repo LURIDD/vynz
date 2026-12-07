@@ -80,6 +80,8 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.Path
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.layout
 import androidx.compose.foundation.lazy.LazyListLayoutInfo
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.CompositionLocalProvider
@@ -131,7 +133,8 @@ object UiPrefs {
 }
 
 /** Sözler ve çevirileri; parça kimliğine göre önbellekte. */
-class LyricsModel(private val scope: CoroutineScope) {
+/** `cacheDir`: Unison ETag önbelleği (uygulamanın önbellek dizininde). */
+class LyricsModel(private val scope: CoroutineScope, private val cacheDir: String = "") {
     private val found = mutableStateMapOf<String, Lyrics>()
     private val failed = mutableStateMapOf<String, String>()
     private val translations = mutableStateMapOf<String, List<String>>()
@@ -150,7 +153,7 @@ class LyricsModel(private val scope: CoroutineScope) {
         if (t.id in found || t.id in failed || !busy.add(t.id)) return
         scope.launch {
             try {
-                found[t.id] = withContext(Dispatchers.IO) { fetchLyrics(t, LYRICS_AGENT) }
+                found[t.id] = withContext(Dispatchers.IO) { fetchLyrics(t, LYRICS_AGENT, cacheDir) }
             } catch (e: Exception) {
                 failed[t.id] = e.message ?: e.toString()
             } finally {
@@ -340,7 +343,12 @@ private fun Landscape(p: PlayerUi, model: LyricsModel, track: Track?, pos: Float
                 .padding(start = 18.dp, end = 18.dp, top = 10.dp, bottom = 14.dp),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            CircleIcon(R.drawable.ic_chevron_down, "Sözleri kapat", Modifier.offset(x = (-6).dp), tint = VynzColors.Text, onClick = onClose)
+            // Sistem çubukları gizli: saat burada, Wi-Fi ve pil sağ altta.
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                CircleIcon(R.drawable.ic_chevron_down, "Sözleri kapat", Modifier.offset(x = (-6).dp), tint = VynzColors.Text, onClick = onClose)
+                Spacer(Modifier.weight(1f))
+                SystemClock()
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 val shape = RoundedCornerShape(18.dp)
                 Cover(
@@ -391,7 +399,10 @@ private fun Landscape(p: PlayerUi, model: LyricsModel, track: Track?, pos: Float
                 CircleIcon(R.drawable.ic_rotate_portrait, "Dikey görünüme döndür", tint = VynzColors.Text, onClick = onRotate)
             }
             Stage(p, model, track, pos, landscape = true, modifier = Modifier.weight(1f))
-            SourceNote(track?.id?.let(model::lyrics), Modifier.padding(top = 2.dp))
+            Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                SourceNote(track?.id?.let(model::lyrics), Modifier.weight(1f))
+                StatusIcons()
+            }
         }
     }
 }
@@ -469,12 +480,41 @@ private fun SourceNote(l: Lyrics?, modifier: Modifier = Modifier) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(6.dp).clip(CircleShape).background(accent.copy(alpha = 0.8f)))
         Spacer(Modifier.width(6.dp))
-        Text(
-            (if (l.synced) "Senkron sözler · " else "Sözler · ") + l.source,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Medium,
-            color = VynzColors.TextMuted,
-        )
+        val credit = l.credit
+        if (credit != null) {
+            // Unison lisansı: "Lyrics from Unison" ve gönderen kişi, bağlantılı.
+            val context = LocalContext.current
+            val open = { url: String ->
+                runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))) }
+                Unit
+            }
+            Text(
+                "Lyrics from Unison",
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+                color = VynzColors.TextSecondary,
+                modifier = Modifier.clickable(onClickLabel = "Unison sayfasını aç") { open(credit.songUrl) },
+            )
+            if (credit.user.isNotEmpty()) {
+                Text(" · ", fontSize = 12.sp, color = VynzColors.TextMuted)
+                Text(
+                    credit.user,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = VynzColors.TextMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.clickable(enabled = credit.userUrl.isNotEmpty(), onClickLabel = "Gönderenin sayfasını aç") { open(credit.userUrl) },
+                )
+            }
+        } else {
+            Text(
+                (if (l.synced) "Senkron sözler · " else "Sözler · ") + l.source,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+                color = VynzColors.TextMuted,
+            )
+        }
     }
 }
 
@@ -625,13 +665,15 @@ private fun LyricLine(
     Column(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
+            // Kırpma yok: etkin satırın parlaması satır kutusunun dışına taşar.
             .clickable(enabled = enabled, onClickLabel = "Bu satıra git", onClick = onClick)
             .padding(horizontal = 4.dp, vertical = 2.dp)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
                 this.alpha = alpha * edge()
+                // Ekran dışı tampon yok (o tampon satır sınırında kırpar); opaklık her çizime uygulanır.
+                compositingStrategy = CompositingStrategy.ModulateAlpha
                 transformOrigin = TransformOrigin(if (center) 0.5f else 0f, 0.5f)
             },
         horizontalAlignment = if (center) Alignment.CenterHorizontally else Alignment.Start,
@@ -686,9 +728,11 @@ private fun KaraokeText(text: String, words: List<space.vynz.ffi.WordSpan>, styl
         Text(
             text,
             style = style.copy(color = Color.White, shadow = Shadow(glow.copy(alpha = 0.7f), blurRadius = 26f)),
-            // Ayrı katman: dolumun ucu yumuşak geçişle silinebilsin (DstOut).
-            modifier = Modifier.graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen).drawWithContent {
+            // Ayrı katman: dolumun ucu yumuşak geçişle silinebilsin (DstOut). Katman yazının her
+            // yanından GLOW_BLEED kadar geniş: parlama katman sınırında kesilmesin.
+            modifier = Modifier.bleed(GLOW_BLEED).graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen).drawWithContent {
                 val lay = layout ?: return@drawWithContent
+                val g = GLOW_BLEED.toPx()
                 val t = clock() + WORD_LEAD
                 val n = minOf(ranges.size, words.size)
                 // Söylenmiş kelime sayısı ve şu anki kelimenin dolumu.
@@ -731,6 +775,7 @@ private fun KaraokeText(text: String, words: List<space.vynz.ffi.WordSpan>, styl
                         if (upto > a) lineBoxes(lay, a, upto, pad).forEach { path.addRect(it) }
                     }
                 }
+                path.translate(Offset(g, g))
                 clipPath(path) { this@drawWithContent.drawContent() }
                 edge?.let { r ->
                     // Dolum ucunu yumuşat: ucun ötesi silinir, uçta kısa bir geçiş.
@@ -740,11 +785,30 @@ private fun KaraokeText(text: String, words: List<space.vynz.ffi.WordSpan>, styl
                     } else {
                         Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), startX = edgeX - fade, endX = edgeX + fade)
                     }
-                    drawRect(brush, topLeft = r.topLeft, size = r.size, blendMode = BlendMode.DstOut)
+                    drawRect(brush, topLeft = r.topLeft + Offset(g, g), size = r.size, blendMode = BlendMode.DstOut)
                 }
-            },
+            }.padding(GLOW_BLEED),
         )
     }
+}
+
+/** Parlamanın yazıdan taşabileceği pay (blurRadius 26 px ≈ 10 dp, biraz fazlası). */
+private val GLOW_BLEED = 14.dp
+
+/**
+ * Çizim alanını her yandan `pad` kadar genişletir, yerleşimdeki boyutu değiştirmez: içerik
+ * `pad` dolgusuyla ölçülür, kutu dolgusuz boyutta bildirilir ve `-pad` konumuna yerleştirilir.
+ */
+private fun Modifier.bleed(pad: androidx.compose.ui.unit.Dp): Modifier = layout { m, c ->
+    val p = pad.roundToPx()
+    val inner = c.copy(
+        minWidth = c.minWidth + 2 * p,
+        maxWidth = if (c.hasBoundedWidth) c.maxWidth + 2 * p else c.maxWidth,
+        minHeight = c.minHeight + 2 * p,
+        maxHeight = if (c.hasBoundedHeight) c.maxHeight + 2 * p else c.maxHeight,
+    )
+    val pl = m.measure(inner)
+    layout(pl.width - 2 * p, pl.height - 2 * p) { pl.place(-p, -p) }
 }
 
 /** [start, end) aralığının satır satır kutuları (parlama için dikeyde `pad` kadar geniş). */

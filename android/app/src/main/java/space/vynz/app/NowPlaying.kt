@@ -139,17 +139,13 @@ fun NowPlaying(p: PlayerUi, sheet: PlayerSheet, onMenu: (MenuTarget) -> Unit, on
                         android.widget.Toast.makeText(context, "Radyo: ${it.title}", android.widget.Toast.LENGTH_SHORT).show()
                     }
                 }
+                CircleIcon(R.drawable.ic_lyrics, "Sözler", size = 40.dp, iconSize = 19.dp, tint = VynzColors.Text, onClick = onLyrics)
             }
             Spacer(Modifier.height(14.dp))
             Scrubber(p, trackHeight = 4.dp)
             TimeRow(p)
             Spacer(Modifier.height(6.dp))
             Transport(p)
-            Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                SmallPill(R.drawable.ic_lyrics, "Sözler", active = accent.color, onClick = onLyrics)
-                SmallPill(R.drawable.ic_queue, "Sıra") { queue.open() }
-            }
             // Sıra çekmecesinin kapalı hâli (Sıradaki kartı) için yer.
             Spacer(Modifier.height(QUEUE_PEEK + 10.dp))
         }

@@ -13,3 +13,5 @@ serde_json = "1.0.154"
 ureq = "3.5.2"
 # Çerezli YouTube Music isteklerinde SAPISIDHASH (masaüstündeki ytmusicapi ile aynı).
 sha1 = "0.10.6"
+# Unison TTML (hece zamanlı) sözleri; masaüstüyle aynı sürüm.
+roxmltree = "0.21.2"

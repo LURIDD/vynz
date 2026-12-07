@@ -7211,6 +7211,7 @@ dependencies = [
 name = "vynz-core"
 version = "0.1.0"
 dependencies = [
+ "roxmltree",
  "serde",
  "serde_json",
  "sha1",

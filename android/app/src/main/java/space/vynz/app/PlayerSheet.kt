@@ -42,6 +42,10 @@ class PlayerSheet(private val scope: CoroutineScope) {
     var miniCover by mutableStateOf<Rect?>(null)
     var bigCover by mutableStateOf<Rect?>(null)
     private var startedOpen = false
+    /** Bırakılırsa hangi yere oturacağı (eşiğin hangi yanında); değişince kısa titreşim. */
+    private var wouldOpen = false
+    /** Eşik geçilince çağrılır (titreşim). */
+    var haptic: (() -> Unit)? = null
 
     /** Çekmece ekranda (kısmen de olsa). */
     val visible by derivedStateOf { progress.value > 0f }
@@ -53,11 +57,18 @@ class PlayerSheet(private val scope: CoroutineScope) {
 
     fun dragStart() {
         startedOpen = progress.value >= 0.5f
+        wouldOpen = startedOpen
     }
 
     /** `dy`: parmağın aşağı doğru kayması (piksel). */
     fun drag(dy: Float) {
-        scope.launch { progress.snapTo((progress.value - dy / height).coerceIn(0f, 1f)) }
+        val p = (progress.value - dy / height).coerceIn(0f, 1f)
+        val open = if (startedOpen) p > 1f - THRESHOLD else p > THRESHOLD
+        if (open != wouldOpen) {
+            wouldOpen = open
+            haptic?.invoke()
+        }
+        scope.launch { progress.snapTo(p) }
     }
 
     /** `velocity`: aşağı doğru hız (piksel/sn). */
@@ -81,7 +92,17 @@ class PlayerSheet(private val scope: CoroutineScope) {
 @Composable
 fun rememberPlayerSheet(): PlayerSheet {
     val scope = rememberCoroutineScope()
-    return remember { PlayerSheet(scope) }
+    val view = androidx.compose.ui.platform.LocalView.current
+    return remember { PlayerSheet(scope) }.also { s ->
+        s.haptic = {
+            val c = if (android.os.Build.VERSION.SDK_INT >= 34) {
+                android.view.HapticFeedbackConstants.GESTURE_THRESHOLD_ACTIVATE
+            } else {
+                android.view.HapticFeedbackConstants.CLOCK_TICK
+            }
+            view.performHapticFeedback(c)
+        }
+    }
 }
 
 /** Dikey sürüklemeyi çekmeceye bağlar (mini oynatıcı ve tam ekran oynatıcı). */

@@ -37,23 +37,38 @@ object VynzColors {
     val Surface3 = Color(0x20FFFFFF)
 }
 
-private fun variable(res: Int, weight: Int, style: FontStyle = FontStyle.Normal) =
-    Font(res, FontWeight(weight), style, variationSettings = FontVariation.Settings(FontVariation.weight(weight)))
-
-private fun family(res: Int, weights: IntRange = 200..800) =
-    FontFamily((weights step 100).map { variable(res, it) })
+// Değişken fontun kalınlık ekseni (FontVariation) cihazda uygulanmıyordu: her kalınlık 400
+// çiziliyordu. Bu yüzden her kalınlık ayrı, statik bir dosya (fontTools instancer ile üretildi).
+private fun static(vararg files: Pair<Int, Int>, style: FontStyle = FontStyle.Normal) =
+    files.map { (w, res) -> Font(res, FontWeight(w), style) }
 
 object VynzFonts {
     /** Başlıklar: Plus Jakarta Sans */
-    val Display = family(R.font.plus_jakarta_sans)
+    val Display = FontFamily(
+        static(
+            400 to R.font.plus_jakarta_sans_400, 500 to R.font.plus_jakarta_sans_500, 600 to R.font.plus_jakarta_sans_600,
+            700 to R.font.plus_jakarta_sans_700, 800 to R.font.plus_jakarta_sans_800,
+        ),
+    )
     /** Gövde: Manrope */
-    val Body = family(R.font.manrope)
+    val Body = FontFamily(
+        static(
+            400 to R.font.manrope_400, 500 to R.font.manrope_500, 600 to R.font.manrope_600,
+            700 to R.font.manrope_700, 800 to R.font.manrope_800,
+        ),
+    )
     /** Süreler: JetBrains Mono */
-    val Mono = family(R.font.jetbrains_mono, 100..800)
+    val Mono = FontFamily(
+        static(400 to R.font.jetbrains_mono_400, 500 to R.font.jetbrains_mono_500, 600 to R.font.jetbrains_mono_600, 700 to R.font.jetbrains_mono_700),
+    )
     /** Sözlerde "Editoryal" stil: Newsreader */
     val Serif = FontFamily(
-        (200..800 step 100).map { variable(R.font.newsreader, it) } +
-            (200..800 step 100).map { variable(R.font.newsreader_italic, it, FontStyle.Italic) },
+        static(400 to R.font.newsreader_400, 500 to R.font.newsreader_500, 600 to R.font.newsreader_600, 700 to R.font.newsreader_700) +
+            static(
+                400 to R.font.newsreader_italic_400, 500 to R.font.newsreader_italic_500,
+                600 to R.font.newsreader_italic_600, 700 to R.font.newsreader_italic_700,
+                style = FontStyle.Italic,
+            ),
     )
 }
 

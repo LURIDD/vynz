@@ -109,6 +109,15 @@ class HomeModel(private val ytm: Ytm, private val scope: CoroutineScope) {
 
     val canLoadMore get() = cont != null && !loading && error == null
 
+    /** Listeler sayfasının sıralı rafları (popüler sanatçılar) ilk sayfanın arasına girer. */
+    private fun addCharts() {
+        scope.launch {
+            val country = java.util.Locale.getDefault().country.takeIf { it.length == 2 } ?: "TR"
+            val charts = runCatching { withContext(Dispatchers.IO) { ytm.charts(country) } }.getOrDefault(emptyList())
+            if (charts.isNotEmpty()) shelves.addAll(minOf(3, shelves.size), charts)
+        }
+    }
+
     /** Oturum değişince ana sayfayı baştan yükler. */
     fun reload() {
         shelves.clear()
@@ -129,6 +138,7 @@ class HomeModel(private val ytm: Ytm, private val scope: CoroutineScope) {
                 val f = withContext(Dispatchers.IO) { if (token == null) ytm.home() else ytm.homeMore(token) }
                 shelves.addAll(f.shelves)
                 cont = f.cont
+                if (token == null) addCharts()
             } catch (e: Exception) {
                 error = e.message ?: e.toString()
             } finally {
@@ -152,7 +162,12 @@ fun HomeScreen(model: HomeModel, list: LazyListState, actions: Actions, pad: Pad
     LazyColumn(state = list, contentPadding = pad, modifier = Modifier.fillMaxSize()) {
         item { HomeTopBar(actions) }
         if (recents.isNotEmpty() || likes.isNotEmpty()) item { QuickPicks(recents, likes, actions) }
-        itemsIndexed(model.shelves, key = { i, s -> "s$i-${s.title}" }, contentType = { _, _ -> "shelf" }) { _, s -> ShelfRow(s, actions) }
+        // Öne çıkan kart: ilk kart rafının ilk öğesi büyük gösterilir, rafta yinelenmez.
+        val featured = featuredOf(model.shelves)
+        featured?.let { (i, c) -> item(key = "featured") { FeaturedCard(c, model.shelves[i].title, actions) } }
+        itemsIndexed(model.shelves, key = { i, s -> "s$i-${s.title}" }, contentType = { _, s -> if (s.rows >= 2u) "cols" else "shelf" }) { i, s ->
+            ShelfRow(if (featured?.first == i) s.copy(cards = s.cards.drop(1)) else s, actions)
+        }
         item {
             when {
                 model.loading -> Loading()
@@ -205,6 +220,9 @@ class SearchModel(private val ytm: Ytm, private val scope: CoroutineScope) {
         private set
     var cards by mutableStateOf<List<Card>>(emptyList())
         private set
+    /** En iyi sonuç (yoksa null). */
+    var top by mutableStateOf<space.vynz.ffi.SearchTop?>(null)
+        private set
     var busy by mutableStateOf(false)
         private set
     var error by mutableStateOf<String?>(null)
@@ -218,9 +236,12 @@ class SearchModel(private val ytm: Ytm, private val scope: CoroutineScope) {
         scope.launch {
             try {
                 // Şarkılar ve kartlar ayrı istekler; ikisi aynı anda gider, kartlar alınamazsa şarkılar yine gösterilir.
-                val cardsJob = async(Dispatchers.IO) { runCatching { ytm.searchCards(q) }.getOrDefault(emptyList()) }
+                val topJob = async(Dispatchers.IO) { runCatching { ytm.searchTop(q) }.getOrNull() }
                 results = withContext(Dispatchers.IO) { ytm.searchSongs(q) }
-                cards = cardsJob.await()
+                val t = topJob.await()
+                top = t?.takeIf { it.card != null || it.track != null }
+                // En iyi sonuç kartı rafta yinelenmesin.
+                cards = t?.cards.orEmpty().filterNot { c -> t?.card?.let { it.kind == c.kind && it.key == c.key } == true }
             } catch (e: Exception) {
                 error = e.message ?: e.toString()
             } finally {
@@ -244,12 +265,16 @@ fun SearchScreen(model: SearchModel, list: LazyListState, actions: Actions, pad:
             // Tasarımdaki sıra: önce birkaç şarkı, sonra kartlar, sonra kalan şarkılar (kartlar 20 şarkının altında kaybolmasın).
             val head = model.results.take(SEARCH_HEAD)
             val rest = model.results.drop(SEARCH_HEAD)
+            model.top?.let { t ->
+                item { SectionTitle("En iyi sonuç") }
+                item { TopResultCard(t, actions, hideKeyboard) }
+            }
             if (head.isNotEmpty()) item { SectionTitle("Şarkılar") }
             songs(head, actions, hideKeyboard)
             if (model.cards.isNotEmpty()) {
                 item {
                     ShelfRow(
-                        Shelf(title = "Sanatçılar, albümler ve listeler", tracks = emptyList(), cards = model.cards),
+                        Shelf(title = "Sanatçılar, albümler ve listeler", tracks = emptyList(), cards = model.cards, rows = 0u, ranked = false),
                         Actions(actions.play, actions.playOne, actions.menu, { hideKeyboard(); actions.open(it) }, actions.playCard, actions.currentId),
                     )
                 }
@@ -261,6 +286,60 @@ fun SearchScreen(model: SearchModel, list: LazyListState, actions: Actions, pad:
 }
 
 private const val SEARCH_HEAD = 5
+
+/** En iyi sonuç kartı (Atmosfer tasarımı `.top-result-a`): kapak, ad, tür · alt yazı, oynat. */
+@Composable
+private fun TopResultCard(t: space.vynz.ffi.SearchTop, actions: Actions, hideKeyboard: () -> Unit) {
+    val accent = LocalAccent.current.color
+    val card = t.card
+    val track = t.track
+    val artist = card?.kind == "artist"
+    val title = card?.title ?: track?.title.orEmpty()
+    val sub = listOf(t.label, card?.sub ?: track?.artist.orEmpty()).filter { it.isNotEmpty() }.joinToString(" · ")
+    val thumb = card?.thumb ?: track?.thumb.orEmpty()
+    val shape = RoundedCornerShape(20.dp)
+    val open = {
+        hideKeyboard()
+        if (card != null) actions.open(card) else track?.let(actions.playOne)
+        Unit
+    }
+    Row(
+        Modifier
+            .padding(horizontal = 16.dp)
+            .fillMaxWidth()
+            .clip(shape)
+            .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(accent.copy(alpha = 0.16f), Color(0x0AFFFFFF))))
+            .border(1.dp, accent.copy(alpha = 0.28f), shape)
+            .clickable(onClick = open)
+            .padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Cover(thumb, 64.dp, shape = if (artist) CircleShape else RoundedCornerShape(14.dp))
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, fontFamily = VynzFonts.Display, fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(sub, fontSize = 12.5.sp, color = VynzColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
+        }
+        Spacer(Modifier.width(10.dp))
+        Box(
+            Modifier
+                .size(42.dp)
+                .clip(CircleShape)
+                .background(accent)
+                .clickable(role = Role.Button, onClickLabel = "Çal") {
+                    hideKeyboard()
+                    when {
+                        track != null -> actions.playOne(track)
+                        card != null && !artist -> actions.playCard(card)
+                        card != null -> actions.open(card)
+                    }
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(painterResource(R.drawable.ic_play), contentDescription = "Çal: $title", tint = VynzColors.OnPrimary, modifier = Modifier.size(17.dp))
+        }
+    }
+}
 
 private fun androidx.compose.foundation.lazy.LazyListScope.songs(list: List<Track>, actions: Actions, hideKeyboard: () -> Unit) {
     items(list, key = { it.id }) { t ->

@@ -26,3 +26,21 @@ fn live_search() {
     assert!(!tracks.is_empty());
     println!("{:#?}", &tracks[..3]);
 }
+
+fn load_top(n: &str) -> serde_json::Value {
+    let path = format!("{}/tests/data/{n}.json", env!("CARGO_MANIFEST_DIR"));
+    serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
+}
+
+/// En iyi sonuç kartı; yanıtlar 2026-12-07'de kaydedildi (hl=tr, gl=TR), yalnız kart bırakıldı.
+#[test]
+fn search_top_song_and_artist() {
+    let s = vynz_core::innertube::parse_search_top(&load_top("search_top_song")).unwrap();
+    let t = s.track.unwrap();
+    assert_eq!((s.label.as_str(), t.id.as_str(), t.title.as_str(), t.artist.as_str()), ("Video", "vaXrcHa_gYU", "Gidemem", "Sezen Aksu"));
+    assert_eq!(t.duration, 329.0);
+    let a = vynz_core::innertube::parse_search_top(&load_top("search_top_artist")).unwrap();
+    let c = a.card.unwrap();
+    assert_eq!((a.label.as_str(), c.kind.as_str(), c.title.as_str()), ("Sanatçı", "artist", "Tarkan"));
+    assert!(c.sub.starts_with("Aylık kitle"));
+}

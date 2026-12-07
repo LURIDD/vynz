@@ -158,10 +158,11 @@ class PlaybackService : MediaSessionService() {
                                 listenId = id
                                 listened = 0
                             }
-                            History.tick()
+                            History.tick(id)
                             if (++listened == SCROBBLE_AFTER_S) {
                                 // Yeniden açılıp kaldığı yerden süren parça ikinci kez yazılmaz.
-                                val fresh = player.currentMediaItem?.let { History.add(it.toTrack()) } ?: true
+                                val started = System.currentTimeMillis() - listened * 1000L
+                                val fresh = player.currentMediaItem?.let { History.add(it.toTrack(), started) } ?: true
                                 if (fresh) YtmAccount.scrobble(this@PlaybackService, id)
                             }
                         }

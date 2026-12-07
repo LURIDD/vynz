@@ -168,7 +168,7 @@ fun App(controller: MediaController?) {
     val home = remember { HomeModel(ytm, scope) }
     val search = remember { SearchModel(ytm, scope) }
     val pages = remember { PageCache(ytm, scope) }
-    val lyrics = remember { LyricsModel(scope) }
+    val lyrics = remember { LyricsModel(scope, java.io.File(context.cacheDir, "unison").path) }
     val roots: Map<Tab, LazyListState> = mapOf(
         Tab.Home to rememberLazyListState(),
         Tab.Search to rememberLazyListState(),
@@ -278,6 +278,8 @@ fun App(controller: MediaController?) {
                         val back = { stacks[t] = st.dropLast(1) }
                         when (top.kind) {
                             "history" -> HistoryScreen(rememberLazyListState(), actions, pad, back)
+                            "settings" -> SettingsScreen(rememberLazyListState(), pad, back)
+                            "shelf" -> ShelfAllScreen(top, rememberLazyListState(), actions, pad, back)
                             "profile" -> ProfileScreen(rememberLazyListState(), actions, pad, { hideKeyboard(); ytmLogin = true }, back)
                             else -> DetailScreen(top, pages, rememberLazyListState(), actions, pad, back)
                         }

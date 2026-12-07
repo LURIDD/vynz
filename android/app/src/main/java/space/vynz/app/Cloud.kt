@@ -149,6 +149,11 @@ object Cloud {
         scope.launch {
             Playlists.edits.drop(1).collect { if (_account.value != null) schedule(8_000) }
         }
+        // Yeni dinleme: geçmiş ve aylık özet bir dakika içinde buluta gider (art arda dinlemeler
+        // tek yükleme olur; sunucunun yükleme sınırı da gözetilir).
+        scope.launch {
+            History.plays.drop(1).collect { if (_account.value != null && retryJob?.isActive != true) schedule(60_000) }
+        }
         if (_account.value != null) sync()
     }
 
@@ -190,7 +195,11 @@ object Cloud {
         try {
             // YTM bağlıysa beğenileri önce Beğendiklerim'e katılır, sonra buluta gider.
             YtmAccount.mergeLikes()
-            val r = cloudSync(token, base, Library.likes.value, Playlists.json(), libBase)
+            val r = cloudSync(
+                token, base, Library.likes.value, Playlists.json(), libBase,
+                History.lines(), History.deviceId, History.utcOffset(), History.MAX_LINES.toUInt(),
+            )
+            History.replaceFromSync(r.history, r.stats)
             applied = r.likes
             Library.replaceLikes(r.likes)
             Playlists.replaceFromCloud(r.library, r.covers)

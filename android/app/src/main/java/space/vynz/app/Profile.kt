@@ -158,11 +158,12 @@ fun HomeTopBar(actions: Actions) {
 }
 
 @Composable
-private fun PageHeader(title: String, pad: PaddingValues, onBack: () -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(top = pad.calculateTopPadding()).padding(start = 6.dp, end = 16.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun PageHeader(title: String, pad: PaddingValues, onBack: () -> Unit, action: (@Composable () -> Unit)? = null) {
+    Row(Modifier.fillMaxWidth().padding(top = pad.calculateTopPadding()).padding(start = 6.dp, end = 8.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         CircleIcon(R.drawable.ic_back, "Geri", size = 40.dp, tint = VynzColors.Text, onClick = onBack)
         Spacer(Modifier.width(6.dp))
-        Text(title, style = MaterialTheme.typography.headlineSmall)
+        Text(title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
+        action?.invoke()
     }
 }
 
@@ -216,10 +217,14 @@ fun ProfileScreen(list: LazyListState, actions: Actions, pad: PaddingValues, onY
     val name = profileName()
     val plays by History.plays.collectAsState()
     val seconds by History.seconds.collectAsState()
-    val st = remember(plays, seconds) { stats(plays, seconds) }
-    val context = LocalContext.current
-    LazyColumn(state = list, contentPadding = PaddingValues(bottom = pad.calculateBottomPadding()), modifier = Modifier.fillMaxSize()) {
-        item { PageHeader("Profil", pad, onBack) }
+    val monthly by History.monthly.collectAsState()
+    val st = remember(plays, seconds, monthly) { stats(plays, seconds, monthly) }
+        LazyColumn(state = list, contentPadding = PaddingValues(bottom = pad.calculateBottomPadding()), modifier = Modifier.fillMaxSize()) {
+        item {
+            PageHeader("Profil", pad, onBack) {
+                CircleIcon(R.drawable.ic_settings, "Ayarlar", size = 40.dp, tint = VynzColors.Text) { actions.open(Card("settings", "", "Ayarlar", "", "")) }
+            }
+        }
         item {
             Column(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Avatar(name, 88.dp)
@@ -233,6 +238,13 @@ fun ProfileScreen(list: LazyListState, actions: Actions, pad: PaddingValues, onY
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 StatTile("Bu hafta", duration(st.weekSeconds), Modifier.weight(1f))
                 StatTile("Seri", "${st.streak} gün", Modifier.weight(1f))
+            }
+        }
+        st.allTimeSeconds?.let { all ->
+            item {
+                Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp)) {
+                    StatTile("Tüm cihazlar, toplam", duration(all.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()), Modifier.weight(1f))
+                }
             }
         }
         if (st.topTracks.isNotEmpty()) {
@@ -260,11 +272,22 @@ fun ProfileScreen(list: LazyListState, actions: Actions, pad: PaddingValues, onY
         item { SectionTitle("Bağlantılar") }
         item { AccountCard() }
         item { YtmCard(actions, onYtmLogin) }
-        item { SectionTitle("Ayarlar") }
+    }
+}
+
+/** Ayarlar: ses kalitesi, önbellek, diller ve Hakkında (profilin sağ üstündeki dişliden). */
+@Composable
+fun SettingsScreen(list: LazyListState, pad: PaddingValues, onBack: () -> Unit) {
+    val context = LocalContext.current
+    LazyColumn(state = list, contentPadding = PaddingValues(bottom = pad.calculateBottomPadding()), modifier = Modifier.fillMaxSize()) {
+        item { PageHeader("Ayarlar", pad, onBack) }
+        item { SectionTitle("Çalma") }
         item {
             SettingChoice("Ses kalitesi", listOf(false to "Yüksek", true to "Veri tasarrufu"), AppPrefs.dataSaver) { AppPrefs.updateDataSaver(it) }
         }
+        item { SectionTitle("Depolama") }
         item { CacheRow(context) }
+        item { SectionTitle("Dil") }
         item {
             SettingChoice("İçerik dili", LANGS, AppPrefs.contentLang, note = "YouTube Music önerileri ve başlıkları; uygulama yeniden açılınca geçerli olur.") { AppPrefs.updateContentLang(it) }
         }

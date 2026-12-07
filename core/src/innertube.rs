@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
-use crate::model::{Card, Feed, Page, Section, Source, TrackInfo};
+use crate::model::{Card, Feed, Page, Section, Source, TopResult, TrackInfo};
 use crate::source::{MusicSource, Result};
 
 const BASE: &str = "https://music.youtube.com/youtubei/v1/";
@@ -209,6 +209,12 @@ impl Client {
         Ok(parse_home(&self.browse("FEmusic_home")?))
     }
 
+    /// Listeler sayfasındaki sıralı raflar (ülke `gl`, ör. "TR"): popüler sanatçılar gibi.
+    pub fn charts(&self, country: &str) -> Result<Vec<Section>> {
+        let v = self.post("browse", "", json!({ "browseId": "FEmusic_charts", "formData": { "selectedValues": [country] } }))?;
+        Ok(parse_charts(&v))
+    }
+
     /// Ana sayfanın devamı; `cont` önceki `Feed::cont`.
     pub fn home_more(&self, cont: &str) -> Result<Feed> {
         let q = format!("&ctoken={cont}&continuation={cont}&type=next");
@@ -290,6 +296,12 @@ impl Client {
     pub fn search_cards(&self, query: &str) -> Result<Vec<Card>> {
         Ok(parse_search_cards(&self.post("search", "", json!({ "query": query }))?))
     }
+
+    /// Tek istekte en iyi sonuç ve kartlar.
+    pub fn search_top(&self, query: &str) -> Result<(Option<TopResult>, Vec<Card>)> {
+        let v = self.post("search", "", json!({ "query": query }))?;
+        Ok((parse_search_top(&v), parse_search_cards(&v)))
+    }
 }
 
 impl MusicSource for Client {
@@ -346,6 +358,43 @@ pub fn parse_search_cards(v: &Value) -> Vec<Card> {
     out
 }
 
+/// Aramanın en iyi sonuç kartı (musicCardShelfRenderer): sanatçı/albüm/liste ya da şarkı/video.
+pub fn parse_search_top(v: &Value) -> Option<TopResult> {
+    for tab in arr(&v["contents"]["tabbedSearchResultsRenderer"]["tabs"]) {
+        for sec in arr(&tab["tabRenderer"]["content"]["sectionListRenderer"]["contents"]) {
+            let top = &sec["musicCardShelfRenderer"];
+            if !top.is_object() {
+                continue;
+            }
+            let run = &top["title"]["runs"][0];
+            let thumb = best_thumb(&top["thumbnail"]["musicThumbnailRenderer"]["thumbnail"]["thumbnails"]);
+            let sub = groups(arr(&top["subtitle"]["runs"]));
+            let label = sub.first().map(|g| join_text(g)).unwrap_or_default();
+            if let Some(id) = run["navigationEndpoint"]["watchEndpoint"]["videoId"].as_str() {
+                let mut artist = String::new();
+                let mut album = String::new();
+                let mut duration = 0.0;
+                for (i, g) in sub.iter().enumerate().skip(1) {
+                    let t = join_text(g);
+                    if g.iter().any(|x| page_type(x) == "MUSIC_PAGE_TYPE_ALBUM") {
+                        album = t;
+                    } else if let Some(s) = clock_seconds(&t) {
+                        duration = s as f32;
+                    } else if artist.is_empty() && (i == 1 || g.iter().any(|x| page_type(x) == "MUSIC_PAGE_TYPE_ARTIST")) {
+                        artist = t;
+                    }
+                }
+                let track = TrackInfo { source: Source::Ytm, id: id.into(), title: text(&top["title"]), artist, album, duration, thumb, url: None };
+                return Some(TopResult { label, card: None, track: Some(track) });
+            }
+            let rest: Vec<String> = sub.iter().skip(1).map(|g| join_text(g)).collect();
+            let card = browse_card(&run["navigationEndpoint"]["browseEndpoint"], text(&top["title"]), rest.join(" • "), thumb)?;
+            return Some(TopResult { label, card: Some(card), track: None });
+        }
+    }
+    None
+}
+
 /// Gezinme hedefinden kart; albüm, liste ya da sanatçı değilse `None`.
 fn browse_card(b: &Value, title: String, sub: String, thumb: String) -> Option<Card> {
     let id = b["browseId"].as_str()?;
@@ -370,6 +419,12 @@ pub fn parse_home(v: &Value) -> Feed {
             .collect(),
         cont: list["continuations"][0]["nextContinuationData"]["continuation"].as_str().map(str::to_string),
     }
+}
+
+/// Listeler sayfasından yalnız sıralı raflar.
+pub fn parse_charts(v: &Value) -> Vec<Section> {
+    let list = &v["contents"]["singleColumnBrowseResultsRenderer"]["tabs"][0]["tabRenderer"]["content"]["sectionListRenderer"];
+    arr(&list["contents"]).iter().filter_map(|s| carousel(&s["musicCarouselShelfRenderer"])).filter(|s| s.ranked).collect()
 }
 
 /// Ana sayfada YouTube Music'in kendi beğeni listesi (LM, browseId VLLM) gösterilmez: Vynz'in
@@ -520,9 +575,21 @@ fn carousel(r: &Value) -> Option<Section> {
     let title = text(&r["header"]["musicCarouselShelfBasicHeaderRenderer"]["title"]);
     let mut items = Vec::new();
     let mut cards = Vec::new();
+    let mut ranked = false;
     for it in arr(&r["contents"]) {
-        if let Some(t) = list_item_track(&it["musicResponsiveListItemRenderer"]) {
+        let li = &it["musicResponsiveListItemRenderer"];
+        ranked |= li["customIndexColumn"].is_object();
+        if let Some(t) = list_item_track(li) {
             items.push(t);
+        } else if li.is_object() {
+            // Liste satırı biçiminde sanatçı/albüm/liste (ör. listelerdeki "Popüler sanatçılar").
+            if let Some(cols) = li["flexColumns"].as_array() {
+                let col = |i: usize| cols.get(i).map(|c| join_text(&runs(c).iter().collect::<Vec<_>>())).unwrap_or_default();
+                let thumb = best_thumb(&li["thumbnail"]["musicThumbnailRenderer"]["thumbnail"]["thumbnails"]);
+                if let Some(c) = browse_card(&li["navigationEndpoint"]["browseEndpoint"], col(0), col(1), thumb) {
+                    cards.push(c);
+                }
+            }
         } else {
             match two_row(&it["musicTwoRowItemRenderer"]) {
                 Some(Item::Track(t)) => items.push(t),
@@ -540,7 +607,8 @@ fn carousel(r: &Value) -> Option<Section> {
         _ if cards.iter().all(|c| c.kind == "artist") => 3,
         _ => 2,
     };
-    Some(Section { title, items, cards, style })
+    let rows = r["numItemsPerColumn"].as_str().and_then(|s| s.parse().ok()).or_else(|| r["numItemsPerColumn"].as_u64().map(|n| n as u32)).unwrap_or(0);
+    Some(Section { title, items, cards, style, rows, ranked })
 }
 
 enum Item {

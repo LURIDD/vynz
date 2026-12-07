@@ -44,6 +44,15 @@ impl TrackInfo {
 }
 
 /// Şarkı olmayan öğe: liste, albüm, sanatçı, ruh hâli ya da kayıtlı liste.
+/// Aramanın en iyi sonucu: sanatçı, albüm, liste (`card`) ya da şarkı/video (`track`).
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct TopResult {
+    /// Türün yerel adı ("Sanatçı", "Şarkı", "Video").
+    pub label: String,
+    pub card: Option<Card>,
+    pub track: Option<TrackInfo>,
+}
+
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Card {
     /// "playlist" | "album" | "artist" | "mood" | "saved"
@@ -79,6 +88,12 @@ pub struct Section {
     /// 0 şarkı kartları, 1 hızlı erişim kutucukları, 2 liste/albüm, 3 sanatçı, 4 ruh hâli
     #[serde(default)]
     pub style: i32,
+    /// Sütun başına satır (YouTube Music `numItemsPerColumn`; liste rafları 3–4, kart rafları 0).
+    #[serde(default)]
+    pub rows: u32,
+    /// Sıralı liste (öğelerde sıra numarası var: listeler, trendler).
+    #[serde(default)]
+    pub ranked: bool,
 }
 
 /// Kaydırdıkça uzayan raf akışı (ana sayfa). `cont` varsa sonraki parça istenebilir.
