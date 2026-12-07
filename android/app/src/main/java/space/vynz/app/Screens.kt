@@ -150,7 +150,7 @@ fun HomeScreen(model: HomeModel, list: LazyListState, actions: Actions, pad: Pad
     val recents by Library.recents.collectAsState()
     val likes by Library.likes.collectAsState()
     LazyColumn(state = list, contentPadding = pad, modifier = Modifier.fillMaxSize()) {
-        item { Wordmark() }
+        item { HomeTopBar(actions) }
         if (recents.isNotEmpty() || likes.isNotEmpty()) item { QuickPicks(recents, likes, actions) }
         itemsIndexed(model.shelves, key = { i, s -> "s$i-${s.title}" }, contentType = { _, _ -> "shelf" }) { _, s -> ShelfRow(s, actions) }
         item {
@@ -162,14 +162,6 @@ fun HomeScreen(model: HomeModel, list: LazyListState, actions: Actions, pad: Pad
     }
 }
 
-@Composable
-private fun Wordmark() {
-    Row(Modifier.padding(start = 18.dp, end = 16.dp, top = 10.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-        Icon(painterResource(R.drawable.ic_logo), contentDescription = null, tint = VynzColors.Text, modifier = Modifier.size(22.dp))
-        Spacer(Modifier.width(8.dp))
-        Text("vynz", fontFamily = VynzFonts.Display, fontWeight = FontWeight.Bold, fontSize = 20.sp, letterSpacing = (-0.03).em)
-    }
-}
 
 /** Hızlı seçimler: son dinlenen şarkılar ve beğenilenler. */
 @Composable
@@ -185,7 +177,7 @@ private fun QuickPicks(recents: List<Track>, likes: List<Track>, actions: Action
     }
     // İki satırlı sütunlar yatay kayar; bir sonraki sütunun kenarı görünür kalır.
     val width = (LocalConfiguration.current.screenWidthDp * 0.78f).dp.coerceAtMost(340.dp)
-    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    LazyRow(Modifier.keepHorizontal(), contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         items(cells.chunked(2)) { pair ->
             Column(Modifier.width(width), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 pair.forEach { it(Modifier.fillMaxWidth()) }

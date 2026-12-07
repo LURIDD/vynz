@@ -12,8 +12,9 @@ object Core {
         ytm ?: synchronized(this) {
             ytm ?: run {
                 val loc = Locale.getDefault()
+                AppPrefs.init(context)
                 Ytm(
-                    hl = loc.language.ifEmpty { "en" },
+                    hl = AppPrefs.contentLang.ifEmpty { loc.language.ifEmpty { "en" } },
                     gl = loc.country.ifEmpty { "US" },
                     stateDir = context.applicationContext.filesDir.absolutePath,
                 ).also { ytm = it }

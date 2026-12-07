@@ -66,6 +66,24 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.Animatable
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.Path
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.foundation.lazy.LazyListLayoutInfo
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import java.util.Locale
@@ -179,7 +197,7 @@ fun LyricsScreen(p: PlayerUi, model: LyricsModel, landscape: Boolean, onRotate: 
     val track = p.c.currentMediaItem?.toTrack()
     val id = track?.id
     LaunchedEffect(id) { track?.let(model::load) }
-    val target = remember { Locale.getDefault().language.ifEmpty { "tr" } }
+    val target = AppPrefs.translationTarget()
     LaunchedEffect(id, UiPrefs.translate, model.lyrics(id ?: "")) {
         if (id != null && UiPrefs.translate) model.translate(id, target)
     }
@@ -205,20 +223,70 @@ fun LyricsScreen(p: PlayerUi, model: LyricsModel, landscape: Boolean, onRotate: 
         UiPrefs.toggleTranslate(on)
         asked = on
     }
+    // Kelime dolumu için her karede ilerleyen konum (yalnız çizimde okunur; yeniden düzen yok).
+    val smooth = remember { mutableFloatStateOf(pos) }
+    LaunchedEffect(p.c) {
+        var base = p.c.currentPosition.coerceAtLeast(0) / 1000f
+        var baseAt = System.nanoTime()
+        var last = 0L
+        while (true) {
+            withFrameNanos { now ->
+                // Denetleyiciden konum ara ara alınır, aradaki kareler saatle ilerletilir.
+                if (now - last > 250_000_000L) {
+                    base = p.c.currentPosition.coerceAtLeast(0) / 1000f
+                    baseAt = now
+                    last = now
+                }
+                smooth.floatValue = if (p.c.isPlaying) base + (now - baseAt) / 1e9f else base
+            }
+        }
+    }
     Box(Modifier.fillMaxSize()) {
         AmbientBackground(accent, strength = 1.25f)
+        CompositionLocalProvider(LocalLyricClock provides { smooth.floatValue }) {
         if (landscape) {
             Landscape(p, model, track, pos, onTranslate, onRotate, onQueue, onClose)
         } else {
             Portrait(p, model, track, pos, onTranslate, onRotate, onClose)
         }
+        }
     }
 }
 
+/** Kelime dolumu saati (sn); her karede ilerler. */
+private val LocalLyricClock = staticCompositionLocalOf<() -> Float> { { 0f } }
+
+/** Kelime dolumu satırdan biraz önde gider (masaüstündeki kelime öne alması). */
+private const val WORD_LEAD = 0.06f
+
 @Composable
 private fun Portrait(p: PlayerUi, model: LyricsModel, track: Track?, pos: Float, onTranslate: () -> Unit, onRotate: () -> Unit, onClose: () -> Unit) {
-    Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 14.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+    // Üst satırdan (kapak/başlık) aşağı sürükleyince sözler parmağı izler; bırakınca eşik
+    // geçildiyse bir seviye geri (çalan şarkı ekranı) döner. Söz listesinin kaydırması ayrı.
+    val scope = rememberCoroutineScope()
+    val drag = remember { Animatable(0f) }
+    var height by remember { mutableFloatStateOf(1f) }
+    Column(
+        Modifier
+            .fillMaxSize()
+            .onSizeChanged { height = it.height.toFloat().coerceAtLeast(1f) }
+            .graphicsLayer {
+                translationY = drag.value
+                alpha = 1f - (drag.value / height).coerceIn(0f, 1f) * 0.5f
+            }
+            .windowInsetsPadding(WindowInsets.safeDrawing)
+            .padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 14.dp),
+    ) {
+        Row(
+            Modifier.draggable(
+                state = rememberDraggableState { d -> scope.launch { drag.snapTo((drag.value + d).coerceAtLeast(0f)) } },
+                orientation = Orientation.Vertical,
+                onDragStopped = { v ->
+                    if (drag.value > height * 0.25f || v > 1200f) onClose() else drag.animateTo(0f, spring(dampingRatio = 0.8f))
+                },
+            ),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             CircleIcon(R.drawable.ic_chevron_down, "Sözleri kapat", Modifier.offset(x = (-6).dp), tint = VynzColors.Text, onClick = onClose)
             MiniTrack(p, Modifier.weight(1f))
             CircleIcon(R.drawable.ic_rotate_landscape, "Yatay görünüme döndür", Modifier.offset(x = 6.dp), tint = VynzColors.Text, onClick = onRotate)
@@ -418,17 +486,7 @@ private fun Stage(p: PlayerUi, model: LyricsModel, track: Track?, pos: Float, la
     val err = id?.let(model::error)
     Box(
         modifier
-            .fillMaxWidth()
-            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-            .drawWithContent {
-                drawContent()
-                val stops = if (landscape) {
-                    arrayOf(0f to Color.Transparent, 0.14f to Color.Black.copy(alpha = 0.85f), 0.26f to Color.Black, 0.76f to Color.Black, 0.88f to Color.Black.copy(alpha = 0.8f), 1f to Color.Transparent)
-                } else {
-                    arrayOf(0f to Color.Transparent, 0.11f to Color.Black.copy(alpha = 0.92f), 0.22f to Color.Black, 0.82f to Color.Black, 0.92f to Color.Black.copy(alpha = 0.85f), 1f to Color.Transparent)
-                }
-                drawRect(Brush.verticalGradient(*stops), blendMode = BlendMode.DstIn)
-            },
+            .fillMaxWidth(),
         contentAlignment = Alignment.Center,
     ) {
         when {
@@ -474,9 +532,10 @@ private fun Lines(p: PlayerUi, model: LyricsModel, l: Lyrics, id: String, pos: F
             state = list,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(top = h * 0.4f, bottom = h * 0.55f, start = 4.dp, end = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(if (landscape) 10.dp else 17.dp),
+            verticalArrangement = Arrangement.spacedBy(if (landscape) 4.dp else 8.dp),
         ) {
             itemsIndexed(l.lines, key = { i, _ -> i }) { i, line ->
+                val edge = { edgeAlpha(list.layoutInfo, i, landscape) }
                 val state = when {
                     !l.synced -> LineState.Upcoming
                     i < active -> LineState.Past
@@ -485,12 +544,14 @@ private fun Lines(p: PlayerUi, model: LyricsModel, l: Lyrics, id: String, pos: F
                 }
                 LyricLine(
                     line.text,
+                    line.words,
                     tr?.getOrNull(i)?.takeIf { state == LineState.Active && it.isNotBlank() && !it.equals(line.text, ignoreCase = true) },
                     state,
                     style,
                     landscape,
                     accent,
                     enabled = l.synced,
+                    edge = edge,
                 ) { p.c.seekTo((line.t * 1000).toLong()); userAt = 0 }
             }
         }
@@ -499,51 +560,93 @@ private fun Lines(p: PlayerUi, model: LyricsModel, l: Lyrics, id: String, pos: F
 
 private enum class LineState { Past, Active, Upcoming }
 
+// Söz alanının üst ve alt kenarında solma (konum → opaklık). Ekran dışı katman yerine satır
+// opaklığıyla yapılır: katman her karede yeniden çizilince 120 Hz'te kare kaçırıyordu.
+private val EDGE_PORTRAIT = floatArrayOf(0f, 0f, 0.11f, 0.92f, 0.22f, 1f, 0.82f, 1f, 0.92f, 0.85f, 1f, 0f)
+private val EDGE_LANDSCAPE = floatArrayOf(0f, 0f, 0.14f, 0.85f, 0.26f, 1f, 0.76f, 1f, 0.88f, 0.8f, 1f, 0f)
+
+/** `index` satırının ortasının görünür alandaki yerine göre kenar opaklığı. */
+private fun edgeAlpha(info: LazyListLayoutInfo, index: Int, landscape: Boolean): Float {
+    val item = info.visibleItemsInfo.firstOrNull { it.index == index } ?: return 1f
+    val h = (info.viewportEndOffset - info.viewportStartOffset).toFloat()
+    if (h <= 0f) return 1f
+    val y = ((item.offset + item.size / 2f - info.viewportStartOffset) / h).coerceIn(0f, 1f)
+    val s = if (landscape) EDGE_LANDSCAPE else EDGE_PORTRAIT
+    var k = 0
+    while (k + 3 < s.size && y > s[k + 2]) k += 2
+    val (x0, a0, x1, a1) = listOf(s[k], s[k + 1], s[k + 2], s[k + 3])
+    return if (x1 <= x0) a1 else a0 + (a1 - a0) * ((y - x0) / (x1 - x0))
+}
+
 @Composable
 private fun LyricLine(
     text: String,
+    words: List<space.vynz.ffi.WordSpan>,
     translation: String?,
     state: LineState,
     style: LyricStyle,
     landscape: Boolean,
     accent: Color,
     enabled: Boolean,
+    edge: () -> Float,
     onClick: () -> Unit,
 ) {
     val serif = style == LyricStyle.Serif
     val center = style == LyricStyle.Center
-    val (size, weight, color) = when (state) {
-        LineState.Past -> Triple(if (landscape) 16 else 19, FontWeight.SemiBold, Color(0x42F5F6F8))
-        LineState.Active -> Triple(
-            if (serif) (if (landscape) 24 else 26) else (if (landscape) 22 else 24),
-            if (serif) FontWeight.SemiBold else FontWeight.ExtraBold,
-            Color.White,
-        )
-        LineState.Upcoming -> Triple(if (landscape) 17 else 20, FontWeight.SemiBold, Color(0x8FF5F6F8))
+    // Bütün satırlar etkin boyda dizilir; etkin olmayanlar küçültülüp soldurulur. Satır
+    // değişince ölçek ve opaklık yumuşakça geçer (yazı yeniden ölçülmez).
+    val size = if (serif) (if (landscape) 24 else 27) else (if (landscape) 22 else 25)
+    val weight = when {
+        serif -> if (state == LineState.Active) FontWeight.SemiBold else FontWeight.Medium
+        state == LineState.Active -> FontWeight.ExtraBold
+        else -> FontWeight.Bold
     }
-    val c by animateColorAsState(color, tween(260), label = "lyric")
+    val scale by animateFloatAsState(if (state == LineState.Active) 1f else 0.86f, tween(320), label = "lyricScale")
+    val alpha by animateFloatAsState(
+        when (state) {
+            LineState.Active -> 1f
+            LineState.Past -> 0.3f
+            LineState.Upcoming -> 0.55f
+        },
+        tween(320),
+        label = "lyricAlpha",
+    )
     val family: FontFamily = if (serif) VynzFonts.Serif else VynzFonts.Display
+    val base = TextStyle(
+        fontFamily = family,
+        fontSize = size.sp,
+        fontWeight = weight,
+        lineHeight = (size * if (landscape) 1.16f else 1.2f).sp,
+        letterSpacing = if (serif) (-0.01).em else (-0.02).em,
+        textAlign = if (center) TextAlign.Center else TextAlign.Start,
+    )
+    // Parlama: kapak renginden, beyaza yakın.
+    val glow = remember(accent) { lerp(accent, Color.White, 0.55f) }
     Column(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
             .clickable(enabled = enabled, onClickLabel = "Bu satıra git", onClick = onClick)
-            .padding(horizontal = 4.dp, vertical = 2.dp),
+            .padding(horizontal = 4.dp, vertical = 2.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+                this.alpha = alpha * edge()
+                transformOrigin = TransformOrigin(if (center) 0.5f else 0f, 0.5f)
+            },
         horizontalAlignment = if (center) Alignment.CenterHorizontally else Alignment.Start,
     ) {
-        Text(
-            text,
-            style = TextStyle(
-                fontFamily = family,
-                fontSize = size.sp,
-                fontWeight = weight,
-                lineHeight = (size * if (landscape) 1.26f else 1.3f).sp,
-                letterSpacing = if (serif) (-0.01).em else (-0.02).em,
-                color = c,
-                textAlign = if (center) TextAlign.Center else TextAlign.Start,
-                shadow = if (state == LineState.Active) Shadow(accent.copy(alpha = 0.36f), blurRadius = 28f) else null,
-            ),
-        )
+        if (state == LineState.Active && words.isNotEmpty()) {
+            KaraokeText(text, words, base, glow)
+        } else {
+            Text(
+                text,
+                style = base.copy(
+                    color = if (state == LineState.Active) Color.White else Color(0xFFF5F6F8),
+                    shadow = if (state == LineState.Active) Shadow(glow.copy(alpha = 0.6f), blurRadius = 26f) else null,
+                ),
+            )
+        }
         if (translation != null) {
             val trStyle = TextStyle(
                 fontFamily = VynzFonts.Body,
@@ -567,3 +670,98 @@ private fun LyricLine(
     }
 }
 
+
+/**
+ * Etkin satır, kelime kelime dolum: soluk taban yazının üstüne parlak yazı, söylenen kısma
+ * kırpılarak çizilir. Şu anki kelime soldan sağa dolar. Konum her karede çizimde okunur.
+ */
+@Composable
+private fun KaraokeText(text: String, words: List<space.vynz.ffi.WordSpan>, style: TextStyle, glow: Color) {
+    val clock = LocalLyricClock.current
+    val ranges = remember(text) { Regex("\\S+").findAll(text).map { it.range.first to it.range.last + 1 }.toList() }
+    var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+    val path = remember { Path() }
+    Box {
+        Text(text, style = style.copy(color = Color(0x80F5F6F8)), onTextLayout = { layout = it })
+        Text(
+            text,
+            style = style.copy(color = Color.White, shadow = Shadow(glow.copy(alpha = 0.7f), blurRadius = 26f)),
+            // Ayrı katman: dolumun ucu yumuşak geçişle silinebilsin (DstOut).
+            modifier = Modifier.graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen).drawWithContent {
+                val lay = layout ?: return@drawWithContent
+                val t = clock() + WORD_LEAD
+                val n = minOf(ranges.size, words.size)
+                // Söylenmiş kelime sayısı ve şu anki kelimenin dolumu.
+                var k = 0
+                var frac = 0f
+                while (k < n) {
+                    val w = words[k]
+                    if (t < w.end) {
+                        frac = if (t <= w.t) 0f else ((t - w.t) / (w.end - w.t).coerceAtLeast(0.01f)).coerceIn(0f, 1f)
+                        break
+                    }
+                    k++
+                }
+                if (k == 0 && frac == 0f) return@drawWithContent
+                path.reset()
+                val pad = 18f
+                if (k > 0) {
+                    // Tamamlanan kelimeler (aradaki boşluklarla): satır satır kutular.
+                    val end = if (k < n) ranges[k].first else text.length
+                    lineBoxes(lay, 0, end, pad).forEach { path.addRect(it) }
+                }
+                var edge: Rect? = null
+                var edgeX = 0f
+                var ltr = true
+                if (k < n && frac > 0f) {
+                    val (a, b) = ranges[k]
+                    val first = lay.getBoundingBox(a)
+                    val last = lay.getBoundingBox(b - 1)
+                    if (lay.getLineForOffset(a) == lay.getLineForOffset(b - 1)) {
+                        ltr = last.right >= first.left
+                        val x0 = if (ltr) first.left else first.right
+                        val x1 = if (ltr) last.right else last.left
+                        edgeX = x0 + (x1 - x0) * frac
+                        val r = Rect(minOf(x0, x1) - pad, first.top - pad, maxOf(x0, x1) + pad, first.bottom + pad)
+                        path.addRect(r)
+                        edge = r
+                    } else {
+                        // Kelime iki satıra bölünmüş (nadir): harf harf.
+                        val upto = a + ((b - a) * frac).toInt()
+                        if (upto > a) lineBoxes(lay, a, upto, pad).forEach { path.addRect(it) }
+                    }
+                }
+                clipPath(path) { this@drawWithContent.drawContent() }
+                edge?.let { r ->
+                    // Dolum ucunu yumuşat: ucun ötesi silinir, uçta kısa bir geçiş.
+                    val fade = 14f
+                    val brush = if (ltr) {
+                        Brush.horizontalGradient(listOf(Color.Transparent, Color.Black), startX = edgeX - fade, endX = edgeX + fade)
+                    } else {
+                        Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), startX = edgeX - fade, endX = edgeX + fade)
+                    }
+                    drawRect(brush, topLeft = r.topLeft, size = r.size, blendMode = BlendMode.DstOut)
+                }
+            },
+        )
+    }
+}
+
+/** [start, end) aralığının satır satır kutuları (parlama için dikeyde `pad` kadar geniş). */
+private fun lineBoxes(lay: TextLayoutResult, start: Int, end: Int, pad: Float): List<Rect> {
+    if (end <= start) return emptyList()
+    val out = ArrayList<Rect>()
+    val l0 = lay.getLineForOffset(start)
+    val l1 = lay.getLineForOffset(end - 1)
+    for (line in l0..l1) {
+        val s = maxOf(start, lay.getLineStart(line))
+        val e = minOf(end, lay.getLineEnd(line, visibleEnd = true))
+        if (e <= s) continue
+        val a = lay.getBoundingBox(s)
+        val b = lay.getBoundingBox(e - 1)
+        val left = minOf(a.left, b.left, a.right, b.right)
+        val right = maxOf(a.left, b.left, a.right, b.right)
+        out += Rect(left - pad, lay.getLineTop(line) - pad, right + pad, lay.getLineBottom(line) + pad)
+    }
+    return out
+}

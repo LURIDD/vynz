@@ -63,6 +63,8 @@ class PlaybackService : MediaSessionService() {
         val ytm = Core.ytm(this)
         Library.init(this)
         Playlists.init(this)
+        History.init(this)
+        AppPrefs.init(this)
         YtmAccount.init(this)
 
         val http = DefaultHttpDataSource.Factory()
@@ -84,6 +86,10 @@ class PlaybackService : MediaSessionService() {
                 throw IOException("çözülemedi: ${e.message}", e)
             }
             var out = spec.withUri(Uri.parse(stream.url))
+            if (BuildConfig.DEBUG) {
+                val u = out.uri
+                Log.i(TAG, "akış: $id itag=${u.getQueryParameter("itag")} mime=${u.getQueryParameter("mime")} bitrate≈${u.getQueryParameter("clen")?.toLongOrNull()?.let { c -> u.getQueryParameter("dur")?.toDoubleOrNull()?.let { d -> (c * 8 / d / 1000).toInt() } }} kbit/s")
+            }
             if (spec.position == 0L && spec.length == C.LENGTH_UNSET.toLong()) {
                 out = out.withAdditionalHeaders(mapOf("Range" to "bytes=0-"))
             }
@@ -152,7 +158,12 @@ class PlaybackService : MediaSessionService() {
                                 listenId = id
                                 listened = 0
                             }
-                            if (++listened == SCROBBLE_AFTER_S) YtmAccount.scrobble(this@PlaybackService, id)
+                            History.tick()
+                            if (++listened == SCROBBLE_AFTER_S) {
+                                // Yeniden açılıp kaldığı yerden süren parça ikinci kez yazılmaz.
+                                val fresh = player.currentMediaItem?.let { History.add(it.toTrack()) } ?: true
+                                if (fresh) YtmAccount.scrobble(this@PlaybackService, id)
+                            }
                         }
                     }
                 }
@@ -279,6 +290,7 @@ class PlaybackService : MediaSessionService() {
 
     override fun onDestroy() {
         session?.player?.let(::saveSession)
+        History.flush()
         scope.cancel()
         session?.run {
             player.release()

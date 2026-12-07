@@ -68,6 +68,11 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.drawBehind
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import kotlinx.coroutines.launch
@@ -96,7 +101,9 @@ class MainActivity : ComponentActivity() {
         }
         Library.init(this)
         Playlists.init(this)
+        History.init(this)
         UiPrefs.init(this)
+        AppPrefs.init(this)
         Cloud.init(this)
         YtmAccount.init(this)
         Cloud.handle(intent?.data)
@@ -169,8 +176,13 @@ fun App(controller: MediaController?) {
     )
     // Her sekmenin kendi geri yığını: kökün üstüne açılan detay sayfaları.
     val stacks = remember { mutableStateMapOf<Tab, List<Card>>() }
-    var tab by remember { mutableStateOf(Tab.Home) }
-    var playerOpen by remember { mutableStateOf(false) }
+    // Sekmeler yatay sayfalar: kaydırarak ya da gezinme hapıyla geçilir.
+    val pager = rememberPagerState { Tab.entries.size }
+    val tab by remember { derivedStateOf { Tab.entries[pager.currentPage] } }
+    fun goTab(t: Tab) {
+        scope.launch { pager.animateScrollToPage(t.ordinal) }
+    }
+    val sheet = rememberPlayerSheet()
     var lyricsOpen by remember { mutableStateOf(false) }
     var queueOpen by remember { mutableStateOf(false) }
     var ytmLogin by remember { mutableStateOf(false) }
@@ -194,7 +206,7 @@ fun App(controller: MediaController?) {
     // çubuklar geçici görünür; ekrandan çıkınca geri gelir.
     val hidden = when {
         lyricsOpen && landscape -> WindowInsetsCompat.Type.systemBars()
-        lyricsOpen || playerOpen -> WindowInsetsCompat.Type.statusBars()
+        lyricsOpen || sheet.isOpen -> WindowInsetsCompat.Type.statusBars()
         else -> 0
     }
     DisposableEffect(hidden) {
@@ -234,38 +246,49 @@ fun App(controller: MediaController?) {
         currentId = { player?.mediaId },
         openLibrary = {
             stacks[Tab.Library] = emptyList()
-            tab = Tab.Library
+            goTab(Tab.Library)
         },
     )
 
-    BackHandler(enabled = lyricsOpen || playerOpen || stack.isNotEmpty() || tab != Tab.Home) {
+    BackHandler(enabled = lyricsOpen || sheet.isOpen || stack.isNotEmpty() || tab != Tab.Home) {
         when {
             lyricsOpen -> closeLyrics()
-            playerOpen -> playerOpen = false
+            sheet.isOpen -> sheet.close()
             stack.isNotEmpty() -> stacks[tab] = stack.dropLast(1)
-            else -> tab = Tab.Home
+            else -> goTab(Tab.Home)
         }
     }
 
     CompositionLocalProvider(LocalAccent provides accent) {
-        Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().onSizeChanged { sheet.height = it.height.toFloat().coerceAtLeast(1f) }) {
             AmbientBackground(accent)
             val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
             val bottom = with(density) { dockHeight.toDp() }
             val pad = PaddingValues(top = status, bottom = bottom + 8.dp)
             Box(Modifier.fillMaxSize().imePadding()) {
-                val top = stack.lastOrNull()
-                val key = if (top == null) tab.name else "${tab.name}/${stack.size}/${top.kind}:${top.key}"
+                // Rafların kendi yatay kaydırması önce gelir (keepHorizontal); sayfa yalnız raf
+                // dışından başlayan harekette kayar. Her sekme kendi yığınını ve konumunu korur.
+                HorizontalPager(pager, key = { it }, modifier = Modifier.fillMaxSize()) { page ->
+                val t = Tab.entries[page]
+                val st = stacks[t].orEmpty()
+                val top = st.lastOrNull()
+                val key = if (top == null) t.name else "${t.name}/${st.size}/${top.kind}:${top.key}"
                 holder.SaveableStateProvider(key) {
                     if (top != null) {
-                        DetailScreen(top, pages, rememberLazyListState(), actions, pad) { stacks[tab] = stack.dropLast(1) }
+                        val back = { stacks[t] = st.dropLast(1) }
+                        when (top.kind) {
+                            "history" -> HistoryScreen(rememberLazyListState(), actions, pad, back)
+                            "profile" -> ProfileScreen(rememberLazyListState(), actions, pad, { hideKeyboard(); ytmLogin = true }, back)
+                            else -> DetailScreen(top, pages, rememberLazyListState(), actions, pad, back)
+                        }
                     } else {
-                        when (tab) {
+                        when (t) {
                             Tab.Home -> HomeScreen(home, roots.getValue(Tab.Home), actions, pad)
                             Tab.Search -> SearchScreen(search, roots.getValue(Tab.Search), actions, pad, ::hideKeyboard)
                             Tab.Library -> LibraryScreen(roots.getValue(Tab.Library), actions, pad) { hideKeyboard(); ytmLogin = true }
                         }
                     }
+                }
                 }
                 // Kaydırılan içerik durum çubuğunun altında okunaksız kalmasın.
                 Box(
@@ -285,32 +308,31 @@ fun App(controller: MediaController?) {
                         .onSizeChanged { dockHeight = it.height },
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    if (player != null) MiniPlayer(player) { hideKeyboard(); playerOpen = true }
+                    if (player != null) MiniPlayer(player, sheet) { hideKeyboard(); sheet.open() }
                     if (!WindowInsets.isImeVisible) {
-                        NavPill(tab) { t ->
+                        NavPill(tab, { pager.currentPage + pager.currentPageOffsetFraction }) { t ->
                             if (t == tab) {
                                 // Seçili sekmeye yeniden dokunmak köke döner, kökteyse başa kayar.
                                 if (stacks[t].isNullOrEmpty()) scope.launch { roots.getValue(t).animateScrollToItem(0) }
                                 stacks[t] = emptyList()
                             }
-                            tab = t
+                            goTab(t)
                         }
                     }
                 }
             }
-            AnimatedVisibility(
-                visible = playerOpen && player != null,
-                enter = slideInVertically { it },
-                exit = slideOutVertically { it },
-            ) {
-                player?.let {
+            // Çalan şarkı çekmecesi: arkadaki sayfa ilerlemeyle kararır, çekmece parmağı izler.
+            if (sheet.visible && player != null) {
+                Box(Modifier.fillMaxSize().drawBehind { drawRect(Color.Black.copy(alpha = 0.55f * sheet.progress.value)) })
+                Box(Modifier.fillMaxSize().graphicsLayer { translationY = (1f - sheet.progress.value) * sheet.height }) {
                     NowPlaying(
-                        it,
+                        player,
+                        sheet,
                         onMenu = { m -> menu = m },
                         onLyrics = { lyricsOpen = true },
-                        onQueue = { queueOpen = true },
-                    ) { playerOpen = false }
+                    ) { sheet.close() }
                 }
+                FlyingCover(sheet, player.meta.artworkUri)
             }
             AnimatedVisibility(
                 visible = lyricsOpen && player != null,
@@ -347,10 +369,10 @@ fun App(controller: MediaController?) {
                     onSearchArtist = { name ->
                         // Masaüstündeki "Sanatçıyı ara": arama sekmesinde sanatçı adıyla ara.
                         closeLyrics()
-                        playerOpen = false
+                        sheet.close()
                         queueOpen = false
                         stacks[Tab.Search] = emptyList()
-                        tab = Tab.Search
+                        scope.launch { pager.scrollToPage(Tab.Search.ordinal) }
                         search.query = name
                         search.search()
                     },

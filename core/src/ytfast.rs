@@ -161,7 +161,15 @@ fn player_request(agent: &ureq::Agent, id: &str, vd: Option<&str>) -> Result<Val
     serde_json::from_str(&text).map_err(|e| format!("json: {e}"))
 }
 
-/// Yanıttan en iyi ses akışını seçer: önce opus (webm), yoksa aac (m4a); yüksek bit hızı önde.
+/// Veri tasarrufu: açıkken en düşük bit hızlı ses akışı seçilir (telefon ayarı; varsayılan kapalı).
+static DATA_SAVER: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn set_data_saver(on: bool) {
+    DATA_SAVER.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Yanıttan en iyi ses akışını seçer: önce opus (webm), yoksa aac (m4a); yüksek bit hızı önde
+/// (veri tasarrufunda düşük bit hızı önde).
 fn pick_audio(v: &Value) -> Option<(String, String, u64, Option<u64>)> {
     let formats = v["streamingData"]["adaptiveFormats"].as_array()?;
     let mut best: Option<(u8, u64, String, String, Option<u64>)> = None;
@@ -181,7 +189,8 @@ fn pick_audio(v: &Value) -> Option<(String, String, u64, Option<u64>)> {
             }
         }
         let rank = if mime.contains("opus") { 2 } else if mime.contains("mp4a") { 1 } else { 0 };
-        let br = f["bitrate"].as_u64().unwrap_or(0);
+        let raw = f["bitrate"].as_u64().unwrap_or(0);
+        let br = if DATA_SAVER.load(std::sync::atomic::Ordering::Relaxed) { u64::MAX - raw } else { raw };
         let ext = if mime.contains("webm") { "webm" } else { "m4a" };
         let len = f["contentLength"].as_str().and_then(|s| s.parse().ok());
         if best.as_ref().is_none_or(|b| (rank, br) > (b.0, b.1)) {

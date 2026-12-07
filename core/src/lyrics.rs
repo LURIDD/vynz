@@ -56,15 +56,13 @@ fn weight(w: &str) -> f32 {
 /// LRCLIB araması: zamanlı olan, sonra süresi en yakın sonuç. Dönüş: (söz, süre farkı sn).
 /// `agent`: uygulamanın kimliği (LRCLIB istemciden tanımlayıcı bir User-Agent ister).
 pub fn lrclib(t: &TrackInfo, agent: &str) -> Result<(Lyrics, f32), String> {
-    let artist = t.artist.split(',').next().unwrap_or("").trim();
-    let mut resp = ureq::get("https://lrclib.net/api/search")
-        .query("track_name", &t.title)
-        .query("artist_name", artist)
-        .header("User-Agent", agent)
-        .call()
-        .map_err(|e| format!("LRCLIB: {e}"))?;
-    let body = resp.body_mut().read_to_string().map_err(|e| e.to_string())?;
-    let items: Vec<Value> = serde_json::from_str(&body).map_err(|e| e.to_string())?;
+    // Önce virgülden önceki ad ("Simon & Garfunkel" bozulmasın), sonuç yoksa ilk sanatçı.
+    let full = t.artist.split(',').next().unwrap_or("").trim();
+    let mut items = lrclib_search(&t.title, full, agent)?;
+    let first = first_artist(&t.artist);
+    if items.is_empty() && first != full {
+        items = lrclib_search(&t.title, first, agent)?;
+    }
     // Zamanlı olanlar önce, sonra süresi en yakın.
     let best = items
         .iter()
@@ -93,6 +91,26 @@ pub fn lrclib(t: &TrackInfo, agent: &str) -> Result<(Lyrics, f32), String> {
     Ok((Lyrics { synced: false, source: "LRCLIB".into(), lines, credit: None }, diff))
 }
 
+
+fn lrclib_search(title: &str, artist: &str, agent: &str) -> Result<Vec<Value>, String> {
+    let mut resp = ureq::get("https://lrclib.net/api/search")
+        .query("track_name", title)
+        .query("artist_name", artist)
+        .header("User-Agent", agent)
+        .call()
+        .map_err(|e| format!("LRCLIB: {e}"))?;
+    let body = resp.body_mut().read_to_string().map_err(|e| e.to_string())?;
+    serde_json::from_str(&body).map_err(|e| e.to_string())
+}
+
+/// İlk sanatçı. YouTube Music sanatçıları içerik diline göre birleştirir ("A & B", "A ve B",
+/// "A, B ve C"); LRCLIB birleşik adla arayınca sonuç bulamıyor.
+pub fn first_artist(artist: &str) -> &str {
+    [",", " & ", " ve ", " and ", " x ", " feat. ", " ft. "]
+        .iter()
+        .fold(artist, |a, sep| a.split(sep).next().unwrap_or(a))
+        .trim()
+}
 
 /// "[mm:ss.xx] metin" satırları.
 pub fn parse_lrc(lrc: &str) -> Vec<Line> {
@@ -332,6 +350,15 @@ pub fn translate(lines: &[String], target: &str) -> Result<(String, Vec<String>)
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn first_artist_joiners() {
+        assert_eq!(first_artist("Tiësto ve Ava Max"), "Tiësto");
+        assert_eq!(first_artist("Tiësto & Ava Max"), "Tiësto");
+        assert_eq!(first_artist("A, B ve C"), "A");
+        assert_eq!(first_artist("Lil Nas X"), "Lil Nas X");
+        assert_eq!(first_artist("Simon & Garfunkel"), "Simon");
+    }
 
     #[test]
     fn translate_batching() {

@@ -229,12 +229,24 @@ impl Ytm {
     }
 }
 
+/// Kelimenin söylendiği aralık (saniye).
+#[derive(uniffi::Record)]
+pub struct WordSpan {
+    pub t: f32,
+    pub end: f32,
+}
+
 /// Zamanlı söz satırı (saniye).
 #[derive(uniffi::Record)]
 pub struct LyricLine {
     pub t: f32,
     pub end: f32,
     pub text: String,
+    /// Kelime aralıkları (sayısı boşlukla ayrılmış kelime sayısı). Kaynak kelime zamanı
+    /// vermiyorsa satır süresine hece ağırlığıyla bölünmüş tahmin (masaüstüyle aynı).
+    pub words: Vec<WordSpan>,
+    /// `words` gerçek kelime zamanı mı (tahmin değil).
+    pub timed_words: bool,
 }
 
 #[derive(uniffi::Record)]
@@ -263,7 +275,18 @@ pub fn lyrics(track: Track, agent: String) -> Result<Lyrics, VynzError> {
     Ok(Lyrics {
         synced: l.synced,
         source: l.source,
-        lines: l.lines.into_iter().map(|x| LyricLine { t: x.t, end: x.end, text: x.text }).collect(),
+        lines: l
+            .lines
+            .into_iter()
+            .map(|x| {
+                let words = if l.synced {
+                    vynz_core::lyrics::word_spans(&x).into_iter().map(|(t, end)| WordSpan { t, end }).collect()
+                } else {
+                    Vec::new()
+                };
+                LyricLine { timed_words: !x.words.is_empty(), t: x.t, end: x.end, text: x.text, words }
+            })
+            .collect(),
     })
 }
 
@@ -319,6 +342,12 @@ pub struct CloudStatus {
     pub has_backup: bool,
     pub max_bytes: u64,
     pub days_left: u32,
+}
+
+/// Veri tasarrufu: açıkken düşük bit hızlı ses akışı seçilir.
+#[uniffi::export]
+pub fn set_data_saver(on: bool) {
+    vynz_core::ytfast::set_data_saver(on);
 }
 
 #[uniffi::export]

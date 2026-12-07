@@ -48,6 +48,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import space.vynz.ffi.Card
@@ -210,7 +220,7 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier, action: (@Composab
 @Composable
 fun ShelfRow(shelf: Shelf, actions: Actions) {
     SectionTitle(shelf.title)
-    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    LazyRow(Modifier.keepHorizontal(), contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         itemsIndexed(shelf.cards, key = { _, c -> "c" + c.key }) { _, c ->
             CardTile(c, onPlay = if (c.kind == "artist") null else ({ actions.playCard(c) })) { actions.open(c) }
         }
@@ -347,7 +357,7 @@ fun ErrorBox(message: String, onRetry: () -> Unit) {
 
 /** Yüzen mini oynatıcı (Atmosfer .a-mini-player). Dokununca tam ekran açılır. */
 @Composable
-fun MiniPlayer(p: PlayerUi, onOpen: () -> Unit) {
+fun MiniPlayer(p: PlayerUi, sheet: PlayerSheet, onOpen: () -> Unit) {
     if (!p.hasItem) return
     val accent = LocalAccent.current
     val shape = RoundedCornerShape(18.dp)
@@ -359,10 +369,11 @@ fun MiniPlayer(p: PlayerUi, onOpen: () -> Unit) {
             .background(Color(0xF213151C))
             .background(accent.color.copy(alpha = 0.06f))
             .border(1.dp, Color(0x1CFFFFFF), shape)
+            .sheetDrag(sheet)
             .clickable(onClickLabel = "Çalan şarkıyı aç", onClick = onOpen),
     ) {
         Row(Modifier.padding(start = 8.dp, end = 6.dp, top = 8.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            SwipeTrack(p, Modifier.weight(1f))
+            SwipeTrack(p, sheet, Modifier.weight(1f))
             HeartButton(p.c.currentMediaItem?.toTrack())
             Box(
                 Modifier.size(44.dp).clip(CircleShape).clickable(role = Role.Button, onClick = { p.toggle() }),
@@ -386,7 +397,7 @@ fun MiniPlayer(p: PlayerUi, onOpen: () -> Unit) {
  * Eşik geçilmezse yaylanarak döner. Kalp ve oynat düğmesi dışarıda, sabit kalır.
  */
 @Composable
-private fun SwipeTrack(p: PlayerUi, modifier: Modifier) {
+private fun SwipeTrack(p: PlayerUi, sheet: PlayerSheet, modifier: Modifier) {
     val scope = rememberCoroutineScope()
     val view = LocalView.current
     val offset = remember { Animatable(0f) }
@@ -435,16 +446,21 @@ private fun SwipeTrack(p: PlayerUi, modifier: Modifier) {
             ),
     ) {
         val o = offset.value
-        TrackInfo(p.meta, Modifier.graphicsLayer { translationX = offset.value })
+        TrackInfo(p.meta, Modifier.graphicsLayer { translationX = offset.value }) {
+            // Çekmece açılırken bu kapak büyük kapağa uçar (FlyingCover); burada gizlenir.
+            Modifier
+                .onGloballyPositioned { sheet.miniCover = it.boundsInRoot() }
+                .graphicsLayer { alpha = if (sheet.progress.value > 0f) 0f else 1f }
+        }
         if (o < 0 && next != null) TrackInfo(next, Modifier.graphicsLayer { translationX = offset.value + width })
         if (o > 0 && prev != null) TrackInfo(prev, Modifier.graphicsLayer { translationX = offset.value - width })
     }
 }
 
 @Composable
-private fun TrackInfo(m: androidx.media3.common.MediaMetadata, modifier: Modifier) {
+private fun TrackInfo(m: androidx.media3.common.MediaMetadata, modifier: Modifier, cover: () -> Modifier = { Modifier }) {
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Cover(m.artworkUri, 40.dp, shape = RoundedCornerShape(10.dp))
+        Cover(m.artworkUri, 40.dp, cover(), shape = RoundedCornerShape(10.dp))
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
             Text(m.titleText, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
@@ -453,11 +469,11 @@ private fun TrackInfo(m: androidx.media3.common.MediaMetadata, modifier: Modifie
     }
 }
 
-/** Yüzen gezinme hapı (Atmosfer .a-nav-pill). */
+/** Yüzen gezinme hapı (Atmosfer .a-nav-pill). Seçim vurgusu sayfayla birlikte kayar. */
 @Composable
-fun NavPill(current: Tab, onSelect: (Tab) -> Unit) {
+fun NavPill(current: Tab, position: () -> Float, onSelect: (Tab) -> Unit) {
     val shape = RoundedCornerShape(22.dp)
-    Row(
+    BoxWithConstraints(
         Modifier
             .fillMaxWidth()
             .shadow(14.dp, shape, ambientColor = Color.Black, spotColor = Color.Black)
@@ -465,25 +481,49 @@ fun NavPill(current: Tab, onSelect: (Tab) -> Unit) {
             .background(Color(0xF2101218))
             .border(1.dp, Color(0x17FFFFFF), shape)
             .padding(5.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Tab.entries.forEach { t ->
-            val on = t == current
-            Column(
-                Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(17.dp))
-                    .background(if (on) VynzColors.Surface2 else Color.Transparent)
-                    .clickable(role = Role.Tab, onClick = { onSelect(t) })
-                    .padding(vertical = 7.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(3.dp),
-            ) {
-                Icon(painterResource(t.icon), contentDescription = null, tint = if (on) VynzColors.Text else VynzColors.TextMuted, modifier = Modifier.size(19.dp))
-                Text(t.label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = if (on) VynzColors.Text else VynzColors.TextMuted)
+        val gap = 4.dp
+        val n = Tab.entries.size
+        val itemW = (maxWidth - gap * (n - 1)) / n
+        val step = with(LocalDensity.current) { (itemW + gap).toPx() }
+        Box(
+            Modifier
+                .matchParentSize()
+                .wrapContentWidth(Alignment.Start)
+                .width(itemW)
+                .graphicsLayer { translationX = position() * step }
+                .clip(RoundedCornerShape(17.dp))
+                .background(VynzColors.Surface2),
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+            Tab.entries.forEach { t ->
+                val on = t == current
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(17.dp))
+                        .clickable(role = Role.Tab, onClick = { onSelect(t) })
+                        .padding(vertical = 7.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    Icon(painterResource(t.icon), contentDescription = null, tint = if (on) VynzColors.Text else VynzColors.TextMuted, modifier = Modifier.size(19.dp))
+                    Text(t.label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = if (on) VynzColors.Text else VynzColors.TextMuted)
+                }
             }
         }
     }
+}
+
+/**
+ * Yatay rafın artan kaydırmasını yutar: raf ucuna gelince hareket sekme sayfasına geçmez.
+ * Sayfa değiştirmek için raf dışından kaydırılır.
+ */
+fun Modifier.keepHorizontal(): Modifier = nestedScroll(KeepHorizontal)
+
+private object KeepHorizontal : NestedScrollConnection {
+    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource) = available.copy(y = 0f)
+    override suspend fun onPostFling(consumed: Velocity, available: Velocity) = available.copy(y = 0f)
 }
 
 @Composable

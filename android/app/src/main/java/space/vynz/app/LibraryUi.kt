@@ -113,9 +113,6 @@ fun LibraryScreen(list: LazyListState, actions: Actions, pad: PaddingValues, onY
                 TrackRow(t, playing = t.id == actions.currentId(), onLongClick = { actions.menu(t, null) }) { actions.play(shown, i, false) }
             }
         }
-        item { SectionTitle("Hesaplar") }
-        item { AccountCard() }
-        item { YtmCard(actions, onYtmLogin) }
     }
     if (creating) NewListDialog(onDismiss = { creating = false }) { name -> Playlists.create(name) }
     menuFor?.let { l ->
