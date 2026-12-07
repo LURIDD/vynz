@@ -6442,7 +6442,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let weak = weak.clone();
         move || {
             let Some(ui) = weak.upgrade() else { return };
-            if ui.get_position() > 3.0 {
+            // Geri yüklenen oturum: parça henüz mpv'de değil, Seek boşa gider ve konum
+            // hep >3 sn kalırdı; önceki şarkıya hiç geçilemiyordu. Önce başa sar (yerel),
+            // ikinci basışta öncekine geç.
+            let restored = with_state(|st| !st.loaded && st.resume_pos.is_some());
+            if restored && ui.get_position() > 3.0 {
+                with_state(|st| {
+                    st.resume_pos = Some(0.0);
+                    st.pending_start = 0.0;
+                    st.mpris.send(mpris::Msg::Position(0.0));
+                });
+                ui.set_position(0.0);
+                update_lyrics(&ui, 0.0);
+            } else if !restored && ui.get_position() > 3.0 {
                 with_state(|st| st.player.send(Cmd::Seek(0.0)));
             } else {
                 step(&ui, -1)
