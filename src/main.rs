@@ -3114,8 +3114,12 @@ fn cloud_sync(ui: &AppWindow, mode: SyncMode) {
         }
         return;
     }
-    let (snap_likes, snap_lists, cached_status) =
-        with_state(|st| (st.history.likes.clone(), st.playlists.clone(), st.sync_status.clone()));
+    let (snap_likes, snap_lists, cached_status) = with_state(|st| {
+        if library::unique_names(&mut st.playlists) {
+            let _ = library::save(&st.playlists);
+        }
+        (st.history.likes.clone(), st.playlists.clone(), st.sync_status.clone())
+    });
     if mode != SyncMode::Auto {
         ui.set_sync_busy(true);
     }
