@@ -240,13 +240,13 @@ pub fn build_with_blocked(
     if !mix.is_empty() {
         // Geçmiş henüz yoksa tohumlar YouTube Music'in sana özel önerilerinden gelir.
         let title = if h.is_empty() { "Bugün için karışım" } else { "Senin için karışım" };
-        out.push(Section { style: 0, cards: Vec::new(), title: title.into(), items: mix });
+        out.push(Section { style: 0, cards: Vec::new(), title: title.into(), items: mix, ..Default::default() });
     }
 
     // Kaldığın yerden
     let recent = h.recent(14);
     if !recent.is_empty() {
-        out.push(Section { style: 0, cards: Vec::new(), title: "Kaldığın yerden".into(), items: recent });
+        out.push(Section { style: 0, cards: Vec::new(), title: "Kaldığın yerden".into(), items: recent, ..Default::default() });
     }
 
     // "<Sanatçı> ve benzerleri": en sevilen iki sanatçının radyosu
@@ -255,7 +255,7 @@ pub fn build_with_blocked(
         let items = diversify(list.iter().map(|t| (0.0, t.clone())).filter(|(_, t)| !skipped.contains(&t.key()) && !is_junk(t)).collect(), 2, 14);
         if items.len() >= 4 && !h.is_empty() {
             let name = seed.artist.split(',').next().unwrap_or("").trim().to_string();
-            out.push(Section { style: 0, cards: Vec::new(), title: format!("{name} ve benzerleri"), items });
+            out.push(Section { style: 0, cards: Vec::new(), title: format!("{name} ve benzerleri"), items, ..Default::default() });
         }
     }
 
@@ -274,7 +274,7 @@ pub fn build_with_blocked(
         discover.extend(extra);
     }
     if discover.len() >= 4 {
-        out.push(Section { style: 0, cards: Vec::new(), title: "Yeni keşifler".into(), items: discover });
+        out.push(Section { style: 0, cards: Vec::new(), title: "Yeni keşifler".into(), items: discover, ..Default::default() });
     }
 
     // En çok dinlediklerin
@@ -282,11 +282,11 @@ pub fn build_with_blocked(
     top.sort_by(|a, b| b.0.total_cmp(&a.0));
     let top: Vec<TrackInfo> = top.into_iter().take(14).map(|(_, t)| t).collect();
     if top.len() >= 3 {
-        out.push(Section { style: 0, cards: Vec::new(), title: "En çok dinlediklerin".into(), items: top });
+        out.push(Section { style: 0, cards: Vec::new(), title: "En çok dinlediklerin".into(), items: top, ..Default::default() });
     }
 
     if !h.likes.is_empty() {
-        out.push(Section { style: 0, cards: Vec::new(), title: "Beğendiklerin".into(), items: h.likes.iter().take(20).cloned().collect() });
+        out.push(Section { style: 0, cards: Vec::new(), title: "Beğendiklerin".into(), items: h.likes.iter().take(20).cloned().collect(), ..Default::default() });
     }
     out
 }
@@ -321,7 +321,7 @@ mod tests {
     }
 
     fn listen(t: TrackInfo, played: f32) -> Listen {
-        Listen { ts: crate::history::now(), track: t, played }
+        Listen { ts: crate::history::now(), track: t, played, device: None }
     }
 
     #[test]

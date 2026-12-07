@@ -4,7 +4,10 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+
+use crate::model::TrackInfo;
 
 use crate::paths;
 use vynz_core::sync as core;
@@ -188,6 +191,7 @@ pub fn build_bundle_with_opts(include_covers: bool, max_cover_bytes: usize) -> (
         settings: read_json_opt(&cfg.join("settings.json")),
         history_tail,
         playlist_covers,
+        stats_monthly: None,
     };
     (bundle, skipped_covers, total_local_covers)
 }
@@ -270,26 +274,205 @@ pub fn import_from_file(path: &Path) -> Result<RestoreSummary, String> {
     apply_bundle(&b)
 }
 
-/// Mevcut yerel verileri buluta yedekler.
-pub fn push(token: &str, allow_covers: bool, max_bytes: usize) -> Result<PushOutcome, String> {
-    let (bundle, skipped_covers, total_local_covers) = build_bundle_with_opts(allow_covers, MAX_COVER_TOTAL);
-    if let core::Upload::RateLimited { retry_after } = core::upload(token, &bundle, max_bytes)? {
-        return Ok(PushOutcome::RateLimited { retry_after });
+/// Senkronun ortak tabanı: son başarılı eşitlemedeki beğeni ve liste hâli. Üç yönlü
+/// birleştirme bununla iki taraftaki silmeleri ayırt eder.
+#[derive(Default, Serialize, Deserialize)]
+struct SyncState {
+    #[serde(default)]
+    likes_base: Vec<String>,
+    #[serde(default)]
+    library_base: core::LibraryBase,
+    /// Eski (cihazsız) dinleme satırları bu cihaza yazıldı mı.
+    #[serde(default)]
+    tagged: bool,
+}
+
+fn state_path() -> PathBuf {
+    paths::data_dir().join("sync-state.json")
+}
+
+fn load_state() -> SyncState {
+    std::fs::read(state_path()).ok().and_then(|r| serde_json::from_slice(&r).ok()).unwrap_or_default()
+}
+
+/// Bu kurulumun cihaz kimliği (dinleme satırlarında ve aylık özetlerde).
+pub fn device_id() -> String {
+    static ID: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    ID.get_or_init(|| format!("pc-{}", &ensure_install_hash()[..12])).clone()
+}
+
+/// Cihaz alanı olmayan (eski) satırları bu cihaza yaz.
+fn tag_untagged(lines: &[String], device: &str) -> Vec<String> {
+    lines
+        .iter()
+        .map(|l| {
+            if l.contains("\"device\"") {
+                return l.clone();
+            }
+            match serde_json::from_str::<serde_json::Value>(l) {
+                Ok(serde_json::Value::Object(mut m)) if !m.contains_key("device") => {
+                    m.insert("device".into(), serde_json::Value::String(device.to_string()));
+                    serde_json::to_string(&m).unwrap_or_else(|_| l.clone())
+                }
+                _ => l.clone(),
+            }
+        })
+        .collect()
+}
+
+/// Yerel geçmiş satırları; ilk eşitlemeden önceki cihazsız satırlar bu cihaza yazılmış olarak.
+pub fn local_history_lines() -> Vec<String> {
+    let lines = crate::history::History::raw_lines();
+    if load_state().tagged {
+        lines
+    } else {
+        tag_untagged(&lines, &device_id())
     }
-    if let Some(mut acc) = load_account() {
-        acc.last_sync = now_unix();
-        let _ = save_account(&acc);
+}
+
+fn to_core_lists(lists: &[crate::library::Playlist]) -> Vec<core::Playlist> {
+    lists.iter().filter_map(|p| serde_json::to_value(p).ok().and_then(|v| serde_json::from_value(v).ok())).collect()
+}
+
+fn from_core_lists(lists: &[core::Playlist]) -> Vec<crate::library::Playlist> {
+    lists.iter().filter_map(|p| serde_json::to_value(p).ok().and_then(|v| serde_json::from_value(v).ok())).collect()
+}
+
+/// Bulutla eşitlemenin sonucu. Arayüz iş parçacığında `apply_synced` ile uygulanır.
+pub struct Synced {
+    /// Eşitleme başlarken alınan yerel hâl: arada yapılan değişiklikler bununla korunur.
+    snap_likes: Vec<String>,
+    snap_lists: core::LibraryBase,
+    likes: Vec<TrackInfo>,
+    lists: Vec<core::Playlist>,
+    history: Vec<String>,
+    likes_base: Vec<String>,
+    library_base: core::LibraryBase,
+    /// Buluttaki yedek (geri yüklemede ayarlar ve kapaklar buradan).
+    pub remote: Option<BackupBundle>,
+    pub outcome: PushOutcome,
+}
+
+fn owned_differ(a: &BackupBundle, b: &BackupBundle) -> bool {
+    a.settings != b.settings
+        || a.dislikes != b.dislikes
+        || a.boosts != b.boosts
+        || a.lyric_offsets != b.lyric_offsets
+        || a.playlist_covers != b.playlist_covers
+}
+
+/// Bulutla iki yönlü eşitleme (beğeniler, listeler, dinleme geçmişi, aylık özetler). Bu
+/// cihazın ayarları ve liste kapakları da yedeğe yazılır. En fazla bir yükleme yapar.
+/// Arka planda çağrılır; sonuç `apply_synced` ile uygulanır.
+pub fn sync(
+    token: &str,
+    allow_covers: bool,
+    max_bytes: usize,
+    snap_likes: Vec<TrackInfo>,
+    snap_lists: Vec<crate::library::Playlist>,
+) -> Result<Synced, String> {
+    let remote = core::download(token)?;
+    let state = load_state();
+    let dev = device_id();
+    let lines = local_history_lines();
+    let mut local_stats = vynz_core::listens::StatsMonthly::new();
+    let mine = vynz_core::listens::monthly_from_history(&lines, &dev, crate::stats::utc_offset());
+    if !mine.is_empty() {
+        local_stats.insert(dev.clone(), mine);
     }
-    Ok(PushOutcome::Ok {
-        skipped_covers,
-        covers_omitted_quota: !allow_covers && total_local_covers > 0,
+    // Bu cihazın sahip olduğu alanlar (ayarlar, kapaklar, zevkler) yereldekiyle güncellenir;
+    // beğeniler, listeler ve geçmiş buluttaki hâliyle kalır, birleştirmeyi çekirdek yapar.
+    let (local, skipped_covers, total_local_covers) = build_bundle_with_opts(allow_covers, MAX_COVER_TOTAL);
+    let base = remote.clone().unwrap_or(BackupBundle { version: 1, ..Default::default() });
+    let mut rb = base.clone();
+    rb.settings = local.settings;
+    rb.dislikes = local.dislikes;
+    rb.boosts = local.boosts;
+    rb.lyric_offsets = local.lyric_offsets;
+    rb.playlist_covers = local.playlist_covers;
+    let core_lists = to_core_lists(&snap_lists);
+    let ds = core::sync_device(
+        token,
+        &state.likes_base,
+        &snap_likes,
+        &state.library_base,
+        &core_lists,
+        &lines,
+        &local_stats,
+        usize::MAX,
+        Some(rb.clone()),
+    )?;
+    let mut outcome = PushOutcome::Ok { skipped_covers, covers_omitted_quota: !allow_covers && total_local_covers > 0 };
+    let mut bundle = ds.bundle.clone();
+    if let Some(retry_after) = ds.retry_after {
+        outcome = PushOutcome::RateLimited { retry_after };
+    } else if ds.bundle.as_ref().map(|b| b.exported_at) == Some(rb.exported_at) && owned_differ(&rb, &base) {
+        // Beğeni/liste/geçmiş değişmedi ama ayarlar ya da kapaklar değişti: yalnız onları yükle.
+        let mut b = ds.bundle.clone().unwrap_or(rb);
+        b.exported_at = now_unix();
+        match core::upload(token, &b, max_bytes)? {
+            core::Upload::Ok => bundle = Some(b),
+            core::Upload::RateLimited { retry_after } => outcome = PushOutcome::RateLimited { retry_after },
+        }
+    }
+    if matches!(outcome, PushOutcome::Ok { .. }) {
+        if let Some(mut acc) = load_account() {
+            acc.last_sync = now_unix();
+            let _ = save_account(&acc);
+        }
+    }
+    Ok(Synced {
+        snap_likes: snap_likes.iter().map(TrackInfo::key).collect(),
+        snap_lists: core::library_base(&core_lists),
+        likes: ds.likes,
+        lists: ds.library,
+        history: ds.history,
+        likes_base: ds.likes_base,
+        library_base: ds.library_base,
+        remote: remote.map(|_| bundle.unwrap_or(base)),
+        outcome,
     })
 }
 
-/// Buluttaki yedeği indirir ve yerel kütüphaneye geri yükler.
-pub fn pull(token: &str) -> Result<RestoreSummary, String> {
-    let bundle = core::download(token)?.ok_or("bu hesapta henüz bulut yedeği yok")?;
-    apply_bundle(&bundle)
+/// Eşitleme sonucunu uygular (arayüz iş parçacığında; dinleme kaydı ve beğeni de orada
+/// yazıldığı için yarış olmaz). Eşitleme sürerken yapılan yerel değişiklikler korunur.
+/// Yeni (beğeniler, listeler) döner.
+pub fn apply_synced(
+    s: &Synced,
+    cur_likes: &[TrackInfo],
+    cur_lists: &[crate::library::Playlist],
+    history: &mut crate::history::History,
+) -> (Vec<TrackInfo>, Vec<crate::library::Playlist>) {
+    let likes = core::merge_likes(&s.snap_likes, cur_likes, &s.likes);
+    let lists = from_core_lists(&core::merge_library(&s.snap_lists, &to_core_lists(cur_lists), &s.lists));
+    // Geçmiş: dosyadaki güncel satırlar (eşitleme sürerken eklenenler dahil) + birleşik geçmiş.
+    let merged = vynz_core::listens::merge_history(&local_history_lines(), &s.history, usize::MAX);
+    if merged != crate::history::History::raw_lines() {
+        history.replace_lines(&merged);
+    }
+    let st = SyncState { likes_base: s.likes_base.clone(), library_base: s.library_base.clone(), tagged: true };
+    if let Ok(bytes) = serde_json::to_vec(&st) {
+        let _ = write_atomic(&state_path(), &bytes, false);
+    }
+    (likes, lists)
+}
+
+/// Geri yükleme: ayarlar, liste kapakları, zevkler ve söz kaymaları buluttan yazılır.
+/// Beğeniler, listeler ve geçmiş yerelle birleştirilir (`sync`), üzerine yazılmaz.
+pub fn apply_owned(b: &BackupBundle) -> Result<RestoreSummary, String> {
+    let owned = BackupBundle {
+        version: b.version,
+        dislikes: b.dislikes.clone(),
+        boosts: b.boosts.clone(),
+        lyric_offsets: b.lyric_offsets.clone(),
+        settings: b.settings.clone(),
+        playlist_covers: b.playlist_covers.clone(),
+        ..Default::default()
+    };
+    let mut sum = apply_bundle(&owned)?;
+    sum.playlists = core::bundle_library(b).len();
+    sum.likes = core::bundle_likes(b).len();
+    Ok(sum)
 }
 
 fn ensure_install_hash() -> String {

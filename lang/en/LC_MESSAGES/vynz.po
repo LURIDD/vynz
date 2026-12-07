@@ -4,9 +4,6 @@ msgstr ""
 "Language: en\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
-msgid "Lyrics from Unison"
-msgstr "Lyrics from Unison"
-
 msgid "gönderen {}"
 msgstr "submitted by {}"
 
@@ -756,11 +753,11 @@ msgstr "Advanced"
 msgid "Vynz bulut hesabı"
 msgstr "Vynz cloud account"
 
-msgid "Giriş yapıldı: {} · Listelerin, kapakların, beğenilerin ve ayarların format sonrası tek tıkla geri gelir."
-msgstr "Signed in: {} · Your playlists, covers, likes and settings restore in one click after a reset."
+msgid "Giriş yapıldı: {} · Beğenilerin, listelerin ve dinleme geçmişin telefondaki Vynz ile kendiliğinden eşitlenir; ayarların ve kapakların da yedeklenir."
+msgstr "Signed in: {} · Your likes, playlists and listening history sync with Vynz on your phone automatically; your settings and covers are backed up too."
 
-msgid "Discord veya Google ile giriş yap: listelerini, kapaklarını, beğenilerini ve ayarlarını bulutta yedekle, format sonrası geri yükle."
-msgstr "Sign in with Discord or Google to back up your playlists, covers, likes and settings in the cloud."
+msgid "Discord veya Google ile giriş yap: beğenilerin, listelerin ve dinleme geçmişin telefondaki Vynz ile eşitlensin, ayarların ve kapakların bulutta yedeklensin."
+msgstr "Sign in with Discord or Google: sync your likes, playlists and listening history with Vynz on your phone, and back up your settings and covers to the cloud."
 
 msgid "Discord ile giriş"
 msgstr "Sign in with Discord"
@@ -771,11 +768,11 @@ msgstr "Sign in with Google"
 msgid "Eşitleniyor…"
 msgstr "Syncing…"
 
-msgid "Şimdi yedekle"
-msgstr "Back up now"
+msgid "Şimdi eşitle"
+msgstr "Sync now"
 
-msgid "Buluttan geri yükle"
-msgstr "Restore from cloud"
+msgid "Ayarları buluttan al"
+msgstr "Get settings from cloud"
 
 msgid "Çıkış"
 msgstr "Quit"
@@ -1170,8 +1167,8 @@ msgstr "Lyrics sources: Unison (syllable-synced TTML) → YouTube Music / CC →
 msgid "İsteğe bağlı · Format sonrası verilerini kaybetme"
 msgstr "Optional · Never lose your library after a reset"
 
-msgid "Discord veya Google hesabınla giriş yaparak listelerini, kapaklarını, beğenilerini ve ayarlarını bulutta yedekleyebilir; başka bir cihazda ya da format sonrasında tek tıkla geri yükleyebilirsin."
-msgstr "Sign in with Discord or Google to back up your playlists, covers, likes and settings to the cloud and restore them in one click on any device."
+msgid "Discord veya Google hesabınla giriş yaparak beğenilerini, listelerini ve dinleme geçmişini telefondaki Vynz ile eşitleyebilir; ayarların ve kapakların da yedeklenir, başka bir cihazda ya da format sonrasında geri gelir."
+msgstr "Sign in with your Discord or Google account to sync your likes, playlists and listening history with Vynz on your phone; your settings and covers are backed up too and come back on another device or after a reinstall."
 
 msgid "İstediğin zaman Ayarlar → Hesap & Yedek'ten girebilirsin."
 msgstr "You can sign in anytime under Settings → Account & Backup."
@@ -1569,6 +1566,30 @@ msgstr "No share link for this song"
 msgid "Bu sayfa için paylaşım bağlantısı yok"
 msgstr "No share link for this page"
 
+msgid "Eşitleme zaten sürüyor"
+msgstr "Sync is already running"
+
+msgid "Eşitlenemedi: {}"
+msgstr "Couldn't sync: {}"
+
+msgid "Geri yüklenemedi: {}"
+msgstr "Restore failed: {}"
+
+msgid "Buluttan alındı ve birleştirildi ({} liste, {} beğeni)"
+msgstr "Pulled from the cloud and merged ({} playlists, {} likes)"
+
+msgid "Eşitlendi · Discord hesabın 60 günden yeni; kapaklar yalnız yerel yedekte, {} gün sonra tam yedek açılır"
+msgstr "Synced · Your Discord account is newer than 60 days; covers stay in the local backup only, full backup opens in {} days"
+
+msgid "Eşitlendi · {} kapak yedeğe sığmadı"
+msgstr "Synced · {} covers didn't fit in the backup"
+
+msgid "Eşitlendi ({} liste, {} beğeni)"
+msgstr "Synced ({} playlists, {} likes)"
+
+msgid "Buluttan alındı; yükleme {} dk sonra yeniden denenecek"
+msgstr "Pulled from the cloud; upload will retry in {} min"
+
 msgid "Yedek geri yüklendi ({} liste, {} beğeni)"
 msgstr "Backup restored ({} playlists, {} likes)"
 
@@ -1586,15 +1607,6 @@ msgstr "Shared album"
 
 msgid "Giriş yapıldı: {}"
 msgstr "Signed in: {}"
-
-msgid "İlk bulut yedeğin kaydedildi · Discord hesabın 60 günden yeni; kapaklar yalnız yerel yedekte, {} gün sonra tam yedek açılır"
-msgstr "First cloud backup saved · Your Discord account is under 60 days old; covers are kept in local backups only, full cloud backup unlocks in {} days"
-
-msgid "İlk bulut yedeğin kaydedildi · {} kapak yedeğe sığmadı"
-msgstr "First cloud backup saved · {} cover(s) did not fit in the backup"
-
-msgid "İlk bulut yedeğin kaydedildi"
-msgstr "Your first cloud backup was saved"
 
 msgid "Paylaşılan şarkı açılıyor…"
 msgstr "Opening shared song…"
@@ -1872,24 +1884,6 @@ msgstr "{} YouTube playlists added to Library"
 msgid "Tarayıcıda giriş ekranı açıldı; onaylayınca Vynz'e döneceksin"
 msgstr "Sign-in opened in your browser; you'll return to Vynz once approved"
 
-msgid "Bulut yedeği güncellendi · Discord hesabın 60 günden yeni; kapaklar yalnız yerel yedekte, {} gün sonra tam yedek açılır"
-msgstr "Cloud backup updated · Your Discord account is under 60 days old; covers are kept in local backups only, full cloud backup unlocks in {} days"
-
-msgid "Bulut yedeği güncellendi · {} kapak yedeğe sığmadı"
-msgstr "Cloud backup updated · {} cover(s) did not fit in the backup"
-
-msgid "Bulut yedeği güncellendi"
-msgstr "Cloud backup updated"
-
-msgid "Bulut yedeği zaten güncel ({} dk sonra tekrar yedekleyebilirsin)"
-msgstr "Cloud backup is already up to date (you can back up again in {} min)"
-
-msgid "Yedeklenemedi: {}"
-msgstr "Backup failed: {}"
-
-msgid "Geri yüklenemedi: {}"
-msgstr "Restore failed: {}"
-
 msgid "Bulut hesabından çıkıldı (yerel verilerin korundu)"
 msgstr "Signed out of cloud account (local data kept)"
 
@@ -1961,9 +1955,6 @@ msgstr "Package not listed in SHA256SUMS"
 
 msgid "indirilen dosya doğrulanamadı (SHA-256 tutmuyor)"
 msgstr "couldn't verify the download (SHA-256 mismatch)"
-
-msgid "uygun ses akışı yok"
-msgstr "no suitable audio stream"
 
 msgid "Türkçe Rock"
 msgstr "Turkish Rock"

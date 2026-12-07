@@ -94,10 +94,10 @@ fn parse_home(data: serde_json::Value) -> Res<Vec<Section>> {
             }
         }
         if !tracks.is_empty() {
-            out.push(Section { title: s.title.clone(), items: tracks, cards: Vec::new(), style: 0 });
+            out.push(Section { title: s.title.clone(), items: tracks, cards: Vec::new(), style: 0, ..Default::default() });
         }
         if !cards.is_empty() {
-            out.push(Section { title: s.title, items: Vec::new(), cards, style: 2 });
+            out.push(Section { title: s.title, items: Vec::new(), cards, style: 2, ..Default::default() });
         }
     }
     Ok(out)

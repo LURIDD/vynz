@@ -3091,6 +3091,130 @@ fn maybe_show_welcome_login(ui: &AppWindow) {
     }
 }
 
+#[derive(Clone, Copy, PartialEq)]
+enum SyncMode {
+    /// "Şimdi eşitle" düğmesi: sonucu bildir.
+    Manual,
+    /// "Buluttan geri yükle": eşitle, ayrıca ayarları ve kapakları buluttan al.
+    Restore,
+    /// Açılışta, girişte ve arada bir: sessiz.
+    Auto,
+}
+
+static SYNC_RUNNING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Bulutla iki yönlü eşitleme (beğeniler, listeler, geçmiş, aylık özetler). Yerel ve buluttaki
+/// değişiklikler birleşir; hiçbir taraf ötekinin üzerine yazılmaz.
+fn cloud_sync(ui: &AppWindow, mode: SyncMode) {
+    use std::sync::atomic::Ordering;
+    let Some(acc) = sync::load_account() else { return };
+    if SYNC_RUNNING.swap(true, Ordering::SeqCst) {
+        if mode != SyncMode::Auto {
+            toast(ui, &tr!("Eşitleme zaten sürüyor"));
+        }
+        return;
+    }
+    let (snap_likes, snap_lists, cached_status) =
+        with_state(|st| (st.history.likes.clone(), st.playlists.clone(), st.sync_status.clone()));
+    if mode != SyncMode::Auto {
+        ui.set_sync_busy(true);
+    }
+    let w = ui.as_weak();
+    thread::spawn(move || {
+        let status = cached_status.or_else(|| sync::check_me(&acc.token).ok());
+        let (allow_covers, max_bytes, days_left) =
+            status.as_ref().map(|s| (s.allow_covers, s.max_bytes, s.days_left)).unwrap_or((true, sync::MAX_BACKUP_BYTES, 0));
+        let res = sync::sync(&acc.token, allow_covers, max_bytes, snap_likes, snap_lists);
+        let _ = w.upgrade_in_event_loop(move |ui| {
+            SYNC_RUNNING.store(false, Ordering::SeqCst);
+            ui.set_sync_busy(false);
+            if let Some(st_val) = status {
+                with_state(|st| st.sync_status = Some(st_val.clone()));
+                apply_sync_quota_ui(&ui, &st_val);
+            }
+            let s = match res {
+                Ok(s) => s,
+                Err(e) => {
+                    dbg(&format!("bulut eşitlemesi: {e}"));
+                    if mode != SyncMode::Auto {
+                        toast(&ui, &tr!("Eşitlenemedi: {}", e));
+                    }
+                    return;
+                }
+            };
+            let (n_likes, n_lists) = with_state(|st| {
+                let cur_likes = st.history.likes.clone();
+                let cur_lists = st.playlists.clone();
+                let (likes, lists) = sync::apply_synced(&s, &cur_likes, &cur_lists, &mut st.history);
+                let lists_changed = serde_json::to_value(&lists).ok() != serde_json::to_value(&cur_lists).ok();
+                if likes.iter().map(|t| t.key()).ne(cur_likes.iter().map(|t| t.key())) {
+                    st.history.set_likes(likes);
+                }
+                if lists_changed {
+                    st.playlists = lists;
+                    st.current_pl = None;
+                    let _ = library::save(&st.playlists);
+                }
+                (st.history.likes.len(), st.playlists.len())
+            });
+            if mode == SyncMode::Restore {
+                if let Some(b) = &s.remote {
+                    if let Err(e) = sync::apply_owned(b) {
+                        toast(&ui, &tr!("Geri yüklenemedi: {}", e));
+                        return;
+                    }
+                    let new_settings = Settings::load();
+                    with_state(|st| st.settings = new_settings.clone());
+                    load_settings_ui(&ui, &new_settings);
+                }
+            }
+            refresh_playlists(&ui);
+            refresh_liked(&ui);
+            refresh_history(&ui);
+            if ui.get_has_now() {
+                let key = ui.get_now().key.to_string();
+                ui.set_liked(with_state(|st| st.history.is_liked(&key)));
+            }
+            if let sync::PushOutcome::RateLimited { retry_after } = s.outcome {
+                // Yerel değişiklikler yüklenemedi: süre dolunca bir kez daha dene.
+                let w = ui.as_weak();
+                Timer::single_shot(Duration::from_secs(retry_after + 5), move || {
+                    if let Some(ui) = w.upgrade() {
+                        cloud_sync(&ui, SyncMode::Auto);
+                    }
+                });
+            }
+            match (mode, s.outcome) {
+                (SyncMode::Auto, _) => {}
+                (SyncMode::Restore, _) => {
+                    let _ = std::fs::remove_file(home_cache());
+                    load_home(&ui);
+                    toast(&ui, &tr!("Buluttan alındı ve birleştirildi ({} liste, {} beğeni)", n_lists, n_likes));
+                }
+                (_, sync::PushOutcome::Ok { skipped_covers, covers_omitted_quota }) => {
+                    if covers_omitted_quota && days_left > 0 {
+                        toast(
+                            &ui,
+                            &tr!(
+                                "Eşitlendi · Discord hesabın 60 günden yeni; kapaklar yalnız yerel yedekte, {} gün sonra tam yedek açılır",
+                                days_left
+                            ),
+                        );
+                    } else if skipped_covers > 0 {
+                        toast(&ui, &tr!("Eşitlendi · {} kapak yedeğe sığmadı", skipped_covers));
+                    } else {
+                        toast(&ui, &tr!("Eşitlendi ({} liste, {} beğeni)", n_lists, n_likes));
+                    }
+                }
+                (_, sync::PushOutcome::RateLimited { retry_after }) => {
+                    let mins = retry_after.div_ceil(60).max(1);
+                    toast(&ui, &tr!("Buluttan alındı; yükleme {} dk sonra yeniden denenecek", mins));
+                }
+            }
+        });
+    });
+}
+
 fn reload_after_restore_ui(ui: &AppWindow, sum: sync::RestoreSummary) {
     let new_settings = Settings::load();
     with_state(|st| {
@@ -3137,42 +3261,9 @@ fn open_shared(ui: &AppWindow, t: share::Target) {
             ui.set_welcome_login_open(false);
             mark_login_prompt_done();
             toast(ui, &tr!("Giriş yapıldı: {}", acc.display_label()));
+            // Yerel veri boşsa (yeni kurulum) ayarlar ve kapaklar da buluttan gelir.
             let local_empty = with_state(|st| st.playlists.is_empty() && st.history.likes.is_empty());
-            let weak = ui.as_weak();
-            thread::spawn(move || {
-                let Ok(status) = sync::check_me(&token) else { return };
-                let st_ui = status.clone();
-                let _ = weak.upgrade_in_event_loop(move |ui| {
-                    with_state(|st| st.sync_status = Some(st_ui.clone()));
-                    apply_sync_quota_ui(&ui, &st_ui);
-                });
-                if status.has_backup && local_empty {
-                    if let Ok(sum) = sync::pull(&token) {
-                        let _ = weak.upgrade_in_event_loop(move |ui| reload_after_restore_ui(&ui, sum));
-                    }
-                } else if !status.has_backup && !local_empty {
-                    if let Ok(sync::PushOutcome::Ok { skipped_covers, covers_omitted_quota, .. }) =
-                        sync::push(&token, status.allow_covers, status.max_bytes)
-                    {
-                        let days_left = status.days_left;
-                        let _ = weak.upgrade_in_event_loop(move |ui| {
-                            if covers_omitted_quota && days_left > 0 {
-                                toast(
-                                    &ui,
-                                    &tr!(
-                                        "İlk bulut yedeğin kaydedildi · Discord hesabın 60 günden yeni; kapaklar yalnız yerel yedekte, {} gün sonra tam yedek açılır",
-                                        days_left
-                                    ),
-                                );
-                            } else if skipped_covers > 0 {
-                                toast(&ui, &tr!("İlk bulut yedeğin kaydedildi · {} kapak yedeğe sığmadı", skipped_covers));
-                            } else {
-                                toast(&ui, &tr!("İlk bulut yedeğin kaydedildi"));
-                            }
-                        });
-                    }
-                }
-            });
+            cloud_sync(ui, if local_empty { SyncMode::Restore } else { SyncMode::Auto });
         }
     }
 }
@@ -3491,12 +3582,12 @@ fn explore_sections(d: &serde_json::Value) -> Vec<Section> {
     let mut out = Vec::new();
     let trending: Vec<TrackInfo> = d.get("trending").and_then(|x| x.as_array()).map(|a| a.iter().filter_map(track_from_json).collect()).unwrap_or_default();
     if !trending.is_empty() {
-        out.push(Section { title: "Trend şarkılar".into(), items: trending, cards: Vec::new(), style: 0 });
+        out.push(Section { title: "Trend şarkılar".into(), items: trending, cards: Vec::new(), style: 0, ..Default::default() });
     }
     for (key, title, style) in [("moods", "Ruh hâli ve türler", 4), ("releases", "Yeni albümler", 2), ("artists", "Türkiye'de popüler sanatçılar", 3)] {
         let cards = cards_from_json(d.get(key));
         if !cards.is_empty() {
-            out.push(Section { title: title.into(), items: Vec::new(), cards, style });
+            out.push(Section { title: title.into(), items: Vec::new(), cards, style, ..Default::default() });
         }
     }
     out
@@ -3583,7 +3674,7 @@ fn compose_raw(st: &State, h: &HomeData) -> Vec<Section> {
         for t in &q {
             seen.insert(t.key());
         }
-        out.push(Section { title: "Hızlı erişim".into(), items: q, cards: Vec::new(), style: 1 });
+        out.push(Section { title: "Hızlı erişim".into(), items: q, cards: Vec::new(), style: 1, ..Default::default() });
     }
 
     // 2. Öne çıkan karışımlar (style 5: 2'li büyük vitrin kartları)
@@ -3613,13 +3704,13 @@ fn compose_raw(st: &State, h: &HomeData) -> Vec<Section> {
         }
     }
     if !feature_cards.is_empty() {
-        out.push(Section { title: "Sana özel".into(), items: Vec::new(), cards: feature_cards, style: 5 });
+        out.push(Section { title: "Sana özel".into(), items: Vec::new(), cards: feature_cards, style: 5, ..Default::default() });
     }
     // YouTube Music zevki: harmanlamanın görünür sonucu, kişisel karışımın hemen altında.
     if let Some(y) = find_title(p, YTM_TASTE) {
         let items = dedup(y.items, &mut seen, 4);
         if items.len() >= 4 {
-            out.push(Section { title: YTM_TASTE.into(), items, cards: Vec::new(), style: 7 });
+            out.push(Section { title: YTM_TASTE.into(), items, cards: Vec::new(), style: 7, ..Default::default() });
         }
     }
 
@@ -3638,7 +3729,7 @@ fn compose_raw(st: &State, h: &HomeData) -> Vec<Section> {
                 } else {
                     sp.title
                 };
-                out.push(Section { title, items, cards: Vec::new(), style: 7 });
+                out.push(Section { title, items, cards: Vec::new(), style: 7, ..Default::default() });
             }
         }
     };
@@ -3646,7 +3737,7 @@ fn compose_raw(st: &State, h: &HomeData) -> Vec<Section> {
         if let Some(rec) = find_title(p, "Kaldığın yerden") {
             let items = dedup(rec.items, seen, 4);
             if items.len() >= 3 {
-                out.push(Section { title: rec.title, items, cards: Vec::new(), style: 0 });
+                out.push(Section { title: rec.title, items, cards: Vec::new(), style: 0, ..Default::default() });
             }
         }
     };
@@ -3662,7 +3753,7 @@ fn compose_raw(st: &State, h: &HomeData) -> Vec<Section> {
         if let Some(s) = similar.get(1) {
             let items = dedup(s.items.clone(), &mut seen, 6);
             if items.len() >= 6 {
-                out.push(Section { title: s.title.clone(), items, cards: Vec::new(), style: 0 });
+                out.push(Section { title: s.title.clone(), items, cards: Vec::new(), style: 0, ..Default::default() });
             }
         }
         // 6. Kaldığın yerden
@@ -3675,7 +3766,7 @@ fn compose_raw(st: &State, h: &HomeData) -> Vec<Section> {
         if let Some(c) = find_title(&h.explore, "Trend şarkılar") {
             let items: Vec<TrackInfo> = dedup(c.items, &mut seen, 6).into_iter().take(12).collect();
             if !items.is_empty() {
-                out.push(Section { title: "Keşfet · Türkiye'de trend".into(), items, cards: Vec::new(), style: 6 });
+                out.push(Section { title: "Keşfet · Türkiye'de trend".into(), items, cards: Vec::new(), style: 6, ..Default::default() });
             }
         }
         if let Some(albums) = find_title(&h.explore, "Yeni albümler") {
@@ -3692,7 +3783,7 @@ fn compose_raw(st: &State, h: &HomeData) -> Vec<Section> {
     if let Some(c) = chart_src {
         let items = dedup(c.items, &mut seen, 6);
         if !items.is_empty() {
-            out.push(Section { title: c.title, items, cards: Vec::new(), style: 6 });
+            out.push(Section { title: c.title, items, cards: Vec::new(), style: 6, ..Default::default() });
         }
     }
     if let Some(artists) = find_title(&h.explore, "Türkiye'de popüler sanatçılar") {
@@ -3926,13 +4017,13 @@ fn load_home(ui: &AppWindow) {
             }
             items.truncate(30);
             if items.len() >= 4 {
-                personal.push(Section { title: YTM_TASTE.into(), items, cards: Vec::new(), style: 0 });
+                personal.push(Section { title: YTM_TASTE.into(), items, cards: Vec::new(), style: 0, ..Default::default() });
             }
         }
         if let Ok(Ok(d)) = prx.recv_timeout(Duration::from_secs(8)) {
             let cards = cards_from_json(d.get("cards"));
             if cards.len() >= 3 {
-                personal.push(Section { title: TASTE_PLAYLISTS.into(), items: Vec::new(), cards, style: 2 });
+                personal.push(Section { title: TASTE_PLAYLISTS.into(), items: Vec::new(), cards, style: 2, ..Default::default() });
             }
         }
         let data = HomeData { personal, external, explore };
@@ -4039,7 +4130,8 @@ fn open_artist(ui: &AppWindow, c: Card) {
                             items: Vec::new(),
                             cards: cards_from_json(s.get("cards")),
                             style: s.get("style").and_then(|x| x.as_i64()).unwrap_or(2) as i32,
-                        })
+            ..Default::default()
+        })
                         .filter(|s| !s.cards.is_empty())
                         .collect()
                 })
@@ -4291,7 +4383,7 @@ fn search(ui: &AppWindow, query: String) {
             for (k, title, style) in [("albums", "Albümler", 2), ("artists", "Sanatçılar", 3), ("playlists", "Listeler", 2)] {
                 let cards = cards_from_json(d.get(k));
                 if !cards.is_empty() {
-                    shelves.push(Section { title: title.into(), items: Vec::new(), cards, style });
+                    shelves.push(Section { title: title.into(), items: Vec::new(), cards, style, ..Default::default() });
                 }
             }
             let top = d.get("top").filter(|t| !t.is_null()).and_then(|t| {
@@ -7738,67 +7830,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     ui.on_sync_push({
         let weak = weak.clone();
         move || {
-            let Some(ui) = weak.upgrade() else { return };
-            let Some(acc) = sync::load_account() else { return };
-            let cached_status = with_state(|st| st.sync_status.clone());
-            ui.set_sync_busy(true);
-            let w = weak.clone();
-            thread::spawn(move || {
-                let status = cached_status.or_else(|| sync::check_me(&acc.token).ok());
-                let (allow_covers, max_bytes, days_left) = status
-                    .as_ref()
-                    .map(|s| (s.allow_covers, s.max_bytes, s.days_left))
-                    .unwrap_or((true, sync::MAX_BACKUP_BYTES, 0));
-                let res = sync::push(&acc.token, allow_covers, max_bytes);
-                let _ = w.upgrade_in_event_loop(move |ui| {
-                    ui.set_sync_busy(false);
-                    if let Some(st_val) = status {
-                        with_state(|st| st.sync_status = Some(st_val.clone()));
-                        apply_sync_quota_ui(&ui, &st_val);
-                    }
-                    match res {
-                        Ok(sync::PushOutcome::Ok { skipped_covers, covers_omitted_quota, .. }) => {
-                            if covers_omitted_quota && days_left > 0 {
-                                toast(
-                                    &ui,
-                                    &tr!(
-                                        "Bulut yedeği güncellendi · Discord hesabın 60 günden yeni; kapaklar yalnız yerel yedekte, {} gün sonra tam yedek açılır",
-                                        days_left
-                                    ),
-                                );
-                            } else if skipped_covers > 0 {
-                                toast(&ui, &tr!("Bulut yedeği güncellendi · {} kapak yedeğe sığmadı", skipped_covers));
-                            } else {
-                                toast(&ui, &tr!("Bulut yedeği güncellendi"));
-                            }
-                        }
-                        Ok(sync::PushOutcome::RateLimited { retry_after }) => {
-                            let mins = retry_after.div_ceil(60).max(1);
-                            toast(&ui, &tr!("Bulut yedeği zaten güncel ({} dk sonra tekrar yedekleyebilirsin)", mins));
-                        }
-                        Err(e) => toast(&ui, &tr!("Yedeklenemedi: {}", e)),
-                    }
-                });
-            });
+            if let Some(ui) = weak.upgrade() {
+                cloud_sync(&ui, SyncMode::Manual);
+            }
         }
     });
     ui.on_sync_pull({
         let weak = weak.clone();
         move || {
-            let Some(ui) = weak.upgrade() else { return };
-            let Some(acc) = sync::load_account() else { return };
-            ui.set_sync_busy(true);
-            let w = weak.clone();
-            thread::spawn(move || {
-                let res = sync::pull(&acc.token);
-                let _ = w.upgrade_in_event_loop(move |ui| {
-                    ui.set_sync_busy(false);
-                    match res {
-                        Ok(sum) => reload_after_restore_ui(&ui, sum),
-                        Err(e) => toast(&ui, &tr!("Geri yüklenemedi: {}", e)),
-                    }
-                });
-            });
+            if let Some(ui) = weak.upgrade() {
+                cloud_sync(&ui, SyncMode::Restore);
+            }
         }
     });
     ui.on_sync_logout({
@@ -8443,6 +8485,28 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         });
         t
     };
+    // Bulut eşitlemesi: açılıştan 15 sn sonra, sonra 20 dakikada bir (giriş yapılmışsa).
+    // Telefondaki beğeniler, listeler ve dinlemeler böylece kendiliğinden gelir.
+    let _sync_first = {
+        let t = Timer::default();
+        let weak = weak.clone();
+        t.start(TimerMode::SingleShot, Duration::from_secs(15), move || {
+            if let Some(ui) = weak.upgrade() {
+                cloud_sync(&ui, SyncMode::Auto);
+            }
+        });
+        t
+    };
+    let _sync_timer = {
+        let t = Timer::default();
+        let weak = weak.clone();
+        t.start(TimerMode::Repeated, Duration::from_secs(20 * 60), move || {
+            if let Some(ui) = weak.upgrade() {
+                cloud_sync(&ui, SyncMode::Auto);
+            }
+        });
+        t
+    };
     // Döngü hatayla bitse bile aşağıdaki kayıtlar yapılsın.
     if let Err(e) = slint::run_event_loop_until_quit() {
         eprintln!("olay döngüsü hatayla bitti: {e}");
@@ -8538,7 +8602,7 @@ mod home_tests {
     use super::{interleave_shelves, Section};
 
     fn sec(t: &str, style: i32) -> Section {
-        Section { title: t.into(), items: Vec::new(), cards: Vec::new(), style }
+        Section { title: t.into(), items: Vec::new(), cards: Vec::new(), style, ..Default::default() }
     }
 
     #[test]

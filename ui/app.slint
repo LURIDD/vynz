@@ -33,7 +33,8 @@ component UnisonCredit inherits HorizontalLayout {
     callback open(int);
     spacing: 5px;
     alignment: start;
-    LinkText { text: @tr("Lyrics from Unison"); font-weight: 600; clicked => { root.open(0); } }
+    // Lisans gereği metin birebir ve çevrilmeden; adres görünür olmalı.
+    LinkText { text: "Lyrics from Unison (unison.betterlyrics.org)"; font-weight: 600; clicked => { root.open(0); } }
     if root.user != "": Text { text: "·"; font-size: 11.5px; color: Theme.text-muted; }
     if root.user != "": LinkText { text: @tr("gönderen {}", root.user); clicked => { root.open(1); } }
 }
@@ -4040,8 +4041,8 @@ export component AppWindow inherits Window {
                                 SettingRow {
                                     title: @tr("Vynz bulut hesabı");
                                     note: sync-logged-in
-                                        ? @tr("Giriş yapıldı: {} · Listelerin, kapakların, beğenilerin ve ayarların format sonrası tek tıkla geri gelir.", sync-label)
-                                        : @tr("Discord veya Google ile giriş yap: listelerini, kapaklarını, beğenilerini ve ayarlarını bulutta yedekle, format sonrası geri yükle.");
+                                        ? @tr("Giriş yapıldı: {} · Beğenilerin, listelerin ve dinleme geçmişin telefondaki Vynz ile kendiliğinden eşitlenir; ayarların ve kapakların da yedeklenir.", sync-label)
+                                        : @tr("Discord veya Google ile giriş yap: beğenilerin, listelerin ve dinleme geçmişin telefondaki Vynz ile eşitlensin, ayarların ve kapakların bulutta yedeklensin.");
                                     if !sync-logged-in: PillButton {
                                         pill-height: 30px; primary: true;
                                         text: @tr("Discord ile giriş");
@@ -4057,13 +4058,13 @@ export component AppWindow inherits Window {
                                     }
                                     if sync-logged-in: PillButton {
                                         pill-height: 30px; primary: true;
-                                        text: sync-busy ? @tr("Eşitleniyor…") : @tr("Şimdi yedekle");
+                                        text: sync-busy ? @tr("Eşitleniyor…") : @tr("Şimdi eşitle");
                                         enabled: !sync-busy;
                                         clicked => { root.sync-push(); }
                                     }
                                     if sync-logged-in: PillButton {
                                         pill-height: 30px;
-                                        text: @tr("Buluttan geri yükle");
+                                        text: @tr("Ayarları buluttan al");
                                         enabled: !sync-busy;
                                         clicked => { root.sync-pull(); }
                                     }
@@ -4672,7 +4673,7 @@ export component AppWindow inherits Window {
                     }
                 }
                 Text {
-                    text: @tr("Discord veya Google hesabınla giriş yaparak listelerini, kapaklarını, beğenilerini ve ayarlarını bulutta yedekleyebilir; başka bir cihazda ya da format sonrasında tek tıkla geri yükleyebilirsin.");
+                    text: @tr("Discord veya Google hesabınla giriş yaparak beğenilerini, listelerini ve dinleme geçmişini telefondaki Vynz ile eşitleyebilir; ayarların ve kapakların da yedeklenir, başka bir cihazda ya da format sonrasında geri gelir.");
                     font-size: 13px; color: Theme.text-secondary; wrap: word-wrap;
                 }
                 VerticalLayout {

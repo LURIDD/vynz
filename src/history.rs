@@ -22,6 +22,10 @@ pub struct Listen {
     pub track: TrackInfo,
     /// Gerçekten dinlenen saniye (atlamalar sayılmaz).
     pub played: f32,
+    /// Dinlemenin yapıldığı cihaz (bulut senkronu; aylık özetleri cihaz başına saymak için).
+    /// Eski satırlarda yok.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device: Option<String>,
 }
 
 impl Listen {
@@ -258,7 +262,7 @@ impl History {
         if played < 3.0 {
             return; // yanlış tıklama ya da açılamadı
         }
-        let l = Listen { ts: now(), track, played };
+        let l = Listen { ts: now(), track, played, device: Some(crate::sync::device_id()) };
         let _ = std::fs::create_dir_all(dir());
         if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(dir().join("history.jsonl")) {
             if let Ok(line) = serde_json::to_string(&l) {
@@ -287,6 +291,39 @@ impl History {
             let _ = std::fs::write(dir().join("likes.json"), serde_json::to_vec_pretty(&self.likes).unwrap_or_default());
         }
         n
+    }
+
+    /// Bulut senkronundan gelen birleşik beğeniler.
+    pub fn set_likes(&mut self, likes: Vec<TrackInfo>) {
+        self.likes = likes;
+        let _ = std::fs::create_dir_all(dir());
+        let tmp = dir().join("likes.json.tmp");
+        if std::fs::write(&tmp, serde_json::to_vec_pretty(&self.likes).unwrap_or_default()).is_ok() {
+            let _ = std::fs::rename(tmp, dir().join("likes.json"));
+        }
+    }
+
+    /// history.jsonl'ün ham satırları (bulut senkronu).
+    pub fn raw_lines() -> Vec<String> {
+        std::fs::read_to_string(dir().join("history.jsonl"))
+            .map(|s| s.lines().filter(|l| !l.trim().is_empty()).map(str::to_string).collect())
+            .unwrap_or_default()
+    }
+
+    /// Bulut senkronundan gelen birleşik geçmişi yaz ve bellekteki dinlemeleri ondan yenile.
+    /// Satırlar ham yazılır: başka cihazların eklediği alanlar kaybolmaz.
+    pub fn replace_lines(&mut self, lines: &[String]) {
+        let _ = std::fs::create_dir_all(dir());
+        let body: String = lines.iter().map(|l| format!("{l}\n")).collect();
+        let tmp = dir().join("history.jsonl.tmp");
+        if std::fs::write(&tmp, body).is_err() || std::fs::rename(&tmp, dir().join("history.jsonl")).is_err() {
+            return;
+        }
+        self.listens = lines.iter().filter_map(|l| serde_json::from_str(l).ok()).collect();
+        let n = self.listens.len();
+        if n > MAX_EVENTS {
+            self.listens.drain(..n - MAX_EVENTS);
+        }
     }
 
     /// Beğeniyi değiştir; yeni durumu döner.

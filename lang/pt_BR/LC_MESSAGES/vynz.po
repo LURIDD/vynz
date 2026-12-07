@@ -4,9 +4,6 @@ msgstr ""
 "Language: pt_BR\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
-msgid "Lyrics from Unison"
-msgstr "Lyrics from Unison"
-
 msgid "gönderen {}"
 msgstr "enviada por {}"
 
@@ -756,11 +753,11 @@ msgstr "Avançado"
 msgid "Vynz bulut hesabı"
 msgstr "Conta na nuvem Vynz"
 
-msgid "Giriş yapıldı: {} · Listelerin, kapakların, beğenilerin ve ayarların format sonrası tek tıkla geri gelir."
-msgstr "Conectado: {} · Suas playlists, capas, curtidas e configurações voltam com um clique."
+msgid "Giriş yapıldı: {} · Beğenilerin, listelerin ve dinleme geçmişin telefondaki Vynz ile kendiliğinden eşitlenir; ayarların ve kapakların da yedeklenir."
+msgstr "Conectado: {} · Suas curtidas, playlists e histórico de reprodução sincronizam automaticamente com o Vynz no celular; suas configurações e capas também ficam salvas."
 
-msgid "Discord veya Google ile giriş yap: listelerini, kapaklarını, beğenilerini ve ayarlarını bulutta yedekle, format sonrası geri yükle."
-msgstr "Entre com Discord ou Google para salvar suas playlists, capas, curtidas e configurações na nuvem."
+msgid "Discord veya Google ile giriş yap: beğenilerin, listelerin ve dinleme geçmişin telefondaki Vynz ile eşitlensin, ayarların ve kapakların bulutta yedeklensin."
+msgstr "Entre com Discord ou Google: sincronize curtidas, playlists e histórico com o Vynz no celular e salve suas configurações e capas na nuvem."
 
 msgid "Discord ile giriş"
 msgstr "Entrar com Discord"
@@ -771,11 +768,11 @@ msgstr "Entrar com Google"
 msgid "Eşitleniyor…"
 msgstr "Sincronizando…"
 
-msgid "Şimdi yedekle"
-msgstr "Fazer backup agora"
+msgid "Şimdi eşitle"
+msgstr "Sincronizar agora"
 
-msgid "Buluttan geri yükle"
-msgstr "Restaurar da nuvem"
+msgid "Ayarları buluttan al"
+msgstr "Trazer configurações da nuvem"
 
 msgid "Çıkış"
 msgstr "Sair"
@@ -1170,8 +1167,8 @@ msgstr "Fontes de letras: Unison (TTML por sílaba) → YouTube Music / CC → L
 msgid "İsteğe bağlı · Format sonrası verilerini kaybetme"
 msgstr "Opcional · Nunca perca sua biblioteca ao formatar"
 
-msgid "Discord veya Google hesabınla giriş yaparak listelerini, kapaklarını, beğenilerini ve ayarlarını bulutta yedekleyebilir; başka bir cihazda ya da format sonrasında tek tıkla geri yükleyebilirsin."
-msgstr "Entre com Discord ou Google para salvar suas playlists, capas, curtidas e configurações na nuvem e restaurar tudo com um clique em qualquer dispositivo."
+msgid "Discord veya Google hesabınla giriş yaparak beğenilerini, listelerini ve dinleme geçmişini telefondaki Vynz ile eşitleyebilir; ayarların ve kapakların da yedeklenir, başka bir cihazda ya da format sonrasında geri gelir."
+msgstr "Entre com sua conta Discord ou Google para sincronizar curtidas, playlists e histórico com o Vynz no celular; suas configurações e capas também ficam salvas e voltam em outro dispositivo ou após reinstalar."
 
 msgid "İstediğin zaman Ayarlar → Hesap & Yedek'ten girebilirsin."
 msgstr "Você pode entrar quando quiser em Configurações → Conta e Backup."
@@ -1569,6 +1566,30 @@ msgstr "Não há link para esta música"
 msgid "Bu sayfa için paylaşım bağlantısı yok"
 msgstr "Não há link para esta página"
 
+msgid "Eşitleme zaten sürüyor"
+msgstr "A sincronização já está em andamento"
+
+msgid "Eşitlenemedi: {}"
+msgstr "Não foi possível sincronizar: {}"
+
+msgid "Geri yüklenemedi: {}"
+msgstr "Falha ao restaurar: {}"
+
+msgid "Buluttan alındı ve birleştirildi ({} liste, {} beğeni)"
+msgstr "Trazido da nuvem e mesclado ({} playlists, {} curtidas)"
+
+msgid "Eşitlendi · Discord hesabın 60 günden yeni; kapaklar yalnız yerel yedekte, {} gün sonra tam yedek açılır"
+msgstr "Sincronizado · Sua conta do Discord tem menos de 60 dias; as capas ficam só no backup local, o backup completo libera em {} dias"
+
+msgid "Eşitlendi · {} kapak yedeğe sığmadı"
+msgstr "Sincronizado · {} capas não couberam no backup"
+
+msgid "Eşitlendi ({} liste, {} beğeni)"
+msgstr "Sincronizado ({} playlists, {} curtidas)"
+
+msgid "Buluttan alındı; yükleme {} dk sonra yeniden denenecek"
+msgstr "Trazido da nuvem; o envio será tentado de novo em {} min"
+
 msgid "Yedek geri yüklendi ({} liste, {} beğeni)"
 msgstr "Backup restaurado ({} playlists, {} curtidas)"
 
@@ -1586,15 +1607,6 @@ msgstr "Álbum compartilhado"
 
 msgid "Giriş yapıldı: {}"
 msgstr "Conectado: {}"
-
-msgid "İlk bulut yedeğin kaydedildi · Discord hesabın 60 günden yeni; kapaklar yalnız yerel yedekte, {} gün sonra tam yedek açılır"
-msgstr "Primeiro backup na nuvem salvo · Sua conta do Discord tem menos de 60 dias; as capas ficam apenas no backup local, o backup completo libera em {} dias"
-
-msgid "İlk bulut yedeğin kaydedildi · {} kapak yedeğe sığmadı"
-msgstr "Primeiro backup na nuvem salvo · {} capa(s) não couberam no backup"
-
-msgid "İlk bulut yedeğin kaydedildi"
-msgstr "Seu primeiro backup na nuvem foi salvo"
 
 msgid "Paylaşılan şarkı açılıyor…"
 msgstr "Abrindo música compartilhada…"
@@ -1872,24 +1884,6 @@ msgstr "{} playlists do YouTube adicionadas à Biblioteca"
 msgid "Tarayıcıda giriş ekranı açıldı; onaylayınca Vynz'e döneceksin"
 msgstr "Login aberto no navegador; você voltará ao Vynz após aprovar"
 
-msgid "Bulut yedeği güncellendi · Discord hesabın 60 günden yeni; kapaklar yalnız yerel yedekte, {} gün sonra tam yedek açılır"
-msgstr "Backup na nuvem atualizado · Sua conta do Discord tem menos de 60 dias; as capas ficam apenas no backup local, o backup completo libera em {} dias"
-
-msgid "Bulut yedeği güncellendi · {} kapak yedeğe sığmadı"
-msgstr "Backup na nuvem atualizado · {} capa(s) não couberam no backup"
-
-msgid "Bulut yedeği güncellendi"
-msgstr "Backup na nuvem atualizado"
-
-msgid "Bulut yedeği zaten güncel ({} dk sonra tekrar yedekleyebilirsin)"
-msgstr "O backup na nuvem já está atualizado (você pode fazer backup novamente em {} min)"
-
-msgid "Yedeklenemedi: {}"
-msgstr "Falha no backup: {}"
-
-msgid "Geri yüklenemedi: {}"
-msgstr "Falha ao restaurar: {}"
-
 msgid "Bulut hesabından çıkıldı (yerel verilerin korundu)"
 msgstr "Desconectado da conta na nuvem (dados locais mantidos)"
 
@@ -1961,9 +1955,6 @@ msgstr "Pacote não listado no SHA256SUMS"
 
 msgid "indirilen dosya doğrulanamadı (SHA-256 tutmuyor)"
 msgstr "não foi possível verificar o download (SHA-256 não confere)"
-
-msgid "uygun ses akışı yok"
-msgstr "nenhum stream de áudio adequado"
 
 msgid "Türkçe Rock"
 msgstr "Rock turco"
