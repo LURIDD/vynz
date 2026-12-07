@@ -75,6 +75,10 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.Animatable
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.withLink
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.geometry.Rect
@@ -247,11 +251,13 @@ fun LyricsScreen(p: PlayerUi, model: LyricsModel, landscape: Boolean, onRotate: 
     }
     Box(Modifier.fillMaxSize()) {
         AmbientBackground(accent, strength = 1.25f)
+        // Konum yalnız etkin satırı bulan yerde okunur: ekranın geri kalanı her adımda yeniden oluşturulmaz.
+        val posNow = remember { { pos } }
         CompositionLocalProvider(LocalLyricClock provides { smooth.floatValue }) {
         if (landscape) {
-            Landscape(p, model, track, pos, onTranslate, onRotate, onQueue, onClose)
+            Landscape(p, model, track, posNow, onTranslate, onRotate, onQueue, onClose)
         } else {
-            Portrait(p, model, track, pos, onTranslate, onRotate, onClose)
+            Portrait(p, model, track, posNow, onTranslate, onRotate, onClose)
         }
         }
     }
@@ -264,7 +270,7 @@ private val LocalLyricClock = staticCompositionLocalOf<() -> Float> { { 0f } }
 private const val WORD_LEAD = 0.06f
 
 @Composable
-private fun Portrait(p: PlayerUi, model: LyricsModel, track: Track?, pos: Float, onTranslate: () -> Unit, onRotate: () -> Unit, onClose: () -> Unit) {
+private fun Portrait(p: PlayerUi, model: LyricsModel, track: Track?, pos: () -> Float, onTranslate: () -> Unit, onRotate: () -> Unit, onClose: () -> Unit) {
     // Üst satırdan (kapak/başlık) aşağı sürükleyince sözler parmağı izler; bırakınca eşik
     // geçildiyse bir seviye geri (çalan şarkı ekranı) döner. Söz listesinin kaydırması ayrı.
     val scope = rememberCoroutineScope()
@@ -325,7 +331,7 @@ private fun Portrait(p: PlayerUi, model: LyricsModel, track: Track?, pos: Float,
 }
 
 @Composable
-private fun Landscape(p: PlayerUi, model: LyricsModel, track: Track?, pos: Float, onTranslate: () -> Unit, onRotate: () -> Unit, onQueue: () -> Unit, onClose: () -> Unit) {
+private fun Landscape(p: PlayerUi, model: LyricsModel, track: Track?, pos: () -> Float, onTranslate: () -> Unit, onRotate: () -> Unit, onQueue: () -> Unit, onClose: () -> Unit) {
     val accent = LocalAccent.current
     // Arka plan ve sol panel ekranı kenardan kenara doldurur; yalnız içerik sistem çubukları ve
     // kamera çentiği kadar içeriden başlar.
@@ -513,7 +519,7 @@ private fun SourceNote(l: Lyrics?, modifier: Modifier = Modifier) {
 
 /** Söz akışı: geçmiş soluk, çalan belirgin, sıradakiler yarı soluk; çalan satır ortada tutulur. */
 @Composable
-private fun Stage(p: PlayerUi, model: LyricsModel, track: Track?, pos: Float, landscape: Boolean, modifier: Modifier) {
+private fun Stage(p: PlayerUi, model: LyricsModel, track: Track?, pos: () -> Float, landscape: Boolean, modifier: Modifier) {
     val id = track?.id
     val l = id?.let(model::lyrics)
     val err = id?.let(model::error)
@@ -540,11 +546,12 @@ private fun Message(text: String) {
 }
 
 @Composable
-private fun Lines(p: PlayerUi, model: LyricsModel, l: Lyrics, id: String, pos: Float, landscape: Boolean) {
+private fun Lines(p: PlayerUi, model: LyricsModel, l: Lyrics, id: String, pos: () -> Float, landscape: Boolean) {
     val style = UiPrefs.lyricStyle
     val accent = LocalAccent.current.color
     val tr = if (UiPrefs.translate) model.translation(id) else null
-    val active = if (l.synced) l.lines.indexOfLast { it.t <= pos + LINE_LEAD } else -1
+    // Yalnız etkin satır değişince yeniden oluşturulur.
+    val active by remember(l) { derivedStateOf { if (l.synced) l.lines.indexOfLast { it.t <= pos() + LINE_LEAD } else -1 } }
     val list = rememberLazyListState()
     // Elle kaydırınca birkaç saniye otomatik takip bekler.
     var auto by remember { mutableStateOf(false) }
@@ -629,11 +636,9 @@ private fun LyricLine(
     // Bütün satırlar etkin boyda dizilir; etkin olmayanlar küçültülüp soldurulur. Satır
     // değişince ölçek ve opaklık yumuşakça geçer (yazı yeniden ölçülmez).
     val size = if (serif) (if (landscape) 24 else 27) else (if (landscape) 22 else 25)
-    val weight = when {
-        serif -> if (state == LineState.Active) FontWeight.SemiBold else FontWeight.Medium
-        state == LineState.Active -> FontWeight.ExtraBold
-        else -> FontWeight.Bold
-    }
+    // Kalınlık bütün satırlarda aynı: etkinleşen ya da biten satır yeniden sarılmasın (sarma
+    // değişince satır yüksekliği değişir, liste zıplar). Fark ölçek ve opaklıkla verilir.
+    val weight = if (serif) FontWeight.SemiBold else FontWeight.ExtraBold
     val scale by animateFloatAsState(if (state == LineState.Active) 1f else 0.86f, tween(320), label = "lyricScale")
     val alpha by animateFloatAsState(
         when (state) {
@@ -707,29 +712,32 @@ private fun LyricLine(
 
 
 /**
- * Etkin satır, kelime kelime dolum: soluk taban yazının üstüne parlak yazı, söylenen kısma
- * kırpılarak çizilir. Şu anki kelime soldan sağa dolar. Konum her karede çizimde okunur.
+ * Etkin satır, kelime kelime dolum. İki katman:
+ * - Taban: soluk yazı ve bütün satıra tek yumuşak parlama (metin gölgesi). Kendi önbellekli
+ *   katmanında; içerik değişmedikçe yeniden çizilmez. Katman parlama payı kadar geniş, parlama kesilmez.
+ * - Dolum: her karede yalnız çizim aşaması. Görsel satır satır: dolan satırlar tam, şu anki satır
+ *   dolum ucuna kadar parlak yazı, uçta kısa yumuşak geçiş. Kırpma yalnız satırın dikey bandı.
  */
 @Composable
 private fun KaraokeText(text: String, words: List<space.vynz.ffi.WordSpan>, style: TextStyle, glow: Color) {
     val clock = LocalLyricClock.current
     val ranges = remember(text) { Regex("\\S+").findAll(text).map { it.range.first to it.range.last + 1 }.toList() }
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
-    val path = remember { Path() }
+    // Satır etkinleşince parlama yumuşakça gelir.
+    val glowIn = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(Unit) { glowIn.animateTo(1f, tween(320)) }
     Box {
-        // Taban: dolmamış kısım da etkin satıra ait; hafif parlama tüm satırda, dolan kısımda güçlenir.
-        Text(text, style = style.copy(color = Color(0x80F5F6F8), shadow = Shadow(glow.copy(alpha = 0.28f), blurRadius = 26f)), onTextLayout = { layout = it })
         Text(
             text,
-            style = style.copy(color = Color.White, shadow = Shadow(glow.copy(alpha = 0.7f), blurRadius = 26f)),
-            // Ayrı katman: dolumun ucu yumuşak geçişle silinebilsin (DstOut). Katman yazının her
-            // yanından GLOW_BLEED kadar geniş: parlama katman sınırında kesilmesin.
-            modifier = Modifier.bleed(GLOW_BLEED).graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen).drawWithContent {
-                val lay = layout ?: return@drawWithContent
-                val g = GLOW_BLEED.toPx()
+            style = style.copy(color = Color(0x80F5F6F8), shadow = Shadow(glow.copy(alpha = 0.6f * glowIn.value), blurRadius = 26f)),
+            onTextLayout = { layout = it },
+            modifier = Modifier.bleed(GLOW_BLEED).graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen).padding(GLOW_BLEED),
+        )
+        Spacer(
+            Modifier.matchParentSize().drawBehind {
+                val lay = layout ?: return@drawBehind
                 val t = clock() + WORD_LEAD
                 val n = minOf(ranges.size, words.size)
-                // Söylenmiş kelime sayısı ve şu anki kelimenin dolumu.
                 var k = 0
                 var frac = 0f
                 while (k < n) {
@@ -740,49 +748,35 @@ private fun KaraokeText(text: String, words: List<space.vynz.ffi.WordSpan>, styl
                     }
                     k++
                 }
-                if (k == 0 && frac == 0f) return@drawWithContent
-                path.reset()
-                val pad = 18f
-                if (k > 0) {
-                    // Tamamlanan kelimeler (aradaki boşluklarla): satır satır kutular.
-                    val end = if (k < n) ranges[k].first else text.length
-                    lineBoxes(lay, 0, end, pad, g).forEach { path.addRect(it) }
-                }
-                var edge: Rect? = null
-                var edgeX = 0f
-                var ltr = true
-                if (k < n && frac > 0f) {
-                    val (a, b) = ranges[k]
-                    val first = lay.getBoundingBox(a)
-                    val last = lay.getBoundingBox(b - 1)
-                    if (lay.getLineForOffset(a) == lay.getLineForOffset(b - 1)) {
-                        ltr = last.right >= first.left
-                        val x0 = if (ltr) first.left else first.right
-                        val x1 = if (ltr) last.right else last.left
-                        edgeX = x0 + (x1 - x0) * frac
-                        val line = lay.getLineForOffset(a)
-                        val r = Rect(minOf(x0, x1) - pad, lay.getLineTop(line) - pad, maxOf(x0, x1) + pad, lay.getLineBottom(line) + pad)
-                        path.addRect(outerEdges(lay, line, a, r, g))
-                        edge = r
-                    } else {
-                        // Kelime iki satıra bölünmüş (nadir): harf harf.
-                        val upto = a + ((b - a) * frac).toInt()
-                        if (upto > a) lineBoxes(lay, a, upto, pad, g).forEach { path.addRect(it) }
+                if (k == 0 && frac == 0f) return@drawBehind
+                // Dolumun karakter konumu (kesirli): tamamlanan kelimeler + şu anki kelimenin payı.
+                val at = if (k >= n) text.length.toFloat() else ranges[k].first + (ranges[k].second - ranges[k].first) * frac
+                val whole = at >= text.length
+                val c = at.toInt().coerceIn(0, text.length - 1)
+                val last = if (whole) lay.lineCount - 1 else lay.getLineForOffset(c)
+                val pad = GLOW_BLEED.toPx()
+                val fade = 7.dp.toPx()
+                for (line in 0..last) {
+                    val top = lay.getLineTop(line)
+                    val bottom = lay.getLineBottom(line)
+                    clipRect(-pad, top, size.width + pad, bottom) {
+                        if (whole || line < last) {
+                            drawText(lay, color = Color.White, shadow = Shadow.None)
+                        } else {
+                            val box = lay.getBoundingBox(c)
+                            val f = at - c
+                            val rtl = lay.getParagraphDirection(c) == androidx.compose.ui.text.style.ResolvedTextDirection.Rtl
+                            val x = if (rtl) box.right - box.width * f else box.left + box.width * f
+                            val brush = if (rtl) {
+                                Brush.horizontalGradient(listOf(Color.Transparent, Color.White), startX = x - fade, endX = x + fade)
+                            } else {
+                                Brush.horizontalGradient(listOf(Color.White, Color.Transparent), startX = x - fade, endX = x + fade)
+                            }
+                            drawText(lay, brush = brush, shadow = Shadow.None)
+                        }
                     }
                 }
-                path.translate(Offset(g, g))
-                clipPath(path) { this@drawWithContent.drawContent() }
-                edge?.let { r ->
-                    // Dolum ucunu yumuşat: ucun ötesi silinir, uçta kısa bir geçiş.
-                    val fade = 14f
-                    val brush = if (ltr) {
-                        Brush.horizontalGradient(listOf(Color.Transparent, Color.Black), startX = edgeX - fade, endX = edgeX + fade)
-                    } else {
-                        Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), startX = edgeX - fade, endX = edgeX + fade)
-                    }
-                    drawRect(brush, topLeft = r.topLeft + Offset(g, g), size = r.size, blendMode = BlendMode.DstOut)
-                }
-            }.padding(GLOW_BLEED),
+            },
         )
     }
 }
@@ -806,37 +800,3 @@ private fun Modifier.bleed(pad: androidx.compose.ui.unit.Dp): Modifier = layout 
     layout(pl.width - 2 * p, pl.height - 2 * p) { pl.place(-p, -p) }
 }
 
-/** [start, end) aralığının satır satır kutuları (parlama için dikeyde `pad` kadar geniş). */
-private fun lineBoxes(lay: TextLayoutResult, start: Int, end: Int, pad: Float, outer: Float = 0f): List<Rect> {
-    if (end <= start) return emptyList()
-    val out = ArrayList<Rect>()
-    val l0 = lay.getLineForOffset(start)
-    val l1 = lay.getLineForOffset(end - 1)
-    for (line in l0..l1) {
-        val s = maxOf(start, lay.getLineStart(line))
-        val e = minOf(end, lay.getLineEnd(line, visibleEnd = true))
-        if (e <= s) continue
-        val a = lay.getBoundingBox(s)
-        val b = lay.getBoundingBox(e - 1)
-        val left = minOf(a.left, b.left, a.right, b.right)
-        val right = maxOf(a.left, b.left, a.right, b.right)
-        out += outerEdges(lay, line, s, Rect(left - pad, lay.getLineTop(line) - pad, right + pad, lay.getLineBottom(line) + pad), outer)
-    }
-    return out
-}
-
-/**
- * Satırın başındaki parça ile ilk/son satırın dış kenarları parlama payının (`outer`) sonuna kadar
- * açılır: oralarda dolmamış yazı yok, parlama düz kesilmesin.
- */
-private fun outerEdges(lay: TextLayoutResult, line: Int, start: Int, r: Rect, outer: Float): Rect {
-    if (outer <= 0f) return r
-    val rtl = lay.getParagraphDirection(start) == androidx.compose.ui.text.style.ResolvedTextDirection.Rtl
-    val atLineStart = start <= lay.getLineStart(line)
-    return Rect(
-        left = if (atLineStart && !rtl) -outer else r.left,
-        top = if (line == 0) -outer else r.top,
-        right = if (atLineStart && rtl) lay.size.width + outer else r.right,
-        bottom = if (line == lay.lineCount - 1) lay.size.height + outer else r.bottom,
-    )
-}

@@ -56,6 +56,8 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
@@ -186,6 +188,10 @@ fun App(controller: MediaController?) {
     }
     val sheet = rememberPlayerSheet()
     var lyricsOpen by remember { mutableStateOf(false) }
+    // Sözler ekranı tamamen açıkken (opak) altındaki sayfalar ve çekmece çizilmez: GPU her karede
+    // görünmeyen tam ekranları da çiziyordu. Oluşturma ve durum korunur; yalnız çizim atlanır.
+    var lyricsCover by remember { mutableStateOf(false) }
+    val underLyrics = Modifier.drawWithContent { if (!lyricsCover) drawContent() }
     var queueOpen by remember { mutableStateOf(false) }
     var ytmLogin by remember { mutableStateOf(false) }
     var addToList by remember { mutableStateOf<Track?>(null) }
@@ -262,7 +268,7 @@ fun App(controller: MediaController?) {
             val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
             val bottom = with(density) { dockHeight.toDp() }
             val pad = PaddingValues(top = status, bottom = bottom + 8.dp)
-            Box(Modifier.fillMaxSize().imePadding()) {
+            Box(Modifier.fillMaxSize().then(underLyrics).imePadding()) {
                 // Rafların kendi yatay kaydırması önce gelir (keepHorizontal); sayfa yalnız raf
                 // dışından başlayan harekette kayar. Her sekme kendi yığınını ve konumunu korur.
                 HorizontalPager(pager, key = { it }, modifier = Modifier.fillMaxSize()) { page ->
@@ -321,7 +327,7 @@ fun App(controller: MediaController?) {
                 }
             }
             // Çalan şarkı çekmecesi: arkadaki sayfa ilerlemeyle kararır, çekmece parmağı izler.
-            if (sheet.visible && player != null) {
+            if (sheet.visible && player != null) Box(underLyrics) {
                 Box(Modifier.fillMaxSize().drawBehind { drawRect(Color.Black.copy(alpha = 0.55f * sheet.progress.value)) })
                 Box(Modifier.fillMaxSize().graphicsLayer { translationY = (1f - sheet.progress.value) * sheet.height }) {
                     NowPlaying(
@@ -338,6 +344,10 @@ fun App(controller: MediaController?) {
                 enter = fadeIn() + slideInVertically { it / 6 },
                 exit = fadeOut() + slideOutVertically { it / 6 },
             ) {
+                val covering = transition.currentState == androidx.compose.animation.EnterExitState.Visible &&
+                    transition.targetState == androidx.compose.animation.EnterExitState.Visible
+                SideEffect { lyricsCover = covering }
+                DisposableEffect(Unit) { onDispose { lyricsCover = false } }
                 player?.let {
                     LyricsScreen(
                         it,
