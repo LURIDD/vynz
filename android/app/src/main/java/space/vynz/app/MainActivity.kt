@@ -9,6 +9,7 @@ import android.content.res.Configuration
 import android.graphics.Color as AndroidColor
 import android.os.Build
 import android.os.Bundle
+import android.view.WindowManager
 import android.view.inputmethod.InputMethodManager
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -61,6 +62,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.media3.session.MediaController
@@ -78,6 +80,16 @@ class MainActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
         )
+        // Kamera çentiğinin olduğu kenara da çizilir (yatay sözlerde boş şerit kalmasın).
+        if (Build.VERSION.SDK_INT >= 28) {
+            window.attributes = window.attributes.apply {
+                layoutInDisplayCutoutMode = if (Build.VERSION.SDK_INT >= 30) {
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                } else {
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                }
+            }
+        }
         Library.init(this)
         UiPrefs.init(this)
         if (Build.VERSION.SDK_INT >= 33 &&
@@ -156,6 +168,21 @@ fun App(controller: MediaController?) {
     DisposableEffect(lyricsOpen, forced) {
         activity?.orient(lyricsOpen, forced)
         onDispose { }
+    }
+    // Tam ekranlar: yatay sözlerde bütün sistem çubukları, dikey sözlerde ve çalan şarkıda yalnız
+    // durum çubuğu gizlenir (alt hareket çubuğu geri hareketi için kalır). Kenardan kaydırınca
+    // çubuklar geçici görünür; ekrandan çıkınca geri gelir.
+    val hidden = when {
+        lyricsOpen && landscape -> WindowInsetsCompat.Type.systemBars()
+        lyricsOpen || playerOpen -> WindowInsetsCompat.Type.statusBars()
+        else -> 0
+    }
+    DisposableEffect(hidden) {
+        val bars = activity?.window?.let { WindowCompat.getInsetsController(it, view) }
+        bars?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        bars?.show(WindowInsetsCompat.Type.systemBars() and hidden.inv())
+        if (hidden != 0) bars?.hide(hidden)
+        onDispose { bars?.show(WindowInsetsCompat.Type.systemBars()) }
     }
 
     // LocalSoftwareKeyboardController.hide() + clearFocus ile klavye açık kalıyordu (HyperOS ve

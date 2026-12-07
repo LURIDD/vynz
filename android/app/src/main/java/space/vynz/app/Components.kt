@@ -39,6 +39,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
@@ -52,6 +53,27 @@ import coil3.compose.AsyncImage
 import space.vynz.ffi.Card
 import space.vynz.ffi.Shelf
 import space.vynz.ffi.Track
+import android.view.HapticFeedbackConstants
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.flow.first
+import androidx.compose.runtime.snapshotFlow
+import kotlin.math.abs
 
 @Composable
 fun Cover(url: Any?, size: Dp, modifier: Modifier = Modifier, shape: Shape = RoundedCornerShape(8.dp)) {
@@ -214,11 +236,12 @@ private fun Tile(
     onClick: () -> Unit,
 ) {
     Column(
-        Modifier.width(TILE).clip(RoundedCornerShape(16.dp)).combinedClickable(onLongClick = onLongClick, onClick = onClick),
+        // Sütun kırpılmaz: yuvarlak alt köşe alt yazının ilk harfini kesiyordu.
+        Modifier.width(TILE).combinedClickable(onLongClick = onLongClick, onClick = onClick),
         horizontalAlignment = if (center) Alignment.CenterHorizontally else Alignment.Start,
     ) {
         Box {
-            Cover(thumb, TILE, modifier = Modifier.shadow(10.dp, shape, ambientColor = Color.Black, spotColor = Color.Black).border(1.dp, VynzColors.Border, shape), shape = shape)
+            Cover(thumb, TILE, modifier = Modifier.border(1.dp, VynzColors.Border, shape), shape = shape)
             if (playing) {
                 Box(Modifier.align(Alignment.BottomEnd).padding(8.dp).size(32.dp).clip(CircleShape).background(Color(0xB8090A0D)), contentAlignment = Alignment.Center) {
                     EqBars()
@@ -252,7 +275,7 @@ private fun Tile(
 
 private val TILE = 138.dp
 
-/** Hızlı seçim kartı (ana sayfadaki 2x2 ızgara). */
+/** Hızlı seçim kartı (ana sayfada iki satırlı yatay kayan şerit). */
 @Composable
 fun QuickCard(thumb: String, title: String, sub: String, playing: Boolean, modifier: Modifier = Modifier, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
     val accent = LocalAccent.current
@@ -269,7 +292,7 @@ fun QuickCard(thumb: String, title: String, sub: String, playing: Boolean, modif
         Cover(thumb, 44.dp, shape = RoundedCornerShape(8.dp))
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, lineHeight = 16.sp)
+            Text(title, maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, lineHeight = 16.sp)
             Text(sub, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 12.sp, color = VynzColors.TextSecondary, modifier = Modifier.padding(top = 2.dp))
         }
     }
@@ -336,12 +359,7 @@ fun MiniPlayer(p: PlayerUi, onOpen: () -> Unit) {
             .clickable(onClickLabel = "Çalan şarkıyı aç", onClick = onOpen),
     ) {
         Row(Modifier.padding(start = 8.dp, end = 6.dp, top = 8.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Cover(p.meta.artworkUri, 40.dp, shape = RoundedCornerShape(10.dp))
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                Text(p.meta.titleText, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                Text(p.meta.artistText, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 12.sp, color = VynzColors.TextSecondary)
-            }
+            SwipeTrack(p, Modifier.weight(1f))
             HeartButton(p.c.currentMediaItem?.toTrack())
             Box(
                 Modifier.size(44.dp).clip(CircleShape).clickable(role = Role.Button, onClick = { p.toggle() }),
@@ -355,6 +373,79 @@ fun MiniPlayer(p: PlayerUi, onOpen: () -> Unit) {
         val frac = if (p.duration > 0) (p.position / p.duration).coerceIn(0f, 1f) else 0f
         Box(Modifier.align(Alignment.BottomCenter).padding(horizontal = 12.dp).fillMaxWidth().height(2.dp).clip(RoundedCornerShape(2.dp)).background(Color(0x1AFFFFFF))) {
             Box(Modifier.fillMaxHeight().fillMaxWidth(frac).background(accent.color))
+        }
+    }
+}
+
+/**
+ * Mini oynatıcının kayan bölümü: yalnız kapak ve şarkı bilgisi. Sola kaydırma sonraki, sağa
+ * kaydırma önceki şarkı; komşu şarkının bilgisi kaydırma yönünden parmağı izleyerek girer.
+ * Eşik geçilmezse yaylanarak döner. Kalp ve oynat düğmesi dışarıda, sabit kalır.
+ */
+@Composable
+private fun SwipeTrack(p: PlayerUi, modifier: Modifier) {
+    val scope = rememberCoroutineScope()
+    val view = LocalView.current
+    val offset = remember { Animatable(0f) }
+    var width by remember { mutableIntStateOf(1) }
+    val c = p.c
+    val next = if (c.hasNextMediaItem()) c.getMediaItemAt(c.nextMediaItemIndex).mediaMetadata else null
+    val prev = if (c.hasPreviousMediaItem()) c.getMediaItemAt(c.previousMediaItemIndex).mediaMetadata else null
+    fun change(toNext: Boolean) {
+        scope.launch {
+            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            offset.animateTo(if (toNext) -width.toFloat() else width.toFloat(), tween(160))
+            val before = p.meta
+            if (toNext) c.seekToNextMediaItem() else c.seekToPreviousMediaItem()
+            // Komşu bilgi zaten tam yerindeydi; oynatıcı yeni şarkıyı bildirince aynı yerde çizilir.
+            withTimeoutOrNull(500) { snapshotFlow { p.meta }.first { it !== before } }
+            offset.snapTo(0f)
+        }
+    }
+    Box(
+        modifier
+            .onSizeChanged { width = it.width.coerceAtLeast(1) }
+            .clipToBounds()
+            .semantics {
+                customActions = buildList {
+                    if (next != null) add(CustomAccessibilityAction("Sonraki") { c.seekToNextMediaItem(); true })
+                    if (prev != null) add(CustomAccessibilityAction("Önceki") { c.seekToPreviousMediaItem(); true })
+                }
+            }
+            .draggable(
+                state = rememberDraggableState { d ->
+                    val v = offset.value + d
+                    // Gidilecek şarkı yoksa direnç: bilgi az kayar.
+                    val free = (v < 0 && next != null) || (v > 0 && prev != null)
+                    scope.launch { offset.snapTo(offset.value + if (free) d else d * 0.25f) }
+                },
+                orientation = Orientation.Horizontal,
+                onDragStopped = { velocity ->
+                    val v = offset.value
+                    val far = abs(v) > width * 0.3f || abs(velocity) > 1600f
+                    when {
+                        far && v < 0 && next != null -> change(toNext = true)
+                        far && v > 0 && prev != null -> change(toNext = false)
+                        else -> offset.animateTo(0f, spring(dampingRatio = 0.7f))
+                    }
+                },
+            ),
+    ) {
+        val o = offset.value
+        TrackInfo(p.meta, Modifier.graphicsLayer { translationX = offset.value })
+        if (o < 0 && next != null) TrackInfo(next, Modifier.graphicsLayer { translationX = offset.value + width })
+        if (o > 0 && prev != null) TrackInfo(prev, Modifier.graphicsLayer { translationX = offset.value - width })
+    }
+}
+
+@Composable
+private fun TrackInfo(m: androidx.media3.common.MediaMetadata, modifier: Modifier) {
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Cover(m.artworkUri, 40.dp, shape = RoundedCornerShape(10.dp))
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(m.titleText, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Text(m.artistText, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 12.sp, color = VynzColors.TextSecondary)
         }
     }
 }

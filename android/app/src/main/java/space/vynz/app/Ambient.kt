@@ -16,6 +16,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.platform.LocalContext
@@ -124,7 +126,9 @@ fun rememberAccent(artwork: String?): Accent {
  */
 @Composable
 fun AmbientBackground(accent: Accent, modifier: Modifier = Modifier, strength: Float = 1f) {
-    Canvas(modifier.fillMaxSize()) {
+    // Ayrı, ekran dışı katman: lekeler yalnız renk değişince yeniden çizilir, kaydırmada
+    // önbellekteki doku kullanılır.
+    Canvas(modifier.fillMaxSize().graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)) {
         drawRect(VynzColors.Canvas)
         val k = size.width / 390f
         // blob-1: 280, üst -60, sağ -50 · blob-2: 310, üst 160, sol -120 · blob-3: 240, alt 80, sağ -60

@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
@@ -57,6 +58,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.unit.coerceAtMost
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -136,7 +139,7 @@ fun HomeScreen(model: HomeModel, list: LazyListState, actions: Actions, pad: Pad
     LazyColumn(state = list, contentPadding = pad, modifier = Modifier.fillMaxSize()) {
         item { Wordmark() }
         if (recents.isNotEmpty() || likes.isNotEmpty()) item { QuickPicks(recents, likes, actions) }
-        items(model.shelves) { s -> ShelfRow(s, actions) }
+        itemsIndexed(model.shelves, key = { i, s -> "s$i-${s.title}" }, contentType = { _, _ -> "shelf" }) { _, s -> ShelfRow(s, actions) }
         item {
             when {
                 model.loading -> Loading()
@@ -162,23 +165,23 @@ private fun QuickPicks(recents: List<Track>, likes: List<Track>, actions: Action
         Text("Son dinlenenler", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = VynzColors.TextMuted, modifier = Modifier.padding(end = 8.dp))
     }
     val cur = actions.currentId()
-    val picks = recents.take(if (likes.isEmpty()) 4 else 3)
-    val cells: List<@Composable (Modifier) -> Unit> = picks.map { t ->
+    val cells: List<@Composable (Modifier) -> Unit> = (if (likes.isEmpty()) emptyList() else listOf(
+        @Composable { m: Modifier -> QuickCard(likes.first().thumb, "Beğendiklerim", "${likes.size} şarkı", false, m) { actions.openLibrary() } },
+    )) + recents.take(QUICK_PICKS).map { t ->
         @Composable { m: Modifier -> QuickCard(t.thumb, t.title, t.artist, t.id == cur, m, onLongClick = { actions.menu(t, null) }) { actions.playOne(t) } }
-    } + if (likes.isEmpty()) {
-        emptyList()
-    } else {
-        listOf(@Composable { m: Modifier -> QuickCard(likes.first().thumb, "Beğendiklerim", "${likes.size} şarkı", false, m) { actions.openLibrary() } })
     }
-    Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        cells.chunked(2).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                row.forEach { it(Modifier.weight(1f)) }
-                if (row.size == 1) Spacer(Modifier.weight(1f))
+    // İki satırlı sütunlar yatay kayar; bir sonraki sütunun kenarı görünür kalır.
+    val width = (LocalConfiguration.current.screenWidthDp * 0.78f).dp.coerceAtMost(340.dp)
+    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(cells.chunked(2)) { pair ->
+            Column(Modifier.width(width), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                pair.forEach { it(Modifier.fillMaxWidth()) }
             }
         }
     }
 }
+
+private const val QUICK_PICKS = 9
 
 @Composable
 fun ScreenTitle(text: String) {
@@ -474,7 +477,7 @@ fun DetailScreen(card: Card, cache: PageCache, list: LazyListState, actions: Act
                             }
                         }
                     }
-                    items(page.shelves) { s -> ShelfRow(s, actions) }
+                    itemsIndexed(page.shelves, key = { i, s -> "s$i-${s.title}" }, contentType = { _, _ -> "shelf" }) { _, s -> ShelfRow(s, actions) }
                 }
                 error != null -> item { ErrorBox("Yüklenemedi: $error") { cache.load(card) } }
                 else -> item { Loading() }

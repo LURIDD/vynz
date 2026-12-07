@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -253,16 +255,20 @@ private fun Portrait(p: PlayerUi, model: LyricsModel, track: Track?, pos: Float,
 @Composable
 private fun Landscape(p: PlayerUi, model: LyricsModel, track: Track?, pos: Float, onTranslate: () -> Unit, onRotate: () -> Unit, onQueue: () -> Unit, onClose: () -> Unit) {
     val accent = LocalAccent.current
-    Row(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+    // Arka plan ve sol panel ekranı kenardan kenara doldurur; yalnız içerik sistem çubukları ve
+    // kamera çentiği kadar içeriden başlar.
+    val safe = WindowInsets.safeDrawing
+    Row(Modifier.fillMaxSize()) {
         Column(
             Modifier
-                .width(300.dp)
                 .fillMaxHeight()
                 .background(Color(0x3D090A0D))
                 .drawWithContent {
                     drawContent()
                     drawLine(Color(0x12FFFFFF), androidx.compose.ui.geometry.Offset(size.width, 0f), androidx.compose.ui.geometry.Offset(size.width, size.height), 1.dp.toPx())
                 }
+                .windowInsetsPadding(safe.only(WindowInsetsSides.Start + WindowInsetsSides.Vertical))
+                .width(300.dp)
                 .padding(start = 18.dp, end = 18.dp, top = 10.dp, bottom = 14.dp),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
@@ -310,7 +316,7 @@ private fun Landscape(p: PlayerUi, model: LyricsModel, track: Track?, pos: Float
                 }
             }
         }
-        Column(Modifier.weight(1f).fillMaxHeight().padding(start = 26.dp, end = 18.dp, top = 10.dp, bottom = 8.dp)) {
+        Column(Modifier.weight(1f).fillMaxHeight().windowInsetsPadding(safe.only(WindowInsetsSides.End + WindowInsetsSides.Vertical)).padding(start = 26.dp, end = 18.dp, top = 10.dp, bottom = 8.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
                 TranslatePill(onTranslate)
                 StylePill(showName = true)
