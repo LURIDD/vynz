@@ -78,12 +78,15 @@ import kotlin.math.abs
 @Composable
 fun Cover(url: Any?, size: Dp, modifier: Modifier = Modifier, shape: Shape = RoundedCornerShape(8.dp)) {
     AsyncImage(
-        model = url,
+        model = if (url == LIKED_COVER) R.drawable.cover_liked else url,
         contentDescription = null,
         contentScale = ContentScale.Crop,
         modifier = modifier.size(size).clip(shape).background(VynzColors.Raised),
     )
 }
+
+/** Beğendiklerim'in sabit kapağı (res/drawable/cover_liked, masaüstüyle aynı); `Cover` tanır. */
+const val LIKED_COVER = "vynz:liked"
 
 /** Cam daire düğme (Atmosfer .icon-circle). */
 @Composable

@@ -99,6 +99,8 @@ private val cache = HashMap<String, Accent>()
 
 private suspend fun accentOf(context: Context, url: String): Accent? {
     cache[url]?.let { return it }
+    // Beğendiklerim kapağı: masaüstündeki kartın renkleri (#A855F7 kapak, #3B1F5E zemin).
+    if (url == LIKED_COVER) return Accent(Color(0xFFA855F7), Color(0xFF3B1F5E))
     val req = ImageRequest.Builder(context).data(url).size(64).allowHardware(false).build()
     val res = SingletonImageLoader.get(context).execute(req) as? SuccessResult ?: return null
     val a = withContext(Dispatchers.Default) { Accent.of(res.image.toBitmap()) }

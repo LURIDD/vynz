@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Beğendiklerim kapağı: masaüstü ui/app.slint ile aynı geçiş (135°, #FB7185 → #A855F7 → #4338CA)
+     ve ortada beyaz Lucide kalbi (ISC lisansı). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="192dp" android:height="192dp" android:viewportWidth="96" android:viewportHeight="96">
+    <path android:pathData="M0,0h96v96h-96z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="0" android:startY="0" android:endX="96" android:endY="96">
+                <item android:offset="0" android:color="#FFFB7185" />
+                <item android:offset="0.55" android:color="#FFA855F7" />
+                <item android:offset="1" android:color="#FF4338CA" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <group android:translateX="30.6" android:translateY="30.6" android:scaleX="1.45" android:scaleY="1.45">
+        <path android:pathData="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7z"
+            android:fillColor="#FFFFFFFF" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.2"
+            android:strokeLineCap="round" android:strokeLineJoin="round" />
+    </group>
+</vector>

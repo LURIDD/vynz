@@ -72,6 +72,7 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import kotlinx.coroutines.launch
 import space.vynz.ffi.Card
+import space.vynz.ffi.Track
 
 class MainActivity : ComponentActivity() {
     private var controller by mutableStateOf<MediaController?>(null)
@@ -94,6 +95,7 @@ class MainActivity : ComponentActivity() {
             }
         }
         Library.init(this)
+        Playlists.init(this)
         UiPrefs.init(this)
         Cloud.init(this)
         YtmAccount.init(this)
@@ -172,6 +174,7 @@ fun App(controller: MediaController?) {
     var lyricsOpen by remember { mutableStateOf(false) }
     var queueOpen by remember { mutableStateOf(false) }
     var ytmLogin by remember { mutableStateOf(false) }
+    var addToList by remember { mutableStateOf<Track?>(null) }
     val ytmGeneration by YtmAccount.generation.collectAsState()
     LaunchedEffect(ytmGeneration) { if (ytmGeneration > 0) home.reload() }
     var forced by remember { mutableStateOf<Int?>(null) }
@@ -221,6 +224,7 @@ fun App(controller: MediaController?) {
         play = { tracks, start, shuffle -> controller?.playTracks(tracks, start, shuffle) },
         playOne = { t -> controller?.playWithRadio(t) },
         menu = { t, qi -> menu = MenuTarget(t, qi) },
+        menuIn = { t, name -> menu = MenuTarget(t, null, name) },
         open = { card -> stacks[tab] = stacks[tab].orEmpty() + card },
         playCard = { card ->
             pages.withPage(card, onError = { Toast.makeText(context, "Yüklenemedi: $it", Toast.LENGTH_SHORT).show() }) { page ->
@@ -350,8 +354,10 @@ fun App(controller: MediaController?) {
                         search.query = name
                         search.search()
                     },
+                    onAddToList = { t -> addToList = t },
                 ) { menu = null }
             }
+            addToList?.let { t -> AddToListSheet(t) { addToList = null } }
         }
     }
 }

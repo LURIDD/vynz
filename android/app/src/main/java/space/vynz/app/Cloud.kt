@@ -27,7 +27,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 import org.json.JSONObject
-import space.vynz.ffi.CloudPlaylist
 import space.vynz.ffi.cloudDelete
 import space.vynz.ffi.cloudLoginUrl
 import space.vynz.ffi.cloudLogout
@@ -98,8 +97,8 @@ data class CloudAccount(val provider: String, val name: String) {
 
 /**
  * Vynz Hesap: masaüstüyle aynı bulut yedeği (vynz.space). Giriş tarayıcıda yapılır, sunucu
- * `vynz://auth?token=…` ile döner. Beğeniler iki yönlü eşitlenir; masaüstünün kayıtlı listeleri
- * buradan okunur (telefonda şimdilik salt okunur).
+ * `vynz://auth?token=…` ile döner. Beğeniler ve kayıtlı listeler iki yönlü eşitlenir
+ * (ayarlar, kapaklar ve geçmiş buluttaki gibi kalır).
  */
 object Cloud {
     private const val TOKEN = "cloud-token"
@@ -107,17 +106,17 @@ object Cloud {
     private val lock = Mutex()
     private var file: File? = null
     private var base: List<String> = emptyList()
+    /** Listelerin ortak tabanı (JSON nesne: ad → şarkı anahtarları). */
+    private var libBase: String = "{}"
     private var retryJob: Job? = null
     /** Eşitlemenin kendi yazdığı beğeni listesi: bunu değişiklik sayıp yeniden eşitleme. */
     @Volatile private var applied: List<space.vynz.ffi.Track>? = null
 
     private val _account = MutableStateFlow<CloudAccount?>(null)
-    private val _playlists = MutableStateFlow<List<CloudPlaylist>>(emptyList())
     private val _busy = MutableStateFlow(false)
     private val _status = MutableStateFlow<String?>(null)
     private val _lastSync = MutableStateFlow(0L)
     val account: StateFlow<CloudAccount?> = _account.asStateFlow()
-    val playlists: StateFlow<List<CloudPlaylist>> = _playlists.asStateFlow()
     val busy: StateFlow<Boolean> = _busy.asStateFlow()
     /** Son eşitlemenin sorunu (yoksa null). */
     val status: StateFlow<String?> = _status.asStateFlow()
@@ -135,7 +134,7 @@ object Cloud {
                 o.optJSONObject("account")?.let { _account.value = CloudAccount(it.optString("provider"), it.optString("name")) }
                 base = o.optJSONArray("base").strings()
                 _lastSync.value = o.optLong("last_sync")
-                _playlists.value = o.optJSONArray("playlists").playlists()
+                libBase = o.optString("library_base", "{}")
             } catch (e: Exception) {
                 Log.w("VynzCloud", "bulut kaydı okunamadı", e)
             }
@@ -146,6 +145,9 @@ object Cloud {
             Library.likes.drop(1).collect {
                 if (it !== applied && _account.value != null) schedule(8_000)
             }
+        }
+        scope.launch {
+            Playlists.edits.drop(1).collect { if (_account.value != null) schedule(8_000) }
         }
         if (_account.value != null) sync()
     }
@@ -163,6 +165,7 @@ object Cloud {
         _account.value = CloudAccount(uri.getQueryParameter("provider").orEmpty(), uri.getQueryParameter("name").orEmpty())
         // Yeni hesap: ortak taban yok, ilk eşitleme iki tarafın birleşimi olur.
         base = emptyList()
+        libBase = "{}"
         save()
         sync()
         return true
@@ -185,11 +188,14 @@ object Cloud {
         val token = Secrets.get(TOKEN) ?: return@withLock
         _busy.value = true
         try {
-            val r = cloudSync(token, base, Library.likes.value)
+            // YTM bağlıysa beğenileri önce Beğendiklerim'e katılır, sonra buluta gider.
+            YtmAccount.mergeLikes()
+            val r = cloudSync(token, base, Library.likes.value, Playlists.json(), libBase)
             applied = r.likes
             Library.replaceLikes(r.likes)
-            base = r.base
-            _playlists.value = r.playlists
+            Playlists.replaceFromCloud(r.library, r.covers)
+            base = r.likesBase
+            libBase = r.libraryBase
             _status.value = null
             val wait = r.retryAfter
             if (wait != null) {
@@ -234,9 +240,9 @@ object Cloud {
         retryJob?.cancel()
         Secrets.put(TOKEN, null)
         _account.value = null
-        _playlists.value = emptyList()
         _status.value = null
         base = emptyList()
+        libBase = "{}"
         save()
     }
 
@@ -247,31 +253,10 @@ object Cloud {
             .put("account", a?.let { JSONObject().put("provider", it.provider).put("name", it.name) })
             .put("base", JSONArray(base))
             .put("last_sync", _lastSync.value)
-            .put("playlists", JSONArray().also { arr ->
-                _playlists.value.forEach { p ->
-                    arr.put(
-                        JSONObject().put("name", p.name).put("origin", p.origin).put("hidden", p.hidden)
-                            .put("skipped", p.skipped.toInt()).put("tracks", p.tracks.json()),
-                    )
-                }
-            })
+            .put("library_base", libBase)
         writeAtomic(f, o.toString())
     }
 
     private fun JSONArray?.strings(): List<String> =
         if (this == null) emptyList() else (0 until length()).map { optString(it) }
-
-    private fun JSONArray?.playlists(): List<CloudPlaylist> {
-        if (this == null) return emptyList()
-        return (0 until length()).mapNotNull { i ->
-            val o = optJSONObject(i) ?: return@mapNotNull null
-            CloudPlaylist(
-                name = o.optString("name"),
-                origin = o.optString("origin"),
-                hidden = o.optBoolean("hidden"),
-                tracks = o.optJSONArray("tracks").tracks(),
-                skipped = o.optInt("skipped").toUInt(),
-            )
-        }
-    }
 }

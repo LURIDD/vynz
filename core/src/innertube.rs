@@ -26,6 +26,8 @@ const PARAMS_RADIO: &str = "wAEB";
 const THUMB_SIZE: u32 = 544;
 /// Çalma listesinden en çok bu kadar parça alınır (devam istekleriyle).
 const PLAYLIST_LIMIT: usize = 300;
+/// YouTube Music beğenileri Beğendiklerim'e katılırken okunacak en çok şarkı.
+const LIKED_LIMIT: usize = 5000;
 /// Sanatçı sayfasındaki "en çok dinlenenler" listesinden alınan parça sayısı.
 const ARTIST_TRACKS: usize = 50;
 
@@ -223,6 +225,11 @@ impl Client {
         self.playlist_upto(id, PLAYLIST_LIMIT)
     }
 
+    /// Hesabın YouTube Music beğenileri (LM), tamamı. Çerez oturumu ister.
+    pub fn liked_music(&self) -> Result<Vec<TrackInfo>> {
+        Ok(self.playlist_upto("LM", LIKED_LIMIT)?.tracks)
+    }
+
     fn playlist_upto(&self, id: &str, limit: usize) -> Result<Page> {
         let bid = if id.starts_with("VL") { id.to_string() } else { format!("VL{id}") };
         let (mut page, mut cont) = parse_collection(&self.browse(&bid)?);
@@ -356,8 +363,24 @@ pub fn parse_home(v: &Value) -> Feed {
     let first = &v["contents"]["singleColumnBrowseResultsRenderer"]["tabs"][0]["tabRenderer"]["content"]["sectionListRenderer"];
     let list = if first.is_object() { first } else { &v["continuationContents"]["sectionListContinuation"] };
     Feed {
-        sections: arr(&list["contents"]).iter().filter_map(|s| carousel(&s["musicCarouselShelfRenderer"])).collect(),
+        sections: arr(&list["contents"])
+            .iter()
+            .filter_map(|s| carousel(&s["musicCarouselShelfRenderer"]))
+            .filter_map(without_liked_music)
+            .collect(),
         cont: list["continuations"][0]["nextContinuationData"]["continuation"].as_str().map(str::to_string),
+    }
+}
+
+/// Ana sayfada YouTube Music'in kendi beğeni listesi (LM, browseId VLLM) gösterilmez: Vynz'in
+/// Beğendiklerim'i onun yerini tutar. Ada değil kimliğe bakılır (ad dile göre değişir).
+/// Raf boşalırsa düşer.
+fn without_liked_music(mut s: Section) -> Option<Section> {
+    s.cards.retain(|c| !(c.kind == "playlist" && c.key == "LM"));
+    if s.items.is_empty() && s.cards.is_empty() {
+        None
+    } else {
+        Some(s)
     }
 }
 
@@ -719,5 +742,24 @@ mod auth_tests {
     fn sapisid_hash_matches_ytmusicapi() {
         // Python: "SAPISIDHASH 1700000000_" + sha1(b"1700000000 abc https://music.youtube.com").hexdigest()
         assert_eq!(sapisid_hash("abc", 1_700_000_000), "SAPISIDHASH 1700000000_2f3ec011e870f3fbd0238c090c2062c208cead32");
+    }
+
+    #[test]
+    fn home_hides_liked_music() {
+        let card = |bid: &str, title: &str| json!({ "musicTwoRowItemRenderer": {
+            "title": { "runs": [{ "text": title }] },
+            "navigationEndpoint": { "browseEndpoint": { "browseId": bid,
+                "browseEndpointContextSupportedConfigs": { "browseEndpointContextMusicConfig": { "pageType": "MUSIC_PAGE_TYPE_PLAYLIST" } } } }
+        }});
+        let shelf = |items: Vec<Value>| json!({ "musicCarouselShelfRenderer": {
+            "header": { "musicCarouselShelfBasicHeaderRenderer": { "title": { "runs": [{ "text": "Raf" }] } } },
+            "contents": items
+        }});
+        let v = json!({ "contents": { "singleColumnBrowseResultsRenderer": { "tabs": [{ "tabRenderer": { "content": { "sectionListRenderer": {
+            "contents": [shelf(vec![card("VLLM", "Liked Music"), card("VLPL123", "Mix")]), shelf(vec![card("VLLM", "Beğendiğim müzikler")])]
+        } } } }] } } });
+        let f = parse_home(&v);
+        assert_eq!(f.sections.len(), 1);
+        assert_eq!(f.sections[0].cards.iter().map(|c| c.key.as_str()).collect::<Vec<_>>(), ["PL123"]);
     }
 }

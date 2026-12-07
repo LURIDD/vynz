@@ -62,6 +62,7 @@ class PlaybackService : MediaSessionService() {
         super.onCreate()
         val ytm = Core.ytm(this)
         Library.init(this)
+        Playlists.init(this)
         YtmAccount.init(this)
 
         val http = DefaultHttpDataSource.Factory()

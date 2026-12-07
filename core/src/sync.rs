@@ -265,73 +265,168 @@ pub fn bundle_likes(b: &BackupBundle) -> Vec<TrackInfo> {
 
 /// Üç yönlü beğeni birleştirmesi. `base`: iki taraf en son eşitlendiğinde ortak olan anahtarlar
 /// (`TrackInfo::key`). Bir tarafta yeni eklenen korunur, bir tarafta silinen (base'de olup o
-/// tarafta olmayan) iki taraftan da düşer. Sıra: önce yereldeki sıra, sonra uzakta yeni olanlar.
+/// tarafta olmayan) iki taraftan da düşer. Sıra buluttakidir; yalnız yerelde yeni olanlar başa
+/// eklenir (beğeniler en yeni önce). Yerelde değişiklik yoksa sonuç buluttakinin aynısıdır.
 pub fn merge_likes(base: &[String], local: &[TrackInfo], remote: &[TrackInfo]) -> Vec<TrackInfo> {
+    merge_tracks(base, local, remote, true)
+}
+
+/// `merge_likes` gibi; `new_first` yanlışsa yerelde yeni olanlar sona eklenir (liste şarkıları).
+pub fn merge_tracks(base: &[String], local: &[TrackInfo], remote: &[TrackInfo], new_first: bool) -> Vec<TrackInfo> {
     let base: HashSet<&str> = base.iter().map(String::as_str).collect();
     let local_keys: HashSet<String> = local.iter().map(TrackInfo::key).collect();
     let remote_keys: HashSet<String> = remote.iter().map(TrackInfo::key).collect();
     let mut seen = HashSet::new();
+    // Yerelde yeni: tabanda yok, bulutta yok.
+    let fresh: Vec<TrackInfo> = local
+        .iter()
+        .filter(|t| {
+            let k = t.key();
+            !base.contains(k.as_str()) && !remote_keys.contains(&k)
+        })
+        .filter(|t| seen.insert(t.key()))
+        .cloned()
+        .collect();
+    // Buluttakiler, yerelde silinenler (tabanda olup yerelde olmayan) dışında.
+    let kept: Vec<TrackInfo> = remote
+        .iter()
+        .filter(|t| {
+            let k = t.key();
+            !(base.contains(k.as_str()) && !local_keys.contains(&k))
+        })
+        .filter(|t| seen.insert(t.key()))
+        .cloned()
+        .collect();
+    if new_first { fresh.into_iter().chain(kept).collect() } else { kept.into_iter().chain(fresh).collect() }
+}
+
+/// Kayıtlı liste (masaüstü library.json öğesi). Bilinmeyen alanlar korunur.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Playlist {
+    pub name: String,
+    #[serde(default)]
+    pub origin: String,
+    #[serde(default)]
+    pub tracks: Vec<TrackInfo>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub image: String,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub hidden: bool,
+    #[serde(flatten)]
+    pub extra: serde_json::Map<String, serde_json::Value>,
+}
+
+impl Playlist {
+    pub fn keys(&self) -> Vec<String> {
+        self.tracks.iter().map(TrackInfo::key).collect()
+    }
+}
+
+/// Paketteki listeler. Okunamayan öğeler atlanır.
+pub fn bundle_library(b: &BackupBundle) -> Vec<Playlist> {
+    b.library
+        .as_ref()
+        .and_then(serde_json::Value::as_array)
+        .map(|a| a.iter().filter_map(|v| serde_json::from_value(v.clone()).ok()).collect())
+        .unwrap_or_default()
+}
+
+/// Listelerin ortak tabanı: liste adı → son eşitlemedeki şarkı anahtarları.
+pub type LibraryBase = HashMap<String, Vec<String>>;
+
+pub fn library_base(lists: &[Playlist]) -> LibraryBase {
+    lists.iter().map(|p| (p.name.clone(), p.keys())).collect()
+}
+
+/// Üç yönlü liste birleştirmesi (ad anahtar). Bir tarafta yeni liste eklenir, bir tarafta
+/// silinen (tabanda olup o tarafta olmayan) düşer. İki tarafta da olan listede yalnız bir taraf
+/// değiştiyse o taraf alınır; ikisi de değiştiyse şarkılar `merge_likes` gibi birleşir.
+/// Sıra: buluttaki sıra, sonra yerelde yeni olanlar.
+pub fn merge_library(base: &LibraryBase, local: &[Playlist], remote: &[Playlist]) -> Vec<Playlist> {
+    let find = |lists: &[Playlist], name: &str| lists.iter().position(|p| p.name == name);
     let mut out = Vec::new();
-    for t in local {
-        let k = t.key();
-        // Uzakta silinmiş: ortak tabanda vardı, uzakta yok.
-        if base.contains(k.as_str()) && !remote_keys.contains(&k) {
-            continue;
-        }
-        if seen.insert(k) {
-            out.push(t.clone());
+    for r in remote {
+        let b = base.get(&r.name);
+        match find(local, &r.name) {
+            None if b.is_some() => {} // yerelde silinmiş
+            None => out.push(r.clone()),
+            Some(i) => {
+                let l = &local[i];
+                let (lk, rk) = (l.keys(), r.keys());
+                let tracks = match b {
+                    Some(bk) if *bk == lk => r.tracks.clone(),
+                    Some(bk) if *bk == rk => l.tracks.clone(),
+                    Some(bk) => merge_tracks(bk, &l.tracks, &r.tracks, false),
+                    None => merge_tracks(&[], &l.tracks, &r.tracks, false),
+                };
+                out.push(Playlist { tracks, ..r.clone() });
+            }
         }
     }
-    for t in remote {
-        let k = t.key();
-        // Yerelde silinmiş ya da zaten eklenmiş.
-        if (base.contains(k.as_str()) && !local_keys.contains(&k)) || seen.contains(&k) {
-            continue;
+    for l in local {
+        if find(remote, &l.name).is_none() && !base.contains_key(&l.name) {
+            out.push(l.clone()); // yerelde yeni
         }
-        seen.insert(k);
-        out.push(t.clone());
     }
     out
 }
 
 /// Bir cihazın eşitleme sonucu.
 #[derive(Clone, Debug)]
-pub struct LikesSync {
+pub struct DeviceSync {
     /// Birleşmiş beğeniler: yerel kayıt bununla değiştirilir.
     pub likes: Vec<TrackInfo>,
-    /// Bir sonraki eşitlemenin ortak tabanı.
-    pub base: Vec<String>,
-    /// Buluttaki yedek (yoksa `None`): listeler ve öteki alanlar buradan okunur.
+    /// Beğenilerin bir sonraki ortak tabanı.
+    pub likes_base: Vec<String>,
+    /// Birleşmiş listeler.
+    pub library: Vec<Playlist>,
+    pub library_base: LibraryBase,
+    /// Buluttaki yedek (yoksa `None`): kapaklar ve öteki alanlar buradan okunur.
     pub bundle: Option<BackupBundle>,
     /// Yükleme sıklık sınırına takıldıysa kaç saniye sonra yeniden denenebilir.
     pub retry_after: Option<u64>,
 }
 
-/// Beğenileri bulutla iki yönlü eşitler: yedeği indirir, beğenileri birleştirir, değiştiyse
-/// yalnız beğeni alanını güncelleyip geri yükler. Öteki alanlara (listeler, ayarlar, kapaklar)
-/// dokunulmaz; masaüstünün yedeği bozulmaz.
-pub fn sync_likes(token: &str, base: &[String], local: &[TrackInfo]) -> Result<LikesSync, String> {
-    sync_likes_with(token, base, local, download(token)?)
-}
-
-/// `sync_likes`, ama bulut yedeği önceden indirilmiş.
-pub fn sync_likes_with(token: &str, base: &[String], local: &[TrackInfo], remote_bundle: Option<BackupBundle>) -> Result<LikesSync, String> {
-    let remote = remote_bundle.as_ref().map(bundle_likes).unwrap_or_default();
-    let merged = merge_likes(base, local, &remote);
-    let merged_keys: Vec<String> = merged.iter().map(TrackInfo::key).collect();
-    let remote_keys: Vec<String> = remote.iter().map(TrackInfo::key).collect();
-    if merged_keys == remote_keys {
-        return Ok(LikesSync { likes: merged, base: merged_keys, bundle: remote_bundle, retry_after: None });
+/// Beğenileri ve listeleri bulutla iki yönlü eşitler. Değişen varsa yalnız `likes` ve `library`
+/// alanları güncellenip yüklenir; ayarlar, kapaklar ve geçmiş olduğu gibi kalır.
+/// `remote_bundle`: önceden indirilmiş bulut yedeği.
+pub fn sync_device(
+    token: &str,
+    likes_base: &[String],
+    local_likes: &[TrackInfo],
+    lib_base: &LibraryBase,
+    local_lib: &[Playlist],
+    remote_bundle: Option<BackupBundle>,
+) -> Result<DeviceSync, String> {
+    let remote_likes = remote_bundle.as_ref().map(bundle_likes).unwrap_or_default();
+    let remote_lib = remote_bundle.as_ref().map(bundle_library).unwrap_or_default();
+    let likes = merge_likes(likes_base, local_likes, &remote_likes);
+    let library = merge_library(lib_base, local_lib, &remote_lib);
+    let likes_keys: Vec<String> = likes.iter().map(TrackInfo::key).collect();
+    let remote_likes_keys: Vec<String> = remote_likes.iter().map(TrackInfo::key).collect();
+    let same_lib = serde_json::to_value(&library).ok() == serde_json::to_value(&remote_lib).ok();
+    if likes_keys == remote_likes_keys && same_lib {
+        let library_base = library_base(&library);
+        return Ok(DeviceSync { likes, likes_base: likes_keys, library, library_base, bundle: remote_bundle, retry_after: None });
     }
     let mut bundle = remote_bundle.clone().unwrap_or(BackupBundle { version: 1, ..Default::default() });
-    bundle.likes = Some(serde_json::to_value(&merged).map_err(|e| e.to_string())?);
+    bundle.likes = Some(serde_json::to_value(&likes).map_err(|e| e.to_string())?);
+    bundle.library = Some(serde_json::to_value(&library).map_err(|e| e.to_string())?);
     bundle.exported_at = now_unix();
     match upload(token, &bundle, 0)? {
-        Upload::Ok => Ok(LikesSync { likes: merged, base: merged_keys, bundle: Some(bundle), retry_after: None }),
-        // Yüklenemedi: taban buluttaki hâl kalır, yerel eklemeler bir sonraki denemede gider.
-        Upload::RateLimited { retry_after } => {
-            Ok(LikesSync { likes: merged, base: remote_keys, bundle: remote_bundle, retry_after: Some(retry_after) })
+        Upload::Ok => {
+            let library_base = library_base(&library);
+            Ok(DeviceSync { likes, likes_base: likes_keys, library, library_base, bundle: Some(bundle), retry_after: None })
         }
+        // Yüklenemedi: tabanlar buluttaki hâl kalır, yerel değişiklikler bir sonraki denemede gider.
+        Upload::RateLimited { retry_after } => Ok(DeviceSync {
+            likes,
+            likes_base: remote_likes_keys,
+            library,
+            library_base: library_base(&remote_lib),
+            bundle: remote_bundle,
+            retry_after: Some(retry_after),
+        }),
     }
 }
 
@@ -365,6 +460,9 @@ mod tests {
     fn first_sync_is_union() {
         let m = merge_likes(&[], &[t("a"), t("b")], &[t("b"), t("c")]);
         assert_eq!(ids(&m), ["a", "b", "c"]);
+        // Yalnız sıra farklıysa buluttaki sıra kalır (gereksiz yükleme olmaz).
+        let m = merge_likes(&keys(&["a", "b"]), &[t("b"), t("a")], &[t("a"), t("b")]);
+        assert_eq!(ids(&m), ["a", "b"]);
     }
 
     #[test]
@@ -372,7 +470,7 @@ mod tests {
         let base = keys(&["a", "b", "c"]);
         // Yerelde b silindi, uzakta c silindi, uzakta d eklendi, yerelde e eklendi.
         let m = merge_likes(&base, &[t("e"), t("a"), t("c")], &[t("d"), t("a"), t("b")]);
-        assert_eq!(ids(&m), ["e", "a", "d"]);
+        assert_eq!(ids(&m), ["e", "d", "a"]);
     }
 
     #[test]
@@ -389,5 +487,36 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(ids(&bundle_likes(&b)), ["a"]);
+    }
+
+    fn pl(name: &str, ids: &[&str]) -> Playlist {
+        Playlist {
+            name: name.into(),
+            origin: String::new(),
+            tracks: ids.iter().map(|i| t(i)).collect(),
+            image: String::new(),
+            hidden: false,
+            extra: Default::default(),
+        }
+    }
+
+    #[test]
+    fn library_merge_three_way() {
+        let base = library_base(&[pl("A", &["1"]), pl("B", &["1", "2"]), pl("C", &["1"])]);
+        // Yerelde: A'ya 2 eklendi, C silindi, D yeni. Uzakta: B'den 2 çıktı, E yeni.
+        let local = [pl("A", &["1", "2"]), pl("B", &["1", "2"]), pl("D", &["9"])];
+        let remote = [pl("A", &["1"]), pl("B", &["1"]), pl("C", &["1"]), pl("E", &["5"])];
+        let m = merge_library(&base, &local, &remote);
+        let names: Vec<&str> = m.iter().map(|p| p.name.as_str()).collect();
+        assert_eq!(names, ["A", "B", "E", "D"]);
+        assert_eq!(ids(&m[0].tracks), ["1", "2"]);
+        assert_eq!(ids(&m[1].tracks), ["1"]);
+    }
+
+    #[test]
+    fn playlist_keeps_unknown_fields() {
+        let v = serde_json::json!({"name": "x", "tracks": [], "image": "a.jpg", "yeni": 7});
+        let p: Playlist = serde_json::from_value(v.clone()).unwrap();
+        assert_eq!(serde_json::to_value(&p).unwrap(), serde_json::json!({"name": "x", "origin": "", "tracks": [], "image": "a.jpg", "yeni": 7}));
     }
 }

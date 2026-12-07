@@ -27,12 +27,12 @@ import androidx.media3.session.MediaController
 import space.vynz.ffi.Track
 
 /** Menü açılan şarkı; `queueIndex` yalnız sıra listesinden açıldıysa dolu. */
-data class MenuTarget(val track: Track, val queueIndex: Int?)
+data class MenuTarget(val track: Track, val queueIndex: Int?, val playlist: String? = null)
 
 /** Masaüstündeki şarkı menüsünün karşılığı (src/main.rs menu_action). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TrackMenu(target: MenuTarget, c: MediaController?, onSearchArtist: (String) -> Unit, onDismiss: () -> Unit) {
+fun TrackMenu(target: MenuTarget, c: MediaController?, onSearchArtist: (String) -> Unit, onAddToList: (Track) -> Unit, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val t = target.track
     fun done(msg: String? = null) {
@@ -60,6 +60,10 @@ fun TrackMenu(target: MenuTarget, c: MediaController?, onSearchArtist: (String) 
             Item(if (liked) R.drawable.ic_heart_filled else R.drawable.ic_heart, if (liked) "Beğeniyi kaldır" else "Beğen") {
                 Library.toggleLike(t)
                 done(if (liked) "Beğendiklerinden çıkarıldı" else "Beğendiklerine eklendi")
+            }
+            Item(R.drawable.ic_list_plus, "Listeye ekle") { onDismiss(); onAddToList(t) }
+            target.playlist?.let { name ->
+                Item(R.drawable.ic_close, "Listeden çıkar") { Playlists.remove(name, t.id); done("\"$name\" listesinden çıkarıldı") }
             }
             val artist = t.artist.split(",", " & ", " ve ").first().trim()
             if (artist.isNotEmpty()) Item(R.drawable.ic_search, "Sanatçıyı ara") { onSearchArtist(artist); done() }

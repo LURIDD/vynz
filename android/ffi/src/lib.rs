@@ -214,6 +214,11 @@ impl Ytm {
         self.inner.add_history(&video_id).map_err(fail)
     }
 
+    /// YouTube Music beğenileri (LM), tamamı; Beğendiklerim'e katılmak için.
+    pub fn liked_music(&self) -> Result<Vec<Track>, VynzError> {
+        Ok(self.inner.liked_music().map_err(fail)?.into_iter().map(Track::from).collect())
+    }
+
     /// Hesapta beğen ya da beğeniyi kaldır.
     pub fn rate(&self, video_id: String, like: bool) -> Result<(), VynzError> {
         self.inner.rate(&video_id, like).map_err(fail)
@@ -291,24 +296,19 @@ fn ytm_info(t: Track) -> TrackInfo {
     }
 }
 
-/// Masaüstünden gelen kayıtlı liste; yalnız YouTube Music şarkıları (telefonda çalınabilenler).
-#[derive(uniffi::Record)]
-pub struct CloudPlaylist {
-    pub name: String,
-    pub origin: String,
-    pub hidden: bool,
-    pub tracks: Vec<Track>,
-    /// Listede telefonda çalınamayan (SoundCloud vb.) şarkı sayısı.
-    pub skipped: u32,
-}
-
 #[derive(uniffi::Record)]
 pub struct CloudSync {
     /// Birleşmiş beğeniler (yalnız YouTube Music); yerel kayıt bununla değiştirilir.
     pub likes: Vec<Track>,
-    /// Bir sonraki eşitlemede verilecek ortak taban.
-    pub base: Vec<String>,
-    pub playlists: Vec<CloudPlaylist>,
+    /// Beğenilerin bir sonraki ortak tabanı.
+    pub likes_base: Vec<String>,
+    /// Birleşmiş listeler, masaüstü library.json biçiminde (JSON dizi). Telefonda çalınamayan
+    /// şarkılar da içinde durur; yerel kayıt bununla değiştirilir.
+    pub library: String,
+    /// Listelerin bir sonraki ortak tabanı (JSON nesne).
+    pub library_base: String,
+    /// Liste kapakları: dosya adı → base64 JPEG/PNG (masaüstü playlist-covers).
+    pub covers: HashMap<String, String>,
     pub has_backup: bool,
     /// Yükleme sıklık sınırına takıldıysa saniye.
     pub retry_after: Option<u64>,
@@ -332,49 +332,44 @@ pub fn cloud_status(token: String) -> Result<CloudStatus, VynzError> {
     Ok(CloudStatus { has_backup: s.has_backup, max_bytes: s.max_bytes as u64, days_left: s.days_left })
 }
 
-/// Beğenileri bulutla iki yönlü eşitler ve buluttaki listeleri döndürür. Bulutta telefonda
-/// çalınamayan (YouTube Music dışı) beğeniler korunur: telefonda hiç silinmemiş sayılır.
+/// Beğenileri ve listeleri bulutla iki yönlü eşitler. Bulutta telefonda çalınamayan
+/// (YouTube Music dışı) beğeniler korunur: telefonda hiç silinmemiş sayılır.
 #[uniffi::export]
-pub fn cloud_sync(token: String, base: Vec<String>, likes: Vec<Track>) -> Result<CloudSync, VynzError> {
+pub fn cloud_sync(
+    token: String,
+    likes_base: Vec<String>,
+    likes: Vec<Track>,
+    library: String,
+    library_base: String,
+) -> Result<CloudSync, VynzError> {
     use vynz_core::model::Source;
     use vynz_core::sync as s;
+    let local_lib: Vec<s::Playlist> = if library.trim().is_empty() {
+        Vec::new()
+    } else {
+        serde_json::from_str(&library).map_err(|e| fail(format!("yerel listeler okunamadı: {e}")))?
+    };
+    let lib_base: s::LibraryBase = serde_json::from_str(&library_base).unwrap_or_default();
     let remote = s::download(&token).map_err(fail)?;
     let mut local: Vec<TrackInfo> = likes.into_iter().map(ytm_info).collect();
     if let Some(b) = &remote {
         local.extend(s::bundle_likes(b).into_iter().filter(|t| t.source != Source::Ytm));
     }
-    let r = s::sync_likes_with(&token, &base, &local, remote).map_err(fail)?;
-    let playlists = r
+    let r = s::sync_device(&token, &likes_base, &local, &lib_base, &local_lib, remote).map_err(fail)?;
+    let covers = r
         .bundle
         .as_ref()
-        .and_then(|b| b.library.as_ref())
-        .and_then(serde_json::Value::as_array)
-        .map(|lists| {
-            lists
-                .iter()
-                .filter_map(|p| {
-                    let name = p["name"].as_str()?.to_string();
-                    let all: Vec<TrackInfo> = p["tracks"]
-                        .as_array()
-                        .map(|a| a.iter().filter_map(|t| serde_json::from_value(t.clone()).ok()).collect())
-                        .unwrap_or_default();
-                    let total = all.len();
-                    let tracks: Vec<Track> = all.into_iter().filter(|t| t.source == Source::Ytm).map(Track::from).collect();
-                    Some(CloudPlaylist {
-                        name,
-                        origin: p["origin"].as_str().unwrap_or_default().to_string(),
-                        hidden: p["hidden"].as_bool().unwrap_or(false),
-                        skipped: (total - tracks.len()) as u32,
-                        tracks,
-                    })
-                })
-                .collect()
+        .map(|b| {
+            let used: std::collections::HashSet<&str> = r.library.iter().map(|p| p.image.as_str()).collect();
+            b.playlist_covers.iter().filter(|(k, _)| used.contains(k.as_str())).map(|(k, v)| (k.clone(), v.clone())).collect()
         })
         .unwrap_or_default();
     Ok(CloudSync {
         likes: r.likes.into_iter().filter(|t| t.source == Source::Ytm).map(Track::from).collect(),
-        base: r.base,
-        playlists,
+        likes_base: r.likes_base,
+        library: serde_json::to_string(&r.library).map_err(|e| fail(e.to_string()))?,
+        library_base: serde_json::to_string(&r.library_base).map_err(|e| fail(e.to_string()))?,
+        covers,
         has_backup: r.bundle.is_some(),
         retry_after: r.retry_after,
     })

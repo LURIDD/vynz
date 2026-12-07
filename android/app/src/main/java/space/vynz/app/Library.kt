@@ -51,6 +51,17 @@ object Library {
         YtmAccount.rate(t.id, liked)
     }
 
+    /** Listede olmayanları sona ekler (YouTube Music beğenileri); eklenen sayısı. */
+    @Synchronized
+    fun addLikes(list: List<Track>): Int {
+        val have = _likes.value.mapTo(HashSet()) { it.id }
+        val fresh = list.filter { it.id.isNotEmpty() && have.add(it.id) }
+        if (fresh.isEmpty()) return 0
+        _likes.value = _likes.value + fresh
+        save()
+        return fresh.size
+    }
+
     /** Bulut eşitlemesinin birleştirdiği beğenilerle değiştirir. */
     @Synchronized
     fun replaceLikes(list: List<Track>) {

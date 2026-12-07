@@ -41,6 +41,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
@@ -51,6 +53,8 @@ import kotlinx.coroutines.withContext
 object YtmAccount {
     private const val COOKIE = "ytm-cookie"
     private const val TAG = "VynzYtm"
+    /** Son okunan YTM beğenilerinin kimlikleri. */
+    private const val SEEN = "liked_seen"
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var context: Context? = null
 
@@ -80,6 +84,28 @@ object YtmAccount {
         } catch (e: Exception) {
             Log.w(TAG, "kayıtlı çerez kullanılamadı", e)
         }
+        scope.launch { mergeLikes() }
+    }
+
+    private val merging = Mutex()
+
+    /**
+     * YouTube Music beğenilerini Beğendiklerim'e katar (masaüstündeki merge_yt_likes gibi, yalnız
+     * ekleme yönünde). Yalnız son okumadan beri YTM'de yeni beğenilenler eklenir: telefonda
+     * kaldırılan bir beğeni YTM'de durduğu için geri gelmez. YTM'den silinen yerelde kalır.
+     */
+    suspend fun mergeLikes() = merging.withLock {
+        val c = context ?: return@withLock
+        if (_name.value == null) return@withLock
+        try {
+            val list = withContext(Dispatchers.IO) { Core.ytm(c).likedMusic() }
+            val seen = prefs().getStringSet(SEEN, emptySet())!!
+            val n = Library.addLikes(list.filter { it.id !in seen })
+            prefs().edit().putStringSet(SEEN, list.mapTo(HashSet()) { it.id }).apply()
+            if (n > 0) Log.i(TAG, "YouTube Music beğenilerinden $n şarkı eklendi")
+        } catch (e: Exception) {
+            Log.w(TAG, "YouTube Music beğenileri okunamadı: ${e.message}")
+        }
     }
 
     fun setSyncBack(on: Boolean) {
@@ -97,6 +123,7 @@ object YtmAccount {
             prefs().edit().putString("name", n).apply()
             _name.value = n
             _generation.value++
+            scope.launch { mergeLikes() }
             Result.success(n)
         } catch (e: Exception) {
             runCatching { ytm.setCookie(null) }
@@ -107,7 +134,7 @@ object YtmAccount {
     fun disconnect(c: Context) {
         runCatching { Core.ytm(c).setCookie(null) }
         Secrets.put(COOKIE, null)
-        prefs().edit().remove("name").apply()
+        prefs().edit().remove("name").remove(SEEN).apply()
         _name.value = null
         _generation.value++
         // Giriş penceresindeki Google oturumu da silinsin: sonraki girişte hesap yeniden seçilir.
