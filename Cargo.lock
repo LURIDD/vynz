@@ -7220,6 +7220,7 @@ dependencies = [
 name = "vynz-ffi"
 version = "0.1.0"
 dependencies = [
+ "serde_json",
  "uniffi",
  "vynz-core",
 ]

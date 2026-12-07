@@ -3,80 +3,22 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use crate::paths;
+use vynz_core::sync as core;
+pub use vynz_core::sync::{check_me, login_url, Account, AccountStatus, BackupBundle, MAX_BACKUP_BYTES};
+use vynz_core::sync::{agent, b64_decode, b64_encode, now_unix};
 
-const API_BASE: &str = "https://vynz.space";
 const MAX_HISTORY_LINES: usize = 500;
-pub const MAX_BACKUP_BYTES: usize = 2 * 1024 * 1024;
 const MAX_COVER_TOTAL: usize = 1_200_000;
-
-#[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct Account {
-    pub token: String,
-    #[serde(default)]
-    pub provider: String,
-    #[serde(default)]
-    pub name: String,
-    #[serde(default)]
-    pub last_sync: u64,
-}
-
-impl Account {
-    pub fn display_label(&self) -> String {
-        let prov = match self.provider.as_str() {
-            "discord" => "Discord",
-            "google" => "Google",
-            _ => "Vynz",
-        };
-        if self.name.is_empty() {
-            prov.to_string()
-        } else {
-            format!("{} ({prov})", self.name)
-        }
-    }
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct BackupBundle {
-    pub version: u32,
-    pub exported_at: u64,
-    #[serde(default)]
-    pub library: Option<serde_json::Value>,
-    #[serde(default)]
-    pub likes: Option<serde_json::Value>,
-    #[serde(default)]
-    pub dislikes: Option<serde_json::Value>,
-    #[serde(default)]
-    pub boosts: Option<serde_json::Value>,
-    #[serde(default)]
-    pub lyric_offsets: Option<serde_json::Value>,
-    #[serde(default)]
-    pub settings: Option<serde_json::Value>,
-    #[serde(default)]
-    pub history_tail: Vec<String>,
-    /// Özel veya aktarılmış liste kapakları (`playlist-covers/<ad>` → base64).
-    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
-    pub playlist_covers: HashMap<String, String>,
-}
 
 #[derive(Clone, Debug, Default)]
 pub struct RestoreSummary {
     pub playlists: usize,
     pub likes: usize,
     pub has_settings: bool,
-}
-
-#[derive(Clone, Debug)]
-pub struct AccountStatus {
-    pub has_backup: bool,
-    pub max_bytes: usize,
-    pub allow_covers: bool,
-    pub days_left: u32,
 }
 
 #[derive(Clone, Debug)]
@@ -90,10 +32,6 @@ pub enum PushOutcome {
     },
 }
 
-fn now_unix() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
-}
-
 fn account_path() -> PathBuf {
     paths::data_dir().join("sync-account.json")
 }
@@ -104,22 +42,6 @@ fn install_id_path() -> PathBuf {
 
 fn last_ping_path() -> PathBuf {
     paths::cache_dir().join("last-ping")
-}
-
-fn api_base() -> String {
-    std::env::var("VYNZ_API_BASE").ok().filter(|s| !s.trim().is_empty()).unwrap_or_else(|| API_BASE.to_string())
-}
-
-pub fn login_url(provider: &str) -> String {
-    format!("{}/auth/{provider}", api_base().trim_end_matches('/'))
-}
-
-fn agent() -> ureq::Agent {
-    ureq::Agent::config_builder()
-        .timeout_global(Some(Duration::from_secs(15)))
-        .http_status_as_error(false)
-        .build()
-        .into()
 }
 
 fn write_atomic(path: &Path, bytes: &[u8], secret: bool) -> std::io::Result<()> {
@@ -154,23 +76,13 @@ pub fn clear_account() {
 
 /// Sunucudaki oturumu sonlandırır ve yerel oturum dosyasını siler.
 pub fn logout(token: &str) {
-    let url = format!("{}/api/account/logout", api_base().trim_end_matches('/'));
-    let _ = agent().post(&url).header("Authorization", &format!("Bearer {token}")).send("");
+    core::logout_remote(token);
     clear_account();
 }
 
 /// Bulut hesabını ve buluttaki yedeği tamamen siler (KVKK); yerel veriler korunur.
 pub fn delete_account(token: &str) -> Result<(), String> {
-    let url = format!("{}/api/account", api_base().trim_end_matches('/'));
-    let resp = agent()
-        .delete(&url)
-        .header("Authorization", &format!("Bearer {token}"))
-        .call()
-        .map_err(|e| format!("bulut erişilemedi: {e}"))?;
-    let status = resp.status().as_u16();
-    if status != 200 && status != 401 {
-        return Err(format!("hesap silinemedi (HTTP {status})"));
-    }
+    core::delete_remote(token)?;
     clear_account();
     Ok(())
 }
@@ -187,48 +99,6 @@ fn is_safe_cover_name(name: &str) -> bool {
         && !name.contains('\\')
         && !name.contains("..")
         && (name.ends_with(".png") || name.ends_with(".jpg") || name.ends_with(".jpeg") || name.ends_with(".webp"))
-}
-
-fn b64_encode(input: &[u8]) -> String {
-    const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut out = String::with_capacity(input.len().div_ceil(3) * 4);
-    for c in input.chunks(3) {
-        let b0 = c[0] as u32;
-        let b1 = if c.len() > 1 { c[1] as u32 } else { 0 };
-        let b2 = if c.len() > 2 { c[2] as u32 } else { 0 };
-        let n = (b0 << 16) | (b1 << 8) | b2;
-        out.push(T[((n >> 18) & 63) as usize] as char);
-        out.push(T[((n >> 12) & 63) as usize] as char);
-        out.push(if c.len() > 1 { T[((n >> 6) & 63) as usize] as char } else { '=' });
-        out.push(if c.len() > 2 { T[(n & 63) as usize] as char } else { '=' });
-    }
-    out
-}
-
-fn b64_decode(input: &str) -> Option<Vec<u8>> {
-    let mut out = Vec::with_capacity(input.len() * 3 / 4);
-    let mut buf: u32 = 0;
-    let mut bits: u8 = 0;
-    for b in input.bytes() {
-        if b.is_ascii_whitespace() || b == b'=' {
-            continue;
-        }
-        let v = match b {
-            b'A'..=b'Z' => b - b'A',
-            b'a'..=b'z' => b - b'a' + 26,
-            b'0'..=b'9' => b - b'0' + 52,
-            b'+' => 62,
-            b'/' => 63,
-            _ => return None,
-        };
-        buf = (buf << 6) | (v as u32);
-        bits += 6;
-        if bits >= 8 {
-            bits -= 8;
-            out.push(((buf >> bits) & 0xFF) as u8);
-        }
-    }
-    Some(out)
 }
 
 fn jpeg_cover_name(orig: &str) -> String {
@@ -400,70 +270,14 @@ pub fn import_from_file(path: &Path) -> Result<RestoreSummary, String> {
     apply_bundle(&b)
 }
 
-pub fn check_me(token: &str) -> Result<AccountStatus, String> {
-    let url = format!("{}/api/account/me", api_base().trim_end_matches('/'));
-    let mut resp = agent()
-        .get(&url)
-        .header("Authorization", &format!("Bearer {token}"))
-        .call()
-        .map_err(|e| format!("bulut erişilemedi: {e}"))?;
-    if resp.status().as_u16() != 200 {
-        return Err(format!("oturum geçersiz (HTTP {})", resp.status().as_u16()));
-    }
-    let body = resp.body_mut().read_to_string().map_err(|e| e.to_string())?;
-    let v: serde_json::Value = serde_json::from_str(&body).map_err(|e| e.to_string())?;
-    Ok(AccountStatus {
-        has_backup: v["has_backup"].as_bool().unwrap_or(false),
-        max_bytes: v["max_bytes"].as_u64().map(|n| n as usize).unwrap_or(MAX_BACKUP_BYTES),
-        allow_covers: v["allow_covers"].as_bool().unwrap_or(true),
-        days_left: v["days_left"].as_u64().unwrap_or(0) as u32,
-    })
-}
-
 /// Mevcut yerel verileri buluta yedekler.
 pub fn push(token: &str, allow_covers: bool, max_bytes: usize) -> Result<PushOutcome, String> {
-    let max_bytes = if max_bytes == 0 { MAX_BACKUP_BYTES } else { max_bytes };
     let (bundle, skipped_covers, total_local_covers) = build_bundle_with_opts(allow_covers, MAX_COVER_TOTAL);
-    let payload = serde_json::to_vec(&bundle).map_err(|e| e.to_string())?;
-    if payload.len() > max_bytes {
-        let kb = max_bytes / 1024;
-        return Err(format!("yedek boyutu bulut sınırını ({kb} KB) aşıyor"));
-    }
-    let url = format!("{}/api/account/backup", api_base().trim_end_matches('/'));
-    let mut resp = agent()
-        .put(&url)
-        .header("Authorization", &format!("Bearer {token}"))
-        .header("Content-Type", "application/json")
-        .send(payload)
-        .map_err(|e| format!("yedek yüklenemedi: {e}"))?;
-    let status = resp.status().as_u16();
-    let retry_hdr = resp
-        .headers()
-        .get("retry-after")
-        .and_then(|v| v.to_str().ok())
-        .and_then(|s| s.trim().parse::<u64>().ok());
-    let body = resp.body_mut().read_to_string().unwrap_or_default();
-    if status == 429 {
-        let retry_after = serde_json::from_str::<serde_json::Value>(&body)
-            .ok()
-            .and_then(|v| v["retry_after"].as_u64())
-            .or(retry_hdr)
-            .unwrap_or(300);
+    if let core::Upload::RateLimited { retry_after } = core::upload(token, &bundle, max_bytes)? {
         return Ok(PushOutcome::RateLimited { retry_after });
     }
-    if status == 503 {
-        if let Ok(v) = serde_json::from_str::<serde_json::Value>(&body) {
-            if let Some(msg) = v["message"].as_str().filter(|s| !s.is_empty()) {
-                return Err(msg.to_string());
-            }
-        }
-    }
-    if status != 200 {
-        return Err(format!("bulut yedeği reddedildi (HTTP {status}): {body}"));
-    }
-    let ts = now_unix();
     if let Some(mut acc) = load_account() {
-        acc.last_sync = ts;
+        acc.last_sync = now_unix();
         let _ = save_account(&acc);
     }
     Ok(PushOutcome::Ok {
@@ -474,26 +288,7 @@ pub fn push(token: &str, allow_covers: bool, max_bytes: usize) -> Result<PushOut
 
 /// Buluttaki yedeği indirir ve yerel kütüphaneye geri yükler.
 pub fn pull(token: &str) -> Result<RestoreSummary, String> {
-    let url = format!("{}/api/account/backup", api_base().trim_end_matches('/'));
-    let mut resp = agent()
-        .get(&url)
-        .header("Authorization", &format!("Bearer {token}"))
-        .call()
-        .map_err(|e| format!("bulut yedeği alınamadı: {e}"))?;
-    let status = resp.status().as_u16();
-    let body = resp.body_mut().with_config().limit(MAX_BACKUP_BYTES as u64 + 65536).read_to_string().map_err(|e| e.to_string())?;
-    if status == 404 {
-        return Err("bu hesapta henüz bulut yedeği yok".into());
-    }
-    if status == 401 {
-        return Err("oturum süresi dolmuş, yeniden giriş yap".into());
-    }
-    if status != 200 {
-        return Err(format!("bulut hatası (HTTP {status})"));
-    }
-    let v: serde_json::Value = serde_json::from_str(&body).map_err(|e| e.to_string())?;
-    let payload = v.get("payload").ok_or("yedek verisi boş")?;
-    let bundle: BackupBundle = serde_json::from_value(payload.clone()).map_err(|e| format!("bozuk yedek: {e}"))?;
+    let bundle = core::download(token)?.ok_or("bu hesapta henüz bulut yedeği yok")?;
     apply_bundle(&bundle)
 }
 
@@ -530,7 +325,7 @@ pub fn ping_once_daily(enabled: bool) {
     }
     std::thread::spawn(move || {
         let id_hash = ensure_install_hash();
-        let url = format!("{}/api/ping", api_base().trim_end_matches('/'));
+        let url = core::api("/api/ping");
         let body = serde_json::json!({
             "id": id_hash,
             "version": env!("CARGO_PKG_VERSION"),

@@ -104,5 +104,6 @@ dependencies {
     implementation(libs.media3.session)
     implementation(libs.coil.compose)
     implementation(libs.coil.network)
+    implementation(libs.browser)
     implementation("${libs.jna.get()}@aar")
 }

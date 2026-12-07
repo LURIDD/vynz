@@ -49,6 +49,14 @@ object Library {
         save()
     }
 
+    /** Bulut eşitlemesinin birleştirdiği beğenilerle değiştirir. */
+    @Synchronized
+    fun replaceLikes(list: List<Track>) {
+        if (list.map { it.id } == _likes.value.map { it.id }) return
+        _likes.value = list
+        save()
+    }
+
     @Synchronized
     fun addRecent(t: Track) {
         if (t.id.isEmpty() || _recents.value.firstOrNull()?.id == t.id) return

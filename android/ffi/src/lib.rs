@@ -256,3 +256,117 @@ pub struct Translation {
 pub fn translate(lines: Vec<String>, target: String) -> Result<Translation, VynzError> {
     vynz_core::lyrics::translate(&lines, &target).map(|(lang, lines)| Translation { lang, lines }).map_err(fail)
 }
+
+// ---------------------------------------------------------------- Vynz Hesap (bulut yedeği)
+
+fn ytm_info(t: Track) -> TrackInfo {
+    TrackInfo {
+        source: vynz_core::model::Source::Ytm,
+        id: t.id,
+        title: t.title,
+        artist: t.artist,
+        album: t.album,
+        duration: t.duration,
+        thumb: t.thumb,
+        url: None,
+    }
+}
+
+/// Masaüstünden gelen kayıtlı liste; yalnız YouTube Music şarkıları (telefonda çalınabilenler).
+#[derive(uniffi::Record)]
+pub struct CloudPlaylist {
+    pub name: String,
+    pub origin: String,
+    pub hidden: bool,
+    pub tracks: Vec<Track>,
+    /// Listede telefonda çalınamayan (SoundCloud vb.) şarkı sayısı.
+    pub skipped: u32,
+}
+
+#[derive(uniffi::Record)]
+pub struct CloudSync {
+    /// Birleşmiş beğeniler (yalnız YouTube Music); yerel kayıt bununla değiştirilir.
+    pub likes: Vec<Track>,
+    /// Bir sonraki eşitlemede verilecek ortak taban.
+    pub base: Vec<String>,
+    pub playlists: Vec<CloudPlaylist>,
+    pub has_backup: bool,
+    /// Yükleme sıklık sınırına takıldıysa saniye.
+    pub retry_after: Option<u64>,
+}
+
+#[derive(uniffi::Record)]
+pub struct CloudStatus {
+    pub has_backup: bool,
+    pub max_bytes: u64,
+    pub days_left: u32,
+}
+
+#[uniffi::export]
+pub fn cloud_login_url(provider: String) -> String {
+    vynz_core::sync::login_url(&provider)
+}
+
+#[uniffi::export]
+pub fn cloud_status(token: String) -> Result<CloudStatus, VynzError> {
+    let s = vynz_core::sync::check_me(&token).map_err(fail)?;
+    Ok(CloudStatus { has_backup: s.has_backup, max_bytes: s.max_bytes as u64, days_left: s.days_left })
+}
+
+/// Beğenileri bulutla iki yönlü eşitler ve buluttaki listeleri döndürür. Bulutta telefonda
+/// çalınamayan (YouTube Music dışı) beğeniler korunur: telefonda hiç silinmemiş sayılır.
+#[uniffi::export]
+pub fn cloud_sync(token: String, base: Vec<String>, likes: Vec<Track>) -> Result<CloudSync, VynzError> {
+    use vynz_core::model::Source;
+    use vynz_core::sync as s;
+    let remote = s::download(&token).map_err(fail)?;
+    let mut local: Vec<TrackInfo> = likes.into_iter().map(ytm_info).collect();
+    if let Some(b) = &remote {
+        local.extend(s::bundle_likes(b).into_iter().filter(|t| t.source != Source::Ytm));
+    }
+    let r = s::sync_likes_with(&token, &base, &local, remote).map_err(fail)?;
+    let playlists = r
+        .bundle
+        .as_ref()
+        .and_then(|b| b.library.as_ref())
+        .and_then(serde_json::Value::as_array)
+        .map(|lists| {
+            lists
+                .iter()
+                .filter_map(|p| {
+                    let name = p["name"].as_str()?.to_string();
+                    let all: Vec<TrackInfo> = p["tracks"]
+                        .as_array()
+                        .map(|a| a.iter().filter_map(|t| serde_json::from_value(t.clone()).ok()).collect())
+                        .unwrap_or_default();
+                    let total = all.len();
+                    let tracks: Vec<Track> = all.into_iter().filter(|t| t.source == Source::Ytm).map(Track::from).collect();
+                    Some(CloudPlaylist {
+                        name,
+                        origin: p["origin"].as_str().unwrap_or_default().to_string(),
+                        hidden: p["hidden"].as_bool().unwrap_or(false),
+                        skipped: (total - tracks.len()) as u32,
+                        tracks,
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    Ok(CloudSync {
+        likes: r.likes.into_iter().filter(|t| t.source == Source::Ytm).map(Track::from).collect(),
+        base: r.base,
+        playlists,
+        has_backup: r.bundle.is_some(),
+        retry_after: r.retry_after,
+    })
+}
+
+#[uniffi::export]
+pub fn cloud_logout(token: String) {
+    vynz_core::sync::logout_remote(&token);
+}
+
+#[uniffi::export]
+pub fn cloud_delete(token: String) -> Result<(), VynzError> {
+    vynz_core::sync::delete_remote(&token).map_err(fail)
+}

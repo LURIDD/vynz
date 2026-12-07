@@ -36,6 +36,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -59,6 +60,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.coerceAtMost
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
@@ -314,8 +316,18 @@ private fun SearchBox(model: SearchModel, hideKeyboard: () -> Unit) {
 fun LibraryScreen(list: LazyListState, actions: Actions, pad: PaddingValues) {
     val likes by Library.likes.collectAsState()
     val recents by Library.recents.collectAsState()
+    val playlists by Cloud.playlists.collectAsState()
     LazyColumn(state = list, contentPadding = pad, modifier = Modifier.fillMaxSize()) {
         item { ScreenTitle("Kitaplık") }
+        item { AccountCard() }
+        if (playlists.isNotEmpty()) {
+            item { SectionTitle("Listeler") }
+            itemsIndexed(playlists, key = { _, p -> "p" + p.name }) { _, p ->
+                PlaylistRow(p) {
+                    actions.open(Card("saved", p.name, p.name, "${p.tracks.size} şarkı", p.tracks.firstOrNull()?.thumb.orEmpty()))
+                }
+            }
+        }
         item {
             SectionTitle("Beğeniler") {
                 if (likes.isNotEmpty()) {
@@ -371,6 +383,97 @@ fun SmallPill(icon: Int, label: String, primary: Boolean = false, active: Color?
     }
 }
 
+/** Vynz Hesap kartı: girişsizken giriş düğmeleri, girişliyken eşitleme durumu. */
+@Composable
+private fun AccountCard() {
+    val context = LocalContext.current
+    val account by Cloud.account.collectAsState()
+    val busy by Cloud.busy.collectAsState()
+    val status by Cloud.status.collectAsState()
+    val last by Cloud.lastSync.collectAsState()
+    var confirmDelete by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(18.dp)
+    Column(
+        Modifier
+            .padding(horizontal = 16.dp, vertical = 6.dp)
+            .fillMaxWidth()
+            .clip(shape)
+            .background(Color(0x0DFFFFFF))
+            .border(1.dp, VynzColors.Border, shape)
+            .padding(16.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(painterResource(R.drawable.ic_cloud), contentDescription = null, tint = LocalAccent.current.color, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Vynz Hesap", fontFamily = VynzFonts.Display, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                val a = account
+                val line = when {
+                    a == null -> "Beğenilerini ve listelerini bilgisayarındaki Vynz ile eşitle."
+                    busy -> "${a.label} · eşitleniyor…"
+                    status != null -> "${a.label} · eşitlenemedi: $status"
+                    last > 0 -> "${a.label} · son eşitleme ${android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date(last))}"
+                    else -> a.label
+                }
+                Text(line, fontSize = 13.sp, color = VynzColors.TextSecondary, modifier = Modifier.padding(top = 2.dp))
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (account == null) {
+                SmallPill(R.drawable.ic_cloud, "Google ile giriş", primary = true) { Cloud.login(context, "google") }
+                SmallPill(R.drawable.ic_cloud, "Discord ile giriş") { Cloud.login(context, "discord") }
+            } else {
+                SmallPill(R.drawable.ic_sync, if (busy) "Eşitleniyor" else "Şimdi eşitle", primary = true) { if (!busy) Cloud.sync() }
+                SmallPill(R.drawable.ic_close, "Çıkış yap") { Cloud.logout() }
+            }
+        }
+        if (account != null) {
+            Text(
+                "Hesabı sil",
+                fontSize = 12.sp,
+                color = VynzColors.TextMuted,
+                modifier = Modifier
+                    .padding(top = 8.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(role = Role.Button) { confirmDelete = true }
+                    .padding(vertical = 6.dp, horizontal = 2.dp),
+            )
+        }
+    }
+    if (confirmDelete) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("Vynz Hesap silinsin mi?") },
+            text = { Text("Buluttaki yedeğin ve hesabın kalıcı olarak silinir. Telefondaki ve bilgisayardaki veriler kalır.") },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    confirmDelete = false
+                    Cloud.deleteAccount { err ->
+                        android.widget.Toast.makeText(context, err?.let { "Silinemedi: $it" } ?: "Hesap silindi", android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                }) { Text("Sil") }
+            },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { confirmDelete = false }) { Text("Vazgeç") } },
+        )
+    }
+}
+
+@Composable
+private fun PlaylistRow(p: space.vynz.ffi.CloudPlaylist, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Cover(p.tracks.firstOrNull()?.thumb, 48.dp, shape = RoundedCornerShape(10.dp))
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(p.name, maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text("${p.tracks.size} şarkı", fontSize = 12.sp, color = VynzColors.TextSecondary)
+        }
+    }
+}
+
 @Composable
 private fun Hint(text: String) {
     Text(text, Modifier.padding(horizontal = 18.dp, vertical = 4.dp), style = MaterialTheme.typography.bodyMedium, color = VynzColors.TextMuted)
@@ -387,13 +490,23 @@ class PageCache(private val ytm: Ytm, private val scope: CoroutineScope) {
     private fun id(card: Card) = card.kind + ":" + card.key
 
     private fun fetch(card: Card): Page = when (card.kind) {
+        "saved" -> savedPage(card.key)
         "album" -> ytm.album(card.key)
         "artist" -> ytm.artist(card.key)
         else -> ytm.playlist(card.key)
     }
 
+    /** Vynz Hesap'tan gelen kayıtlı liste (ağ yok; buluttan son eşitlemedeki hâli). */
+    private fun savedPage(name: String): Page {
+        val p = Cloud.playlists.value.firstOrNull { it.name == name } ?: throw IllegalStateException("Liste bulunamadı")
+        val n = p.tracks.size
+        val extra = if (p.skipped > 0u) " · ${p.skipped} şarkı telefonda çalınamaz" else ""
+        return Page(p.name, "Vynz Hesap · $n şarkı$extra", p.tracks.firstOrNull()?.thumb.orEmpty(), p.tracks, emptyList())
+    }
+
     fun load(card: Card) {
         val id = id(card)
+        if (card.kind == "saved") pages.remove(id)
         if (id in pages || !loading.add(id)) return
         errors.remove(id)
         scope.launch {

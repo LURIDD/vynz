@@ -9,6 +9,7 @@ import android.content.res.Configuration
 import android.graphics.Color as AndroidColor
 import android.os.Build
 import android.os.Bundle
+import android.content.Intent
 import android.view.WindowManager
 import android.view.inputmethod.InputMethodManager
 import android.widget.Toast
@@ -92,12 +93,22 @@ class MainActivity : ComponentActivity() {
         }
         Library.init(this)
         UiPrefs.init(this)
+        Cloud.init(this)
+        Cloud.handle(intent?.data)
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
         }
         setContent { VynzTheme { App(controller) } }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (Cloud.handle(intent.data)) {
+            Toast.makeText(this, "Vynz Hesap bağlandı, eşitleniyor", Toast.LENGTH_SHORT).show()
+        }
     }
 
     override fun onStart() {
