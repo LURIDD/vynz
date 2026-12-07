@@ -320,6 +320,32 @@ pub struct Playlist {
     pub extra: serde_json::Map<String, serde_json::Value>,
 }
 
+/// Aynı adlı listelere " (2)", " (3)" ekler; değiştiyse true. Bulut senkronu listeleri adla
+/// eşleştirir: aynı adlı iki liste birbirinin üzerine yazılmasın. Masaüstündeki
+/// `library::unique_names` ile aynı kural: ilk geçen ad kalır, sonrakiler ilk boş " (n)"yi alır.
+pub fn unique_names(lists: &mut [Playlist]) -> bool {
+    let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
+    let mut changed = false;
+    for i in 0..lists.len() {
+        if seen.insert(lists[i].name.clone()) {
+            continue;
+        }
+        let base = lists[i].name.clone();
+        let mut n = 2;
+        let name = loop {
+            let cand = format!("{base} ({n})");
+            if !seen.contains(&cand) && !lists.iter().any(|p| p.name == cand) {
+                break cand;
+            }
+            n += 1;
+        };
+        seen.insert(name.clone());
+        lists[i].name = name;
+        changed = true;
+    }
+    changed
+}
+
 impl Playlist {
     pub fn keys(&self) -> Vec<String> {
         self.tracks.iter().map(TrackInfo::key).collect()
@@ -458,6 +484,20 @@ pub fn sync_device(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn named(n: &str) -> Playlist {
+        Playlist { name: n.into(), origin: String::new(), tracks: Vec::new(), image: String::new(), hidden: false, extra: Default::default() }
+    }
+
+    #[test]
+    fn unique_names_suffixes_later_duplicates() {
+        let mut l: Vec<Playlist> = ["A", "B", "A", "A (2)", "A", "b"].iter().map(|n| named(n)).collect();
+        assert!(unique_names(&mut l));
+        let names: Vec<&str> = l.iter().map(|p| p.name.as_str()).collect();
+        // İlk "A" kalır; üçüncü sıradaki "A" için "A (2)" listede var, "A (3)" alır; büyük/küçük harf ayrı.
+        assert_eq!(names, ["A", "B", "A (3)", "A (2)", "A (4)", "b"]);
+        assert!(!unique_names(&mut l));
+    }
     use crate::model::Source;
 
     fn t(id: &str) -> TrackInfo {

@@ -464,6 +464,10 @@ pub fn cloud_sync(
     } else {
         serde_json::from_str(&library).map_err(|e| fail(format!("yerel listeler okunamadı: {e}")))?
     };
+    // Aynı adlı listeler bulutta birbirinin üzerine yazılmasın (masaüstüyle aynı kural); sonuç
+    // listeleri telefondakilerin yerine yazıldığından yeni adlar telefona da geçer.
+    let mut local_lib = local_lib;
+    s::unique_names(&mut local_lib);
     let lib_base: s::LibraryBase = serde_json::from_str(&library_base).unwrap_or_default();
     let remote = s::download(&token).map_err(fail)?;
     let mut local: Vec<TrackInfo> = likes.into_iter().map(ytm_info).collect();
