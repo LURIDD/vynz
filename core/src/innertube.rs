@@ -13,6 +13,7 @@ use crate::model::{Card, Feed, Page, Section, Source, TrackInfo};
 use crate::source::{MusicSource, Result};
 
 const BASE: &str = "https://music.youtube.com/youtubei/v1/";
+const ORIGIN: &str = "https://music.youtube.com";
 const CLIENT_NAME: &str = "WEB_REMIX";
 /// Masaüstündeki ytweb.rs ile aynı sürüm; ikisi birlikte güncellenir.
 const CLIENT_VERSION: &str = "1.20261118.01.00";
@@ -35,6 +36,27 @@ pub struct Client {
     /// İlk yanıttaki visitorData. Devam belirteçleri ziyaretçiye bağlı: aynı kimlik
     /// gönderilmezse sunucu devam yerine ilk sayfayı yeniden verir.
     visitor: Mutex<Option<String>>,
+    /// Kullanıcının YouTube Music oturum çerezi (`Cookie` başlığı); yoksa istekler anonim.
+    cookie: Mutex<Option<String>>,
+}
+
+/// Çerezdeki `__Secure-3PAPISID` (yoksa `SAPISID`) değeri.
+fn sapisid(cookie: &str) -> Option<&str> {
+    let pairs = || cookie.split(';').filter_map(|p| p.trim().split_once('='));
+    pairs().find(|(k, _)| *k == "__Secure-3PAPISID").or_else(|| pairs().find(|(k, _)| *k == "SAPISID")).map(|(_, v)| v)
+}
+
+/// `Authorization: SAPISIDHASH <ts>_<sha1("<ts> <sapisid> <origin>")>` (ytmusicapi get_authorization).
+fn sapisid_hash(sapisid: &str, now: u64) -> String {
+    use sha1::{Digest, Sha1};
+    let mut h = Sha1::new();
+    h.update(format!("{now} {sapisid} {ORIGIN}"));
+    let hex: String = h.finalize().iter().map(|b| format!("{b:02x}")).collect();
+    format!("SAPISIDHASH {now}_{hex}")
+}
+
+fn unix_now() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
 }
 
 impl Client {
@@ -45,7 +67,91 @@ impl Client {
             .http_status_as_error(false)
             .build()
             .into();
-        Self { agent, hl: hl.to_string(), gl: gl.to_string(), visitor: Mutex::new(None) }
+        Self { agent, hl: hl.to_string(), gl: gl.to_string(), visitor: Mutex::new(None), cookie: Mutex::new(None) }
+    }
+
+    /// Oturum çerezini bağlar ya da (`None`) çıkarır. Ana sayfa ve öneriler hesaba göre gelir.
+    /// Çerezde `__Secure-3PAPISID`/`SAPISID` yoksa reddedilir.
+    pub fn set_cookie(&self, cookie: Option<String>) -> Result<()> {
+        let cookie = cookie.map(|c| c.trim().to_string()).filter(|c| !c.is_empty());
+        if let Some(c) = &cookie {
+            if sapisid(c).is_none() {
+                return Err("çerezde oturum yok (SAPISID bulunamadı)".into());
+            }
+        }
+        *self.cookie.lock().unwrap() = cookie;
+        // Ziyaretçi kimliği oturuma bağlı: değişince yenisi alınır.
+        *self.visitor.lock().unwrap() = None;
+        Ok(())
+    }
+
+    pub fn signed_in(&self) -> bool {
+        self.cookie.lock().unwrap().is_some()
+    }
+
+    fn with_auth<B>(&self, mut req: ureq::RequestBuilder<B>) -> ureq::RequestBuilder<B> {
+        if let Some(c) = self.cookie.lock().unwrap().as_deref() {
+            if let Some(sid) = sapisid(c) {
+                req = req
+                    .header("Cookie", c)
+                    .header("Authorization", &sapisid_hash(sid, unix_now()))
+                    .header("X-Goog-AuthUser", "0")
+                    .header("X-Origin", ORIGIN);
+            }
+        }
+        req
+    }
+
+    /// Oturumdaki hesabın adı (ytmusicapi get_account_info).
+    pub fn account_name(&self) -> Result<String> {
+        let v = self.post("account/account_menu", "", json!({}))?;
+        let h = &v["actions"][0]["openPopupAction"]["popup"]["multiPageMenuRenderer"]["header"]["activeAccountHeaderRenderer"];
+        h["accountName"]["runs"][0]["text"]
+            .as_str()
+            .or_else(|| h["channelHandle"]["runs"][0]["text"].as_str())
+            .map(str::to_string)
+            .ok_or_else(|| "oturum geçersiz: hesap bilgisi gelmedi".into())
+    }
+
+    /// Dinlemeyi hesabın YouTube Music geçmişine yazar (ytmusicapi get_song + add_history_item).
+    pub fn add_history(&self, video_id: &str) -> Result<()> {
+        if !self.signed_in() {
+            return Err("oturum yok".into());
+        }
+        let days = unix_now() / 86400;
+        let v = self.post(
+            "player",
+            "",
+            json!({
+                "playbackContext": { "contentPlaybackContext": { "signatureTimestamp": days - 1 } },
+                "video_id": video_id,
+            }),
+        )?;
+        let base = v["playbackTracking"]["videostatsPlaybackUrl"]["baseUrl"]
+            .as_str()
+            .ok_or("dinleme adresi gelmedi")?;
+        const CPNA: &[u8] = b"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_";
+        // Rastgele 16 karakterlik oynatma kimliği; zaman ve kimlikten türetilir.
+        let mut seed = unix_now() ^ (std::process::id() as u64) << 32 ^ video_id.bytes().fold(0u64, |a, b| a.rotate_left(5) ^ b as u64);
+        let cpn: String = (0..16)
+            .map(|_| {
+                seed ^= seed << 13;
+                seed ^= seed >> 7;
+                seed ^= seed << 17;
+                CPNA[(seed & 63) as usize] as char
+            })
+            .collect();
+        let url = format!("{base}&ver=2&c={CLIENT_NAME}&cpn={cpn}");
+        let req = self.agent.get(&url).header("User-Agent", UA).header("Origin", ORIGIN);
+        let resp = self.with_auth(req).call().map_err(|e| format!("ağ: {e}"))?;
+        let status = resp.status().as_u16();
+        if (200..300).contains(&status) { Ok(()) } else { Err(format!("HTTP {status}")) }
+    }
+
+    /// Hesapta şarkıyı beğenir ya da beğeniyi kaldırır.
+    pub fn rate(&self, video_id: &str, like: bool) -> Result<()> {
+        let ep = if like { "like/like" } else { "like/removelike" };
+        self.post(ep, "", json!({ "target": { "videoId": video_id } })).map(|_| ())
     }
 
     /// `query` adrese eklenir (ör. "&ctoken=..."), boş olabilir.
@@ -64,9 +170,10 @@ impl Client {
             .post(&url)
             .header("Content-Type", "application/json")
             .header("User-Agent", UA)
-            .header("Origin", "https://music.youtube.com")
+            .header("Origin", ORIGIN)
             .header("X-YouTube-Client-Name", "67")
             .header("X-YouTube-Client-Version", CLIENT_VERSION);
+        req = self.with_auth(req);
         let visitor = self.visitor.lock().unwrap().clone();
         if let Some(v) = &visitor {
             req = req.header("X-Goog-Visitor-Id", v);
@@ -594,5 +701,23 @@ mod tests {
     fn thumb_resize() {
         let v = json!([{ "url": "https://yt3.googleusercontent.com/abc=w120-h120-l90-rj" }]);
         assert_eq!(best_thumb(&v), "https://yt3.googleusercontent.com/abc=w544-h544-l90-rj");
+    }
+}
+
+#[cfg(test)]
+mod auth_tests {
+    use super::*;
+
+    #[test]
+    fn sapisid_prefers_secure_3p() {
+        assert_eq!(sapisid("a=1; SAPISID=x; __Secure-3PAPISID=y"), Some("y"));
+        assert_eq!(sapisid("SAPISID=x; b=2"), Some("x"));
+        assert_eq!(sapisid("b=2"), None);
+    }
+
+    #[test]
+    fn sapisid_hash_matches_ytmusicapi() {
+        // Python: "SAPISIDHASH 1700000000_" + sha1(b"1700000000 abc https://music.youtube.com").hexdigest()
+        assert_eq!(sapisid_hash("abc", 1_700_000_000), "SAPISIDHASH 1700000000_2f3ec011e870f3fbd0238c090c2062c208cead32");
     }
 }

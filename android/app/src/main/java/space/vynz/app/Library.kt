@@ -45,8 +45,10 @@ object Library {
 
     @Synchronized
     fun toggleLike(t: Track) {
-        _likes.value = if (isLiked(t.id)) _likes.value.filter { it.id != t.id } else listOf(t) + _likes.value
+        val liked = !isLiked(t.id)
+        _likes.value = if (!liked) _likes.value.filter { it.id != t.id } else listOf(t) + _likes.value
         save()
+        YtmAccount.rate(t.id, liked)
     }
 
     /** Bulut eşitlemesinin birleştirdiği beğenilerle değiştirir. */

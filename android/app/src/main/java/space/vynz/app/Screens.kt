@@ -107,6 +107,15 @@ class HomeModel(private val ytm: Ytm, private val scope: CoroutineScope) {
 
     val canLoadMore get() = cont != null && !loading && error == null
 
+    /** Oturum değişince ana sayfayı baştan yükler. */
+    fun reload() {
+        shelves.clear()
+        cont = null
+        error = null
+        loading = false
+        load()
+    }
+
     fun load() {
         if (loading) return
         val token = cont
@@ -313,13 +322,14 @@ private fun SearchBox(model: SearchModel, hideKeyboard: () -> Unit) {
 // ---------------------------------------------------------------- kitaplık
 
 @Composable
-fun LibraryScreen(list: LazyListState, actions: Actions, pad: PaddingValues) {
+fun LibraryScreen(list: LazyListState, actions: Actions, pad: PaddingValues, onYtmLogin: () -> Unit) {
     val likes by Library.likes.collectAsState()
     val recents by Library.recents.collectAsState()
     val playlists by Cloud.playlists.collectAsState()
     LazyColumn(state = list, contentPadding = pad, modifier = Modifier.fillMaxSize()) {
         item { ScreenTitle("Kitaplık") }
         item { AccountCard() }
+        item { YtmCard(actions, onYtmLogin) }
         if (playlists.isNotEmpty()) {
             item { SectionTitle("Listeler") }
             itemsIndexed(playlists, key = { _, p -> "p" + p.name }) { _, p ->
@@ -456,6 +466,64 @@ private fun AccountCard() {
             },
             dismissButton = { androidx.compose.material3.TextButton(onClick = { confirmDelete = false }) { Text("Vazgeç") } },
         )
+    }
+}
+
+/** YouTube Music bağlantısı: kişisel ana sayfa, geçmiş ve beğeniler hesaba. */
+@Composable
+private fun YtmCard(actions: Actions, onLogin: () -> Unit) {
+    val context = LocalContext.current
+    val name by YtmAccount.name.collectAsState()
+    val syncBack by YtmAccount.syncBack.collectAsState()
+    val shape = RoundedCornerShape(18.dp)
+    Column(
+        Modifier
+            .padding(horizontal = 16.dp, vertical = 6.dp)
+            .fillMaxWidth()
+            .clip(shape)
+            .background(Color(0x0DFFFFFF))
+            .border(1.dp, VynzColors.Border, shape)
+            .padding(16.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(painterResource(R.drawable.ic_radio), contentDescription = null, tint = LocalAccent.current.color, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text("YouTube Music", fontFamily = VynzFonts.Display, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    name?.let { n -> if (n.isEmpty()) "Bağlı" else "$n olarak bağlı" }
+                        ?: "Bağlanırsan ana sayfa sana göre gelir; dinlediklerin ve beğenilerin hesabına yazılır.",
+                    fontSize = 13.sp,
+                    color = VynzColors.TextSecondary,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
+        }
+        if (name != null) {
+            Row(
+                Modifier
+                    .padding(top = 8.dp)
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable(role = Role.Switch) { YtmAccount.setSyncBack(!syncBack) }
+                    .padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("Dinlemeleri ve beğenileri hesaba yaz", fontSize = 13.sp, modifier = Modifier.weight(1f))
+                androidx.compose.material3.Switch(checked = syncBack, onCheckedChange = { YtmAccount.setSyncBack(it) })
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (name == null) {
+                SmallPill(R.drawable.ic_radio, "YouTube Music'e bağlan", primary = true, onClick = onLogin)
+            } else {
+                SmallPill(R.drawable.ic_heart, "YTM beğenileri", primary = true) {
+                    actions.open(Card("playlist", "LM", "Beğenilen müzikler", "YouTube Music", ""))
+                }
+                SmallPill(R.drawable.ic_close, "Bağlantıyı kes") { YtmAccount.disconnect(context) }
+            }
+        }
     }
 }
 

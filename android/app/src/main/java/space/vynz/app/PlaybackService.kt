@@ -52,6 +52,9 @@ class PlaybackService : MediaSessionService() {
     /** Radyosu sıraya yeni bir şey katmamış parçalar; bunlar için yeniden istenmez. */
     private val radioDry = HashSet<String>()
     private var saveJob: Job? = null
+    private var listenJob: Job? = null
+    private var listenId: String? = null
+    private var listened = 0
     private val sessionFile by lazy { File(filesDir, "session.json") }
     private val writer = Executors.newSingleThreadExecutor()
 
@@ -59,6 +62,7 @@ class PlaybackService : MediaSessionService() {
         super.onCreate()
         val ytm = Core.ytm(this)
         Library.init(this)
+        YtmAccount.init(this)
 
         val http = DefaultHttpDataSource.Factory()
             .setUserAgent(USER_AGENT)
@@ -136,6 +140,21 @@ class PlaybackService : MediaSessionService() {
             override fun onRepeatModeChanged(repeatMode: Int) = saveSession(player)
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
+                listenJob?.cancel()
+                // YouTube Music geçmişi: parça en az 30 sn dinlenince bir kez yazılır.
+                if (isPlaying) {
+                    listenJob = scope.launch {
+                        while (true) {
+                            delay(1_000)
+                            val id = player.currentMediaItem?.mediaId ?: continue
+                            if (id != listenId) {
+                                listenId = id
+                                listened = 0
+                            }
+                            if (++listened == SCROBBLE_AFTER_S) YtmAccount.scrobble(this@PlaybackService, id)
+                        }
+                    }
+                }
                 saveJob?.cancel()
                 saveSession(player)
                 // Çalarken konum ara ara kaydedilir; hizmet öldürülse de kaldığı yere yakın döner.
@@ -297,6 +316,7 @@ class PlaybackService : MediaSessionService() {
         const val USER_AGENT = "Vynz/0.2 (Android) ExoPlayerLib"
         /** Çalarken oturumun kaydedilme aralığı. */
         const val SAVE_EVERY_MS = 15_000L
+        const val SCROBBLE_AFTER_S = 30
 
         fun uriOf(videoId: String): Uri = Uri.parse("$SCHEME:$videoId")
     }

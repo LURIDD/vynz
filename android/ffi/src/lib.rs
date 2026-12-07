@@ -200,6 +200,25 @@ impl Ytm {
     }
 
     /// Parçadan başlayan radyo sırası (parçanın kendisi hariç).
+    /// YouTube Music oturum çerezini bağlar (`None`: çıkış). Ana sayfa hesaba göre gelir.
+    pub fn set_cookie(&self, cookie: Option<String>) -> Result<(), VynzError> {
+        self.inner.set_cookie(cookie).map_err(fail)
+    }
+
+    pub fn account_name(&self) -> Result<String, VynzError> {
+        self.inner.account_name().map_err(fail)
+    }
+
+    /// Dinlemeyi hesabın YouTube Music geçmişine yazar.
+    pub fn add_history(&self, video_id: String) -> Result<(), VynzError> {
+        self.inner.add_history(&video_id).map_err(fail)
+    }
+
+    /// Hesapta beğen ya da beğeniyi kaldır.
+    pub fn rate(&self, video_id: String, like: bool) -> Result<(), VynzError> {
+        self.inner.rate(&video_id, like).map_err(fail)
+    }
+
     pub fn radio(&self, video_id: String) -> Result<Vec<Track>, VynzError> {
         self.inner.radio(&video_id).map(|v| v.into_iter().map(Track::from).collect()).map_err(fail)
     }

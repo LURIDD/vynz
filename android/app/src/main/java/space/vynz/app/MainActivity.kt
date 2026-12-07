@@ -44,6 +44,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -94,6 +96,7 @@ class MainActivity : ComponentActivity() {
         Library.init(this)
         UiPrefs.init(this)
         Cloud.init(this)
+        YtmAccount.init(this)
         Cloud.handle(intent?.data)
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
@@ -168,6 +171,9 @@ fun App(controller: MediaController?) {
     var playerOpen by remember { mutableStateOf(false) }
     var lyricsOpen by remember { mutableStateOf(false) }
     var queueOpen by remember { mutableStateOf(false) }
+    var ytmLogin by remember { mutableStateOf(false) }
+    val ytmGeneration by YtmAccount.generation.collectAsState()
+    LaunchedEffect(ytmGeneration) { if (ytmGeneration > 0) home.reload() }
     var forced by remember { mutableStateOf<Int?>(null) }
     var dockHeight by remember { mutableIntStateOf(0) }
     val holder = rememberSaveableStateHolder()
@@ -253,7 +259,7 @@ fun App(controller: MediaController?) {
                         when (tab) {
                             Tab.Home -> HomeScreen(home, roots.getValue(Tab.Home), actions, pad)
                             Tab.Search -> SearchScreen(search, roots.getValue(Tab.Search), actions, pad, ::hideKeyboard)
-                            Tab.Library -> LibraryScreen(roots.getValue(Tab.Library), actions, pad)
+                            Tab.Library -> LibraryScreen(roots.getValue(Tab.Library), actions, pad) { hideKeyboard(); ytmLogin = true }
                         }
                     }
                 }
@@ -317,6 +323,14 @@ fun App(controller: MediaController?) {
                         },
                         onQueue = { queueOpen = true },
                     ) { closeLyrics() }
+                }
+            }
+            if (ytmLogin) {
+                YtmLoginScreen { name ->
+                    ytmLogin = false
+                    if (name != null) {
+                        android.widget.Toast.makeText(context, "YouTube Music bağlandı: $name", android.widget.Toast.LENGTH_SHORT).show()
+                    }
                 }
             }
             if (queueOpen && player != null) {
