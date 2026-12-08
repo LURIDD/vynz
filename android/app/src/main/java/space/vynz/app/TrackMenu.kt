@@ -20,6 +20,8 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -30,12 +32,24 @@ import androidx.media3.session.MediaController
 import space.vynz.ffi.Track
 
 /** Menü açılan şarkı; `queueIndex` yalnız sıra listesinden açıldıysa dolu. */
-data class MenuTarget(val track: Track, val queueIndex: Int?, val playlist: String? = null)
+data class MenuTarget(
+    val track: Track,
+    val queueIndex: Int?,
+    val playlist: String? = null,
+    val fromNowPlaying: Boolean = false,
+)
 
 /** Masaüstündeki şarkı menüsünün karşılığı (src/main.rs menu_action). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TrackMenu(target: MenuTarget, c: MediaController?, onSearchArtist: (String) -> Unit, onAddToList: (Track) -> Unit, onDismiss: () -> Unit) {
+fun TrackMenu(
+    target: MenuTarget,
+    c: MediaController?,
+    onSearchArtist: (String) -> Unit,
+    onAddToList: (Track) -> Unit,
+    onSleepTimer: (() -> Unit)? = null,
+    onDismiss: () -> Unit,
+) {
     val context = LocalContext.current
     val t = target.track
     fun done(msg: String? = null) {
@@ -85,6 +99,14 @@ fun TrackMenu(target: MenuTarget, c: MediaController?, onSearchArtist: (String) 
                 }
             }
             Item(R.drawable.ic_share, "Paylaş") { context.shareText(ShareLinks.track(t.id)); done() }
+            if (target.fromNowPlaying && onSleepTimer != null) {
+                val sleep by SleepTimer.state.collectAsState()
+                val label = if (sleep.active) "Uyku zamanlayıcısı · ${formatSleepShort(sleep)}" else "Uyku zamanlayıcısı"
+                Item(R.drawable.ic_sleep, label) {
+                    onDismiss()
+                    onSleepTimer()
+                }
+            }
             val qi = target.queueIndex
             if (c != null && qi != null && qi != c.currentMediaItemIndex) {
                 Item(R.drawable.ic_close, "Sıradan çıkar") { c.removeMediaItem(qi); done() }

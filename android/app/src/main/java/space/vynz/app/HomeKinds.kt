@@ -190,6 +190,112 @@ fun featuredOf(shelves: List<Shelf>): Pair<Int, Card>? {
     return i to shelves[i].cards.first()
 }
 
+/**
+ * Kişisel öneri vitrin kartları: "Senin için karışım" / "Bugün için karışım" ve "Yeni keşifler"
+ * (masaüstündeki 2'li büyük vitrin kartlarının Atmosfer karşılığı). Dokununca çalar; uzun
+ * basınca ya da liste simgesine dokununca şarkı listesi açılır.
+ */
+@Composable
+fun PersonalMixCards(mixes: List<Shelf>, actions: Actions) {
+    if (mixes.isEmpty()) return
+    SectionTitle("Sana özel")
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        mixes.take(2).forEachIndexed { idx, shelf ->
+            PersonalMixCard(shelf, isDiscover = idx > 0 || shelf.title == "Yeni keşifler", actions, Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+private fun PersonalMixCard(shelf: Shelf, isDiscover: Boolean, actions: Actions, modifier: Modifier) {
+    val accent = LocalAccent.current.color
+    val tint = if (isDiscover) Color(0xFF4ECDC4) else accent
+    val shape = RoundedCornerShape(20.dp)
+    val thumb = shelf.tracks.firstOrNull()?.thumb.orEmpty()
+    val artists = shelf.tracks
+        .mapNotNull { it.artist.split(',').firstOrNull()?.trim()?.takeIf(String::isNotEmpty) }
+        .distinct()
+        .take(3)
+        .joinToString(", ")
+    val openList = {
+        val key = ShelfStore.put(shelf)
+        actions.open(Card("shelf", key, shelf.title, "", ""))
+    }
+    Column(
+        modifier
+            .clip(shape)
+            .background(Brush.linearGradient(listOf(tint.copy(alpha = 0.20f), Color(0x14FFFFFF))))
+            .border(1.dp, tint.copy(alpha = 0.28f), shape)
+            .combinedClickable(
+                onClickLabel = "Çal: ${shelf.title}",
+                onLongClickLabel = "Listeyi aç",
+                onLongClick = openList,
+                onClick = { actions.play(shelf.tracks, 0, false) },
+            )
+            .padding(12.dp),
+    ) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
+            Cover(thumb, 68.dp, shape = RoundedCornerShape(14.dp))
+            Box(
+                Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(VynzColors.Text)
+                    .clickable(role = Role.Button, onClickLabel = "Çal: ${shelf.title}") { actions.play(shelf.tracks, 0, false) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(painterResource(R.drawable.ic_play), contentDescription = null, tint = VynzColors.OnPrimary, modifier = Modifier.size(14.dp))
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Text(
+            shelf.title,
+            fontFamily = VynzFonts.Display,
+            fontSize = 15.5.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = (-0.02).em,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (artists.isNotEmpty()) {
+            Text(
+                artists,
+                fontSize = 12.sp,
+                color = VynzColors.TextSecondary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                lineHeight = 16.sp,
+                modifier = Modifier.padding(top = 3.dp),
+            )
+        }
+        Row(
+            Modifier.fillMaxWidth().padding(top = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                "${shelf.tracks.size} şarkı",
+                fontFamily = VynzFonts.Mono,
+                fontSize = 11.sp,
+                color = VynzColors.TextMuted,
+            )
+            Text(
+                "Liste",
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = tint,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(role = Role.Button, onClickLabel = "Şarkıları gör", onClick = openList)
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
+            )
+        }
+    }
+}
+
 /** Ana sayfa yüklenirken raf iskeletleri: başlık çizgisi ve kart yer tutucuları, hafif parıltıyla. */
 @Composable
 fun SkeletonShelves() {

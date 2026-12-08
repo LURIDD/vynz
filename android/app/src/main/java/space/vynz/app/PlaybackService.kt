@@ -67,6 +67,7 @@ class PlaybackService : MediaSessionService() {
         Library.init(this)
         Dislikes.init(this)
         Playlists.init(this)
+        LyricOffsets.init(this)
         History.init(this)
         AppPrefs.init(this)
         YtmAccount.init(this)
@@ -114,6 +115,7 @@ class PlaybackService : MediaSessionService() {
             .build()
         player.setShuffleOrder(QueueShuffle.shuffled(0, C.INDEX_UNSET))
         restoreSession(player)
+        SleepTimer.attach(player, scope)
 
         player.addListener(object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
@@ -131,10 +133,19 @@ class PlaybackService : MediaSessionService() {
 
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 retried = null
+                if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
+                    SleepTimer.onTrackEnded()
+                }
                 // Oturum geri yüklemesi dinleyici eklenmeden yapılır, son dinlenenlere girmez.
                 mediaItem?.let { Library.addRecent(it.toTrack()) }
                 extendWithRadio(player)
                 saveSession(player)
+            }
+
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == Player.STATE_ENDED) {
+                    SleepTimer.onTrackEnded()
+                }
             }
 
             override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
@@ -337,6 +348,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        SleepTimer.detach()
         session?.player?.let(::saveSession)
         History.flush()
         scope.cancel()

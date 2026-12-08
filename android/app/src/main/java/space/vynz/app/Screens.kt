@@ -111,6 +111,7 @@ class Actions(
  */
 class HomeModel(private val ytm: Ytm, private val scope: CoroutineScope, dir: java.io.File) {
     val shelves = mutableStateListOf<Shelf>()
+    val personalMixes = mutableStateListOf<Shelf>()
     var cont: String? = null
         private set
     var loading by mutableStateOf(false)
@@ -123,14 +124,19 @@ class HomeModel(private val ytm: Ytm, private val scope: CoroutineScope, dir: ja
 
     private val homeCache = java.io.File(dir, "home.json").path
     private val chartsCache = java.io.File(dir, "charts.json").path
+    private val personalCache = java.io.File(dir, "personal.json").path
     private var cacheTried = false
+    private var personalJob: kotlinx.coroutines.Job? = null
 
     val canLoadMore get() = cont != null && !loading && error == null && !stale
 
     /** Oturum değişince ana sayfayı baştan yükler; eski hesabın önbelleği silinir. */
     fun reload() {
         java.io.File(homeCache).delete()
+        java.io.File(personalCache).delete()
+        personalJob?.cancel()
         shelves.clear()
+        personalMixes.clear()
         cont = null
         error = null
         loading = false
@@ -147,9 +153,14 @@ class HomeModel(private val ytm: Ytm, private val scope: CoroutineScope, dir: ja
         scope.launch {
             if (token == null && !cacheTried) {
                 cacheTried = true
-                val cached = withContext(Dispatchers.IO) {
+                val (cached, cachedPersonal) = withContext(Dispatchers.IO) {
                     val h = cachedShelves(homeCache)
-                    if (h.isEmpty()) h else insertCharts(h, cachedShelves(chartsCache))
+                    val full = if (h.isEmpty()) h else insertCharts(h, cachedShelves(chartsCache))
+                    val p = cachedShelves(personalCache)
+                    full to p
+                }
+                if (cachedPersonal.isNotEmpty() && personalMixes.isEmpty()) {
+                    personalMixes.addAll(cachedPersonal)
                 }
                 if (cached.isNotEmpty() && shelves.isEmpty()) {
                     shelves.addAll(cached)
@@ -167,6 +178,9 @@ class HomeModel(private val ytm: Ytm, private val scope: CoroutineScope, dir: ja
                     shelves.addAll(insertCharts(f.shelves, charts))
                     cont = f.cont
                     stale = false
+                    // Kişisel öneriler arka planda ayrı iş olarak üretilir; ana sayfa çizimini bekletmez.
+                    val fallback = f.shelves.firstOrNull { it.tracks.isNotEmpty() }?.tracks.orEmpty()
+                    refreshPersonal(fallback)
                 } else {
                     val f = withContext(Dispatchers.IO) { ytm.homeMore(token) }
                     shelves.addAll(f.shelves)
@@ -178,6 +192,30 @@ class HomeModel(private val ytm: Ytm, private val scope: CoroutineScope, dir: ja
                 if (!stale) error = e.message ?: e.toString()
             } finally {
                 loading = false
+            }
+        }
+    }
+
+    private fun refreshPersonal(fallback: List<Track>) {
+        personalJob?.cancel()
+        personalJob = scope.launch {
+            try {
+                val mixes = withContext(Dispatchers.IO) {
+                    ytm.personalMixes(
+                        History.lines(),
+                        Library.likes.value,
+                        Dislikes.tracks.value,
+                        Dislikes.artists.value,
+                        fallback,
+                        personalCache,
+                    )
+                }
+                if (mixes.isNotEmpty()) {
+                    personalMixes.clear()
+                    personalMixes.addAll(mixes)
+                }
+            } catch (e: Exception) {
+                android.util.Log.w("VynzHome", "kişisel öneriler üretilemedi", e)
             }
         }
     }
@@ -209,6 +247,11 @@ fun HomeScreen(model: HomeModel, list: LazyListState, actions: Actions, pad: Pad
     val visibleRecents = remember(recents, disTracks, disArtists) {
         recents.filterNot { Dislikes.isDisliked(it, disTracks, disArtists) }
     }
+    val visiblePersonal = remember(model.personalMixes.toList(), disTracks, disArtists) {
+        model.personalMixes
+            .map { Dislikes.filterShelf(it, disTracks, disArtists) }
+            .filter { it.tracks.isNotEmpty() }
+    }
     val visibleShelves = remember(model.shelves.toList(), disTracks, disArtists) {
         model.shelves
             .map { Dislikes.filterShelf(it, disTracks, disArtists) }
@@ -217,6 +260,7 @@ fun HomeScreen(model: HomeModel, list: LazyListState, actions: Actions, pad: Pad
     LazyColumn(state = list, contentPadding = pad, modifier = Modifier.fillMaxSize()) {
         item { HomeTopBar(actions) }
         if (visibleRecents.isNotEmpty() || likes.isNotEmpty()) item { QuickPicks(visibleRecents, likes, actions) }
+        if (visiblePersonal.isNotEmpty()) item(key = "personal") { PersonalMixCards(visiblePersonal, actions) }
         // Öne çıkan kart: ilk kart rafının ilk öğesi büyük gösterilir, rafta yinelenmez.
         val featured = featuredOf(visibleShelves)
         featured?.let { (i, c) -> item(key = "featured") { FeaturedCard(c, visibleShelves[i].title, actions) } }

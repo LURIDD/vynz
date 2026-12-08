@@ -111,6 +111,8 @@ object Cloud {
     private var dislikesBaseArtists: List<String> = emptyList()
     /** Listelerin ortak tabanı (JSON nesne: ad → şarkı anahtarları). */
     private var libBase: String = "{}"
+    /** Söz kaymalarının ortak tabanı (`TrackInfo::key` → saniye). */
+    private var lyricOffsetsBase: Map<String, Float> = emptyMap()
     private var retryJob: Job? = null
     /** Eşitlemenin kendi yazdığı beğeni listesi: bunu değişiklik sayıp yeniden eşitleme. */
     @Volatile private var applied: List<space.vynz.ffi.Track>? = null
@@ -150,6 +152,7 @@ object Cloud {
                 dislikesBaseArtists = o.optJSONArray("dislikes_base_artists").strings()
                 _lastSync.value = o.optLong("last_sync")
                 libBase = o.optString("library_base", "{}")
+                lyricOffsetsBase = o.optJSONObject("lyric_offsets_base").floatMap()
             } catch (e: Exception) {
                 Log.w("VynzCloud", "bulut kaydı okunamadı", e)
             }
@@ -166,6 +169,9 @@ object Cloud {
         }
         scope.launch {
             Playlists.edits.drop(1).collect { if (_account.value != null) schedule(8_000) }
+        }
+        scope.launch {
+            LyricOffsets.edits.drop(1).collect { if (_account.value != null) schedule(8_000) }
         }
         // Yeni dinleme: geçmiş ve aylık özet bir dakika içinde buluta gider (art arda dinlemeler
         // tek yükleme olur; sunucunun yükleme sınırı da gözetilir).
@@ -191,6 +197,7 @@ object Cloud {
         dislikesBaseTracks = emptyList()
         dislikesBaseArtists = emptyList()
         libBase = "{}"
+        lyricOffsetsBase = emptyMap()
         save()
         sync()
         return true
@@ -225,6 +232,8 @@ object Cloud {
                 Dislikes.artists.value,
                 Playlists.json(),
                 libBase,
+                lyricOffsetsBase,
+                LyricOffsets.offsets.value,
                 History.lines(),
                 History.deviceId,
                 History.utcOffset(),
@@ -235,10 +244,12 @@ object Cloud {
             Library.replaceLikes(r.likes)
             Dislikes.replaceFromCloud(r.dislikesTracks, r.dislikesArtists)
             Playlists.replaceFromCloud(r.library, r.covers)
+            LyricOffsets.replaceFromCloud(r.lyricOffsets)
             base = r.likesBase
             dislikesBaseTracks = r.dislikesBaseTracks
             dislikesBaseArtists = r.dislikesBaseArtists
             libBase = r.libraryBase
+            lyricOffsetsBase = r.lyricOffsetsBase
             _status.value = null
             val wait = r.retryAfter
             if (wait != null) {
@@ -288,12 +299,15 @@ object Cloud {
         dislikesBaseTracks = emptyList()
         dislikesBaseArtists = emptyList()
         libBase = "{}"
+        lyricOffsetsBase = emptyMap()
         save()
     }
 
     private fun save() {
         val f = file ?: return
         val a = _account.value
+        val offBaseObj = JSONObject()
+        lyricOffsetsBase.forEach { (k, v) -> offBaseObj.put(k, v.toDouble()) }
         val o = JSONObject()
             .put("account", a?.let { JSONObject().put("provider", it.provider).put("name", it.name) })
             .put("base", JSONArray(base))
@@ -301,9 +315,20 @@ object Cloud {
             .put("dislikes_base_artists", JSONArray(dislikesBaseArtists))
             .put("last_sync", _lastSync.value)
             .put("library_base", libBase)
+            .put("lyric_offsets_base", offBaseObj)
         writeAtomic(f, o.toString())
     }
 
     private fun JSONArray?.strings(): List<String> =
         if (this == null) emptyList() else (0 until length()).map { optString(it) }
+
+    private fun JSONObject?.floatMap(): Map<String, Float> {
+        if (this == null) return emptyMap()
+        val m = LinkedHashMap<String, Float>()
+        keys().forEach { k ->
+            val v = optDouble(k, Double.NaN).toFloat()
+            if (v.isFinite()) m[k] = v
+        }
+        return m
+    }
 }

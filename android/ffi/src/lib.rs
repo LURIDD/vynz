@@ -292,6 +292,78 @@ impl Ytm {
     pub fn radio(&self, video_id: String) -> Result<Vec<Track>, VynzError> {
         self.inner.radio(&video_id).map(|v| v.into_iter().map(Track::from).collect()).map_err(fail)
     }
+
+    /// Dinleme geçmişi ve beğenilerden kişisel ana sayfa karışımlarını üretir ("Senin için karışım"
+    /// / "Bugün için karışım" ve "Yeni keşifler"). Radyo istekleri paralel gider; sonuç `cache`
+    /// dosyasına da yazılır.
+    pub fn personal_mixes(
+        &self,
+        history_lines: Vec<String>,
+        likes: Vec<Track>,
+        dislikes_tracks: Vec<Track>,
+        dislikes_artists: Vec<String>,
+        fallback_tracks: Vec<Track>,
+        cache: String,
+    ) -> Result<Vec<Shelf>, VynzError> {
+        use std::collections::HashSet;
+        use vynz_core::recommend::{build_with_blocked, seeds_with_tastes, Profile};
+        use vynz_core::sync::Dislikes;
+
+        let profile = Profile::from_lines(
+            &history_lines,
+            likes.into_iter().map(ytm_info).collect(),
+            Dislikes {
+                tracks: dislikes_tracks.into_iter().map(ytm_info).collect(),
+                artists: dislikes_artists,
+            },
+            Vec::new(),
+        );
+        let mut seeds = seeds_with_tastes(&profile, &[]);
+        if seeds.is_empty() {
+            seeds = fallback_tracks
+                .into_iter()
+                .map(ytm_info)
+                .filter(|t| !profile.is_disliked(t))
+                .take(3)
+                .map(|t| (t, 0.6))
+                .collect();
+        }
+        // Mobilde ağ gecikmesini kısa tutmak için en fazla 6 tohum paralel istenir.
+        seeds.truncate(6);
+        if seeds.is_empty() {
+            return Ok(Vec::new());
+        }
+        let radios: HashMap<String, Vec<TrackInfo>> = std::thread::scope(|s| {
+            let handles: Vec<_> = seeds
+                .iter()
+                .map(|(seed, _)| {
+                    let key = seed.key();
+                    let id = seed.id.clone();
+                    let client = &self.inner;
+                    s.spawn(move || (key, client.radio(&id)))
+                })
+                .collect();
+            let mut map = HashMap::new();
+            for h in handles {
+                if let Ok((key, Ok(list))) = h.join() {
+                    map.insert(key, list);
+                }
+            }
+            map
+        });
+        let sections = build_with_blocked(&profile, &seeds, &radios, &HashSet::new());
+        let mut picked: Vec<Section> = Vec::new();
+        if let Some(m) = sections.iter().find(|s| s.title.ends_with("için karışım") && !s.items.is_empty()) {
+            picked.push(m.clone());
+        }
+        if let Some(d) = sections.iter().find(|s| s.title == "Yeni keşifler" && !s.items.is_empty()) {
+            picked.push(d.clone());
+        }
+        if !cache.is_empty() && !picked.is_empty() {
+            write_cache(&cache, &picked);
+        }
+        Ok(picked.into_iter().map(Shelf::from).collect())
+    }
 }
 
 /// Kelimenin söylendiği aralık (saniye).
@@ -416,6 +488,10 @@ pub struct CloudSync {
     pub library: String,
     /// Listelerin bir sonraki ortak tabanı (JSON nesne).
     pub library_base: String,
+    /// Birleşmiş söz zamanlama kaymaları (`TrackInfo::key` → saniye).
+    pub lyric_offsets: HashMap<String, f32>,
+    /// Söz kaymalarının bir sonraki ortak tabanı.
+    pub lyric_offsets_base: HashMap<String, f32>,
     /// Liste kapakları: dosya adı → base64 JPEG/PNG (masaüstü playlist-covers).
     pub covers: HashMap<String, String>,
     pub has_backup: bool,
@@ -472,6 +548,8 @@ pub fn cloud_sync(
     dislikes_artists: Vec<String>,
     library: String,
     library_base: String,
+    lyric_offsets_base: HashMap<String, f32>,
+    lyric_offsets: HashMap<String, f32>,
     history: Vec<String>,
     device: String,
     utc_offset: i64,
@@ -512,6 +590,8 @@ pub fn cloud_sync(
         &local_dislikes,
         &lib_base,
         &local_lib,
+        &lyric_offsets_base,
+        &lyric_offsets,
         &history,
         &own,
         history_max as usize,
@@ -535,6 +615,8 @@ pub fn cloud_sync(
         dislikes_base_artists: r.dislikes_base.artists,
         library: serde_json::to_string(&r.library).map_err(|e| fail(e.to_string()))?,
         library_base: serde_json::to_string(&r.library_base).map_err(|e| fail(e.to_string()))?,
+        lyric_offsets: r.lyric_offsets,
+        lyric_offsets_base: r.lyric_offsets_base,
         covers,
         has_backup: r.bundle.is_some(),
         retry_after: r.retry_after,

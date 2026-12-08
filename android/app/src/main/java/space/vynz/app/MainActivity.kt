@@ -105,6 +105,7 @@ class MainActivity : ComponentActivity() {
         Library.init(this); t("library")
         Dislikes.init(this); t("dislikes")
         Playlists.init(this); t("playlists")
+        LyricOffsets.init(this); t("offsets")
         History.init(this); t("history")
         UiPrefs.init(this); t("uiprefs")
         AppPrefs.init(this); t("appprefs")
@@ -196,6 +197,7 @@ fun App(controller: MediaController?) {
     var queueOpen by remember { mutableStateOf(false) }
     var ytmLogin by remember { mutableStateOf(false) }
     var addToList by remember { mutableStateOf<Track?>(null) }
+    var sleepTimerOpen by remember { mutableStateOf(false) }
     val ytmGeneration by YtmAccount.generation.collectAsState()
     LaunchedEffect(ytmGeneration) { if (ytmGeneration > 0) home.reload() }
     var forced by remember { mutableStateOf<Int?>(null) }
@@ -347,6 +349,7 @@ fun App(controller: MediaController?) {
                         sheet,
                         onMenu = { m -> menu = m },
                         onLyrics = { lyricsOpen = true },
+                        onSleepTimer = { sleepTimerOpen = true },
                     ) { sheet.close() }
                 }
                 FlyingCover(sheet, player.meta.artworkUri)
@@ -398,9 +401,11 @@ fun App(controller: MediaController?) {
                         search.search()
                     },
                     onAddToList = { t -> addToList = t },
+                    onSleepTimer = { sleepTimerOpen = true },
                 ) { menu = null }
             }
             addToList?.let { t -> AddToListSheet(t) { addToList = null } }
+            if (sleepTimerOpen) SleepTimerSheet { sleepTimerOpen = false }
         }
     }
 }

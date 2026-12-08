@@ -398,6 +398,77 @@ pub fn merge_dislikes(base: &DislikesBase, local: &Dislikes, remote: &Dislikes) 
     Dislikes { tracks, artists: fresh.into_iter().chain(kept).collect() }
 }
 
+/// Şarkı başına söz zamanlama kayması (`TrackInfo::key` → saniye).
+pub type LyricOffsets = HashMap<String, f32>;
+
+/// Kaymayı 0,1 sn hassasiyetine yuvarlar; sıfıra çok yakınsa (≤ 0,01) veya geçersizse `None`.
+pub fn norm_lyric_offset(v: f32) -> Option<f32> {
+    if !v.is_finite() {
+        return None;
+    }
+    let r = (v * 10.0).round() / 10.0;
+    (r.abs() > 0.01).then_some(r)
+}
+
+fn opt_offset_eq(a: Option<f32>, b: Option<f32>) -> bool {
+    match (a, b) {
+        (None, None) => true,
+        (Some(x), Some(y)) => (x - y).abs() < 0.005,
+        _ => false,
+    }
+}
+
+pub fn lyric_offsets_eq(a: &LyricOffsets, b: &LyricOffsets) -> bool {
+    let mut keys: HashSet<&str> = HashSet::new();
+    keys.extend(a.keys().map(String::as_str));
+    keys.extend(b.keys().map(String::as_str));
+    keys.into_iter().all(|k| {
+        let av = a.get(k).copied().and_then(norm_lyric_offset);
+        let bv = b.get(k).copied().and_then(norm_lyric_offset);
+        opt_offset_eq(av, bv)
+    })
+}
+
+/// Paketteki söz kaymaları (masaüstü lyric-offsets.json). Okunamayan ya da sıfır öğeler atlanır.
+pub fn bundle_lyric_offsets(b: &BackupBundle) -> LyricOffsets {
+    let Some(obj) = b.lyric_offsets.as_ref().and_then(serde_json::Value::as_object) else {
+        return LyricOffsets::new();
+    };
+    obj.iter()
+        .filter_map(|(k, v)| v.as_f64().and_then(|x| norm_lyric_offset(x as f32)).map(|x| (k.clone(), x)))
+        .collect()
+}
+
+/// Üç yönlü söz kayması birleştirmesi (anahtar bazında):
+/// - Yalnız bir tarafta değişen (eklenen, güncellenen ya da silinen) o tarafın hâli alınır.
+/// - İki tarafta da değiştiyse yerel kazanır.
+/// - Tabanda olup bir tarafta silinen (veya 0'a sıfırlanan) iki taraftan da silinir.
+pub fn merge_lyric_offsets(base: &LyricOffsets, local: &LyricOffsets, remote: &LyricOffsets) -> LyricOffsets {
+    let mut keys: HashSet<&str> = HashSet::new();
+    keys.extend(base.keys().map(String::as_str));
+    keys.extend(local.keys().map(String::as_str));
+    keys.extend(remote.keys().map(String::as_str));
+    let mut out = LyricOffsets::new();
+    for k in keys {
+        let b = base.get(k).copied().and_then(norm_lyric_offset);
+        let l = local.get(k).copied().and_then(norm_lyric_offset);
+        let r = remote.get(k).copied().and_then(norm_lyric_offset);
+        let picked = if opt_offset_eq(l, r) {
+            l
+        } else if opt_offset_eq(l, b) {
+            r
+        } else if opt_offset_eq(r, b) {
+            l
+        } else {
+            l
+        };
+        if let Some(v) = picked {
+            out.insert(k.to_string(), v);
+        }
+    }
+    out
+}
+
 /// Kayıtlı liste (masaüstü library.json öğesi). Bilinmeyen alanlar korunur.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Playlist {
@@ -524,6 +595,10 @@ pub struct DeviceSync {
     /// Birleşmiş listeler.
     pub library: Vec<Playlist>,
     pub library_base: LibraryBase,
+    /// Birleşmiş söz kaymaları.
+    pub lyric_offsets: LyricOffsets,
+    /// Söz kaymalarının bir sonraki ortak tabanı.
+    pub lyric_offsets_base: LyricOffsets,
     /// Birleşmiş dinleme geçmişi (eskiden yeniye, en çok `history_max` satır).
     pub history: Vec<String>,
     /// Birleşmiş aylık özetler (bütün cihazlar).
@@ -534,7 +609,7 @@ pub struct DeviceSync {
     pub retry_after: Option<u64>,
 }
 
-/// Beğenileri, beğenmemeleri, listeleri, dinleme geçmişini ve aylık özetleri bulutla iki yönlü eşitler.
+/// Beğenileri, beğenmemeleri, listeleri, söz kaymalarını, dinleme geçmişini ve aylık özetleri bulutla iki yönlü eşitler.
 /// Değişen varsa yalnız bu alanlar güncellenip yüklenir; ayarlar ve kapaklar olduğu gibi kalır.
 /// `remote_bundle`: önceden indirilmiş bulut yedeği. `history_max`: yerelde tutulacak satır.
 #[allow(clippy::too_many_arguments)]
@@ -546,6 +621,8 @@ pub fn sync_device(
     local_dislikes: &Dislikes,
     lib_base: &LibraryBase,
     local_lib: &[Playlist],
+    lyric_offsets_base: &LyricOffsets,
+    local_lyric_offsets: &LyricOffsets,
     local_history: &[String],
     local_stats: &StatsMonthly,
     history_max: usize,
@@ -558,6 +635,8 @@ pub fn sync_device(
         local_dislikes,
         lib_base,
         local_lib,
+        lyric_offsets_base,
+        local_lyric_offsets,
         local_history,
         local_stats,
         history_max,
@@ -574,6 +653,8 @@ fn sync_device_with<F>(
     local_dislikes: &Dislikes,
     lib_base: &LibraryBase,
     local_lib: &[Playlist],
+    lyric_offsets_base: &LyricOffsets,
+    local_lyric_offsets: &LyricOffsets,
     local_history: &[String],
     local_stats: &StatsMonthly,
     history_max: usize,
@@ -586,15 +667,18 @@ where
     let remote_likes = remote_bundle.as_ref().map(bundle_likes).unwrap_or_default();
     let remote_dislikes = remote_bundle.as_ref().map(bundle_dislikes).unwrap_or_default();
     let remote_lib = remote_bundle.as_ref().map(bundle_library).unwrap_or_default();
+    let remote_offsets = remote_bundle.as_ref().map(bundle_lyric_offsets).unwrap_or_default();
     let likes = merge_likes(likes_base, local_likes, &remote_likes);
     let dislikes = merge_dislikes(dislikes_base, local_dislikes, &remote_dislikes);
     let library = merge_library(lib_base, local_lib, &remote_lib);
+    let lyric_offsets = merge_lyric_offsets(lyric_offsets_base, local_lyric_offsets, &remote_offsets);
     let likes_keys: Vec<String> = likes.iter().map(TrackInfo::key).collect();
     let remote_likes_keys: Vec<String> = remote_likes.iter().map(TrackInfo::key).collect();
     let dislikes_keys = dislikes.base();
     let remote_dislikes_keys = remote_dislikes.base();
     let same_dislikes = dislikes_keys == remote_dislikes_keys;
     let same_lib = serde_json::to_value(&library).ok() == serde_json::to_value(&remote_lib).ok();
+    let same_offsets = lyric_offsets_eq(&lyric_offsets, &remote_offsets);
     let remote_tail = remote_bundle.as_ref().map(|b| b.history_tail.clone()).unwrap_or_default();
     let remote_stats = remote_bundle.as_ref().and_then(|b| b.stats_monthly.clone()).unwrap_or_default();
     let history = merge_history(local_history, &remote_tail, history_max.max(MAX_HISTORY_TAIL));
@@ -602,7 +686,7 @@ where
     let stats = merge_stats(local_stats, &remote_stats);
     let same_history = tail == remote_tail;
     let same_stats = stats == remote_stats || (stats.is_empty() && remote_bundle.as_ref().is_some_and(|b| b.stats_monthly.is_none()));
-    if likes_keys == remote_likes_keys && same_dislikes && same_lib && same_history && same_stats {
+    if likes_keys == remote_likes_keys && same_dislikes && same_lib && same_offsets && same_history && same_stats {
         let library_base = library_base(&library);
         return Ok(DeviceSync {
             likes,
@@ -611,6 +695,8 @@ where
             dislikes_base: dislikes_keys,
             library,
             library_base,
+            lyric_offsets_base: lyric_offsets.clone(),
+            lyric_offsets,
             history,
             stats,
             bundle: remote_bundle,
@@ -621,6 +707,7 @@ where
     bundle.likes = Some(serde_json::to_value(&likes).map_err(|e| e.to_string())?);
     bundle.dislikes = Some(serde_json::to_value(&dislikes).map_err(|e| e.to_string())?);
     bundle.library = Some(serde_json::to_value(&library).map_err(|e| e.to_string())?);
+    bundle.lyric_offsets = Some(serde_json::to_value(&lyric_offsets).map_err(|e| e.to_string())?);
     bundle.history_tail = tail;
     if !stats.is_empty() {
         bundle.stats_monthly = Some(stats.clone());
@@ -636,6 +723,8 @@ where
                 dislikes_base: dislikes_keys,
                 library,
                 library_base,
+                lyric_offsets_base: lyric_offsets.clone(),
+                lyric_offsets,
                 history,
                 stats,
                 bundle: Some(bundle),
@@ -650,6 +739,8 @@ where
             dislikes_base: remote_dislikes_keys,
             library,
             library_base: library_base(&remote_lib),
+            lyric_offsets,
+            lyric_offsets_base: remote_offsets,
             history,
             stats,
             bundle: remote_bundle,
@@ -815,6 +906,8 @@ mod tests {
             &local_dislikes,
             &LibraryBase::default(),
             &[],
+            &LyricOffsets::new(),
+            &LyricOffsets::new(),
             &[],
             &StatsMonthly::default(),
             500,
@@ -828,5 +921,67 @@ mod tests {
         assert_eq!(ds.dislikes.artists, ["Tarkan", "Duman"]);
         // Ama 429 olduğu için taban buluttaki hâl kalır ki sonraki eşitlemede tekrar yüklensin.
         assert_eq!(ds.dislikes_base, remote_dislikes.base());
+    }
+
+    #[test]
+    fn lyric_offsets_merge_three_way() {
+        let base: LyricOffsets = [("0-a".into(), 0.5), ("0-b".into(), -1.0), ("0-c".into(), 1.5), ("0-d".into(), 2.0)].into();
+        // Yerelde: 0-a değişmedi, 0-b silindi, 0-c +2.5 oldu, 0-d +3.0 oldu, 0-l yeni (+0.5).
+        let local: LyricOffsets = [("0-a".into(), 0.5), ("0-c".into(), 2.5), ("0-d".into(), 3.0), ("0-l".into(), 0.5)].into();
+        // Uzakta: 0-a -0.5 oldu, 0-b değişmedi, 0-c silindi, 0-d -2.0 oldu, 0-r yeni (-1.5).
+        let remote: LyricOffsets = [("0-a".into(), -0.5), ("0-b".into(), -1.0), ("0-d".into(), -2.0), ("0-r".into(), -1.5)].into();
+        let m = merge_lyric_offsets(&base, &local, &remote);
+        // 0-a: yalnız uzak değişti -> -0.5
+        assert_eq!(m.get("0-a"), Some(&-0.5));
+        // 0-b: yerelde silindi -> silinir
+        assert!(!m.contains_key("0-b"));
+        // 0-c: ikisinde de değişti (yerel 2.5, uzak sildi) -> yerel kazanır (2.5)
+        assert_eq!(m.get("0-c"), Some(&2.5));
+        // 0-d: ikisinde de değişti -> yerel kazanır (3.0)
+        assert_eq!(m.get("0-d"), Some(&3.0));
+        // 0-l ve 0-r: her iki taraftan eklenenler korunur
+        assert_eq!(m.get("0-l"), Some(&0.5));
+        assert_eq!(m.get("0-r"), Some(&-1.5));
+    }
+
+    #[test]
+    fn lyric_offsets_remote_delete_sticks() {
+        let base: LyricOffsets = [("0-a".into(), 1.0)].into();
+        let local: LyricOffsets = [("0-a".into(), 1.0)].into();
+        let remote: LyricOffsets = LyricOffsets::new();
+        let m = merge_lyric_offsets(&base, &local, &remote);
+        assert!(m.is_empty());
+    }
+
+    #[test]
+    fn sync_device_lyric_offsets_rate_limit_keeps_remote_base() {
+        let remote_offsets: LyricOffsets = [("0-r1".into(), 1.0)].into();
+        let remote_bundle = BackupBundle {
+            version: 1,
+            lyric_offsets: Some(serde_json::to_value(&remote_offsets).unwrap()),
+            ..Default::default()
+        };
+        let local_offsets: LyricOffsets = [("0-r1".into(), 1.0), ("0-l1".into(), -0.5)].into();
+        let ds = sync_device_with(
+            &[],
+            &[],
+            &DislikesBase::default(),
+            &Dislikes::default(),
+            &LibraryBase::default(),
+            &[],
+            &remote_offsets,
+            &local_offsets,
+            &[],
+            &StatsMonthly::default(),
+            500,
+            Some(remote_bundle),
+            |_| Ok(Upload::RateLimited { retry_after: 90 }),
+        )
+        .unwrap();
+        assert_eq!(ds.retry_after, Some(90));
+        assert_eq!(ds.lyric_offsets.get("0-l1"), Some(&-0.5));
+        assert_eq!(ds.lyric_offsets.get("0-r1"), Some(&1.0));
+        // 429'da taban buluttaki hâl kalır.
+        assert!(lyric_offsets_eq(&ds.lyric_offsets_base, &remote_offsets));
     }
 }

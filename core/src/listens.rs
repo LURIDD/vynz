@@ -47,6 +47,31 @@ impl Listen {
     pub fn device(&self) -> Option<&str> {
         self.extra.get("device").and_then(|v| v.as_str())
     }
+
+    pub fn fraction(&self) -> f32 {
+        let d = if self.track.duration > 0.0 { self.track.duration } else { 200.0 };
+        (self.played / d).clamp(0.0, 1.0)
+    }
+
+    /// Bu dinlemenin beğeni sinyali: sonuna kadar dinlendi +1, erken atlandı eksi.
+    pub fn signal(&self) -> f32 {
+        let f = self.fraction();
+        if f >= 0.9 {
+            1.0
+        } else if f >= 0.5 {
+            0.6
+        } else if self.played >= 30.0 {
+            0.3
+        } else if self.played < 30.0 && f < 0.3 {
+            -0.6
+        } else {
+            0.0
+        }
+    }
+
+    pub fn skipped(&self) -> bool {
+        self.signal() < 0.0
+    }
 }
 
 /// İki geçmişi birleştirir: aynı dinleme (kaynak, kimlik, ts) bir kez kalır, eskiden yeniye

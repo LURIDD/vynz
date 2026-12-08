@@ -274,8 +274,8 @@ pub fn import_from_file(path: &Path) -> Result<RestoreSummary, String> {
     apply_bundle(&b)
 }
 
-/// Senkronun ortak tabanı: son başarılı eşitlemedeki beğeni, beğenmeme ve liste hâli. Üç yönlü
-/// birleştirme bununla iki taraftaki silmeleri ayırt eder.
+/// Senkronun ortak tabanı: son başarılı eşitlemedeki beğeni, beğenmeme, liste ve söz kayması hâli.
+/// Üç yönlü birleştirme bununla iki taraftaki silmeleri ayırt eder.
 #[derive(Default, Serialize, Deserialize)]
 struct SyncState {
     #[serde(default)]
@@ -284,6 +284,8 @@ struct SyncState {
     dislikes_base: core::DislikesBase,
     #[serde(default)]
     library_base: core::LibraryBase,
+    #[serde(default)]
+    lyric_offsets_base: core::LyricOffsets,
     /// Eski (cihazsız) dinleme satırları bu cihaza yazıldı mı.
     #[serde(default)]
     tagged: bool,
@@ -346,13 +348,16 @@ pub struct Synced {
     snap_likes: Vec<String>,
     snap_dislikes: core::DislikesBase,
     snap_lists: core::LibraryBase,
+    snap_lyric_offsets: core::LyricOffsets,
     likes: Vec<TrackInfo>,
     dislikes: core::Dislikes,
     lists: Vec<core::Playlist>,
+    lyric_offsets: core::LyricOffsets,
     history: Vec<String>,
     likes_base: Vec<String>,
     dislikes_base: core::DislikesBase,
     library_base: core::LibraryBase,
+    lyric_offsets_base: core::LyricOffsets,
     /// Buluttaki yedek (geri yüklemede ayarlar ve kapaklar buradan).
     pub remote: Option<BackupBundle>,
     pub outcome: PushOutcome,
@@ -361,13 +366,13 @@ pub struct Synced {
 fn owned_differ(a: &BackupBundle, b: &BackupBundle) -> bool {
     a.settings != b.settings
         || a.boosts != b.boosts
-        || a.lyric_offsets != b.lyric_offsets
         || a.playlist_covers != b.playlist_covers
 }
 
-/// Bulutla iki yönlü eşitleme (beğeniler, beğenmemeler, listeler, dinleme geçmişi, aylık özetler). Bu
+/// Bulutla iki yönlü eşitleme (beğeniler, beğenmemeler, listeler, söz kaymaları, dinleme geçmişi, aylık özetler). Bu
 /// cihazın ayarları ve liste kapakları da yedeğe yazılır. En fazla bir yükleme yapar.
 /// Arka planda çağrılır; sonuç `apply_synced` ile uygulanır.
+#[allow(clippy::too_many_arguments)]
 pub fn sync(
     token: &str,
     allow_covers: bool,
@@ -375,6 +380,7 @@ pub fn sync(
     snap_likes: Vec<TrackInfo>,
     snap_dislikes: core::Dislikes,
     snap_lists: Vec<crate::library::Playlist>,
+    snap_lyric_offsets: core::LyricOffsets,
 ) -> Result<Synced, String> {
     let remote = core::download(token)?;
     let state = load_state();
@@ -385,14 +391,13 @@ pub fn sync(
     if !mine.is_empty() {
         local_stats.insert(dev.clone(), mine);
     }
-    // Bu cihazın sahip olduğu alanlar (ayarlar, kapaklar, boosts, söz kaymaları) yereldekiyle güncellenir;
-    // beğeniler, beğenmemeler, listeler ve geçmiş buluttaki hâliyle kalır, birleştirmeyi çekirdek yapar.
+    // Bu cihazın sahip olduğu alanlar (ayarlar, kapaklar, boosts) yereldekiyle güncellenir;
+    // beğeniler, beğenmemeler, listeler, söz kaymaları ve geçmiş buluttaki hâliyle kalır, birleştirmeyi çekirdek yapar.
     let (local, skipped_covers, total_local_covers) = build_bundle_with_opts(allow_covers, MAX_COVER_TOTAL);
     let base = remote.clone().unwrap_or(BackupBundle { version: 1, ..Default::default() });
     let mut rb = base.clone();
     rb.settings = local.settings;
     rb.boosts = local.boosts;
-    rb.lyric_offsets = local.lyric_offsets;
     rb.playlist_covers = local.playlist_covers;
     let core_lists = to_core_lists(&snap_lists);
     let ds = core::sync_device(
@@ -403,6 +408,8 @@ pub fn sync(
         &snap_dislikes,
         &state.library_base,
         &core_lists,
+        &state.lyric_offsets_base,
+        &snap_lyric_offsets,
         &lines,
         &local_stats,
         usize::MAX,
@@ -413,7 +420,7 @@ pub fn sync(
     if let Some(retry_after) = ds.retry_after {
         outcome = PushOutcome::RateLimited { retry_after };
     } else if ds.bundle.as_ref().map(|b| b.exported_at) == Some(rb.exported_at) && owned_differ(&rb, &base) {
-        // Beğeni/beğenmeme/liste/geçmiş değişmedi ama ayarlar ya da kapaklar değişti: yalnız onları yükle.
+        // Beğeni/beğenmeme/liste/söz kayması/geçmiş değişmedi ama ayarlar ya da kapaklar değişti: yalnız onları yükle.
         let mut b = ds.bundle.clone().unwrap_or(rb);
         b.exported_at = now_unix();
         match core::upload(token, &b, max_bytes)? {
@@ -431,13 +438,16 @@ pub fn sync(
         snap_likes: snap_likes.iter().map(TrackInfo::key).collect(),
         snap_dislikes: snap_dislikes.base(),
         snap_lists: core::library_base(&core_lists),
+        snap_lyric_offsets,
         likes: ds.likes,
         dislikes: ds.dislikes,
         lists: ds.library,
+        lyric_offsets: ds.lyric_offsets,
         history: ds.history,
         likes_base: ds.likes_base,
         dislikes_base: ds.dislikes_base,
         library_base: ds.library_base,
+        lyric_offsets_base: ds.lyric_offsets_base,
         remote: remote.map(|_| bundle.unwrap_or(base)),
         outcome,
     })
@@ -445,13 +455,14 @@ pub fn sync(
 
 /// Eşitleme sonucunu uygular (arayüz iş parçacığında; dinleme kaydı ve beğeni de orada
 /// yazıldığı için yarış olmaz). Eşitleme sürerken yapılan yerel değişiklikler korunur.
-/// Yeni (beğeniler, listeler) döner.
+/// Yeni (beğeniler, listeler, söz kaymaları) döner.
 pub fn apply_synced(
     s: &Synced,
     cur_likes: &[TrackInfo],
     cur_lists: &[crate::library::Playlist],
+    cur_offsets: &core::LyricOffsets,
     history: &mut crate::history::History,
-) -> (Vec<TrackInfo>, Vec<crate::library::Playlist>) {
+) -> (Vec<TrackInfo>, Vec<crate::library::Playlist>, core::LyricOffsets) {
     let likes = core::merge_likes(&s.snap_likes, cur_likes, &s.likes);
     let cur_dislikes = core::Dislikes {
         tracks: history.disliked_tracks.clone(),
@@ -462,6 +473,7 @@ pub fn apply_synced(
         history.set_dislikes(merged_dislikes.tracks, merged_dislikes.artists);
     }
     let lists = from_core_lists(&core::merge_library(&s.snap_lists, &to_core_lists(cur_lists), &s.lists));
+    let lyric_offsets = core::merge_lyric_offsets(&s.snap_lyric_offsets, cur_offsets, &s.lyric_offsets);
     // Geçmiş: dosyadaki güncel satırlar (eşitleme sürerken eklenenler dahil) + birleşik geçmiş.
     let merged = vynz_core::listens::merge_history(&local_history_lines(), &s.history, usize::MAX);
     if merged != crate::history::History::raw_lines() {
@@ -471,21 +483,21 @@ pub fn apply_synced(
         likes_base: s.likes_base.clone(),
         dislikes_base: s.dislikes_base.clone(),
         library_base: s.library_base.clone(),
+        lyric_offsets_base: s.lyric_offsets_base.clone(),
         tagged: true,
     };
     if let Ok(bytes) = serde_json::to_vec(&st) {
         let _ = write_atomic(&state_path(), &bytes, false);
     }
-    (likes, lists)
+    (likes, lists, lyric_offsets)
 }
 
-/// Geri yükleme: ayarlar, liste kapakları, zevkler ve söz kaymaları buluttan yazılır.
-/// Beğeniler, beğenmemeler, listeler ve geçmiş yerelle birleştirilir (`sync`), üzerine yazılmaz.
+/// Geri yükleme: ayarlar, liste kapakları ve zevkler buluttan yazılır.
+/// Beğeniler, beğenmemeler, listeler, söz kaymaları ve geçmiş yerelle birleştirilir (`sync`), üzerine yazılmaz.
 pub fn apply_owned(b: &BackupBundle) -> Result<RestoreSummary, String> {
     let owned = BackupBundle {
         version: b.version,
         boosts: b.boosts.clone(),
-        lyric_offsets: b.lyric_offsets.clone(),
         settings: b.settings.clone(),
         playlist_covers: b.playlist_covers.clone(),
         ..Default::default()
@@ -569,6 +581,7 @@ mod tests {
         assert_eq!(st.likes_base, vec!["0-abc"]);
         assert!(st.dislikes_base.tracks.is_empty());
         assert!(st.dislikes_base.artists.is_empty());
+        assert!(st.lyric_offsets_base.is_empty());
         assert!(st.tagged);
     }
 

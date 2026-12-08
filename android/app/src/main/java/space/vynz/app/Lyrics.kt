@@ -38,6 +38,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -204,6 +205,10 @@ fun LyricsScreen(p: PlayerUi, model: LyricsModel, landscape: Boolean, onRotate: 
     val context = LocalContext.current
     val track = p.c.currentMediaItem?.toTrack()
     val id = track?.id
+    val allOffsets by LyricOffsets.offsets.collectAsState()
+    val offset = id?.let { allOffsets[LyricOffsets.keyOf(it)] ?: 0f } ?: 0f
+    val offRef = remember { mutableFloatStateOf(0f) }
+    offRef.floatValue = offset
     LaunchedEffect(id) { track?.let(model::load) }
     val target = AppPrefs.translationTarget()
     LaunchedEffect(id, UiPrefs.translate, model.lyrics(id ?: "")) {
@@ -252,12 +257,12 @@ fun LyricsScreen(p: PlayerUi, model: LyricsModel, landscape: Boolean, onRotate: 
     Box(Modifier.fillMaxSize()) {
         AmbientBackground(accent, strength = 1.25f)
         // Konum yalnız etkin satırı bulan yerde okunur: ekranın geri kalanı her adımda yeniden oluşturulmaz.
-        val posNow = remember { { pos } }
-        CompositionLocalProvider(LocalLyricClock provides { smooth.floatValue }) {
+        val posNow = remember { { pos + offRef.floatValue } }
+        CompositionLocalProvider(LocalLyricClock provides { smooth.floatValue + offRef.floatValue }) {
         if (landscape) {
-            Landscape(p, model, track, posNow, onTranslate, onRotate, onQueue, onClose)
+            Landscape(p, model, track, offset, posNow, onTranslate, onRotate, onQueue, onClose)
         } else {
-            Portrait(p, model, track, posNow, onTranslate, onRotate, onClose)
+            Portrait(p, model, track, offset, posNow, onTranslate, onRotate, onClose)
         }
         }
     }
@@ -270,7 +275,7 @@ private val LocalLyricClock = staticCompositionLocalOf<() -> Float> { { 0f } }
 private const val WORD_LEAD = 0.06f
 
 @Composable
-private fun Portrait(p: PlayerUi, model: LyricsModel, track: Track?, pos: () -> Float, onTranslate: () -> Unit, onRotate: () -> Unit, onClose: () -> Unit) {
+private fun Portrait(p: PlayerUi, model: LyricsModel, track: Track?, offset: Float, pos: () -> Float, onTranslate: () -> Unit, onRotate: () -> Unit, onClose: () -> Unit) {
     // Üst satırdan (kapak/başlık) aşağı sürükleyince sözler parmağı izler; bırakınca eşik
     // geçildiyse bir seviye geri (çalan şarkı ekranı) döner. Söz listesinin kaydırması ayrı.
     val scope = rememberCoroutineScope()
@@ -301,10 +306,15 @@ private fun Portrait(p: PlayerUi, model: LyricsModel, track: Track?, pos: () -> 
             MiniTrack(p, Modifier.weight(1f))
             CircleIcon(R.drawable.ic_rotate_landscape, "Yatay görünüme döndür", Modifier.offset(x = 6.dp), tint = VynzColors.Text, onClick = onRotate)
         }
-        Stage(p, model, track, pos, landscape = false, modifier = Modifier.weight(1f))
+        Stage(p, model, track, offset, pos, landscape = false, modifier = Modifier.weight(1f))
+        val lyr = track?.id?.let(model::lyrics)
         Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 6.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            SourceNote(track?.id?.let(model::lyrics), Modifier.weight(1f))
-            Text(UiPrefs.lyricStyle.label, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = VynzColors.TextMuted)
+            SourceNote(lyr, Modifier.weight(1f))
+            if (track != null && lyr?.synced == true) {
+                OffsetControl(track.id, offset)
+            } else {
+                Text(UiPrefs.lyricStyle.label, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = VynzColors.TextMuted)
+            }
         }
         val shape = RoundedCornerShape(22.dp)
         Column(
@@ -331,7 +341,7 @@ private fun Portrait(p: PlayerUi, model: LyricsModel, track: Track?, pos: () -> 
 }
 
 @Composable
-private fun Landscape(p: PlayerUi, model: LyricsModel, track: Track?, pos: () -> Float, onTranslate: () -> Unit, onRotate: () -> Unit, onQueue: () -> Unit, onClose: () -> Unit) {
+private fun Landscape(p: PlayerUi, model: LyricsModel, track: Track?, offset: Float, pos: () -> Float, onTranslate: () -> Unit, onRotate: () -> Unit, onQueue: () -> Unit, onClose: () -> Unit) {
     val accent = LocalAccent.current
     // Arka plan ve sol panel ekranı kenardan kenara doldurur; yalnız içerik sistem çubukları ve
     // kamera çentiği kadar içeriden başlar.
@@ -400,14 +410,18 @@ private fun Landscape(p: PlayerUi, model: LyricsModel, track: Track?, pos: () ->
             }
         }
         Column(Modifier.weight(1f).fillMaxHeight().windowInsetsPadding(safe.only(WindowInsetsSides.End + WindowInsetsSides.Vertical)).padding(start = 26.dp, end = 18.dp, top = 10.dp, bottom = 8.dp)) {
+            val lyr = track?.id?.let(model::lyrics)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
+                if (track != null && lyr?.synced == true) {
+                    OffsetControl(track.id, offset)
+                }
                 TranslatePill(onTranslate)
                 StylePill(showName = true)
                 CircleIcon(R.drawable.ic_rotate_portrait, "Dikey görünüme döndür", tint = VynzColors.Text, onClick = onRotate)
             }
-            Stage(p, model, track, pos, landscape = true, modifier = Modifier.weight(1f))
+            Stage(p, model, track, offset, pos, landscape = true, modifier = Modifier.weight(1f))
             Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                SourceNote(track?.id?.let(model::lyrics), Modifier.weight(1f))
+                SourceNote(lyr, Modifier.weight(1f))
                 StatusIcons()
             }
         }
@@ -443,6 +457,60 @@ private fun PlayButton(p: PlayerUi, size: androidx.compose.ui.unit.Dp) {
 @Composable
 private fun TranslatePill(onClick: () -> Unit) {
     SmallPill(R.drawable.ic_translate, "Çeviri", active = if (UiPrefs.translate) LocalAccent.current.color else null, onClick = onClick)
+}
+
+/** Söz zamanlama kayması kontrolü (±0,5 sn adım, ortaya dokununca sıfırlar). */
+@Composable
+private fun OffsetControl(trackId: String, offset: Float) {
+    val accent = LocalAccent.current.color
+    val context = LocalContext.current
+    val active = kotlin.math.abs(offset) > 0.01f
+    val label = when {
+        offset > 0.01f -> "+%.1fs".format(Locale.ROOT, offset).replace('.', ',')
+        offset < -0.01f -> "−%.1fs".format(Locale.ROOT, -offset).replace('.', ',')
+        else -> "0,0s"
+    }
+    Row(
+        Modifier
+            .clip(CircleShape)
+            .background(if (active) accent.copy(alpha = 0.16f) else Color(0x0FFFFFFF))
+            .border(1.dp, if (active) accent.copy(alpha = 0.42f) else VynzColors.Border, CircleShape),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            "−0,5",
+            fontFamily = VynzFonts.Mono,
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = VynzColors.TextSecondary,
+            modifier = Modifier
+                .clickable(role = Role.Button, onClickLabel = "Sözleri 0,5 saniye geri al") { LyricOffsets.shift(trackId, -0.5f) }
+                .padding(start = 10.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+        )
+        Text(
+            label,
+            fontFamily = VynzFonts.Mono,
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.Bold,
+            color = if (active) accent else VynzColors.TextMuted,
+            modifier = Modifier
+                .clickable(enabled = active, role = Role.Button, onClickLabel = "Söz kaymasını sıfırla") {
+                    LyricOffsets.reset(trackId)
+                    Toast.makeText(context, "Söz kayması sıfırlandı", Toast.LENGTH_SHORT).show()
+                }
+                .padding(horizontal = 4.dp, vertical = 6.dp),
+        )
+        Text(
+            "+0,5",
+            fontFamily = VynzFonts.Mono,
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = VynzColors.TextSecondary,
+            modifier = Modifier
+                .clickable(role = Role.Button, onClickLabel = "Sözleri 0,5 saniye ileri al") { LyricOffsets.shift(trackId, 0.5f) }
+                .padding(start = 6.dp, end = 10.dp, top = 6.dp, bottom = 6.dp),
+        )
+    }
 }
 
 @Composable
@@ -519,7 +587,7 @@ private fun SourceNote(l: Lyrics?, modifier: Modifier = Modifier) {
 
 /** Söz akışı: geçmiş soluk, çalan belirgin, sıradakiler yarı soluk; çalan satır ortada tutulur. */
 @Composable
-private fun Stage(p: PlayerUi, model: LyricsModel, track: Track?, pos: () -> Float, landscape: Boolean, modifier: Modifier) {
+private fun Stage(p: PlayerUi, model: LyricsModel, track: Track?, offset: Float, pos: () -> Float, landscape: Boolean, modifier: Modifier) {
     val id = track?.id
     val l = id?.let(model::lyrics)
     val err = id?.let(model::error)
@@ -530,7 +598,7 @@ private fun Stage(p: PlayerUi, model: LyricsModel, track: Track?, pos: () -> Flo
     ) {
         when {
             track == null -> Message("Çalan şarkı yok")
-            l != null -> Lines(p, model, l, id, pos, landscape)
+            l != null -> Lines(p, model, l, id, offset, pos, landscape)
             err != null -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Message("Bu şarkının sözleri bulunamadı")
                 SmallPill(R.drawable.ic_repeat, "Yeniden dene") { model.retry(track) }
@@ -546,7 +614,7 @@ private fun Message(text: String) {
 }
 
 @Composable
-private fun Lines(p: PlayerUi, model: LyricsModel, l: Lyrics, id: String, pos: () -> Float, landscape: Boolean) {
+private fun Lines(p: PlayerUi, model: LyricsModel, l: Lyrics, id: String, offset: Float, pos: () -> Float, landscape: Boolean) {
     val style = UiPrefs.lyricStyle
     val accent = LocalAccent.current.color
     val tr = if (UiPrefs.translate) model.translation(id) else null
@@ -592,7 +660,7 @@ private fun Lines(p: PlayerUi, model: LyricsModel, l: Lyrics, id: String, pos: (
                     accent,
                     enabled = l.synced,
                     edge = edge,
-                ) { p.c.seekTo((line.t * 1000).toLong()); userAt = 0 }
+                ) { p.c.seekTo(((line.t - offset).coerceAtLeast(0f) * 1000).toLong()); userAt = 0 }
             }
         }
     }

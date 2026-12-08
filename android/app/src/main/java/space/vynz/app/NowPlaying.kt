@@ -34,6 +34,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
@@ -82,10 +83,11 @@ import androidx.media3.common.Player
  * başlar; alttaki karttan başlayan hareket sırayı açar.
  */
 @Composable
-fun NowPlaying(p: PlayerUi, sheet: PlayerSheet, onMenu: (MenuTarget) -> Unit, onLyrics: () -> Unit, onClose: () -> Unit) {
+fun NowPlaying(p: PlayerUi, sheet: PlayerSheet, onMenu: (MenuTarget) -> Unit, onLyrics: () -> Unit, onSleepTimer: () -> Unit, onClose: () -> Unit) {
     val accent = LocalAccent.current
     val current = p.c.currentMediaItem?.toTrack()
     val context = LocalContext.current
+    val sleep by SleepTimer.state.collectAsState()
     val queue = rememberPlayerSheet()
     BackHandler(enabled = queue.isOpen) { queue.close() }
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -98,13 +100,30 @@ fun NowPlaying(p: PlayerUi, sheet: PlayerSheet, onMenu: (MenuTarget) -> Unit, on
                     CircleIcon(R.drawable.ic_chevron_down, "Kapat", Modifier.offset(x = (-6).dp), tint = VynzColors.Text, onClick = onClose)
                     Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                         Text("ŞİMDİ ÇALIYOR", fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.12.em, color = VynzColors.TextMuted)
-                        val album = current?.album.orEmpty()
-                        if (album.isNotEmpty()) {
-                            Text(album, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+                        if (sleep.active) {
+                            Row(
+                                Modifier
+                                    .padding(top = 4.dp)
+                                    .clip(CircleShape)
+                                    .background(accent.color.copy(alpha = 0.18f))
+                                    .border(1.dp, accent.color.copy(alpha = 0.4f), CircleShape)
+                                    .clickable(role = Role.Button, onClickLabel = "Uyku zamanlayıcısı", onClick = onSleepTimer)
+                                    .padding(horizontal = 10.dp, vertical = 3.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(painterResource(R.drawable.ic_sleep), contentDescription = null, tint = accent.color, modifier = Modifier.size(12.dp))
+                                Spacer(Modifier.width(5.dp))
+                                Text(formatSleepShort(sleep), fontFamily = VynzFonts.Mono, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = VynzColors.Text)
+                            }
+                        } else {
+                            val album = current?.album.orEmpty()
+                            if (album.isNotEmpty()) {
+                                Text(album, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+                            }
                         }
                     }
                     CircleIcon(R.drawable.ic_more, "Şarkı menüsü", Modifier.offset(x = 6.dp), tint = VynzColors.Text, enabled = current != null) {
-                        current?.let { onMenu(MenuTarget(it, null)) }
+                        current?.let { onMenu(MenuTarget(it, null, fromNowPlaying = true)) }
                     }
                 }
                 // Kapak kalan alana sığar: uzun ekranda tam genişlik, kısa ekranda küçülür.
