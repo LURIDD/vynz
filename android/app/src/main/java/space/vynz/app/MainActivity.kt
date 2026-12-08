@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -83,6 +84,14 @@ import space.vynz.ffi.Track
 
 class MainActivity : ComponentActivity() {
     private var controller by mutableStateOf<MediaController?>(null)
+    private var openNowPlayingTick by mutableIntStateOf(0)
+
+    private fun handleOpenNowPlaying(intent: Intent?) {
+        if (intent?.action == PlaybackService.ACTION_OPEN_NOW_PLAYING) {
+            openNowPlayingTick++
+            intent.action = null
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -112,18 +121,20 @@ class MainActivity : ComponentActivity() {
         Cloud.init(this); t("cloud")
         YtmAccount.init(this); t("ytm")
         Cloud.handle(intent?.data)
+        handleOpenNowPlaying(intent)
         t.done()
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
         }
-        setContent { VynzTheme { App(controller) } }
+        setContent { VynzTheme { App(controller, openNowPlayingTick) } }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        handleOpenNowPlaying(intent)
         if (Cloud.handle(intent.data)) {
             Toast.makeText(this, "Vynz Hesap bağlandı, eşitleniyor", Toast.LENGTH_SHORT).show()
         }
@@ -163,7 +174,7 @@ private fun Activity.orient(lyrics: Boolean, forced: Int?) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun App(controller: MediaController?) {
+fun App(controller: MediaController?, openNowPlayingTick: Int = 0) {
     val context = LocalContext.current
     val ytm = remember { Core.ytm(context) }
     val scope = rememberCoroutineScope()
@@ -204,6 +215,16 @@ fun App(controller: MediaController?) {
     var dockHeight by remember { mutableIntStateOf(0) }
     val holder = rememberSaveableStateHolder()
     val player = controller?.let { rememberPlayerUi(it) }
+    var handledOpenTick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(openNowPlayingTick, player?.hasItem) {
+        if (openNowPlayingTick > handledOpenTick && player?.hasItem == true) {
+            handledOpenTick = openNowPlayingTick
+            lyricsOpen = false
+            queueOpen = false
+            sheet.open()
+        }
+    }
+    val subLists = remember { mutableStateMapOf<String, LazyListState>() }
     val accent = rememberAccent(player?.meta?.artworkUri?.toString())
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
 
@@ -282,16 +303,21 @@ fun App(controller: MediaController?) {
                 holder.SaveableStateProvider(key) {
                     if (top != null) {
                         val back = { stacks[t] = st.dropLast(1) }
+                        val subList = rememberLazyListState()
+                        DisposableEffect(key) {
+                            subLists[key] = subList
+                            onDispose { subLists.remove(key) }
+                        }
                         when (top.kind) {
-                            "history" -> HistoryScreen(rememberLazyListState(), actions, pad, back)
-                            "settings" -> SettingsScreen(rememberLazyListState(), actions, pad, back)
-                            "dislikes" -> DislikesScreen(rememberLazyListState(), pad, back)
-                            "shelf" -> ShelfAllScreen(top, rememberLazyListState(), actions, pad, back)
-                            "profile" -> ProfileScreen(rememberLazyListState(), actions, pad, { hideKeyboard(); ytmLogin = true }, back)
+                            "history" -> HistoryScreen(subList, actions, pad, back)
+                            "settings" -> SettingsScreen(subList, actions, pad, back)
+                            "dislikes" -> DislikesScreen(subList, pad, back)
+                            "shelf" -> ShelfAllScreen(top, subList, actions, pad, back)
+                            "profile" -> ProfileScreen(subList, actions, pad, { hideKeyboard(); ytmLogin = true }, back)
                             else -> DetailScreen(
                                 top,
                                 pages,
-                                rememberLazyListState(),
+                                subList,
                                 actions,
                                 pad,
                                 back,
@@ -309,12 +335,33 @@ fun App(controller: MediaController?) {
                     }
                 }
                 }
-                // Kaydırılan içerik durum çubuğunun altında okunaksız kalmasın.
+                // Durum çubuğu perdesi: içerik kaydırılıp durum çubuğunun altına girince zeminden
+                // şeffafa giden degrade görünür; en üstteyken tamamen saydam kalır.
+                val activeList = remember(tab, stack, subLists.size) {
+                    val top = stack.lastOrNull()
+                    if (top == null) roots.getValue(tab)
+                    else subLists["${tab.name}/${stack.size}/${top.kind}:${top.key}"]
+                }
+                val statusPx = with(density) { status.toPx() }.coerceAtLeast(1f)
                 Box(
                     Modifier
                         .fillMaxWidth()
-                        .windowInsetsTopHeight(WindowInsets.statusBars)
-                        .background(Brush.verticalGradient(listOf(VynzColors.Canvas.copy(alpha = 0.9f), VynzColors.Canvas.copy(alpha = 0.6f)))),
+                        .height(status + 20.dp)
+                        .graphicsLayer {
+                            val l = activeList
+                            alpha = when {
+                                l == null -> 0f
+                                l.firstVisibleItemIndex > 0 -> 1f
+                                else -> (l.firstVisibleItemScrollOffset / (statusPx * 0.75f)).coerceIn(0f, 1f)
+                            }
+                        }
+                        .background(
+                            Brush.verticalGradient(
+                                0.0f to VynzColors.Canvas.copy(alpha = 0.96f),
+                                0.62f to VynzColors.Canvas.copy(alpha = 0.85f),
+                                1.0f to Color.Transparent,
+                            ),
+                        ),
                 )
                 // Yüzen alt bölme: mini oynatıcı ve gezinme hapı. Klavye açıkken gezinme gizlenir.
                 Column(

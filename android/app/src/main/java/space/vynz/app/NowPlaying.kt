@@ -1,10 +1,18 @@
 package space.vynz.app
 
+import android.view.HapticFeedbackConstants
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.safeDrawing
@@ -35,12 +43,16 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -48,6 +60,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -75,7 +88,12 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
+import kotlin.math.abs
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Tam ekran çalan parça (Atmosfer tasarımı A): kapak, bilgi, sarma, denetimler, Sözler/Sıra
@@ -87,8 +105,39 @@ fun NowPlaying(p: PlayerUi, sheet: PlayerSheet, onMenu: (MenuTarget) -> Unit, on
     val accent = LocalAccent.current
     val current = p.c.currentMediaItem?.toTrack()
     val context = LocalContext.current
+    val view = LocalView.current
+    val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
     val sleep by SleepTimer.state.collectAsState()
     val queue = rememberPlayerSheet()
+    val coverOffset = remember { Animatable(0f) }
+    var coverStep by remember { mutableFloatStateOf(1f) }
+    val nextMeta = remember(p.mediaId, p.upNext, p.shuffle, p.repeat) {
+        if (p.c.hasNextMediaItem()) p.c.getMediaItemAt(p.c.nextMediaItemIndex).mediaMetadata else null
+    }
+    val prevMeta = remember(p.mediaId, p.upNext, p.shuffle, p.repeat) {
+        if (p.c.hasPreviousMediaItem()) p.c.getMediaItemAt(p.c.previousMediaItemIndex).mediaMetadata else null
+    }
+    val sheetSettled by remember { derivedStateOf { sheet.progress.value >= 0.99f } }
+    val coverDir by remember {
+        derivedStateOf {
+            when {
+                coverOffset.value < -0.5f -> -1
+                coverOffset.value > 0.5f -> 1
+                else -> 0
+            }
+        }
+    }
+    fun switchTrack(toNext: Boolean) {
+        scope.launch {
+            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            coverOffset.animateTo(if (toNext) -coverStep else coverStep, tween(200))
+            val before = p.meta
+            if (toNext) p.c.seekToNextMediaItem() else p.c.seekToPreviousMediaItem()
+            withTimeoutOrNull(500) { snapshotFlow { p.meta }.first { it !== before } }
+            coverOffset.snapTo(0f)
+        }
+    }
     BackHandler(enabled = queue.isOpen) { queue.close() }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         AmbientBackground(accent, strength = 1.35f)
@@ -127,7 +176,38 @@ fun NowPlaying(p: PlayerUi, sheet: PlayerSheet, onMenu: (MenuTarget) -> Unit, on
                     }
                 }
                 // Kapak kalan alana sığar: uzun ekranda tam genişlik, kısa ekranda küçülür.
-                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                // Yatay sürükleme önceki/sonraki şarkıya geçer; üstteki dikey sheetDrag ile yön kilidiyle ayrışır.
+                BoxWithConstraints(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .onSizeChanged {
+                            coverStep = (it.width + with(density) { 24.dp.toPx() }).coerceAtLeast(1f)
+                        }
+                        .draggable(
+                            state = rememberDraggableState { d ->
+                                val v = coverOffset.value + d
+                                val free = (v < 0 && nextMeta != null) || (v > 0 && prevMeta != null)
+                                val clamped = (coverOffset.value + if (free) d else d * 0.25f)
+                                    .coerceIn(-coverStep, coverStep)
+                                scope.launch { coverOffset.snapTo(clamped) }
+                            },
+                            orientation = Orientation.Horizontal,
+                            enabled = sheetSettled,
+                            onDragStopped = { velocity ->
+                                val v = coverOffset.value
+                                val far = abs(v) > coverStep * 0.28f || abs(velocity) > 1400f
+                                when {
+                                    far && v < 0 && nextMeta != null -> switchTrack(toNext = true)
+                                    far && v > 0 && prevMeta != null -> switchTrack(toNext = false)
+                                    else -> scope.launch {
+                                        coverOffset.animateTo(0f, spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessMediumLow))
+                                    }
+                                }
+                            },
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
                     val side = minOf(maxWidth, maxHeight - 16.dp)
                     val shape = RoundedCornerShape(24.dp)
                     Cover(
@@ -138,18 +218,99 @@ fun NowPlaying(p: PlayerUi, sheet: PlayerSheet, onMenu: (MenuTarget) -> Unit, on
                                 // Çekmecenin o anki kaymasını çıkar: tam açıkkenki yer.
                                 sheet.bigCover = it.boundsInRoot().translate(0f, -(1f - sheet.progress.value) * sheet.height)
                             }
-                            // Geçişte uçan kapak çizilir; yerine oturunca bu görünür.
-                            .graphicsLayer { alpha = if (sheet.progress.value >= 1f) 1f else 0f }
+                            // Geçişte uçan kapak çizilir; yerine oturunca yatay kaydırmayla saydamlaşır.
+                            .graphicsLayer {
+                                val o = coverOffset.value
+                                val hasTarget = (o < 0f && nextMeta != null) || (o > 0f && prevMeta != null)
+                                val progress = (abs(o) / coverStep).coerceIn(0f, 1f)
+                                translationX = o
+                                val s = if (hasTarget) 1f - 0.04f * progress else 1f
+                                scaleX = s
+                                scaleY = s
+                                alpha = if (sheet.progress.value >= 1f) {
+                                    if (hasTarget) (1f - progress * 1.15f).coerceIn(0f, 1f) else 1f
+                                } else {
+                                    0f
+                                }
+                            }
                             .shadow(48.dp, shape, ambientColor = accent.color, spotColor = Color.Black)
                             .border(1.dp, Color(0x1FFFFFFF), shape),
                         shape = shape,
                     )
+                    if (coverDir < 0 && nextMeta != null) {
+                        Cover(
+                            nextMeta.artworkUri,
+                            side,
+                            modifier = Modifier
+                                .graphicsLayer {
+                                    val o = coverOffset.value
+                                    val progress = (abs(o) / coverStep).coerceIn(0f, 1f)
+                                    translationX = o + coverStep
+                                    val s = 0.94f + 0.06f * progress
+                                    scaleX = s
+                                    scaleY = s
+                                    alpha = progress
+                                }
+                                .shadow(32.dp, shape, ambientColor = accent.color, spotColor = Color.Black)
+                                .border(1.dp, Color(0x1FFFFFFF), shape),
+                            shape = shape,
+                        )
+                    }
+                    if (coverDir > 0 && prevMeta != null) {
+                        Cover(
+                            prevMeta.artworkUri,
+                            side,
+                            modifier = Modifier
+                                .graphicsLayer {
+                                    val o = coverOffset.value
+                                    val progress = (abs(o) / coverStep).coerceIn(0f, 1f)
+                                    translationX = o - coverStep
+                                    val s = 0.94f + 0.06f * progress
+                                    scaleX = s
+                                    scaleY = s
+                                    alpha = progress
+                                }
+                                .shadow(32.dp, shape, ambientColor = accent.color, spotColor = Color.Black)
+                                .border(1.dp, Color(0x1FFFFFFF), shape),
+                            shape = shape,
+                        )
+                    }
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(p.meta.titleText, fontFamily = VynzFonts.Display, fontSize = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.025).em, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text(p.meta.artistText, fontSize = 14.sp, color = VynzColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
+                Box(Modifier.weight(1f).clipToBounds()) {
+                    NowPlayingTitles(
+                        p.meta,
+                        Modifier.graphicsLayer {
+                            val o = coverOffset.value
+                            val hasTarget = (o < 0f && nextMeta != null) || (o > 0f && prevMeta != null)
+                            val progress = (abs(o) / coverStep).coerceIn(0f, 1f)
+                            translationX = o * 0.35f
+                            alpha = if (hasTarget) (1f - progress * 1.35f).coerceIn(0f, 1f) else 1f
+                        },
+                    )
+                    if (coverDir < 0 && nextMeta != null) {
+                        NowPlayingTitles(
+                            nextMeta,
+                            Modifier.graphicsLayer {
+                                val progress = (abs(coverOffset.value) / coverStep).coerceIn(0f, 1f)
+                                val inP = ((progress - 0.12f) / 0.88f).coerceIn(0f, 1f)
+                                alpha = inP
+                                translationX = (1f - inP) * (coverStep * 0.2f)
+                            },
+                        )
+                    }
+                    if (coverDir > 0 && prevMeta != null) {
+                        NowPlayingTitles(
+                            prevMeta,
+                            Modifier.graphicsLayer {
+                                val progress = (abs(coverOffset.value) / coverStep).coerceIn(0f, 1f)
+                                val inP = ((progress - 0.12f) / 0.88f).coerceIn(0f, 1f)
+                                alpha = inP
+                                translationX = -(1f - inP) * (coverStep * 0.2f)
+                            },
+                        )
+                    }
                 }
                 HeartButton(current, circle = true)
                 CircleIcon(R.drawable.ic_radio, "Bu şarkıdan radyo", size = 40.dp, iconSize = 19.dp, tint = VynzColors.Text, enabled = current != null) {
@@ -169,6 +330,29 @@ fun NowPlaying(p: PlayerUi, sheet: PlayerSheet, onMenu: (MenuTarget) -> Unit, on
             Spacer(Modifier.height(QUEUE_PEEK + 10.dp))
         }
         QueueDrawer(p, queue, maxHeight, onMenu)
+    }
+}
+
+@Composable
+private fun NowPlayingTitles(meta: MediaMetadata, modifier: Modifier = Modifier) {
+    Column(modifier.fillMaxWidth()) {
+        Text(
+            meta.titleText,
+            fontFamily = VynzFonts.Display,
+            fontSize = 22.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = (-0.025).em,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            meta.artistText,
+            fontSize = 14.sp,
+            color = VynzColors.TextSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 3.dp),
+        )
     }
 }
 

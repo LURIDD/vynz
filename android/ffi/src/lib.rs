@@ -516,6 +516,52 @@ pub fn set_data_saver(on: bool) {
     vynz_core::ytfast::set_data_saver(on);
 }
 
+/// Ana sayfa "Hızlı seçimler" şarkı listesi (en çok 16 şarkı): son dinlenenler + kişisel
+/// öneriler + ana sayfa rafları (masaüstündeki "Hızlı erişim" ile aynı çekirdek mantığı).
+#[uniffi::export]
+pub fn quick_picks(
+    history_lines: Vec<String>,
+    recents: Vec<Track>,
+    likes: Vec<Track>,
+    dislikes_tracks: Vec<Track>,
+    dislikes_artists: Vec<String>,
+    personal: Vec<Shelf>,
+    fallback: Vec<Shelf>,
+) -> Vec<Track> {
+    use vynz_core::recommend::{quick_picks as core_quick_picks, Profile};
+    use vynz_core::sync::Dislikes;
+
+    let profile = Profile::from_lines(
+        &history_lines,
+        likes.into_iter().map(ytm_info).collect(),
+        Dislikes {
+            tracks: dislikes_tracks.into_iter().map(ytm_info).collect(),
+            artists: dislikes_artists,
+        },
+        Vec::new(),
+    );
+    let to_sec = |s: Shelf| Section {
+        title: s.title,
+        items: s.tracks.into_iter().map(ytm_info).collect(),
+        ..Default::default()
+    };
+    let mut personal_secs: Vec<Section> = Vec::with_capacity(personal.len() + 1);
+    if !recents.is_empty() {
+        // Yeni başlatılmış (<30 sn) dinlemeler de hızlı seçimlerin başında görünsün.
+        personal_secs.push(Section {
+            title: String::new(),
+            items: recents.into_iter().map(ytm_info).collect(),
+            ..Default::default()
+        });
+    }
+    personal_secs.extend(personal.into_iter().map(to_sec));
+    let fallback_secs: Vec<Section> = fallback.into_iter().map(to_sec).collect();
+    core_quick_picks(&profile, &personal_secs, &fallback_secs)
+        .into_iter()
+        .map(Track::from)
+        .collect()
+}
+
 /// Test amaçlı bulut API taban adresini değiştirir (yalnız debug derlemesinde çağrılır).
 #[uniffi::export]
 pub fn cloud_set_api_base(url: Option<String>) {

@@ -89,10 +89,10 @@ fun ColumnShelf(shelf: Shelf, actions: Actions) {
     }
 }
 
-private val ROW_H = 56.dp
+internal val ROW_H = 56.dp
 
 @Composable
-private fun ListRow(
+internal fun ListRow(
     thumb: String,
     title: String,
     sub: String,
@@ -183,38 +183,68 @@ fun FeaturedCard(card: Card, kicker: String, actions: Actions) {
     }
 }
 
-/** Öne çıkan kartın kaynağı: ilk kart rafı (sanatçı rafı olmayan) ve onun ilk kartı. */
+/**
+ * Öne çıkan kartın kaynağı: ilk raftan (index 0) sonraki kart raflarından en fazla bir öğe.
+ * Aynı adlı başka bir rafta ya da ilk rafta zaten varsa (veya ilk rafla aynı adlıysa) vitrin atlanır.
+ */
 fun featuredOf(shelves: List<Shelf>): Pair<Int, Card>? {
-    val i = shelves.indexOfFirst { it.rows < 2u && it.cards.size >= 3 && it.cards.first().kind != "artist" }
-    if (i < 0) return null
-    return i to shelves[i].cards.first()
+    if (shelves.size < 2) return null
+    val first = shelves[0]
+    for (i in 1 until shelves.size) {
+        val shelf = shelves[i]
+        if (shelf.rows >= 2u || shelf.cards.size < 3) continue
+        if (shelf.title.equals(first.title, ignoreCase = true)) continue
+        val card = shelf.cards.first()
+        if (card.kind == "artist") continue
+        val duplicate = shelves.indices.any { j ->
+            j != i && (j == 0 || shelves[j].title.equals(shelf.title, ignoreCase = true)) &&
+                shelves[j].cards.any { it.kind == card.kind && it.key == card.key }
+        }
+        if (duplicate) continue
+        return i to card
+    }
+    return null
 }
 
 /**
- * Kişisel öneri vitrin kartları: "Senin için karışım" / "Bugün için karışım" ve "Yeni keşifler"
- * (masaüstündeki ShelfRow style 5 vitrin kartlarının Android karşılığı). İki kart yatay ve tam
- * genişlikte alt alta dizilir; mevcut geniş kartlarla (`FeaturedCard`) aynı ölçü ve köşe dilini
- * kullanır. Karta dokununca liste açılır, sağ üstteki oynat düğmesi doğrudan çalar.
+ * Kişisel öneri kartları: "Senin için karışım" / "Bugün için karışım" ve "Yeni keşifler".
+ * Tek satır yüksekliğinde (88 dp), yatay kaydırmalı kompakt kartlar; ikinci kart kenardan görünür.
  */
 @Composable
 fun PersonalMixCards(mixes: List<Shelf>, actions: Actions) {
     if (mixes.isEmpty()) return
     SectionTitle("Sana özel")
-    Column(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+    val shown = mixes.take(2)
+    val screenW = LocalConfiguration.current.screenWidthDp
+    val cardWidth = if (shown.size == 1) {
+        (screenW - 32).dp.coerceAtLeast(240.dp)
+    } else {
+        (screenW * 0.80f).dp.coerceAtMost(360.dp)
+    }
+    val state = rememberLazyListState()
+    LazyRow(
+        Modifier.keepHorizontal(),
+        state = state,
+        contentPadding = PaddingValues(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        flingBehavior = rememberSnapFlingBehavior(state, SnapPosition.Start),
     ) {
-        mixes.take(2).forEachIndexed { idx, shelf ->
-            PersonalMixCard(shelf, isDiscover = idx > 0 || shelf.title == "Yeni keşifler", actions)
+        itemsIndexed(shown, key = { i, s -> "mix-$i-${s.title}" }) { idx, shelf ->
+            PersonalMixCard(
+                shelf = shelf,
+                isDiscover = idx > 0 || shelf.title == "Yeni keşifler",
+                actions = actions,
+                modifier = Modifier.width(cardWidth),
+            )
         }
     }
 }
 
 @Composable
-private fun PersonalMixCard(shelf: Shelf, isDiscover: Boolean, actions: Actions) {
+private fun PersonalMixCard(shelf: Shelf, isDiscover: Boolean, actions: Actions, modifier: Modifier = Modifier) {
     val accent = LocalAccent.current.color
     val tint = if (isDiscover) Color(0xFFA78BFA) else accent
-    val shape = RoundedCornerShape(20.dp)
+    val shape = RoundedCornerShape(18.dp)
     val thumb = shelf.tracks.firstOrNull()?.thumb.orEmpty()
     val artists = shelf.tracks
         .mapNotNull { it.artist.split(',').firstOrNull()?.trim()?.takeIf(String::isNotEmpty) }
@@ -226,71 +256,65 @@ private fun PersonalMixCard(shelf: Shelf, isDiscover: Boolean, actions: Actions)
         actions.open(Card("shelf", key, shelf.title, "", ""))
     }
     Row(
-        Modifier
-            .fillMaxWidth()
+        modifier
+            .height(88.dp)
             .clip(shape)
             .background(Brush.linearGradient(listOf(tint.copy(alpha = 0.16f), Color(0x0AFFFFFF))))
             .border(1.dp, tint.copy(alpha = 0.24f), shape)
             .clickable(onClickLabel = "Listeyi aç: ${shelf.title}", onClick = openList)
-            .padding(12.dp),
+            .padding(horizontal = 12.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Cover(thumb, 104.dp, shape = RoundedCornerShape(14.dp))
-        Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        if (isDiscover) "KEŞİF" else "KİŞİSEL KARIŞIM",
-                        fontFamily = VynzFonts.Mono,
-                        fontSize = 10.sp,
-                        letterSpacing = 0.09.em,
-                        color = tint,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        shelf.title,
-                        fontFamily = VynzFonts.Display,
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = (-0.02).em,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        lineHeight = 21.sp,
-                    )
-                }
-                Spacer(Modifier.width(8.dp))
-                Box(
-                    Modifier
-                        .size(38.dp)
-                        .clip(CircleShape)
-                        .background(VynzColors.Text)
-                        .clickable(role = Role.Button, onClickLabel = "Çal: ${shelf.title}") {
-                            actions.play(shelf.tracks, 0, false)
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        painterResource(R.drawable.ic_play),
-                        contentDescription = null,
-                        tint = VynzColors.OnPrimary,
-                        modifier = Modifier.size(15.dp),
-                    )
-                }
-            }
+        Cover(thumb, 64.dp, shape = RoundedCornerShape(12.dp))
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
+            Text(
+                if (isDiscover) "KEŞİF" else "KİŞİSEL KARIŞIM",
+                fontFamily = VynzFonts.Mono,
+                fontSize = 9.5.sp,
+                letterSpacing = 0.09.em,
+                color = tint,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                shelf.title,
+                fontFamily = VynzFonts.Display,
+                fontSize = 15.5.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.02).em,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 2.dp),
+            )
             if (artists.isNotEmpty()) {
                 Text(
                     artists,
                     fontSize = 12.sp,
                     color = VynzColors.TextSecondary,
-                    maxLines = 2,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    lineHeight = 16.sp,
-                    modifier = Modifier.padding(top = 6.dp),
+                    modifier = Modifier.padding(top = 2.dp),
                 )
             }
+        }
+        Spacer(Modifier.width(10.dp))
+        Box(
+            Modifier
+                .size(36.dp)
+                .clip(CircleShape)
+                .background(VynzColors.Text)
+                .clickable(role = Role.Button, onClickLabel = "Çal: ${shelf.title}") {
+                    actions.play(shelf.tracks, 0, false)
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painterResource(R.drawable.ic_play),
+                contentDescription = null,
+                tint = VynzColors.OnPrimary,
+                modifier = Modifier.size(14.dp),
+            )
         }
     }
 }

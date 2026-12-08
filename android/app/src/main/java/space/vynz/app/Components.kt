@@ -71,6 +71,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -297,30 +298,6 @@ private fun Tile(
 
 private val TILE = 138.dp
 
-/** Hızlı seçim kartı (ana sayfada iki satırlı yatay kayan şerit). */
-@Composable
-fun QuickCard(thumb: String, title: String, sub: String, playing: Boolean, modifier: Modifier = Modifier, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
-    val accent = LocalAccent.current
-    val shape = RoundedCornerShape(12.dp)
-    Row(
-        modifier
-            .clip(shape)
-            .background(if (playing) accent.color.copy(alpha = 0.12f) else Color(0x0BFFFFFF))
-            .border(1.dp, if (playing) accent.color.copy(alpha = 0.28f) else VynzColors.Border, shape)
-            .combinedClickable(onLongClick = onLongClick, onClick = onClick)
-            .padding(start = 6.dp, top = 6.dp, bottom = 6.dp, end = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Cover(thumb, 44.dp, shape = RoundedCornerShape(8.dp))
-        Spacer(Modifier.width(10.dp))
-        // Sabit yükseklik (2 satır başlık + 1 satır alt yazı sığar), metin dikeyde ortalı.
-        Column(Modifier.weight(1f).height(50.dp), verticalArrangement = Arrangement.Center) {
-            Text(title, maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, lineHeight = 16.sp)
-            Text(sub, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 12.sp, lineHeight = 16.sp, color = VynzColors.TextSecondary, modifier = Modifier.padding(top = 2.dp))
-        }
-    }
-}
-
 @Composable
 fun HeartButton(t: Track?, modifier: Modifier = Modifier, circle: Boolean = false) {
     val likes by Library.likes.collectAsState()
@@ -403,8 +380,9 @@ fun MiniPlayer(p: PlayerUi, sheet: PlayerSheet, onOpen: () -> Unit) {
 
 /**
  * Mini oynatıcının kayan bölümü: yalnız kapak ve şarkı bilgisi. Sola kaydırma sonraki, sağa
- * kaydırma önceki şarkı; komşu şarkının bilgisi kaydırma yönünden parmağı izleyerek girer.
- * Eşik geçilmezse yaylanarak döner. Kalp ve oynat düğmesi dışarıda, sabit kalır.
+ * kaydırma önceki şarkı; eski bilgi parmakla saydamlaşarak çıkar, yeni bilgi (kapak + yazı)
+ * saydamlıktan belirerek ve hafif kayarak girer. Eşik geçilmezse yaylanarak döner. Dış kart,
+ * kalp ve oynat düğmesi sabit kalır.
  */
 @Composable
 private fun SwipeTrack(p: PlayerUi, sheet: PlayerSheet, modifier: Modifier) {
@@ -413,12 +391,25 @@ private fun SwipeTrack(p: PlayerUi, sheet: PlayerSheet, modifier: Modifier) {
     val offset = remember { Animatable(0f) }
     var width by remember { mutableIntStateOf(1) }
     val c = p.c
-    val next = if (c.hasNextMediaItem()) c.getMediaItemAt(c.nextMediaItemIndex).mediaMetadata else null
-    val prev = if (c.hasPreviousMediaItem()) c.getMediaItemAt(c.previousMediaItemIndex).mediaMetadata else null
+    val next = remember(p.mediaId, p.upNext, p.shuffle, p.repeat) {
+        if (c.hasNextMediaItem()) c.getMediaItemAt(c.nextMediaItemIndex).mediaMetadata else null
+    }
+    val prev = remember(p.mediaId, p.upNext, p.shuffle, p.repeat) {
+        if (c.hasPreviousMediaItem()) c.getMediaItemAt(c.previousMediaItemIndex).mediaMetadata else null
+    }
+    val dir by remember {
+        derivedStateOf {
+            when {
+                offset.value < -0.5f -> -1
+                offset.value > 0.5f -> 1
+                else -> 0
+            }
+        }
+    }
     fun change(toNext: Boolean) {
         scope.launch {
             view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-            offset.animateTo(if (toNext) -width.toFloat() else width.toFloat(), tween(160))
+            offset.animateTo(if (toNext) -width.toFloat() else width.toFloat(), tween(180))
             val before = p.meta
             if (toNext) c.seekToNextMediaItem() else c.seekToPreviousMediaItem()
             // Komşu bilgi zaten tam yerindeydi; oynatıcı yeni şarkıyı bildirince aynı yerde çizilir.
@@ -441,7 +432,9 @@ private fun SwipeTrack(p: PlayerUi, sheet: PlayerSheet, modifier: Modifier) {
                     val v = offset.value + d
                     // Gidilecek şarkı yoksa direnç: bilgi az kayar.
                     val free = (v < 0 && next != null) || (v > 0 && prev != null)
-                    scope.launch { offset.snapTo(offset.value + if (free) d else d * 0.25f) }
+                    val clamped = (offset.value + if (free) d else d * 0.25f)
+                        .coerceIn(-width.toFloat(), width.toFloat())
+                    scope.launch { offset.snapTo(clamped) }
                 },
                 orientation = Orientation.Horizontal,
                 onDragStopped = { velocity ->
@@ -450,20 +443,50 @@ private fun SwipeTrack(p: PlayerUi, sheet: PlayerSheet, modifier: Modifier) {
                     when {
                         far && v < 0 && next != null -> change(toNext = true)
                         far && v > 0 && prev != null -> change(toNext = false)
-                        else -> offset.animateTo(0f, spring(dampingRatio = 0.7f))
+                        else -> scope.launch {
+                            offset.animateTo(0f, spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow))
+                        }
                     }
                 },
             ),
     ) {
-        val o = offset.value
-        TrackInfo(p.meta, Modifier.graphicsLayer { translationX = offset.value }) {
+        TrackInfo(
+            p.meta,
+            Modifier.graphicsLayer {
+                val o = offset.value
+                val hasTarget = (o < 0f && next != null) || (o > 0f && prev != null)
+                val progress = (abs(o) / width.toFloat()).coerceIn(0f, 1f)
+                translationX = o
+                alpha = if (hasTarget) (1f - progress * 1.35f).coerceIn(0f, 1f) else 1f
+            },
+        ) {
             // Çekmece açılırken bu kapak büyük kapağa uçar (FlyingCover); burada gizlenir.
             Modifier
                 .onGloballyPositioned { sheet.miniCover = it.boundsInRoot() }
                 .graphicsLayer { alpha = if (sheet.progress.value > 0f) 0f else 1f }
         }
-        if (o < 0 && next != null) TrackInfo(next, Modifier.graphicsLayer { translationX = offset.value + width })
-        if (o > 0 && prev != null) TrackInfo(prev, Modifier.graphicsLayer { translationX = offset.value - width })
+        if (dir < 0 && next != null) {
+            TrackInfo(
+                next,
+                Modifier.graphicsLayer {
+                    val progress = (abs(offset.value) / width.toFloat()).coerceIn(0f, 1f)
+                    val inP = ((progress - 0.12f) / 0.88f).coerceIn(0f, 1f)
+                    alpha = inP
+                    translationX = (1f - inP) * (width * 0.28f)
+                },
+            )
+        }
+        if (dir > 0 && prev != null) {
+            TrackInfo(
+                prev,
+                Modifier.graphicsLayer {
+                    val progress = (abs(offset.value) / width.toFloat()).coerceIn(0f, 1f)
+                    val inP = ((progress - 0.12f) / 0.88f).coerceIn(0f, 1f)
+                    alpha = inP
+                    translationX = -(1f - inP) * (width * 0.28f)
+                },
+            )
+        }
     }
 }
 

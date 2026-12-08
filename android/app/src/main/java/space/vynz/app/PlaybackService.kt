@@ -1,5 +1,7 @@
 package space.vynz.app
 
+import android.app.PendingIntent
+import android.content.Intent
 import android.net.Uri
 import android.os.SystemClock
 import android.util.Log
@@ -197,7 +199,19 @@ class PlaybackService : MediaSessionService() {
             }
         })
 
+        val openIntent = Intent(this, MainActivity::class.java).apply {
+            action = ACTION_OPEN_NOW_PLAYING
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val sessionActivity = PendingIntent.getActivity(
+            this,
+            0,
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
         session = MediaSession.Builder(this, player)
+            .setSessionActivity(sessionActivity)
             .setCallback(object : MediaSession.Callback {
                 // Bildirim ve kilit ekranında beğen düğmesi (özel komut).
                 override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult =
@@ -390,6 +404,7 @@ class PlaybackService : MediaSessionService() {
         /** Çalarken oturumun kaydedilme aralığı. */
         const val SAVE_EVERY_MS = 15_000L
         const val SCROBBLE_AFTER_S = 30
+        const val ACTION_OPEN_NOW_PLAYING = "space.vynz.app.OPEN_NOW_PLAYING"
 
         fun uriOf(videoId: String): Uri = Uri.parse("$SCHEME:$videoId")
     }

@@ -36,12 +36,16 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.foundation.gestures.snapping.SnapPosition
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -83,6 +87,7 @@ import space.vynz.ffi.Shelf
 import space.vynz.ffi.Track
 import space.vynz.ffi.Ytm
 import space.vynz.ffi.cachedShelves
+import space.vynz.ffi.quickPicks
 
 /** Ekranlar arası paylaşılan eylemler. */
 class Actions(
@@ -242,6 +247,7 @@ fun HomeScreen(model: HomeModel, list: LazyListState, actions: Actions, pad: Pad
     }
     val recents by Library.recents.collectAsState()
     val likes by Library.likes.collectAsState()
+    val plays by History.plays.collectAsState()
     val disTracks by Dislikes.tracks.collectAsState()
     val disArtists by Dislikes.artists.collectAsState()
     val visibleRecents = remember(recents, disTracks, disArtists) {
@@ -257,15 +263,46 @@ fun HomeScreen(model: HomeModel, list: LazyListState, actions: Actions, pad: Pad
             .map { Dislikes.filterShelf(it, disTracks, disArtists) }
             .filter { it.tracks.isNotEmpty() || it.cards.isNotEmpty() }
     }
+    val picks by produceState(
+        initialValue = visibleRecents.take(QUICK_PICKS),
+        plays.size, visibleRecents, likes, disTracks, disArtists, visiblePersonal, visibleShelves,
+    ) {
+        value = withContext(Dispatchers.IO) {
+            quickPicks(
+                History.lines(),
+                visibleRecents,
+                likes,
+                disTracks,
+                disArtists,
+                visiblePersonal,
+                visibleShelves,
+            )
+        }
+    }
     LazyColumn(state = list, contentPadding = pad, modifier = Modifier.fillMaxSize()) {
         item { HomeTopBar(actions) }
-        if (visibleRecents.isNotEmpty() || likes.isNotEmpty()) item { QuickPicks(visibleRecents, likes, actions) }
+        if (picks.isNotEmpty()) item(key = "quick_picks") { QuickPicks(picks, actions) }
         if (visiblePersonal.isNotEmpty()) item(key = "personal") { PersonalMixCards(visiblePersonal, actions) }
-        // Öne çıkan kart: ilk kart rafının ilk öğesi büyük gösterilir, rafta yinelenmez.
+        // Öne çıkan kart: en fazla bir tane, ilk raftan SONRA gelir; kaynak rafta yinelenmez.
         val featured = featuredOf(visibleShelves)
-        featured?.let { (i, c) -> item(key = "featured") { FeaturedCard(c, visibleShelves[i].title, actions) } }
-        itemsIndexed(visibleShelves, key = { i, s -> "s$i-${s.title}" }, contentType = { _, s -> if (s.rows >= 2u) "cols" else "shelf" }) { i, s ->
-            ShelfRow(if (featured?.first == i) s.copy(cards = s.cards.drop(1)) else s, actions)
+        if (visibleShelves.isNotEmpty()) {
+            val first = visibleShelves[0]
+            item(key = "s0-${first.title}", contentType = if (first.rows >= 2u) "cols" else "shelf") {
+                ShelfRow(first, actions)
+            }
+            featured?.let { (i, c) ->
+                item(key = "featured", contentType = "featured") {
+                    FeaturedCard(c, visibleShelves[i].title, actions)
+                }
+            }
+            itemsIndexed(
+                visibleShelves.drop(1),
+                key = { idx, s -> "s${idx + 1}-${s.title}" },
+                contentType = { _, s -> if (s.rows >= 2u) "cols" else "shelf" },
+            ) { idx, s ->
+                val realIdx = idx + 1
+                ShelfRow(if (featured?.first == realIdx) s.copy(cards = s.cards.drop(1)) else s, actions)
+            }
         }
         item {
             when {
@@ -278,30 +315,55 @@ fun HomeScreen(model: HomeModel, list: LazyListState, actions: Actions, pad: Pad
 }
 
 
-/** Hızlı seçimler: son dinlenen şarkılar ve beğenilenler. */
+/** Hızlı seçimler: YTM tarzı 4 satırlı yatay sayfalanan şarkı ızgarası (core recommend::quick_picks). */
 @Composable
-private fun QuickPicks(recents: List<Track>, likes: List<Track>, actions: Actions) {
+private fun QuickPicks(tracks: List<Track>, actions: Actions) {
     SectionTitle("Hızlı seçimler") {
-        Text("Son dinlenenler", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = VynzColors.TextMuted, modifier = Modifier.padding(end = 8.dp))
+        Text(
+            "Son dinlenenler",
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = VynzColors.TextSecondary,
+            modifier = Modifier
+                .clip(CircleShape)
+                .clickable(role = Role.Button, onClickLabel = "Son dinlenenler") {
+                    actions.open(Card("history", "", "Geçmiş", "", ""))
+                }
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+        )
     }
     val cur = actions.currentId()
-    val cells: List<@Composable (Modifier) -> Unit> = (if (likes.isEmpty()) emptyList() else listOf(
-        @Composable { m: Modifier -> QuickCard(LIKED_COVER, "Beğendiklerim", "${likes.size} şarkı", false, m) { actions.openLibrary() } },
-    )) + recents.take(QUICK_PICKS).map { t ->
-        @Composable { m: Modifier -> QuickCard(t.thumb, t.title, t.artist, t.id == cur, m, onLongClick = { actions.menu(t, null) }) { actions.playOne(t) } }
-    }
-    // İki satırlı sütunlar yatay kayar; bir sonraki sütunun kenarı görünür kalır.
-    val width = (LocalConfiguration.current.screenWidthDp * 0.78f).dp.coerceAtMost(340.dp)
-    LazyRow(Modifier.keepHorizontal(), contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        items(cells.chunked(2)) { pair ->
-            Column(Modifier.width(width), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                pair.forEach { it(Modifier.fillMaxWidth()) }
+    val rows = minOf(4, tracks.size)
+    val columns = remember(tracks) { tracks.chunked(4) }
+    val width = (LocalConfiguration.current.screenWidthDp * 0.86f).dp.coerceAtMost(380.dp)
+    val state = rememberLazyListState()
+    LazyRow(
+        Modifier.keepHorizontal(),
+        state = state,
+        contentPadding = PaddingValues(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        flingBehavior = rememberSnapFlingBehavior(state, SnapPosition.Start),
+    ) {
+        itemsIndexed(columns, key = { i, _ -> "qp$i" }) { _, col ->
+            Column(Modifier.width(width), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                col.forEach { t ->
+                    ListRow(
+                        thumb = t.thumb,
+                        title = t.title,
+                        sub = t.artist,
+                        rank = null,
+                        circle = false,
+                        playing = t.id == cur,
+                        onLongClick = { actions.menu(t, null) },
+                    ) { actions.playOne(t) }
+                }
+                repeat(rows - col.size) { Spacer(Modifier.height(ROW_H + 2.dp)) }
             }
         }
     }
 }
 
-private const val QUICK_PICKS = 9
+private const val QUICK_PICKS = 16
 
 @Composable
 fun ScreenTitle(text: String) {
