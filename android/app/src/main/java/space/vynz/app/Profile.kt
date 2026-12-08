@@ -74,6 +74,9 @@ object AppPrefs {
     /** Söz çevirisi hedef dili ("" sistem). */
     var translateTo by mutableStateOf("")
         private set
+    /** Söz ekranında ±0,5 sn kaydırma düğmelerini her zaman göster (varsayılan kapalı). */
+    var lyricOffsetButtons by mutableStateOf(false)
+        private set
 
     @Synchronized
     fun init(context: Context) {
@@ -83,6 +86,7 @@ object AppPrefs {
         dataSaver = p.getBoolean("data_saver", false)
         contentLang = p.getString("content_lang", "").orEmpty()
         translateTo = p.getString("translate_to", "").orEmpty()
+        lyricOffsetButtons = p.getBoolean("lyric_offset_buttons", false)
         setDataSaver(dataSaver)
     }
 
@@ -100,6 +104,11 @@ object AppPrefs {
     fun updateTranslateTo(lang: String) {
         translateTo = lang
         prefs?.edit()?.putString("translate_to", lang)?.apply()
+    }
+
+    fun updateLyricOffsetButtons(on: Boolean) {
+        lyricOffsetButtons = on
+        prefs?.edit()?.putBoolean("lyric_offset_buttons", on)?.apply()
     }
 
     /** Çeviri hedefi: ayar ya da sistem dili. */
@@ -287,6 +296,15 @@ fun SettingsScreen(list: LazyListState, actions: Actions, pad: PaddingValues, on
         item { SectionTitle("Çalma") }
         item {
             SettingChoice("Ses kalitesi", listOf(false to "Yüksek", true to "Veri tasarrufu"), AppPrefs.dataSaver) { AppPrefs.updateDataSaver(it) }
+        }
+        item { SectionTitle("Sözler") }
+        item {
+            SettingChoice(
+                "Kaydırma düğmeleri",
+                listOf(true to "Açık", false to "Kapalı"),
+                AppPrefs.lyricOffsetButtons,
+                note = "Söz ekranında sözleri 0,5 sn ileri/geri kaydıran düğmeleri gösterir. Kayma sıfırdan farklıysa kapalıyken de görünür.",
+            ) { AppPrefs.updateLyricOffsetButtons(it) }
         }
         item { SectionTitle("Öneriler") }
         item {

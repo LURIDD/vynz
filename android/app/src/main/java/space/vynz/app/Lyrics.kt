@@ -308,9 +308,10 @@ private fun Portrait(p: PlayerUi, model: LyricsModel, track: Track?, offset: Flo
         }
         Stage(p, model, track, offset, pos, landscape = false, modifier = Modifier.weight(1f))
         val lyr = track?.id?.let(model::lyrics)
+        val showOffset = track != null && lyr?.synced == true && (AppPrefs.lyricOffsetButtons || kotlin.math.abs(offset) > 0.01f)
         Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 6.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             SourceNote(lyr, Modifier.weight(1f))
-            if (track != null && lyr?.synced == true) {
+            if (showOffset) {
                 OffsetControl(track.id, offset)
             } else {
                 Text(UiPrefs.lyricStyle.label, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = VynzColors.TextMuted)
@@ -411,8 +412,9 @@ private fun Landscape(p: PlayerUi, model: LyricsModel, track: Track?, offset: Fl
         }
         Column(Modifier.weight(1f).fillMaxHeight().windowInsetsPadding(safe.only(WindowInsetsSides.End + WindowInsetsSides.Vertical)).padding(start = 26.dp, end = 18.dp, top = 10.dp, bottom = 8.dp)) {
             val lyr = track?.id?.let(model::lyrics)
+            val showOffset = track != null && lyr?.synced == true && (AppPrefs.lyricOffsetButtons || kotlin.math.abs(offset) > 0.01f)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
-                if (track != null && lyr?.synced == true) {
+                if (showOffset) {
                     OffsetControl(track.id, offset)
                 }
                 TranslatePill(onTranslate)
