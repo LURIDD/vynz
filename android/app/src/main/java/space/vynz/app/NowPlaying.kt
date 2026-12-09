@@ -62,6 +62,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -283,7 +284,13 @@ fun NowPlaying(p: PlayerUi, sheet: PlayerSheet, onMenu: (MenuTarget) -> Unit, on
             // Cam tabla (N2′a): üst satır eylemli, sarma, oynatma denetimleri ve tam genişlik Sıradaki.
             Column(
                 Modifier
-                    .fillMaxWidth()
+                    // Tabla, sayfanın 20dp kenar boşluğundan taşıp kenara 8dp kalacak kadar genişler.
+                    .layout { m, c ->
+                        val extra = 12.dp.roundToPx()
+                        val w = c.maxWidth + extra * 2
+                        val pl = m.measure(c.copy(minWidth = w, maxWidth = w))
+                        layout(c.maxWidth, pl.height) { pl.place(-extra, 0) }
+                    }
                     .clip(deckShape)
                     .background(deckBrush)
                     .border(1.dp, deckBorder, deckShape)
