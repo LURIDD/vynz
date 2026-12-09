@@ -76,6 +76,8 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.draw.drawBehind
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
@@ -422,7 +424,14 @@ fun App(controller: MediaController?, openNowPlayingTick: Int = 0) {
             // Çalan şarkı çekmecesi: arkadaki sayfa ilerlemeyle kararır, çekmece parmağı izler.
             if (sheet.visible && player != null) Box(underLyrics) {
                 Box(Modifier.fillMaxSize().drawBehind { drawRect(Color.Black.copy(alpha = 0.55f * sheet.progress.value)) })
-                Box(Modifier.fillMaxSize().graphicsLayer { translationY = (1f - sheet.progress.value) * sheet.height }) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .graphicsLayer { translationY = (1f - sheet.progress.value) * sheet.height }
+                        // Çekmecenin boş yerlerine (düğme olmayan alanlar) dokunma alttaki mini
+                        // oynatıcıya geçmesin: oradaki kaydırma/dokunma şarkı değiştiriyordu.
+                        .pointerInput(Unit) { detectTapGestures { } },
+                ) {
                     NowPlaying(
                         player,
                         sheet,

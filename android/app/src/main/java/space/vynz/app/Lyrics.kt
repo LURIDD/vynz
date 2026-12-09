@@ -74,6 +74,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.gestures.draggable
@@ -261,7 +263,8 @@ fun LyricsScreen(p: PlayerUi, model: LyricsModel, landscape: Boolean, onRotate: 
             }
         }
     }
-    Box(Modifier.fillMaxSize()) {
+    // Boş alanlara dokunma alttaki Şimdi Çalıyor düğmelerine (önceki/sonraki vb.) geçmesin.
+    Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } }) {
         AmbientBackground(accent, strength = 1.25f)
         // Konum yalnız etkin satırı bulan yerde okunur: ekranın geri kalanı her adımda yeniden oluşturulmaz.
         val posNow = remember { { pos + offRef.floatValue } }
