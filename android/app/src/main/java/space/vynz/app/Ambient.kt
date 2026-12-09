@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.platform.LocalContext
 import coil3.SingletonImageLoader
@@ -33,6 +34,9 @@ import kotlinx.coroutines.withContext
 
 /** Çalan kapaktan türeyen renkler: vurgu ve arka plan lekeleri için koyu ton. */
 data class Accent(val color: Color, val dark: Color) {
+    /** Çekmece ve menü zeminleri için kapak rengine göre tonlanmış koyu yüzey. */
+    fun sheetColor(): Color = lerp(VynzColors.Floating, dark, 0.28f)
+
     companion object {
         /** Bir şey çalmıyorken: masaüstünün "canlı" moru. */
         val Default = Accent(VynzColors.Live, Color(0xFF3B2C70))

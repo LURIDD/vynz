@@ -429,6 +429,7 @@ fun App(controller: MediaController?, openNowPlayingTick: Int = 0) {
                         onMenu = { m -> menu = m },
                         onLyrics = { lyricsOpen = true },
                         onSleepTimer = { sleepTimerOpen = true },
+                        onQueue = { queueOpen = true },
                     ) { sheet.close() }
                 }
                 FlyingCover(sheet, player.meta.artworkUri)

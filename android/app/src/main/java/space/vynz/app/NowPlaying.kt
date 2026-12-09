@@ -72,17 +72,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.Velocity
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.BoxScope
-import androidx.activity.compose.BackHandler
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -101,7 +92,7 @@ import kotlinx.coroutines.withTimeoutOrNull
  * başlar; alttaki karttan başlayan hareket sırayı açar.
  */
 @Composable
-fun NowPlaying(p: PlayerUi, sheet: PlayerSheet, onMenu: (MenuTarget) -> Unit, onLyrics: () -> Unit, onSleepTimer: () -> Unit, onClose: () -> Unit) {
+fun NowPlaying(p: PlayerUi, sheet: PlayerSheet, onMenu: (MenuTarget) -> Unit, onLyrics: () -> Unit, onSleepTimer: () -> Unit, onQueue: () -> Unit, onClose: () -> Unit) {
     val accent = LocalAccent.current
     val current = p.c.currentMediaItem?.toTrack()
     val context = LocalContext.current
@@ -109,7 +100,6 @@ fun NowPlaying(p: PlayerUi, sheet: PlayerSheet, onMenu: (MenuTarget) -> Unit, on
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     val sleep by SleepTimer.state.collectAsState()
-    val queue = rememberPlayerSheet()
     val coverOffset = remember { Animatable(0f) }
     var coverStep by remember { mutableFloatStateOf(1f) }
     val nextMeta = remember(p.mediaId, p.upNext, p.shuffle, p.repeat) {
@@ -138,7 +128,6 @@ fun NowPlaying(p: PlayerUi, sheet: PlayerSheet, onMenu: (MenuTarget) -> Unit, on
             coverOffset.snapTo(0f)
         }
     }
-    BackHandler(enabled = queue.isOpen) { queue.close() }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         AmbientBackground(accent, strength = 1.35f)
         Column(
@@ -329,7 +318,7 @@ fun NowPlaying(p: PlayerUi, sheet: PlayerSheet, onMenu: (MenuTarget) -> Unit, on
             // Sıra çekmecesinin kapalı hâli (Sıradaki kartı) için yer.
             Spacer(Modifier.height(QUEUE_PEEK + 10.dp))
         }
-        QueueDrawer(p, queue, maxHeight, onMenu)
+        UpNextBar(p, onOpen = onQueue)
     }
 }
 
@@ -359,94 +348,70 @@ private fun NowPlayingTitles(meta: MediaMetadata, modifier: Modifier = Modifier)
 private val QUEUE_PEEK = 76.dp
 
 /**
- * Sıra çekmecesi. Kapalıyken yalnız "Sıradaki" kartı görünür; yukarı sürükleyince ya da
- * dokununca parmağı izleyerek açılır, kart çekmecenin başlığı olur. Açıkken liste kendi içinde
- * kayar; liste en üstteyken aşağı sürüklemek çekmeceyi kapatır.
+ * Şimdi Çalıyor altındaki "Sıradaki" çubuğu: dokununca ya da yukarı sürükleyince ana sayfayla aynı
+ * sıra çekmecesini (`QueueSheet`) açar.
  */
 @Composable
-private fun BoxScope.QueueDrawer(p: PlayerUi, q: PlayerSheet, screen: Dp, onMenu: (MenuTarget) -> Unit) {
+private fun BoxScope.UpNextBar(p: PlayerUi, onOpen: () -> Unit) {
+    val accent = LocalAccent.current
     val density = LocalDensity.current
     val insets = WindowInsets.safeDrawing.asPaddingValues()
     val bottom = insets.calculateBottomPadding() + 14.dp
-    val topGap = insets.calculateTopPadding() + 56.dp
-    // Kapalı: kart altta. Açık: üstte başlık satırının altından başlar.
-    val travel = screen - topGap - QUEUE_PEEK - bottom
-    q.height = with(density) { travel.toPx() }.coerceAtLeast(1f)
-    val list = rememberLazyListState()
     val next = p.upNext.getOrNull(1)?.second?.toTrack()
     val shape = RoundedCornerShape(22.dp)
-    // Liste en üstteyken aşağı çekiş ve yarı açıkken her çekiş çekmeceye gider.
-    val nested = remember(q) {
-        object : NestedScrollConnection {
-            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                val v = q.progress.value
-                return if (source == NestedScrollSource.UserInput && v > 0f && v < 1f) {
-                    q.drag(available.y); available.copy(x = 0f)
-                } else Offset.Zero
-            }
+    val dragThreshold = with(density) { 24.dp.toPx() }
+    var dragAccum by remember { mutableFloatStateOf(0f) }
+    var openedByDrag by remember { mutableFloatStateOf(0f) }
 
-            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                return if (source == NestedScrollSource.UserInput && available.y > 0f) {
-                    q.dragStart(); q.drag(available.y); available.copy(x = 0f)
-                } else Offset.Zero
-            }
-
-            override suspend fun onPreFling(available: Velocity): Velocity {
-                val v = q.progress.value
-                return if (v > 0f && v < 1f) { q.settle(available.y); available } else Velocity.Zero
-            }
-        }
-    }
-    LaunchedEffect(q.isOpen) {
-        if (q.isOpen) list.scrollToItem(0)
-    }
-    Column(
+    Row(
         Modifier
             .align(Alignment.BottomCenter)
             .padding(start = 12.dp, end = 12.dp, bottom = bottom)
             .fillMaxWidth()
-            .height(QUEUE_PEEK + travel * q.progress.value)
+            .height(QUEUE_PEEK)
             .clip(shape)
-            .background(Color(0xF013151C))
-            .border(1.dp, Color(0x1AFFFFFF), shape),
-    ) {
-        // Başlık: Sıradaki kartı. Sürüklenir, dokununca açılır/kapanır.
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .height(QUEUE_PEEK)
-                .sheetDrag(q)
-                .clickable(onClickLabel = if (q.isOpen) "Sırayı kapat" else "Sırayı aç") { if (q.isOpen) q.close() else q.open() }
-                .padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (next != null) {
-                Cover(next.thumb, 52.dp, modifier = Modifier.border(1.dp, Color(0x1AFFFFFF), RoundedCornerShape(10.dp)), shape = RoundedCornerShape(10.dp))
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text("Sıradaki", fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.06.em, color = VynzColors.TextMuted)
-                    Text(next.title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(next.artist, fontSize = 13.sp, color = VynzColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            } else {
-                Text("Sırada başka şarkı yok", fontSize = 14.sp, color = VynzColors.TextSecondary, modifier = Modifier.weight(1f))
-            }
-            Icon(
-                painterResource(if (q.isOpen) R.drawable.ic_chevron_down else R.drawable.ic_queue),
-                contentDescription = null,
-                tint = VynzColors.TextSecondary,
-                modifier = Modifier.padding(10.dp).size(22.dp),
+            .background(accent.sheetColor().copy(alpha = 0.92f))
+            .border(1.dp, Color(0x1AFFFFFF), shape)
+            .draggable(
+                state = rememberDraggableState { d ->
+                    dragAccum += d
+                    if (openedByDrag == 0f && dragAccum <= -dragThreshold) {
+                        openedByDrag = 1f
+                        onOpen()
+                    }
+                },
+                orientation = Orientation.Vertical,
+                onDragStarted = {
+                    dragAccum = 0f
+                    openedByDrag = 0f
+                },
+                onDragStopped = { velocity ->
+                    if (openedByDrag == 0f && velocity < -600f) onOpen()
+                    dragAccum = 0f
+                    openedByDrag = 0f
+                },
             )
-        }
-        if (q.visible) {
-            HorizontalDivider(color = VynzColors.Border)
-            LazyColumn(state = list, modifier = Modifier.fillMaxSize().nestedScroll(nested).graphicsLayer { alpha = q.progress.value }) {
-                items(p.upNext, key = { (i, it) -> "$i-${it.mediaId}" }) { (i, item) ->
-                    val t = item.toTrack()
-                    TrackRow(t, playing = i == p.c.currentMediaItemIndex, active = p.playing, onLongClick = { onMenu(MenuTarget(t, i)) }) { p.c.seekTo(i, 0) }
-                }
+            .clickable(onClickLabel = "Sırayı aç", onClick = onOpen)
+            .padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (next != null) {
+            Cover(next.thumb, 52.dp, modifier = Modifier.border(1.dp, Color(0x1AFFFFFF), RoundedCornerShape(10.dp)), shape = RoundedCornerShape(10.dp))
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Sıradaki", fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.06.em, color = VynzColors.TextMuted)
+                Text(next.title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(next.artist, fontSize = 13.sp, color = VynzColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
+        } else {
+            Text("Sırada başka şarkı yok", fontSize = 14.sp, color = VynzColors.TextSecondary, modifier = Modifier.weight(1f))
         }
+        Icon(
+            painterResource(R.drawable.ic_queue),
+            contentDescription = null,
+            tint = VynzColors.TextSecondary,
+            modifier = Modifier.padding(10.dp).size(22.dp),
+        )
     }
 }
 
@@ -562,13 +527,21 @@ fun IconTap(icon: Int, description: String, size: Dp = 22.dp, tint: Color = Vynz
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun QueueSheet(p: PlayerUi, onMenu: (MenuTarget) -> Unit, onDismiss: () -> Unit) {
+    val accent = LocalAccent.current
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = state, containerColor = VynzColors.Floating) {
-        Text("Sıra", style = androidx.compose.material3.MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 18.dp, bottom = 8.dp))
-        LazyColumn(Modifier.fillMaxWidth().navigationBarsPadding()) {
-            items(p.upNext, key = { (i, it) -> "$i-${it.mediaId}" }) { (i, item) ->
-                val t = item.toTrack()
-                TrackRow(t, playing = i == p.c.currentMediaItemIndex, active = p.playing, onLongClick = { onMenu(MenuTarget(t, i)) }) { p.c.seekTo(i, 0) }
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = state,
+        containerColor = accent.sheetColor(),
+        scrimColor = Color.Black.copy(alpha = 0.48f),
+    ) {
+        Column(Modifier.fillMaxWidth().fillMaxHeight(0.84f)) {
+            Text("Sıra", style = androidx.compose.material3.MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 18.dp, bottom = 8.dp))
+            LazyColumn(Modifier.fillMaxWidth().weight(1f).navigationBarsPadding()) {
+                items(p.upNext, key = { (i, it) -> "$i-${it.mediaId}" }) { (i, item) ->
+                    val t = item.toTrack()
+                    TrackRow(t, playing = i == p.c.currentMediaItemIndex, active = p.playing, onLongClick = { onMenu(MenuTarget(t, i)) }) { p.c.seekTo(i, 0) }
+                }
             }
         }
     }

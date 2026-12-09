@@ -83,8 +83,9 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.layout
@@ -711,13 +712,19 @@ private fun LyricLine(
     val weight = if (serif) FontWeight.SemiBold else FontWeight.ExtraBold
     val scale by animateFloatAsState(if (state == LineState.Active) 1f else 0.86f, tween(320), label = "lyricScale")
     val alpha by animateFloatAsState(
-        when (state) {
+        if (!enabled) 0.75f else when (state) {
             LineState.Active -> 1f
-            LineState.Past -> 0.3f
-            LineState.Upcoming -> 0.55f
+            LineState.Past -> 0.60f
+            LineState.Upcoming -> 0.45f
         },
         tween(320),
         label = "lyricAlpha",
+    )
+    // Satır etkinleşince parlama 300 ms'de belirir; bitince 400 ms'de söner.
+    val glowAlpha by animateFloatAsState(
+        targetValue = if (state == LineState.Active) 1f else 0f,
+        animationSpec = tween(if (state == LineState.Active) 300 else 400),
+        label = "lyricGlow",
     )
     val family: FontFamily = if (serif) VynzFonts.Serif else VynzFonts.Display
     val base = TextStyle(
@@ -728,8 +735,11 @@ private fun LyricLine(
         letterSpacing = if (serif) (-0.01).em else (-0.02).em,
         textAlign = if (center) TextAlign.Center else TextAlign.Start,
     )
-    // Parlama: kapak renginden, beyaza yakın.
-    val glow = remember(accent) { lerp(accent, Color.White, 0.55f) }
+    // Parlama rengi: accent'in doygun hâli (en fazla ~%22 beyaz karışımı), çok koyu accent'te alt sınır.
+    val glow = remember(accent) { glowColor(accent) }
+    val tightShadow = remember(glow) { Shadow(glow.copy(alpha = 0.55f), blurRadius = 8f) }
+    val wideShadow = remember(glow) { Shadow(glow.copy(alpha = 0.22f), blurRadius = 22f) }
+    val lineGlowShadow = remember(glow) { Shadow(glow.copy(alpha = 0.28f), blurRadius = 8f) }
     Column(
         Modifier
             .fillMaxWidth()
@@ -747,15 +757,33 @@ private fun LyricLine(
         horizontalAlignment = if (center) Alignment.CenterHorizontally else Alignment.Start,
     ) {
         if (state == LineState.Active && words.isNotEmpty()) {
-            KaraokeText(text, words, base, glow)
+            KaraokeText(text, words, base, tightShadow, wideShadow) { glowAlpha }
+        } else if (glowAlpha > 0.001f) {
+            Box {
+                if (words.isNotEmpty()) {
+                    // Kelime senkronlu satır bittiğinde 2 katmanlı parlama 400 ms'de söner.
+                    Text(
+                        text,
+                        style = base.copy(color = Color.White, shadow = wideShadow),
+                        modifier = Modifier.bleed(GLOW_PAD).graphicsLayer { this.alpha = glowAlpha }.padding(GLOW_PAD),
+                    )
+                    Text(
+                        text,
+                        style = base.copy(color = Color.White, shadow = tightShadow),
+                        modifier = Modifier.bleed(GLOW_PAD).graphicsLayer { this.alpha = glowAlpha }.padding(GLOW_PAD),
+                    )
+                } else {
+                    // Satır senkronlu etkin satır: düz beyaz + yalnız dar, düşük alfalı parlama.
+                    Text(
+                        text,
+                        style = base.copy(color = Color.White, shadow = lineGlowShadow),
+                        modifier = Modifier.bleed(GLOW_PAD).graphicsLayer { this.alpha = glowAlpha }.padding(GLOW_PAD),
+                    )
+                }
+                Text(text, style = base.copy(color = Color.White, shadow = null))
+            }
         } else {
-            Text(
-                text,
-                style = base.copy(
-                    color = if (state == LineState.Active) Color.White else Color(0xFFF5F6F8),
-                    shadow = if (state == LineState.Active) Shadow(glow.copy(alpha = 0.6f), blurRadius = 26f) else null,
-                ),
-            )
+            Text(text, style = base.copy(color = Color.White, shadow = null))
         }
         if (translation != null) {
             val trStyle = TextStyle(
@@ -781,78 +809,166 @@ private fun LyricLine(
 }
 
 
+/** Parlama rengi: accent'in doygun hâli (en fazla %22 beyaz), çok koyu/soluk accent'te okunur alt sınır. */
+private fun glowColor(accent: Color): Color {
+    val mixed = lerp(accent, Color.White, 0.22f)
+    val lum = mixed.luminance()
+    return if (lum < 0.35f) lerp(mixed, Color.White, ((0.35f - lum) / 0.65f).coerceIn(0f, 0.35f)) else mixed
+}
+
+/** Kare başı nesne/Paint üretmeden yumuşak degrade maskesi uygulayan önbellekli boya takımı. */
+private class KaraokeMaskPaints {
+    val erase = android.graphics.Paint().apply {
+        color = android.graphics.Color.BLACK
+        xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_OUT)
+    }
+    val gradLtr = android.graphics.LinearGradient(
+        0f, 0f, 1f, 0f,
+        android.graphics.Color.TRANSPARENT, android.graphics.Color.BLACK,
+        android.graphics.Shader.TileMode.CLAMP,
+    )
+    val gradRtl = android.graphics.LinearGradient(
+        0f, 0f, 1f, 0f,
+        android.graphics.Color.BLACK, android.graphics.Color.TRANSPARENT,
+        android.graphics.Shader.TileMode.CLAMP,
+    )
+    val gradPaint = android.graphics.Paint().apply {
+        xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_OUT)
+    }
+    val matrix = android.graphics.Matrix()
+}
+
+/** Söylenmemiş kısmı `DstOut` ile siler; söylenen/söylenmeyen sınırında ~1 harf yumuşak geçiş bırakır. */
+private fun maskUnsung(
+    nc: android.graphics.Canvas,
+    lay: TextLayoutResult,
+    c: Int,
+    at: Float,
+    pad: Float,
+    fade: Float,
+    paints: KaraokeMaskPaints,
+) {
+    val last = lay.getLineForOffset(c)
+    val box = lay.getBoundingBox(c)
+    val f = at - c
+    val rtl = lay.getParagraphDirection(c) == androidx.compose.ui.text.style.ResolvedTextDirection.Rtl
+    val x = if (rtl) box.right - box.width * f else box.left + box.width * f
+    val half = fade * 0.5f
+    val lineTop = if (last == 0) -pad else lay.getLineTop(last)
+    val lineBottom = if (last == lay.lineCount - 1) lay.size.height + pad else lay.getLineBottom(last)
+    val leftBound = -pad
+    val rightBound = lay.size.width + pad
+    val gradStart = x - half
+    val gradEnd = x + half
+
+    paints.matrix.setScale(fade, 1f)
+    paints.matrix.postTranslate(gradStart, 0f)
+    val shader = if (rtl) paints.gradRtl else paints.gradLtr
+    shader.setLocalMatrix(paints.matrix)
+    paints.gradPaint.shader = shader
+    nc.drawRect(gradStart, lineTop, gradEnd, lineBottom, paints.gradPaint)
+
+    if (rtl) {
+        if (gradStart > leftBound) nc.drawRect(leftBound, lineTop, gradStart, lineBottom, paints.erase)
+    } else {
+        if (gradEnd < rightBound) nc.drawRect(gradEnd, lineTop, rightBound, lineBottom, paints.erase)
+    }
+    if (last < lay.lineCount - 1) {
+        nc.drawRect(leftBound, lineBottom, rightBound, lay.size.height + pad, paints.erase)
+    }
+}
+
 /**
- * Etkin satır, kelime kelime dolum. İki katman:
- * - Taban: soluk yazı ve bütün satıra tek yumuşak parlama (metin gölgesi). Kendi önbellekli
- *   katmanında; içerik değişmedikçe yeniden çizilmez. Katman parlama payı kadar geniş, parlama kesilmez.
- * - Dolum: her karede yalnız çizim aşaması. Görsel satır satır: dolan satırlar tam, şu anki satır
- *   dolum ucuna kadar parlak yazı, uçta kısa yumuşak geçiş. Kırpma yalnız satırın dikey bandı.
+ * Etkin satır, kelime kelime dolum. Üç katman:
+ * - Taban (söylenmemiş): gölgesiz, ~%45 beyaz yazı.
+ * - Parlama (yalnız söylenen): dar (blur 8 px, alfa 0.55) + geniş (blur 22 px, alfa 0.22); dolgu ile
+ *   aynı yumuşak ilerleme maskesiyle kesilir.
+ * - Dolum (yalnız söylenen): düz beyaz yazı, sınırda ~1 harf yumuşak geçiş.
  */
 @Composable
-private fun KaraokeText(text: String, words: List<space.vynz.ffi.WordSpan>, style: TextStyle, glow: Color) {
+private fun KaraokeText(
+    text: String,
+    words: List<space.vynz.ffi.WordSpan>,
+    style: TextStyle,
+    tightShadow: Shadow,
+    wideShadow: Shadow,
+    glowAlpha: () -> Float,
+) {
     val clock = LocalLyricClock.current
     val ranges = remember(text) { Regex("\\S+").findAll(text).map { it.range.first to it.range.last + 1 }.toList() }
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
-    // Satır etkinleşince parlama yumuşakça gelir.
-    val glowIn = remember { androidx.compose.animation.core.Animatable(0f) }
-    LaunchedEffect(Unit) { glowIn.animateTo(1f, tween(320)) }
+    val paints = remember { KaraokeMaskPaints() }
+
+    fun progressAt(t: Float): Float {
+        val n = minOf(ranges.size, words.size)
+        var k = 0
+        var frac = 0f
+        while (k < n) {
+            val w = words[k]
+            if (t < w.end) {
+                frac = if (t <= w.t) 0f else ((t - w.t) / (w.end - w.t).coerceAtLeast(0.01f)).coerceIn(0f, 1f)
+                break
+            }
+            k++
+        }
+        if (k == 0 && frac == 0f) return 0f
+        return if (k >= n) text.length.toFloat() else ranges[k].first + (ranges[k].second - ranges[k].first) * frac
+    }
+
     Box {
+        // 1. Taban (söylenmemiş): gölgesiz, ~%45 beyaz.
         Text(
             text,
-            style = style.copy(color = Color(0x80F5F6F8), shadow = Shadow(glow.copy(alpha = 0.6f * glowIn.value), blurRadius = 26f)),
+            style = style.copy(color = Color.White.copy(alpha = 0.45f), shadow = null),
             onTextLayout = { layout = it },
-            modifier = Modifier.bleed(GLOW_BLEED).graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen).padding(GLOW_BLEED),
         )
+        // 2. Parlama katmanı: yalnız söylenen kısım, dar + geniş çift parlama.
         Spacer(
-            Modifier.matchParentSize().drawBehind {
-                val lay = layout ?: return@drawBehind
-                val t = clock() + WORD_LEAD
-                val n = minOf(ranges.size, words.size)
-                var k = 0
-                var frac = 0f
-                while (k < n) {
-                    val w = words[k]
-                    if (t < w.end) {
-                        frac = if (t <= w.t) 0f else ((t - w.t) / (w.end - w.t).coerceAtLeast(0.01f)).coerceIn(0f, 1f)
-                        break
-                    }
-                    k++
+            Modifier
+                .matchParentSize()
+                .bleed(GLOW_PAD)
+                .graphicsLayer {
+                    compositingStrategy = CompositingStrategy.Offscreen
+                    alpha = glowAlpha()
                 }
-                if (k == 0 && frac == 0f) return@drawBehind
-                // Dolumun karakter konumu (kesirli): tamamlanan kelimeler + şu anki kelimenin payı.
-                val at = if (k >= n) text.length.toFloat() else ranges[k].first + (ranges[k].second - ranges[k].first) * frac
-                val whole = at >= text.length
-                val c = at.toInt().coerceIn(0, text.length - 1)
-                val last = if (whole) lay.lineCount - 1 else lay.getLineForOffset(c)
-                val pad = GLOW_BLEED.toPx()
-                val fade = 7.dp.toPx()
-                for (line in 0..last) {
-                    val top = lay.getLineTop(line)
-                    val bottom = lay.getLineBottom(line)
-                    clipRect(-pad, top, size.width + pad, bottom) {
-                        if (whole || line < last) {
-                            drawText(lay, color = Color.White, shadow = Shadow.None)
-                        } else {
-                            val box = lay.getBoundingBox(c)
-                            val f = at - c
-                            val rtl = lay.getParagraphDirection(c) == androidx.compose.ui.text.style.ResolvedTextDirection.Rtl
-                            val x = if (rtl) box.right - box.width * f else box.left + box.width * f
-                            val brush = if (rtl) {
-                                Brush.horizontalGradient(listOf(Color.Transparent, Color.White), startX = x - fade, endX = x + fade)
-                            } else {
-                                Brush.horizontalGradient(listOf(Color.White, Color.Transparent), startX = x - fade, endX = x + fade)
-                            }
-                            drawText(lay, brush = brush, shadow = Shadow.None)
+                .drawBehind {
+                    val lay = layout ?: return@drawBehind
+                    val at = progressAt(clock() + WORD_LEAD)
+                    if (at <= 0f) return@drawBehind
+                    val pad = GLOW_PAD.toPx()
+                    translate(pad, pad) {
+                        drawText(lay, color = Color.White, shadow = wideShadow)
+                        drawText(lay, color = Color.White, shadow = tightShadow)
+                        if (at < text.length) {
+                            val c = at.toInt().coerceIn(0, text.length - 1)
+                            val fade = lay.getBoundingBox(c).width.coerceIn(10.dp.toPx(), 18.dp.toPx())
+                            maskUnsung(drawContext.canvas.nativeCanvas, lay, c, at, pad, fade, paints)
                         }
                     }
-                }
-            },
+                },
+        )
+        // 3. Dolum katmanı: yalnız söylenen kısım, düz beyaz.
+        Spacer(
+            Modifier
+                .matchParentSize()
+                .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                .drawBehind {
+                    val lay = layout ?: return@drawBehind
+                    val at = progressAt(clock() + WORD_LEAD)
+                    if (at <= 0f) return@drawBehind
+                    drawText(lay, color = Color.White, shadow = Shadow.None)
+                    if (at < text.length) {
+                        val c = at.toInt().coerceIn(0, text.length - 1)
+                        val fade = lay.getBoundingBox(c).width.coerceIn(10.dp.toPx(), 18.dp.toPx())
+                        maskUnsung(drawContext.canvas.nativeCanvas, lay, c, at, 0f, fade, paints)
+                    }
+                },
         )
     }
 }
 
-/** Parlamanın yazıdan taşabileceği pay (blurRadius 26 px ≈ 10 dp, biraz fazlası). */
-private val GLOW_BLEED = 14.dp
+/** Parlamanın yazıdan taşabileceği pay (blurRadius 22 px için kırpılmayacak güvenlik payı). */
+private val GLOW_PAD = 24.dp
 
 /**
  * Çizim alanını her yandan `pad` kadar genişletir, yerleşimdeki boyutu değiştirmez: içerik
