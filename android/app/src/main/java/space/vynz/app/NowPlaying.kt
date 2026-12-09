@@ -52,10 +52,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -72,8 +76,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -85,11 +87,13 @@ import kotlin.math.abs
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import space.vynz.ffi.Track
 
 /**
- * Tam ekran çalan parça (Atmosfer tasarımı A): kapak, bilgi, sarma, denetimler, Sözler/Sıra
- * hapları ve altta sıra çekmecesi. Oynatıcıyı aşağı çekme yalnız üst bölgeden ve kapaktan
- * başlar; alttaki karttan başlayan hareket sırayı açar.
+ * Tam ekran çalan parça (N2′a Cam Sahne · Üst Satır Eylemli): üst çubuk, ışıklı yüzen kapak ve
+ * altta kapak rengiyle tonlu cam tabla (başlık + üç cam eylem dairesi, sarma, oynatma denetimleri
+ * ve tam genişlik Sıradaki çubuğu). Oynatıcıyı aşağı çekme üst bölge ve kapaktan başlar;
+ * Sıradaki çubuğuna dokunmak ya da yukarı sürüklemek sıra çekmecesini açar.
  */
 @Composable
 fun NowPlaying(p: PlayerUi, sheet: PlayerSheet, onMenu: (MenuTarget) -> Unit, onLyrics: () -> Unit, onSleepTimer: () -> Unit, onQueue: () -> Unit, onClose: () -> Unit) {
@@ -128,10 +132,23 @@ fun NowPlaying(p: PlayerUi, sheet: PlayerSheet, onMenu: (MenuTarget) -> Unit, on
             coverOffset.snapTo(0f)
         }
     }
-    BoxWithConstraints(Modifier.fillMaxSize()) {
+    val deckShape = RoundedCornerShape(28.dp)
+    val deckBrush = remember(accent) {
+        Brush.verticalGradient(
+            0f to lerp(accent.sheetColor(), accent.color, 0.14f).copy(alpha = 0.86f),
+            0.46f to accent.sheetColor().copy(alpha = 0.90f),
+            1f to lerp(VynzColors.Canvas, accent.dark, 0.22f).copy(alpha = 0.95f),
+        )
+    }
+    val deckBorder = accent.color.copy(alpha = 0.22f)
+
+    Box(Modifier.fillMaxSize()) {
         AmbientBackground(accent, strength = 1.35f)
         Column(
-            Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(start = 24.dp, end = 24.dp, top = 6.dp, bottom = 14.dp),
+            Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 12.dp),
         ) {
             Column(Modifier.weight(1f).sheetDrag(sheet)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -154,9 +171,9 @@ fun NowPlaying(p: PlayerUi, sheet: PlayerSheet, onMenu: (MenuTarget) -> Unit, on
                                 Text(formatSleepShort(sleep), fontFamily = VynzFonts.Mono, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = VynzColors.Text)
                             }
                         } else {
-                            val album = current?.album.orEmpty()
-                            if (album.isNotEmpty()) {
-                                Text(album, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+                            val subtitle = current?.album.orEmpty().ifEmpty { p.meta.titleText }
+                            if (subtitle.isNotEmpty()) {
+                                Text(subtitle, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
                             }
                         }
                     }
@@ -164,14 +181,15 @@ fun NowPlaying(p: PlayerUi, sheet: PlayerSheet, onMenu: (MenuTarget) -> Unit, on
                         current?.let { onMenu(MenuTarget(it, null, fromNowPlaying = true)) }
                     }
                 }
-                // Kapak kalan alana sığar: uzun ekranda tam genişlik, kısa ekranda küçülür.
+                // Işıklı yüzen kapak: alttaki cam tablayla aynı genişlikte (ekran kenarından 20 dp),
+                // üst çubuk ile cam tabla arasında ortalı; kısa ekranlarda küçülerek kesilmeden sığar.
                 // Yatay sürükleme önceki/sonraki şarkıya geçer; üstteki dikey sheetDrag ile yön kilidiyle ayrışır.
                 BoxWithConstraints(
                     Modifier
                         .weight(1f)
                         .fillMaxWidth()
                         .onSizeChanged {
-                            coverStep = (it.width + with(density) { 24.dp.toPx() }).coerceAtLeast(1f)
+                            coverStep = (it.width + with(density) { 20.dp.toPx() }).coerceAtLeast(1f)
                         }
                         .draggable(
                             state = rememberDraggableState { d ->
@@ -197,11 +215,13 @@ fun NowPlaying(p: PlayerUi, sheet: PlayerSheet, onMenu: (MenuTarget) -> Unit, on
                         ),
                     contentAlignment = Alignment.Center,
                 ) {
-                    val side = minOf(maxWidth, maxHeight - 16.dp)
+                    val side = minOf(maxWidth, (maxHeight - 20.dp).coerceAtLeast(120.dp))
                     val shape = RoundedCornerShape(24.dp)
-                    Cover(
-                        p.meta.artworkUri,
-                        side,
+                    FloatingCover(
+                        artwork = p.meta.artworkUri,
+                        side = side,
+                        shape = shape,
+                        accent = accent,
                         modifier = Modifier
                             .onGloballyPositioned {
                                 // Çekmecenin o anki kaymasını çıkar: tam açıkkenki yer.
@@ -221,105 +241,203 @@ fun NowPlaying(p: PlayerUi, sheet: PlayerSheet, onMenu: (MenuTarget) -> Unit, on
                                 } else {
                                     0f
                                 }
+                            },
+                    )
+                    if (coverDir < 0 && nextMeta != null) {
+                        FloatingCover(
+                            artwork = nextMeta.artworkUri,
+                            side = side,
+                            shape = shape,
+                            accent = accent,
+                            modifier = Modifier.graphicsLayer {
+                                val o = coverOffset.value
+                                val progress = (abs(o) / coverStep).coerceIn(0f, 1f)
+                                translationX = o + coverStep
+                                val s = 0.94f + 0.06f * progress
+                                scaleX = s
+                                scaleY = s
+                                alpha = progress
+                            },
+                        )
+                    }
+                    if (coverDir > 0 && prevMeta != null) {
+                        FloatingCover(
+                            artwork = prevMeta.artworkUri,
+                            side = side,
+                            shape = shape,
+                            accent = accent,
+                            modifier = Modifier.graphicsLayer {
+                                val o = coverOffset.value
+                                val progress = (abs(o) / coverStep).coerceIn(0f, 1f)
+                                translationX = o - coverStep
+                                val s = 0.94f + 0.06f * progress
+                                scaleX = s
+                                scaleY = s
+                                alpha = progress
+                            },
+                        )
+                    }
+                }
+            }
+
+            // Cam tabla (N2′a): üst satır eylemli, sarma, oynatma denetimleri ve tam genişlik Sıradaki.
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(deckShape)
+                    .background(deckBrush)
+                    .border(1.dp, deckBorder, deckShape)
+                    .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 14.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f).clipToBounds().padding(end = 8.dp)) {
+                        NowPlayingTitles(
+                            p.meta,
+                            Modifier.graphicsLayer {
+                                val o = coverOffset.value
+                                val hasTarget = (o < 0f && nextMeta != null) || (o > 0f && prevMeta != null)
+                                val progress = (abs(o) / coverStep).coerceIn(0f, 1f)
+                                translationX = o * 0.35f
+                                alpha = if (hasTarget) (1f - progress * 1.35f).coerceIn(0f, 1f) else 1f
+                            },
+                        )
+                        if (coverDir < 0 && nextMeta != null) {
+                            NowPlayingTitles(
+                                nextMeta,
+                                Modifier.graphicsLayer {
+                                    val progress = (abs(coverOffset.value) / coverStep).coerceIn(0f, 1f)
+                                    val inP = ((progress - 0.12f) / 0.88f).coerceIn(0f, 1f)
+                                    alpha = inP
+                                    translationX = (1f - inP) * (coverStep * 0.2f)
+                                },
+                            )
+                        }
+                        if (coverDir > 0 && prevMeta != null) {
+                            NowPlayingTitles(
+                                prevMeta,
+                                Modifier.graphicsLayer {
+                                    val progress = (abs(coverOffset.value) / coverStep).coerceIn(0f, 1f)
+                                    val inP = ((progress - 0.12f) / 0.88f).coerceIn(0f, 1f)
+                                    alpha = inP
+                                    translationX = -(1f - inP) * (coverStep * 0.2f)
+                                },
+                            )
+                        }
+                    }
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        DeckHeartButton(current)
+                        DeckCircleAction(
+                            icon = R.drawable.ic_radio,
+                            description = "Bu şarkıdan radyo",
+                            enabled = current != null,
+                        ) {
+                            current?.let {
+                                p.c.startRadio(it)
+                                android.widget.Toast.makeText(context, "Radyo: ${it.title}", android.widget.Toast.LENGTH_SHORT).show()
                             }
-                            .shadow(48.dp, shape, ambientColor = accent.color, spotColor = Color.Black)
-                            .border(1.dp, Color(0x1FFFFFFF), shape),
-                        shape = shape,
-                    )
-                    if (coverDir < 0 && nextMeta != null) {
-                        Cover(
-                            nextMeta.artworkUri,
-                            side,
-                            modifier = Modifier
-                                .graphicsLayer {
-                                    val o = coverOffset.value
-                                    val progress = (abs(o) / coverStep).coerceIn(0f, 1f)
-                                    translationX = o + coverStep
-                                    val s = 0.94f + 0.06f * progress
-                                    scaleX = s
-                                    scaleY = s
-                                    alpha = progress
-                                }
-                                .shadow(32.dp, shape, ambientColor = accent.color, spotColor = Color.Black)
-                                .border(1.dp, Color(0x1FFFFFFF), shape),
-                            shape = shape,
-                        )
-                    }
-                    if (coverDir > 0 && prevMeta != null) {
-                        Cover(
-                            prevMeta.artworkUri,
-                            side,
-                            modifier = Modifier
-                                .graphicsLayer {
-                                    val o = coverOffset.value
-                                    val progress = (abs(o) / coverStep).coerceIn(0f, 1f)
-                                    translationX = o - coverStep
-                                    val s = 0.94f + 0.06f * progress
-                                    scaleX = s
-                                    scaleY = s
-                                    alpha = progress
-                                }
-                                .shadow(32.dp, shape, ambientColor = accent.color, spotColor = Color.Black)
-                                .border(1.dp, Color(0x1FFFFFFF), shape),
-                            shape = shape,
+                        }
+                        DeckCircleAction(
+                            icon = R.drawable.ic_lyrics,
+                            description = "Sözler",
+                            onClick = onLyrics,
                         )
                     }
                 }
+                Spacer(Modifier.height(10.dp))
+                Scrubber(p, trackHeight = 4.dp)
+                TimeRow(p)
+                Spacer(Modifier.height(6.dp))
+                Transport(p)
+                Spacer(Modifier.height(18.dp))
+                UpNextBar(p, onOpen = onQueue)
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f).clipToBounds()) {
-                    NowPlayingTitles(
-                        p.meta,
-                        Modifier.graphicsLayer {
-                            val o = coverOffset.value
-                            val hasTarget = (o < 0f && nextMeta != null) || (o > 0f && prevMeta != null)
-                            val progress = (abs(o) / coverStep).coerceIn(0f, 1f)
-                            translationX = o * 0.35f
-                            alpha = if (hasTarget) (1f - progress * 1.35f).coerceIn(0f, 1f) else 1f
-                        },
-                    )
-                    if (coverDir < 0 && nextMeta != null) {
-                        NowPlayingTitles(
-                            nextMeta,
-                            Modifier.graphicsLayer {
-                                val progress = (abs(coverOffset.value) / coverStep).coerceIn(0f, 1f)
-                                val inP = ((progress - 0.12f) / 0.88f).coerceIn(0f, 1f)
-                                alpha = inP
-                                translationX = (1f - inP) * (coverStep * 0.2f)
-                            },
-                        )
-                    }
-                    if (coverDir > 0 && prevMeta != null) {
-                        NowPlayingTitles(
-                            prevMeta,
-                            Modifier.graphicsLayer {
-                                val progress = (abs(coverOffset.value) / coverStep).coerceIn(0f, 1f)
-                                val inP = ((progress - 0.12f) / 0.88f).coerceIn(0f, 1f)
-                                alpha = inP
-                                translationX = -(1f - inP) * (coverStep * 0.2f)
-                            },
-                        )
-                    }
-                }
-                HeartButton(current, circle = true)
-                CircleIcon(R.drawable.ic_radio, "Bu şarkıdan radyo", size = 40.dp, iconSize = 19.dp, tint = VynzColors.Text, enabled = current != null) {
-                    current?.let {
-                        p.c.startRadio(it)
-                        android.widget.Toast.makeText(context, "Radyo: ${it.title}", android.widget.Toast.LENGTH_SHORT).show()
-                    }
-                }
-                CircleIcon(R.drawable.ic_lyrics, "Sözler", size = 40.dp, iconSize = 19.dp, tint = VynzColors.Text, onClick = onLyrics)
-            }
-            Spacer(Modifier.height(14.dp))
-            Scrubber(p, trackHeight = 4.dp)
-            TimeRow(p)
-            Spacer(Modifier.height(6.dp))
-            Transport(p)
-            // Sıra çekmecesinin kapalı hâli (Sıradaki kartı) için yer.
-            Spacer(Modifier.height(QUEUE_PEEK + 10.dp))
         }
-        UpNextBar(p, onOpen = onQueue)
     }
+}
+
+/** Kapak renginde alt parıltılı ve gölgeli yüzen kapak. */
+@Composable
+private fun FloatingCover(
+    artwork: Any?,
+    side: Dp,
+    shape: RoundedCornerShape,
+    accent: Accent,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier.drawBehind {
+            val radius = size.width * 0.72f
+            val center = Offset(size.width / 2f, size.height * 0.66f)
+            drawCircle(
+                brush = Brush.radialGradient(
+                    0f to accent.color.copy(alpha = 0.28f),
+                    0.45f to accent.dark.copy(alpha = 0.34f),
+                    1f to Color.Transparent,
+                    center = center,
+                    radius = radius,
+                ),
+                radius = radius,
+                center = center,
+            )
+        },
+        contentAlignment = Alignment.Center,
+    ) {
+        Cover(
+            artwork,
+            side,
+            modifier = Modifier
+                .shadow(32.dp, shape, ambientColor = accent.color, spotColor = accent.color)
+                .border(1.dp, Color(0x1FFFFFFF), shape),
+            shape = shape,
+        )
+    }
+}
+
+/** Cam tabladaki kompakt daire eylem düğmesi (Beğen / Radyo / Sözler). */
+@Composable
+private fun DeckCircleAction(
+    icon: Int,
+    description: String,
+    tint: Color = VynzColors.Text,
+    background: Color = VynzColors.Surface1,
+    border: Color = VynzColors.BorderStrong,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    Box(
+        Modifier
+            .size(38.dp)
+            .clip(CircleShape)
+            .background(background)
+            .border(1.dp, border, CircleShape)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            painterResource(icon),
+            contentDescription = description,
+            tint = if (enabled) tint else tint.copy(alpha = 0.4f),
+            modifier = Modifier.size(18.dp),
+        )
+    }
+}
+
+@Composable
+private fun DeckHeartButton(t: Track?) {
+    val likes by Library.likes.collectAsState()
+    val liked = t != null && likes.any { it.id == t.id }
+    val accent = LocalAccent.current.color
+    DeckCircleAction(
+        icon = if (liked) R.drawable.ic_heart_filled else R.drawable.ic_heart,
+        description = if (liked) "Beğeniyi kaldır" else "Beğen",
+        tint = accent,
+        background = accent.copy(alpha = 0.16f),
+        border = accent.copy(alpha = 0.34f),
+        enabled = t != null,
+    ) { t?.let(Library::toggleLike) }
 }
 
 @Composable
@@ -328,7 +446,7 @@ private fun NowPlayingTitles(meta: MediaMetadata, modifier: Modifier = Modifier)
         Text(
             meta.titleText,
             fontFamily = VynzFonts.Display,
-            fontSize = 22.sp,
+            fontSize = 20.sp,
             fontWeight = FontWeight.Bold,
             letterSpacing = (-0.025).em,
             maxLines = 2,
@@ -336,42 +454,43 @@ private fun NowPlayingTitles(meta: MediaMetadata, modifier: Modifier = Modifier)
         )
         Text(
             meta.artistText,
-            fontSize = 14.sp,
+            fontSize = 13.sp,
             color = VynzColors.TextSecondary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 3.dp),
+            modifier = Modifier.padding(top = 2.dp),
         )
     }
 }
 
-private val QUEUE_PEEK = 76.dp
-
 /**
- * Şimdi Çalıyor altındaki "Sıradaki" çubuğu: dokununca ya da yukarı sürükleyince ana sayfayla aynı
- * sıra çekmecesini (`QueueSheet`) açar.
+ * Cam tablanın en altındaki tam genişlik "Sıradaki" çubuğu: kapak rengiyle tonlu dinamik zemin;
+ * dokununca ya da yukarı sürükleyince uzun sıra çekmecesini (`QueueSheet`) açar.
  */
 @Composable
-private fun BoxScope.UpNextBar(p: PlayerUi, onOpen: () -> Unit) {
+private fun UpNextBar(p: PlayerUi, onOpen: () -> Unit) {
     val accent = LocalAccent.current
     val density = LocalDensity.current
-    val insets = WindowInsets.safeDrawing.asPaddingValues()
-    val bottom = insets.calculateBottomPadding() + 14.dp
     val next = p.upNext.getOrNull(1)?.second?.toTrack()
-    val shape = RoundedCornerShape(22.dp)
+    val shape = RoundedCornerShape(16.dp)
     val dragThreshold = with(density) { 24.dp.toPx() }
     var dragAccum by remember { mutableFloatStateOf(0f) }
     var openedByDrag by remember { mutableFloatStateOf(0f) }
+    val barBrush = remember(accent) {
+        Brush.linearGradient(
+            listOf(
+                lerp(accent.sheetColor(), accent.color, 0.20f).copy(alpha = 0.90f),
+                lerp(accent.sheetColor(), accent.dark, 0.42f).copy(alpha = 0.94f),
+            ),
+        )
+    }
 
     Row(
         Modifier
-            .align(Alignment.BottomCenter)
-            .padding(start = 12.dp, end = 12.dp, bottom = bottom)
             .fillMaxWidth()
-            .height(QUEUE_PEEK)
             .clip(shape)
-            .background(accent.sheetColor().copy(alpha = 0.92f))
-            .border(1.dp, Color(0x1AFFFFFF), shape)
+            .background(barBrush)
+            .border(1.dp, accent.color.copy(alpha = 0.26f), shape)
             .draggable(
                 state = rememberDraggableState { d ->
                     dragAccum += d
@@ -392,25 +511,25 @@ private fun BoxScope.UpNextBar(p: PlayerUi, onOpen: () -> Unit) {
                 },
             )
             .clickable(onClickLabel = "Sırayı aç", onClick = onOpen)
-            .padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+            .padding(start = 10.dp, end = 12.dp, top = 9.dp, bottom = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (next != null) {
-            Cover(next.thumb, 52.dp, modifier = Modifier.border(1.dp, Color(0x1AFFFFFF), RoundedCornerShape(10.dp)), shape = RoundedCornerShape(10.dp))
-            Spacer(Modifier.width(12.dp))
+            Cover(next.thumb, 42.dp, modifier = Modifier.border(1.dp, Color(0x1AFFFFFF), RoundedCornerShape(10.dp)), shape = RoundedCornerShape(10.dp))
+            Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
-                Text("Sıradaki", fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.06.em, color = VynzColors.TextMuted)
-                Text(next.title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(next.artist, fontSize = 13.sp, color = VynzColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("SIRADAKİ", fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.08.em, color = accent.color)
+                Text(next.title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(next.artist, fontSize = 12.sp, color = VynzColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         } else {
-            Text("Sırada başka şarkı yok", fontSize = 14.sp, color = VynzColors.TextSecondary, modifier = Modifier.weight(1f))
+            Text("Sırada başka şarkı yok", fontSize = 13.sp, color = VynzColors.TextSecondary, modifier = Modifier.weight(1f).padding(vertical = 8.dp, horizontal = 4.dp))
         }
         Icon(
             painterResource(R.drawable.ic_queue),
             contentDescription = null,
-            tint = VynzColors.TextSecondary,
-            modifier = Modifier.padding(10.dp).size(22.dp),
+            tint = VynzColors.Text.copy(alpha = 0.78f),
+            modifier = Modifier.padding(start = 8.dp).size(20.dp),
         )
     }
 }
@@ -491,14 +610,14 @@ private fun Transport(p: PlayerUi) {
         IconTap(R.drawable.ic_skip_previous, "Önceki", size = 28.dp) { p.c.seekToPrevious() }
         Box(
             Modifier
-                .size(66.dp)
+                .size(60.dp)
                 .shadow(16.dp, CircleShape, spotColor = Color.Black)
                 .clip(CircleShape)
                 .background(VynzColors.Text)
                 .clickable(role = Role.Button) { p.toggle() },
             contentAlignment = Alignment.Center,
         ) {
-            PlayPauseIcon(p, 28.dp, tint = VynzColors.OnPrimary)
+            PlayPauseIcon(p, 26.dp, tint = VynzColors.OnPrimary)
         }
         IconTap(R.drawable.ic_skip_next, "Sonraki", size = 28.dp, enabled = p.c.hasNextMediaItem()) { p.c.seekToNext() }
         IconTap(
