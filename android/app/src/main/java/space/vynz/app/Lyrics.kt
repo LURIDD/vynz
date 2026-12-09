@@ -35,11 +35,17 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -277,6 +283,9 @@ private const val WORD_LEAD = 0.06f
 
 @Composable
 private fun Portrait(p: PlayerUi, model: LyricsModel, track: Track?, offset: Float, pos: () -> Float, onTranslate: () -> Unit, onRotate: () -> Unit, onClose: () -> Unit) {
+    val accent = LocalAccent.current
+    val fadeBase = remember(accent.dark) { lerp(VynzColors.Canvas, accent.dark, 0.22f) }
+    val safe = WindowInsets.safeDrawing
     // Üst satırdan (kapak/başlık) aşağı sürükleyince sözler parmağı izler; bırakınca eşik
     // geçildiyse bir seviye geri (çalan şarkı ekranı) döner. Söz listesinin kaydırması ayrı.
     val scope = rememberCoroutineScope()
@@ -289,54 +298,89 @@ private fun Portrait(p: PlayerUi, model: LyricsModel, track: Track?, offset: Flo
             .graphicsLayer {
                 translationY = drag.value
                 alpha = 1f - (drag.value / height).coerceIn(0f, 1f) * 0.5f
-            }
-            .windowInsetsPadding(WindowInsets.safeDrawing)
-            .padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 14.dp),
+            },
     ) {
         Row(
-            Modifier.draggable(
-                state = rememberDraggableState { d -> scope.launch { drag.snapTo((drag.value + d).coerceAtLeast(0f)) } },
-                orientation = Orientation.Vertical,
-                onDragStopped = { v ->
-                    if (drag.value > height * 0.25f || v > 1200f) onClose() else drag.animateTo(0f, spring(dampingRatio = 0.8f))
-                },
-            ),
+            Modifier
+                .fillMaxWidth()
+                .windowInsetsPadding(safe.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                .padding(start = 20.dp, end = 20.dp, top = 6.dp)
+                .draggable(
+                    state = rememberDraggableState { d -> scope.launch { drag.snapTo((drag.value + d).coerceAtLeast(0f)) } },
+                    orientation = Orientation.Vertical,
+                    onDragStopped = { v ->
+                        if (drag.value > height * 0.25f || v > 1200f) onClose() else drag.animateTo(0f, spring(dampingRatio = 0.8f))
+                    },
+                ),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            CircleIcon(R.drawable.ic_chevron_down, "Sözleri kapat", Modifier.offset(x = (-6).dp), tint = VynzColors.Text, onClick = onClose)
-            MiniTrack(p, Modifier.weight(1f))
+            MiniTrack(p, Modifier.weight(1f), onClose = onClose)
+            Spacer(Modifier.width(4.dp))
             CircleIcon(R.drawable.ic_rotate_landscape, "Yatay görünüme döndür", Modifier.offset(x = 6.dp), tint = VynzColors.Text, onClick = onRotate)
         }
-        Stage(p, model, track, offset, pos, landscape = false, modifier = Modifier.weight(1f))
-        val lyr = track?.id?.let(model::lyrics)
-        val showOffset = track != null && lyr?.synced == true && (AppPrefs.lyricOffsetButtons || kotlin.math.abs(offset) > 0.01f)
-        Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, top = 6.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            SourceNote(lyr, Modifier.weight(1f))
-            if (showOffset) {
-                OffsetControl(track.id, offset)
-            } else {
-                Text(UiPrefs.lyricStyle.label, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = VynzColors.TextMuted)
-            }
-        }
-        val shape = RoundedCornerShape(22.dp)
-        Column(
-            Modifier.fillMaxWidth().clip(shape).background(Color(0xD113151C)).border(1.dp, Color(0x1AFFFFFF), shape).padding(horizontal = 14.dp, vertical = 10.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(clock(p.position), fontFamily = VynzFonts.Mono, fontSize = 12.sp, color = VynzColors.TextMuted)
-                Spacer(Modifier.width(10.dp))
-                Scrubber(p, Modifier.weight(1f), trackHeight = 3.5.dp)
-                Spacer(Modifier.width(10.dp))
-                Text(clock(p.duration), fontFamily = VynzFonts.Mono, fontSize = 12.sp, color = VynzColors.TextMuted)
-            }
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                TranslatePill(onTranslate)
-                Spacer(Modifier.weight(1f))
-                IconTap(R.drawable.ic_skip_previous, "Önceki", size = 22.dp) { p.c.seekToPrevious() }
-                PlayButton(p, 48.dp)
-                IconTap(R.drawable.ic_skip_next, "Sonraki", size = 22.dp, enabled = p.c.hasNextMediaItem()) { p.c.seekToNext() }
-                Spacer(Modifier.weight(1f))
-                StylePill(showName = false)
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            // Söz listesi kontrollerin arkasına uzanmasın: liste, degradenin saydam üst kısmında
+            // (kendi kenar solmasıyla) biter; yazılar kaynak notu ve düğmelerle üst üste binmez.
+            val density = androidx.compose.ui.platform.LocalDensity.current
+            var controlsH by remember { mutableIntStateOf(0) }
+            val stageBottom = with(density) { controlsH.toDp() } - 44.dp
+            Stage(
+                p, model, track, offset, pos, landscape = false,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(safe.only(WindowInsetsSides.Horizontal))
+                    .padding(start = 20.dp, end = 20.dp, bottom = stageBottom.coerceAtLeast(0.dp)),
+            )
+            // S1 Eriyen Zemin: kutu/kenarlık yok; sözler kapak rengine hafif tonlu koyu degradeye erir.
+            val lyr = track?.id?.let(model::lyrics)
+            val showOffset = track != null && lyr?.synced == true && (AppPrefs.lyricOffsetButtons || kotlin.math.abs(offset) > 0.01f)
+            Column(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .onSizeChanged { controlsH = it.height }
+                    .background(
+                        Brush.verticalGradient(
+                            0.00f to Color.Transparent,
+                            0.22f to fadeBase.copy(alpha = 0.88f),
+                            0.38f to fadeBase.copy(alpha = 0.98f),
+                            0.50f to fadeBase,
+                            1.00f to fadeBase,
+                        ),
+                    )
+                    .windowInsetsPadding(safe.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
+                    .padding(start = 20.dp, end = 20.dp, top = 56.dp, bottom = 10.dp),
+            ) {
+                Row(Modifier.fillMaxWidth().padding(start = 2.dp, end = 2.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    SourceNote(lyr, Modifier.weight(1f))
+                    if (showOffset) {
+                        OffsetControl(track.id, offset)
+                    } else {
+                        Text(UiPrefs.lyricStyle.label, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = VynzColors.TextMuted)
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(clock(p.position), fontFamily = VynzFonts.Mono, fontSize = 11.5.sp, color = VynzColors.TextMuted)
+                    Spacer(Modifier.width(10.dp))
+                    Scrubber(p, Modifier.weight(1f), trackHeight = 3.dp)
+                    Spacer(Modifier.width(10.dp))
+                    Text(clock(p.duration), fontFamily = VynzFonts.Mono, fontSize = 11.5.sp, color = VynzColors.TextMuted)
+                }
+                Spacer(Modifier.height(6.dp))
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    GhostTool(
+                        R.drawable.ic_translate,
+                        "Çeviri",
+                        active = if (UiPrefs.translate) accent.color else null,
+                        onClick = onTranslate,
+                    )
+                    Spacer(Modifier.weight(1f))
+                    IconTap(R.drawable.ic_skip_previous, "Önceki", size = 22.dp) { p.c.seekToPrevious() }
+                    PlayButton(p, 48.dp)
+                    IconTap(R.drawable.ic_skip_next, "Sonraki", size = 22.dp, enabled = p.c.hasNextMediaItem()) { p.c.seekToNext() }
+                    Spacer(Modifier.weight(1f))
+                    StyleGhostTool()
+                }
             }
         }
     }
@@ -345,97 +389,91 @@ private fun Portrait(p: PlayerUi, model: LyricsModel, track: Track?, offset: Flo
 @Composable
 private fun Landscape(p: PlayerUi, model: LyricsModel, track: Track?, offset: Float, pos: () -> Float, onTranslate: () -> Unit, onRotate: () -> Unit, onQueue: () -> Unit, onClose: () -> Unit) {
     val accent = LocalAccent.current
-    // Arka plan ve sol panel ekranı kenardan kenara doldurur; yalnız içerik sistem çubukları ve
-    // kamera çentiği kadar içeriden başlar.
+    val fadeBase = remember(accent.dark) { lerp(VynzColors.Canvas, accent.dark, 0.22f) }
     val safe = WindowInsets.safeDrawing
+    val lyr = track?.id?.let(model::lyrics)
+    val showOffset = track != null && lyr?.synced == true && (AppPrefs.lyricOffsetButtons || kotlin.math.abs(offset) > 0.01f)
+    // S1 Yatay: solda geniş söz sahnesi, sağda kutusuz, degradeye eriyen kontrol sütunu.
     Row(Modifier.fillMaxSize()) {
         Column(
             Modifier
+                .weight(1f)
                 .fillMaxHeight()
-                .background(Color(0x3D090A0D))
-                .drawWithContent {
-                    drawContent()
-                    drawLine(Color(0x12FFFFFF), androidx.compose.ui.geometry.Offset(size.width, 0f), androidx.compose.ui.geometry.Offset(size.width, size.height), 1.dp.toPx())
-                }
                 .windowInsetsPadding(safe.only(WindowInsetsSides.Start + WindowInsetsSides.Vertical))
-                .width(300.dp)
-                .padding(start = 18.dp, end = 18.dp, top = 10.dp, bottom = 14.dp),
-            verticalArrangement = Arrangement.SpaceBetween,
+                .padding(start = 24.dp, end = 8.dp, top = 8.dp, bottom = 10.dp),
         ) {
-            // Sistem çubukları gizli: saat burada, Wi-Fi ve pil sağ altta.
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                CircleIcon(R.drawable.ic_chevron_down, "Sözleri kapat", Modifier.offset(x = (-6).dp), tint = VynzColors.Text, onClick = onClose)
-                Spacer(Modifier.weight(1f))
-                SystemClock()
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                val shape = RoundedCornerShape(18.dp)
-                Cover(
-                    p.meta.artworkUri,
-                    112.dp,
-                    modifier = Modifier.shadow(28.dp, shape, ambientColor = accent.color, spotColor = Color.Black).border(1.dp, Color(0x21FFFFFF), shape),
-                    shape = shape,
-                )
-                Spacer(Modifier.width(14.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(p.meta.titleText, fontFamily = VynzFonts.Display, fontSize = 18.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.02).em, maxLines = 3, overflow = TextOverflow.Ellipsis, lineHeight = 22.sp)
-                    Text(p.meta.artistText, fontSize = 13.sp, color = VynzColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
-                    val album = track?.album.orEmpty()
-                    if (album.isNotEmpty()) {
-                        Text(
-                            album,
-                            fontSize = 12.sp,
-                            color = VynzColors.TextMuted,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(top = 8.dp).clip(CircleShape).background(Color(0x0FFFFFFF)).border(1.dp, VynzColors.Border, CircleShape).padding(horizontal = 9.dp, vertical = 3.dp),
-                        )
-                    }
-                }
-            }
-            val shape = RoundedCornerShape(18.dp)
-            Column(Modifier.fillMaxWidth().clip(shape).background(Color(0xB813151C)).border(1.dp, Color(0x17FFFFFF), shape).padding(horizontal = 12.dp, vertical = 6.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(clock(p.position), fontFamily = VynzFonts.Mono, fontSize = 12.sp, color = VynzColors.TextMuted)
-                    Spacer(Modifier.width(8.dp))
-                    Scrubber(p, Modifier.weight(1f), trackHeight = 3.5.dp)
-                    Spacer(Modifier.width(8.dp))
-                    Text(clock(p.duration), fontFamily = VynzFonts.Mono, fontSize = 12.sp, color = VynzColors.TextMuted)
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    HeartButton(track)
-                    IconTap(R.drawable.ic_skip_previous, "Önceki", size = 20.dp) { p.c.seekToPrevious() }
-                    PlayButton(p, 44.dp)
-                    IconTap(R.drawable.ic_skip_next, "Sonraki", size = 20.dp, enabled = p.c.hasNextMediaItem()) { p.c.seekToNext() }
-                    IconTap(R.drawable.ic_queue, "Sırayı aç", size = 20.dp, tint = VynzColors.TextSecondary, onClick = onQueue)
-                }
-            }
-        }
-        Column(Modifier.weight(1f).fillMaxHeight().windowInsetsPadding(safe.only(WindowInsetsSides.End + WindowInsetsSides.Vertical)).padding(start = 26.dp, end = 18.dp, top = 10.dp, bottom = 8.dp)) {
-            val lyr = track?.id?.let(model::lyrics)
-            val showOffset = track != null && lyr?.synced == true && (AppPrefs.lyricOffsetButtons || kotlin.math.abs(offset) > 0.01f)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically) {
+            Stage(p, model, track, offset, pos, landscape = true, modifier = Modifier.weight(1f))
+            Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                SourceNote(lyr, Modifier.weight(1f))
                 if (showOffset) {
                     OffsetControl(track.id, offset)
+                } else {
+                    Text(UiPrefs.lyricStyle.label, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = VynzColors.TextMuted)
                 }
-                TranslatePill(onTranslate)
-                StylePill(showName = true)
-                CircleIcon(R.drawable.ic_rotate_portrait, "Dikey görünüme döndür", tint = VynzColors.Text, onClick = onRotate)
-            }
-            Stage(p, model, track, offset, pos, landscape = true, modifier = Modifier.weight(1f))
-            Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                SourceNote(lyr, Modifier.weight(1f))
                 StatusIcons()
+            }
+        }
+        Column(
+            Modifier
+                .fillMaxHeight()
+                .background(
+                    Brush.horizontalGradient(
+                        0.00f to Color.Transparent,
+                        0.18f to fadeBase.copy(alpha = 0.78f),
+                        0.46f to fadeBase.copy(alpha = 0.94f),
+                        1.00f to fadeBase,
+                    ),
+                )
+                .windowInsetsPadding(safe.only(WindowInsetsSides.End + WindowInsetsSides.Vertical))
+                .width(244.dp)
+                .padding(start = 26.dp, end = 16.dp, top = 10.dp, bottom = 12.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            // Sistem çubukları gizli: saat burada, Wi-Fi ve pil sol altta.
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                SystemClock()
+                Spacer(Modifier.weight(1f))
+                CircleIcon(R.drawable.ic_rotate_portrait, "Dikey görünüme döndür", size = 34.dp, tint = VynzColors.Text, onClick = onRotate)
+            }
+            MiniTrack(p, Modifier.fillMaxWidth(), onClose = onClose)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+                IconTap(R.drawable.ic_skip_previous, "Önceki", size = 20.dp) { p.c.seekToPrevious() }
+                PlayButton(p, 44.dp)
+                IconTap(R.drawable.ic_skip_next, "Sonraki", size = 20.dp, enabled = p.c.hasNextMediaItem()) { p.c.seekToNext() }
+            }
+            Column(Modifier.fillMaxWidth()) {
+                Scrubber(p, Modifier.fillMaxWidth(), trackHeight = 3.dp)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(clock(p.position), fontFamily = VynzFonts.Mono, fontSize = 11.sp, color = VynzColors.TextMuted)
+                    Text(clock(p.duration), fontFamily = VynzFonts.Mono, fontSize = 11.sp, color = VynzColors.TextMuted)
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                GhostTool(
+                    R.drawable.ic_translate,
+                    "Çeviri",
+                    active = if (UiPrefs.translate) accent.color else null,
+                    onClick = onTranslate,
+                )
+                StyleGhostTool()
+                GhostTool(R.drawable.ic_queue, "Sıra", onClick = onQueue)
             }
         }
     }
 }
 
 @Composable
-private fun MiniTrack(p: PlayerUi, modifier: Modifier) {
+private fun MiniTrack(p: PlayerUi, modifier: Modifier, onClose: () -> Unit) {
     val shape = RoundedCornerShape(14.dp)
     Row(
-        modifier.padding(horizontal = 4.dp).clip(shape).background(Color(0x0BFFFFFF)).border(1.dp, VynzColors.Border, shape).padding(start = 5.dp, end = 10.dp, top = 5.dp, bottom = 5.dp),
+        modifier
+            .clip(shape)
+            .background(Color(0x0BFFFFFF))
+            .border(1.dp, VynzColors.Border, shape)
+            .semantics { contentDescription = "Sözleri kapat" }
+            .clickable(role = Role.Button, onClickLabel = "Sözleri kapat", onClick = onClose)
+            .padding(start = 5.dp, end = 12.dp, top = 5.dp, bottom = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Cover(p.meta.artworkUri, 36.dp, modifier = Modifier.border(1.dp, Color(0x1AFFFFFF), RoundedCornerShape(10.dp)), shape = RoundedCornerShape(10.dp))
@@ -448,6 +486,56 @@ private fun MiniTrack(p: PlayerUi, modifier: Modifier) {
 }
 
 @Composable
+private fun GhostTool(icon: Int, label: String, active: Color? = null, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val tint = active ?: VynzColors.TextSecondary
+    Column(
+        modifier
+            .defaultMinSize(minWidth = 52.dp, minHeight = 48.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 6.dp, vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Icon(painterResource(icon), contentDescription = label, tint = tint, modifier = Modifier.size(19.dp))
+        Spacer(Modifier.height(3.dp))
+        Text(label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = tint, maxLines = 1)
+    }
+}
+
+@Composable
+private fun StyleGhostTool(modifier: Modifier = Modifier) {
+    var open by remember { mutableStateOf(false) }
+    Box(modifier) {
+        GhostTool(R.drawable.ic_text_style, "Stil") { open = true }
+        DropdownMenu(
+            expanded = open,
+            onDismissRequest = { open = false },
+            shape = RoundedCornerShape(16.dp),
+            containerColor = Color(0xF012141B),
+        ) {
+            Text("Yazı stili", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = VynzColors.TextMuted, modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp))
+            LyricStyle.entries.forEach { s ->
+                val on = s == UiPrefs.lyricStyle
+                DropdownMenuItem(
+                    text = { Text(s.label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (on) VynzColors.Text else VynzColors.TextSecondary) },
+                    trailingIcon = {
+                        Text(
+                            if (s == LyricStyle.Center) "≡" else "Aa",
+                            fontFamily = if (s == LyricStyle.Serif) VynzFonts.Serif else VynzFonts.Display,
+                            fontSize = 14.sp,
+                            color = VynzColors.TextSecondary,
+                        )
+                    },
+                    onClick = { UiPrefs.setStyle(s); open = false },
+                    modifier = Modifier.padding(horizontal = 6.dp).clip(RoundedCornerShape(10.dp)).background(if (on) LocalAccent.current.color.copy(alpha = 0.18f) else Color.Transparent),
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun PlayButton(p: PlayerUi, size: androidx.compose.ui.unit.Dp) {
     Box(
         Modifier.padding(horizontal = 4.dp).size(size).shadow(10.dp, CircleShape, spotColor = Color.Black).clip(CircleShape).background(VynzColors.Text).clickable(role = Role.Button) { p.toggle() },
@@ -455,11 +543,6 @@ private fun PlayButton(p: PlayerUi, size: androidx.compose.ui.unit.Dp) {
     ) {
         PlayPauseIcon(p, size * 0.42f, tint = VynzColors.OnPrimary)
     }
-}
-
-@Composable
-private fun TranslatePill(onClick: () -> Unit) {
-    SmallPill(R.drawable.ic_translate, "Çeviri", active = if (UiPrefs.translate) LocalAccent.current.color else null, onClick = onClick)
 }
 
 /** Söz zamanlama kayması kontrolü (±0,5 sn adım, ortaya dokununca sıfırlar). */
@@ -513,38 +596,6 @@ private fun OffsetControl(trackId: String, offset: Float) {
                 .clickable(role = Role.Button, onClickLabel = "Sözleri 0,5 saniye ileri al") { LyricOffsets.shift(trackId, 0.5f) }
                 .padding(start = 6.dp, end = 10.dp, top = 6.dp, bottom = 6.dp),
         )
-    }
-}
-
-@Composable
-private fun StylePill(showName: Boolean) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        SmallPill(R.drawable.ic_text_style, if (showName) UiPrefs.lyricStyle.label else "Stil") { open = true }
-        DropdownMenu(
-            expanded = open,
-            onDismissRequest = { open = false },
-            shape = RoundedCornerShape(16.dp),
-            containerColor = Color(0xF012141B),
-        ) {
-            Text("Yazı stili", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = VynzColors.TextMuted, modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp))
-            LyricStyle.entries.forEach { s ->
-                val on = s == UiPrefs.lyricStyle
-                DropdownMenuItem(
-                    text = { Text(s.label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = if (on) VynzColors.Text else VynzColors.TextSecondary) },
-                    trailingIcon = {
-                        Text(
-                            if (s == LyricStyle.Center) "≡" else "Aa",
-                            fontFamily = if (s == LyricStyle.Serif) VynzFonts.Serif else VynzFonts.Display,
-                            fontSize = 14.sp,
-                            color = VynzColors.TextSecondary,
-                        )
-                    },
-                    onClick = { UiPrefs.setStyle(s); open = false },
-                    modifier = Modifier.padding(horizontal = 6.dp).clip(RoundedCornerShape(10.dp)).background(if (on) LocalAccent.current.color.copy(alpha = 0.18f) else Color.Transparent),
-                )
-            }
-        }
     }
 }
 
