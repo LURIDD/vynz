@@ -83,6 +83,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import space.vynz.ffi.Card
 import space.vynz.ffi.Page
+import space.vynz.ffi.PersonalMixesInput
+import space.vynz.ffi.QuickPicksInput
 import space.vynz.ffi.Shelf
 import space.vynz.ffi.Track
 import space.vynz.ffi.Ytm
@@ -207,12 +209,14 @@ class HomeModel(private val ytm: Ytm, private val scope: CoroutineScope, dir: ja
             try {
                 val mixes = withContext(Dispatchers.IO) {
                     ytm.personalMixes(
-                        History.lines(),
-                        Library.likes.value,
-                        Dislikes.tracks.value,
-                        Dislikes.artists.value,
-                        fallback,
-                        personalCache,
+                        PersonalMixesInput(
+                            historyLines = History.lines(),
+                            likes = Library.likes.value,
+                            dislikesTracks = Dislikes.tracks.value,
+                            dislikesArtists = Dislikes.artists.value,
+                            fallbackTracks = fallback,
+                            cache = personalCache,
+                        )
                     )
                 }
                 if (mixes.isNotEmpty()) {
@@ -269,13 +273,15 @@ fun HomeScreen(model: HomeModel, list: LazyListState, actions: Actions, pad: Pad
     ) {
         value = withContext(Dispatchers.IO) {
             quickPicks(
-                History.lines(),
-                visibleRecents,
-                likes,
-                disTracks,
-                disArtists,
-                visiblePersonal,
-                visibleShelves,
+                QuickPicksInput(
+                    historyLines = History.lines(),
+                    recents = visibleRecents,
+                    likes = likes,
+                    dislikesTracks = disTracks,
+                    dislikesArtists = disArtists,
+                    personal = visiblePersonal,
+                    fallback = visibleShelves,
+                )
             )
         }
     }

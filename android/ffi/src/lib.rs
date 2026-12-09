@@ -164,6 +164,18 @@ pub struct Stream {
 /// Adresin bitmesine bu kadar kala yeniden çöz (masaüstündeki EXPIRY_MARGIN ile aynı).
 const EXPIRY_MARGIN: u64 = 120;
 
+// arm64'te JNA, yazmaçlara sığmayan çok sayıda yapı (RustBuffer) argümanını bozuk geçiriyor
+// (yığın bozulması, rastgele çökme). Bu yüzden çok argümanlı çağrılar tek bir kayıt alır.
+#[derive(uniffi::Record)]
+pub struct PersonalMixesInput {
+    pub history_lines: Vec<String>,
+    pub likes: Vec<Track>,
+    pub dislikes_tracks: Vec<Track>,
+    pub dislikes_artists: Vec<String>,
+    pub fallback_tracks: Vec<Track>,
+    pub cache: String,
+}
+
 #[derive(uniffi::Object)]
 pub struct Ytm {
     inner: vynz_core::innertube::Client,
@@ -296,15 +308,8 @@ impl Ytm {
     /// Dinleme geçmişi ve beğenilerden kişisel ana sayfa karışımlarını üretir ("Senin için karışım"
     /// / "Bugün için karışım" ve "Yeni keşifler"). Radyo istekleri paralel gider; sonuç `cache`
     /// dosyasına da yazılır.
-    pub fn personal_mixes(
-        &self,
-        history_lines: Vec<String>,
-        likes: Vec<Track>,
-        dislikes_tracks: Vec<Track>,
-        dislikes_artists: Vec<String>,
-        fallback_tracks: Vec<Track>,
-        cache: String,
-    ) -> Result<Vec<Shelf>, VynzError> {
+    pub fn personal_mixes(&self, input: PersonalMixesInput) -> Result<Vec<Shelf>, VynzError> {
+        let PersonalMixesInput { history_lines, likes, dislikes_tracks, dislikes_artists, fallback_tracks, cache } = input;
         use std::collections::HashSet;
         use vynz_core::recommend::{build_with_blocked, seeds_with_tastes, Profile};
         use vynz_core::sync::Dislikes;
@@ -518,16 +523,22 @@ pub fn set_data_saver(on: bool) {
 
 /// Ana sayfa "Hızlı seçimler" şarkı listesi (en çok 16 şarkı): son dinlenenler + kişisel
 /// öneriler + ana sayfa rafları (masaüstündeki "Hızlı erişim" ile aynı çekirdek mantığı).
+// arm64'te JNA, yazmaçlara sığmayan çok sayıda yapı (RustBuffer) argümanını bozuk geçiriyor
+// (yığın bozulması, rastgele çökme). Bu yüzden çok argümanlı çağrılar tek bir kayıt alır.
+#[derive(uniffi::Record)]
+pub struct QuickPicksInput {
+    pub history_lines: Vec<String>,
+    pub recents: Vec<Track>,
+    pub likes: Vec<Track>,
+    pub dislikes_tracks: Vec<Track>,
+    pub dislikes_artists: Vec<String>,
+    pub personal: Vec<Shelf>,
+    pub fallback: Vec<Shelf>,
+}
+
 #[uniffi::export]
-pub fn quick_picks(
-    history_lines: Vec<String>,
-    recents: Vec<Track>,
-    likes: Vec<Track>,
-    dislikes_tracks: Vec<Track>,
-    dislikes_artists: Vec<String>,
-    personal: Vec<Shelf>,
-    fallback: Vec<Shelf>,
-) -> Vec<Track> {
+pub fn quick_picks(input: QuickPicksInput) -> Vec<Track> {
+    let QuickPicksInput { history_lines, recents, likes, dislikes_tracks, dislikes_artists, personal, fallback } = input;
     use vynz_core::recommend::{quick_picks as core_quick_picks, Profile};
     use vynz_core::sync::Dislikes;
 
@@ -582,25 +593,30 @@ pub fn cloud_status(token: String) -> Result<CloudStatus, VynzError> {
 /// Beğenileri, beğenmemeleri ve listeleri bulutla iki yönlü eşitler. Bulutta telefonda
 /// çalınamayan (YouTube Music dışı) beğeniler ve beğenmemeler korunur: telefonda hiç
 /// silinmemiş sayılır.
+// arm64'te JNA, yazmaçlara sığmayan çok sayıda yapı (RustBuffer) argümanını bozuk geçiriyor
+// (yığın bozulması, rastgele çökme). Bu yüzden çok argümanlı çağrılar tek bir kayıt alır.
+#[derive(uniffi::Record)]
+pub struct CloudSyncInput {
+    pub token: String,
+    pub likes_base: Vec<String>,
+    pub likes: Vec<Track>,
+    pub dislikes_base_tracks: Vec<String>,
+    pub dislikes_base_artists: Vec<String>,
+    pub dislikes_tracks: Vec<Track>,
+    pub dislikes_artists: Vec<String>,
+    pub library: String,
+    pub library_base: String,
+    pub lyric_offsets_base: HashMap<String, f32>,
+    pub lyric_offsets: HashMap<String, f32>,
+    pub history: Vec<String>,
+    pub device: String,
+    pub utc_offset: i64,
+    pub history_max: u32,
+}
+
 #[uniffi::export]
-#[allow(clippy::too_many_arguments)]
-pub fn cloud_sync(
-    token: String,
-    likes_base: Vec<String>,
-    likes: Vec<Track>,
-    dislikes_base_tracks: Vec<String>,
-    dislikes_base_artists: Vec<String>,
-    dislikes_tracks: Vec<Track>,
-    dislikes_artists: Vec<String>,
-    library: String,
-    library_base: String,
-    lyric_offsets_base: HashMap<String, f32>,
-    lyric_offsets: HashMap<String, f32>,
-    history: Vec<String>,
-    device: String,
-    utc_offset: i64,
-    history_max: u32,
-) -> Result<CloudSync, VynzError> {
+pub fn cloud_sync(input: CloudSyncInput) -> Result<CloudSync, VynzError> {
+    let CloudSyncInput { token, likes_base, likes, dislikes_base_tracks, dislikes_base_artists, dislikes_tracks, dislikes_artists, library, library_base, lyric_offsets_base, lyric_offsets, history, device, utc_offset, history_max } = input;
     use vynz_core::model::Source;
     use vynz_core::sync as s;
     let local_lib: Vec<s::Playlist> = if library.trim().is_empty() {

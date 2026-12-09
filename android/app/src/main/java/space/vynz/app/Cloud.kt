@@ -27,6 +27,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 import org.json.JSONObject
+import space.vynz.ffi.CloudSyncInput
 import space.vynz.ffi.cloudDelete
 import space.vynz.ffi.cloudLoginUrl
 import space.vynz.ffi.cloudLogout
@@ -223,21 +224,23 @@ object Cloud {
             // YTM bağlıysa beğenileri önce Beğendiklerim'e katılır, sonra buluta gider.
             YtmAccount.mergeLikes()
             val r = cloudSync(
-                token,
-                base,
-                Library.likes.value,
-                dislikesBaseTracks,
-                dislikesBaseArtists,
-                Dislikes.tracks.value,
-                Dislikes.artists.value,
-                Playlists.json(),
-                libBase,
-                lyricOffsetsBase,
-                LyricOffsets.offsets.value,
-                History.lines(),
-                History.deviceId,
-                History.utcOffset(),
-                History.MAX_LINES.toUInt(),
+                CloudSyncInput(
+                    token = token,
+                    likesBase = base,
+                    likes = Library.likes.value,
+                    dislikesBaseTracks = dislikesBaseTracks,
+                    dislikesBaseArtists = dislikesBaseArtists,
+                    dislikesTracks = Dislikes.tracks.value,
+                    dislikesArtists = Dislikes.artists.value,
+                    library = Playlists.json(),
+                    libraryBase = libBase,
+                    lyricOffsetsBase = lyricOffsetsBase,
+                    lyricOffsets = LyricOffsets.offsets.value,
+                    history = History.lines(),
+                    device = History.deviceId,
+                    utcOffset = History.utcOffset(),
+                    historyMax = History.MAX_LINES.toUInt(),
+                )
             )
             History.replaceFromSync(r.history, r.stats)
             applied = r.likes
