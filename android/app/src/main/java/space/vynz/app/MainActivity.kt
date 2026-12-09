@@ -19,6 +19,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -225,7 +226,12 @@ fun App(controller: MediaController?, openNowPlayingTick: Int = 0) {
         }
     }
     val subLists = remember { mutableStateMapOf<String, LazyListState>() }
-    val accent = rememberAccent(player?.meta?.artworkUri?.toString())
+    val recents by Library.recents.collectAsState()
+    val plays by History.plays.collectAsState()
+    val stageArtwork = player?.meta?.artworkUri?.toString()
+        ?: recents.firstOrNull()?.thumb?.takeIf { it.isNotEmpty() }
+        ?: plays.firstOrNull()?.track?.thumb?.takeIf { it.isNotEmpty() }
+    val accent = rememberAccent(stageArtwork)
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
 
     val activity = context as? Activity
@@ -328,7 +334,16 @@ fun App(controller: MediaController?, openNowPlayingTick: Int = 0) {
                         }
                     } else {
                         when (t) {
-                            Tab.Home -> HomeScreen(home, roots.getValue(Tab.Home), actions, pad)
+                            Tab.Home -> HomeScreen(
+                                home,
+                                roots.getValue(Tab.Home),
+                                actions,
+                                pad,
+                                player = player,
+                                sheet = sheet,
+                                onOpenNowPlaying = { hideKeyboard(); sheet.open() },
+                                onOpenQueue = { queueOpen = true },
+                            )
                             Tab.Search -> SearchScreen(search, roots.getValue(Tab.Search), actions, pad, ::hideKeyboard)
                             Tab.Library -> LibraryScreen(roots.getValue(Tab.Library), actions, pad) { hideKeyboard(); ytmLogin = true }
                         }
@@ -363,6 +378,17 @@ fun App(controller: MediaController?, openNowPlayingTick: Int = 0) {
                             ),
                         ),
                 )
+                // Ana sayfa kökünde sahne kartı ekrandayken mini oynatıcı gizlenir; sahne kaydırılıp
+                // ekrandan çıkınca ya da başka sekme/detay sayfasında yumuşakça belirir.
+                val homeList = roots.getValue(Tab.Home)
+                val homeStageVisible by remember(homeList) {
+                    derivedStateOf {
+                        val info = homeList.layoutInfo.visibleItemsInfo
+                        if (info.isEmpty()) true else info.any { it.key == "stage" }
+                    }
+                }
+                val showMiniPlayer = player != null && player.hasItem &&
+                    !(tab == Tab.Home && stacks[Tab.Home].isNullOrEmpty() && homeStageVisible)
                 // Yüzen alt bölme: mini oynatıcı ve gezinme hapı. Klavye açıkken gezinme gizlenir.
                 Column(
                     Modifier
@@ -374,7 +400,13 @@ fun App(controller: MediaController?, openNowPlayingTick: Int = 0) {
                         .onSizeChanged { dockHeight = it.height },
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    if (player != null) MiniPlayer(player, sheet) { hideKeyboard(); sheet.open() }
+                    AnimatedVisibility(
+                        visible = showMiniPlayer,
+                        enter = fadeIn(tween(220)) + slideInVertically(tween(220)) { it / 2 },
+                        exit = fadeOut(tween(180)) + slideOutVertically(tween(180)) { it / 2 },
+                    ) {
+                        if (player != null) MiniPlayer(player, sheet) { hideKeyboard(); sheet.open() }
+                    }
                     if (!WindowInsets.isImeVisible) {
                         NavPill(tab, { pager.currentPage + pager.currentPageOffsetFraction }) { t ->
                             if (t == tab) {

@@ -23,6 +23,9 @@ class PlayerUi(val c: MediaController) {
     var meta by mutableStateOf(c.mediaMetadata)
     var mediaId by mutableStateOf(c.currentMediaItem?.mediaId)
     var playing by mutableStateOf(c.isPlaying)
+    /** Bu süreçte en az bir kez çalındı mı (uygulama yeni açılıp oturum geri yüklendiyse false: "Kaldığın yer"). */
+    var playedInSession by mutableStateOf(playedInProcess || c.isPlaying)
+        private set
     var buffering by mutableStateOf(c.playbackState == Player.STATE_BUFFERING)
     var shuffle by mutableStateOf(c.shuffleModeEnabled)
     var repeat by mutableIntStateOf(c.repeatMode)
@@ -38,6 +41,10 @@ class PlayerUi(val c: MediaController) {
         meta = c.mediaMetadata
         mediaId = c.currentMediaItem?.mediaId
         playing = c.isPlaying
+        if (playing) {
+            playedInProcess = true
+            playedInSession = true
+        }
         buffering = c.playbackState == Player.STATE_BUFFERING
         shuffle = c.shuffleModeEnabled
         repeat = c.repeatMode
@@ -60,6 +67,9 @@ class PlayerUi(val c: MediaController) {
     }
 
     companion object {
+        @Volatile
+        private var playedInProcess = false
+
         fun upNext(c: MediaController): List<Pair<Int, MediaItem>> {
             val out = ArrayList<Pair<Int, MediaItem>>()
             val timeline = c.currentTimeline

@@ -227,7 +227,7 @@ fun NowPlaying(p: PlayerUi, sheet: PlayerSheet, onMenu: (MenuTarget) -> Unit, on
                                 val s = if (hasTarget) 1f - 0.04f * progress else 1f
                                 scaleX = s
                                 scaleY = s
-                                alpha = if (sheet.progress.value >= 1f) {
+                                alpha = if (sheet.progress.value >= 1f || sheet.miniCover == null) {
                                     if (hasTarget) (1f - progress * 1.15f).coerceIn(0f, 1f) else 1f
                                 } else {
                                     0f

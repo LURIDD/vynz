@@ -116,8 +116,8 @@ fun rememberAccent(artwork: String?): Accent {
     LaunchedEffect(artwork) {
         target = artwork?.let { accentOf(context, it) } ?: Accent.Default
     }
-    val color by animateColorAsState(target.color, tween(700), label = "accent")
-    val dark by animateColorAsState(target.dark, tween(700), label = "accentDark")
+    val color by animateColorAsState(target.color, tween(600), label = "accent")
+    val dark by animateColorAsState(target.dark, tween(600), label = "accentDark")
     return Accent(color, dark)
 }
 

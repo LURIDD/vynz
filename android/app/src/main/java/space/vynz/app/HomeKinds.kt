@@ -11,7 +11,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -22,6 +25,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,14 +36,23 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -207,113 +220,456 @@ fun featuredOf(shelves: List<Shelf>): Pair<Int, Card>? {
 }
 
 /**
- * Kişisel öneri kartları: "Senin için karışım" / "Bugün için karışım" ve "Yeni keşifler".
- * Tek satır yüksekliğinde (88 dp), yatay kaydırmalı kompakt kartlar; ikinci kart kenardan görünür.
+ * Ana sayfa sahne kartı (Yön B: .b-stage): çalan/duraklatılmış parça ya da uygulama yeni açıldığında
+ * "Kaldığın yer" hâli. Kart dokunuşu Şimdi Çalıyor'u açar (ya da geçmişten başlatır); sıra ve
+ * "Sıradaki" satırı sıra çekmecesini açar.
+ */
+@Composable
+fun StageCard(
+    player: PlayerUi?,
+    fallbackTrack: Track?,
+    sheet: PlayerSheet,
+    onOpenNowPlaying: () -> Unit,
+    onOpenQueue: () -> Unit,
+    onPlayFallback: (Track) -> Unit,
+) {
+    val activePlayer = player?.takeIf { it.hasItem }
+    if (activePlayer == null && fallbackTrack == null) return
+
+    val accent = LocalAccent.current.color
+    val isPlaying = activePlayer != null && activePlayer.playing
+    val isPaused = activePlayer != null && !activePlayer.playing && activePlayer.playedInSession
+    val pillLabel = when {
+        isPlaying -> "Şimdi çalıyor"
+        isPaused -> "Duraklatıldı"
+        else -> "Kaldığın yer"
+    }
+
+    val artwork: Any? = if (activePlayer != null) activePlayer.meta.artworkUri else fallbackTrack!!.thumb
+    val title = if (activePlayer != null) activePlayer.meta.titleText else fallbackTrack!!.title
+    val artist = if (activePlayer != null) activePlayer.meta.artistText else fallbackTrack!!.artist
+    val album = if (activePlayer != null) activePlayer.meta.albumTitle?.toString().orEmpty() else fallbackTrack!!.album
+    val subtitle = listOf(artist, album).filter { it.isNotEmpty() }.joinToString(" · ")
+    val position = activePlayer?.position ?: 0f
+    val duration = activePlayer?.duration ?: 0f
+    val showProgress = activePlayer != null && (duration > 0f || position > 0f)
+    val queueCount = activePlayer?.upNext?.size ?: 0
+    val nextMeta = activePlayer?.upNext?.getOrNull(1)?.second?.mediaMetadata
+
+    val shape = RoundedCornerShape(26.dp)
+    val coverShape = RoundedCornerShape(18.dp)
+
+    Column(
+        Modifier
+            .padding(start = 16.dp, end = 16.dp, top = 10.dp)
+            .fillMaxWidth()
+            .clip(shape)
+            .drawBehind {
+                drawRect(Color.White.copy(alpha = 0.045f))
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        0f to accent.copy(alpha = 0.36f),
+                        0.72f to Color.Transparent,
+                        center = Offset(size.width * 0.20f, size.height * 0.15f),
+                        radius = size.width * 0.72f,
+                    ),
+                    radius = size.width * 0.72f,
+                    center = Offset(size.width * 0.20f, size.height * 0.15f),
+                )
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        0f to VynzColors.Live.copy(alpha = 0.16f),
+                        0.70f to Color.Transparent,
+                        center = Offset(size.width * 0.90f, size.height * 0.90f),
+                        radius = size.width * 0.65f,
+                    ),
+                    radius = size.width * 0.65f,
+                    center = Offset(size.width * 0.90f, size.height * 0.90f),
+                )
+            }
+            .border(1.dp, Color.White.copy(alpha = 0.12f), shape)
+            .clickable(onClickLabel = if (activePlayer != null) "Şimdi çalıyor ekranını aç" else "Kaldığın yerden çal") {
+                if (activePlayer != null) onOpenNowPlaying() else fallbackTrack?.let(onPlayFallback)
+            }
+            .padding(16.dp),
+    ) {
+        // Üst satır: durum hapı + sıra sayısı
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Row(
+                Modifier
+                    .clip(CircleShape)
+                    .background(VynzColors.Live.copy(alpha = 0.16f))
+                    .border(1.dp, VynzColors.Live.copy(alpha = 0.32f), CircleShape)
+                    .padding(horizontal = 9.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                if (isPlaying || isPaused) {
+                    EqBars(animate = isPlaying)
+                } else {
+                    Icon(
+                        painterResource(R.drawable.ic_history),
+                        contentDescription = null,
+                        tint = VynzColors.Live,
+                        modifier = Modifier.size(12.dp),
+                    )
+                }
+                Text(
+                    pillLabel,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = VynzColors.Live,
+                    letterSpacing = 0.03.em,
+                )
+            }
+            if (activePlayer != null && queueCount > 0) {
+                Row(
+                    Modifier
+                        .clip(CircleShape)
+                        .clickable(role = Role.Button, onClickLabel = "Sırayı aç", onClick = onOpenQueue)
+                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_queue),
+                        contentDescription = null,
+                        tint = VynzColors.TextSecondary,
+                        modifier = Modifier.size(13.dp),
+                    )
+                    Text(
+                        "Sıra · $queueCount",
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = VynzColors.TextSecondary,
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        // Ana satır: büyük kapak (+ yuvarlak oynat/duraklat) ve şarkı bilgisi + ilerleme çubuğu
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Box(Modifier.size(92.dp)) {
+                Cover(
+                    artwork,
+                    92.dp,
+                    modifier = Modifier
+                        .onGloballyPositioned {
+                            val b = it.boundsInRoot()
+                            if (activePlayer != null && b.left >= 0f && b.bottom > 0f) sheet.miniCover = b
+                        }
+                        .shadow(14.dp, coverShape, ambientColor = Color.Black, spotColor = Color.Black)
+                        .border(1.dp, Color.White.copy(alpha = 0.18f), coverShape),
+                    shape = coverShape,
+                )
+                Box(
+                    Modifier
+                        .align(Alignment.BottomEnd)
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .clickable(role = Role.Button, onClickLabel = if (isPlaying) "Duraklat" else "Oynat") {
+                            if (activePlayer != null) activePlayer.toggle() else fallbackTrack?.let(onPlayFallback)
+                        },
+                    contentAlignment = Alignment.BottomEnd,
+                ) {
+                    Box(
+                        Modifier
+                            .padding(end = 5.dp, bottom = 5.dp)
+                            .size(34.dp)
+                            .shadow(8.dp, CircleShape, ambientColor = Color.Black, spotColor = Color.Black)
+                            .clip(CircleShape)
+                            .background(VynzColors.Text.copy(alpha = 0.94f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (activePlayer != null) {
+                            PlayPauseIcon(activePlayer, 15.dp, tint = VynzColors.OnPrimary)
+                        } else {
+                            Icon(
+                                painterResource(R.drawable.ic_play),
+                                contentDescription = "Oynat",
+                                tint = VynzColors.OnPrimary,
+                                modifier = Modifier.size(15.dp),
+                            )
+                        }
+                    }
+                }
+            }
+
+            Column(Modifier.weight(1f)) {
+                Text(
+                    title,
+                    fontFamily = VynzFonts.Display,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 18.sp,
+                    letterSpacing = (-0.025).em,
+                    lineHeight = 22.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    color = VynzColors.Text,
+                )
+                if (subtitle.isNotEmpty()) {
+                    Text(
+                        subtitle,
+                        fontSize = 12.5.sp,
+                        color = VynzColors.TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 3.dp),
+                    )
+                }
+                if (showProgress) {
+                    val frac = if (duration > 0f) (position / duration).coerceIn(0f, 1f) else 0f
+                    Row(
+                        Modifier.padding(top = 11.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            clock(position),
+                            fontFamily = VynzFonts.Mono,
+                            fontSize = 10.5.sp,
+                            color = VynzColors.TextMuted,
+                        )
+                        Box(
+                            Modifier
+                                .weight(1f)
+                                .height(3.dp)
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.12f)),
+                        ) {
+                            Box(
+                                Modifier
+                                    .fillMaxHeight()
+                                    .fillMaxWidth(frac)
+                                    .clip(CircleShape)
+                                    .background(VynzColors.Text),
+                            )
+                        }
+                        Text(
+                            clock(duration),
+                            fontFamily = VynzFonts.Mono,
+                            fontSize = 10.5.sp,
+                            color = VynzColors.TextMuted,
+                        )
+                    }
+                }
+            }
+        }
+
+        // Alt satır: sıradaki parça
+        if (nextMeta != null) {
+            Spacer(Modifier.height(12.dp))
+            HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clickable(role = Role.Button, onClickLabel = "Sırayı aç", onClick = onOpenQueue)
+                    .padding(top = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    buildAnnotatedString {
+                        withStyle(SpanStyle(color = VynzColors.TextSecondary)) { append("Sıradaki: ") }
+                        withStyle(SpanStyle(color = VynzColors.Text, fontWeight = FontWeight.SemiBold)) {
+                            append(nextMeta.titleText)
+                        }
+                        if (nextMeta.artistText.isNotEmpty()) {
+                            withStyle(SpanStyle(color = VynzColors.TextSecondary)) {
+                                append(" · ${nextMeta.artistText}")
+                            }
+                        }
+                    },
+                    fontSize = 11.5.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Spacer(Modifier.width(8.dp))
+                Icon(
+                    painterResource(R.drawable.ic_chevron_down),
+                    contentDescription = null,
+                    tint = VynzColors.TextSecondary.copy(alpha = 0.65f),
+                    modifier = Modifier
+                        .size(14.dp)
+                        .graphicsLayer { rotationZ = -90f },
+                )
+            }
+        }
+    }
+}
+
+/**
+ * İkili karışım kartları (Yön B: .duo-mix): kişisel karışımların ilk ikisi yan yana kare-ımsı
+ * iki kart; tek karışım varsa tam genişlik. Üçüncü ve sonraki karışımlar altta sade yatay şeritte.
  */
 @Composable
 fun PersonalMixCards(mixes: List<Shelf>, actions: Actions) {
     if (mixes.isEmpty()) return
-    SectionTitle("Sana özel")
-    val shown = mixes.take(2)
-    val screenW = LocalConfiguration.current.screenWidthDp
-    val cardWidth = if (shown.size == 1) {
-        (screenW - 32).dp.coerceAtLeast(240.dp)
-    } else {
-        (screenW * 0.80f).dp.coerceAtMost(360.dp)
-    }
-    val state = rememberLazyListState()
-    LazyRow(
-        Modifier.keepHorizontal(),
-        state = state,
-        contentPadding = PaddingValues(horizontal = 16.dp),
+    val pair = mixes.take(2)
+    val extra = mixes.drop(2)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp, end = 16.dp, top = 14.dp)
+            .height(IntrinsicSize.Max),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
-        flingBehavior = rememberSnapFlingBehavior(state, SnapPosition.Start),
     ) {
-        itemsIndexed(shown, key = { i, s -> "mix-$i-${s.title}" }) { idx, shelf ->
-            PersonalMixCard(
+        pair.forEachIndexed { idx, shelf ->
+            DuoMixCard(
                 shelf = shelf,
                 isDiscover = idx > 0 || shelf.title == "Yeni keşifler",
                 actions = actions,
-                modifier = Modifier.width(cardWidth),
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight(),
             )
+        }
+    }
+    if (extra.isNotEmpty()) {
+        LazyRow(
+            Modifier
+                .keepHorizontal()
+                .padding(top = 10.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            itemsIndexed(extra, key = { i, s -> "mix-extra-$i-${s.title}" }) { _, shelf ->
+                val shape = CircleShape
+                Row(
+                    Modifier
+                        .clip(shape)
+                        .background(VynzColors.Surface1)
+                        .border(1.dp, VynzColors.Border, shape)
+                        .clickable(onClickLabel = "Listeyi aç: ${shelf.title}") {
+                            val key = ShelfStore.put(shelf)
+                            actions.open(Card("shelf", key, shelf.title, "", ""))
+                        }
+                        .padding(start = 6.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Cover(shelf.tracks.firstOrNull()?.thumb.orEmpty(), 24.dp, shape = CircleShape)
+                    Text(
+                        shelf.title,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = VynzColors.Text,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun PersonalMixCard(shelf: Shelf, isDiscover: Boolean, actions: Actions, modifier: Modifier = Modifier) {
+private fun DuoMixCard(shelf: Shelf, isDiscover: Boolean, actions: Actions, modifier: Modifier = Modifier) {
     val accent = LocalAccent.current.color
-    val tint = if (isDiscover) Color(0xFFA78BFA) else accent
-    val shape = RoundedCornerShape(18.dp)
+    val tint = if (isDiscover) VynzColors.Live else accent
+    val shape = RoundedCornerShape(20.dp)
     val thumb = shelf.tracks.firstOrNull()?.thumb.orEmpty()
     val artists = shelf.tracks
         .mapNotNull { it.artist.split(',').firstOrNull()?.trim()?.takeIf(String::isNotEmpty) }
         .distinct()
         .take(3)
         .joinToString(", ")
+    val sub = when {
+        artists.isNotEmpty() && isDiscover -> "$artists · ${shelf.tracks.size} parça"
+        artists.isNotEmpty() -> artists
+        else -> "${shelf.tracks.size} parça"
+    }
     val openList = {
         val key = ShelfStore.put(shelf)
         actions.open(Card("shelf", key, shelf.title, "", ""))
     }
-    Row(
+    Column(
         modifier
-            .height(88.dp)
             .clip(shape)
-            .background(Brush.linearGradient(listOf(tint.copy(alpha = 0.16f), Color(0x0AFFFFFF))))
-            .border(1.dp, tint.copy(alpha = 0.24f), shape)
+            .background(
+                Brush.linearGradient(
+                    listOf(
+                        tint.copy(alpha = if (isDiscover) 0.14f else 0.16f),
+                        Color.White.copy(alpha = 0.03f),
+                    ),
+                ),
+            )
+            .border(1.dp, tint.copy(alpha = if (isDiscover) 0.24f else 0.25f), shape)
             .clickable(onClickLabel = "Listeyi aç: ${shelf.title}", onClick = openList)
-            .padding(horizontal = 12.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .padding(13.dp),
+        verticalArrangement = Arrangement.Top,
     ) {
-        Cover(thumb, 64.dp, shape = RoundedCornerShape(12.dp))
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.Top,
+        ) {
+            Cover(thumb, 48.dp, shape = RoundedCornerShape(12.dp))
+            Box(
+                Modifier
+                    .size(38.dp)
+                    .clip(CircleShape)
+                    .clickable(role = Role.Button, onClickLabel = "Çal: ${shelf.title}") {
+                        actions.play(shelf.tracks, 0, false)
+                    },
+                contentAlignment = Alignment.TopEnd,
+            ) {
+                Box(
+                    Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.92f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_play),
+                        contentDescription = null,
+                        tint = VynzColors.OnPrimary,
+                        modifier = Modifier.size(14.dp),
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Column {
             Text(
-                if (isDiscover) "KEŞİF" else "KİŞİSEL KARIŞIM",
-                fontFamily = VynzFonts.Mono,
-                fontSize = 9.5.sp,
-                letterSpacing = 0.09.em,
-                color = tint,
+                if (isDiscover) "KEŞİF" else "KİŞİSEL",
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.08.em,
+                color = if (isDiscover) VynzColors.Live else accent.copy(alpha = 0.95f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 shelf.title,
                 fontFamily = VynzFonts.Display,
-                fontSize = 15.5.sp,
+                fontSize = 14.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = (-0.02).em,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                color = VynzColors.Text,
                 modifier = Modifier.padding(top = 2.dp),
             )
-            if (artists.isNotEmpty()) {
-                Text(
-                    artists,
-                    fontSize = 12.sp,
-                    color = VynzColors.TextSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 2.dp),
-                )
-            }
-        }
-        Spacer(Modifier.width(10.dp))
-        Box(
-            Modifier
-                .size(36.dp)
-                .clip(CircleShape)
-                .background(VynzColors.Text)
-                .clickable(role = Role.Button, onClickLabel = "Çal: ${shelf.title}") {
-                    actions.play(shelf.tracks, 0, false)
-                },
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                painterResource(R.drawable.ic_play),
-                contentDescription = null,
-                tint = VynzColors.OnPrimary,
-                modifier = Modifier.size(14.dp),
+            Text(
+                sub,
+                fontSize = 11.sp,
+                lineHeight = 15.sp,
+                color = VynzColors.TextSecondary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 2.dp),
             )
         }
     }

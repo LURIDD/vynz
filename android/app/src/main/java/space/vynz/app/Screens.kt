@@ -3,6 +3,7 @@ package space.vynz.app
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -238,7 +239,16 @@ class HomeModel(private val ytm: Ytm, private val scope: CoroutineScope, dir: ja
 }
 
 @Composable
-fun HomeScreen(model: HomeModel, list: LazyListState, actions: Actions, pad: PaddingValues) {
+fun HomeScreen(
+    model: HomeModel,
+    list: LazyListState,
+    actions: Actions,
+    pad: PaddingValues,
+    player: PlayerUi?,
+    sheet: PlayerSheet,
+    onOpenNowPlaying: () -> Unit,
+    onOpenQueue: () -> Unit,
+) {
     LaunchedEffect(Unit) { if (model.shelves.isEmpty()) model.load() }
     // Açılış ölçümü: raflar ilk kez ekrandayken sisteme "tam çizildi" bildirilir (logcat: Fully drawn).
     val activity = androidx.compose.ui.platform.LocalContext.current as? android.app.Activity
@@ -257,6 +267,10 @@ fun HomeScreen(model: HomeModel, list: LazyListState, actions: Actions, pad: Pad
     val visibleRecents = remember(recents, disTracks, disArtists) {
         recents.filterNot { Dislikes.isDisliked(it, disTracks, disArtists) }
     }
+    val fallbackTrack = remember(recents, plays) {
+        recents.firstOrNull() ?: plays.firstOrNull()?.track
+    }
+    val hasStage = (player != null && player.hasItem) || fallbackTrack != null
     val visiblePersonal = remember(model.personalMixes.toList(), disTracks, disArtists) {
         model.personalMixes
             .map { Dislikes.filterShelf(it, disTracks, disArtists) }
@@ -286,9 +300,21 @@ fun HomeScreen(model: HomeModel, list: LazyListState, actions: Actions, pad: Pad
         }
     }
     LazyColumn(state = list, contentPadding = pad, modifier = Modifier.fillMaxSize()) {
-        item { HomeTopBar(actions) }
-        if (picks.isNotEmpty()) item(key = "quick_picks") { QuickPicks(picks, actions) }
+        item(key = "top_bar") { HomeTopBar(actions) }
+        if (hasStage) {
+            item(key = "stage") {
+                StageCard(
+                    player = player,
+                    fallbackTrack = fallbackTrack,
+                    sheet = sheet,
+                    onOpenNowPlaying = onOpenNowPlaying,
+                    onOpenQueue = onOpenQueue,
+                    onPlayFallback = { actions.playOne(it) },
+                )
+            }
+        }
         if (visiblePersonal.isNotEmpty()) item(key = "personal") { PersonalMixCards(visiblePersonal, actions) }
+        if (picks.isNotEmpty()) item(key = "quick_picks") { QuickPicks(picks, player?.playing == true, actions) }
         // Öne çıkan kart: en fazla bir tane, ilk raftan SONRA gelir; kaynak rafta yinelenmez.
         val featured = featuredOf(visibleShelves)
         if (visibleShelves.isNotEmpty()) {
@@ -321,15 +347,15 @@ fun HomeScreen(model: HomeModel, list: LazyListState, actions: Actions, pad: Pad
 }
 
 
-/** Hızlı seçimler: YTM tarzı 4 satırlı yatay sayfalanan şarkı ızgarası (core recommend::quick_picks). */
+/** Hızlı erişim (Yön B: .art-grid-3): kapak odaklı 3×2 ızgara, 6'dan fazla varsa en fazla 3 sayfa yatay kayar. */
 @Composable
-private fun QuickPicks(tracks: List<Track>, actions: Actions) {
-    SectionTitle("Hızlı seçimler") {
+private fun QuickPicks(tracks: List<Track>, isPlayingNow: Boolean, actions: Actions) {
+    SectionTitle("Hızlı erişim") {
         Text(
             "Son dinlenenler",
-            fontSize = 13.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = VynzColors.TextSecondary,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+            color = VynzColors.TextMuted,
             modifier = Modifier
                 .clip(CircleShape)
                 .clickable(role = Role.Button, onClickLabel = "Son dinlenenler") {
@@ -339,33 +365,128 @@ private fun QuickPicks(tracks: List<Track>, actions: Actions) {
         )
     }
     val cur = actions.currentId()
-    val rows = minOf(4, tracks.size)
-    val columns = remember(tracks) { tracks.chunked(4) }
-    val width = (LocalConfiguration.current.screenWidthDp * 0.86f).dp.coerceAtMost(380.dp)
-    val state = rememberLazyListState()
-    LazyRow(
-        Modifier.keepHorizontal(),
-        state = state,
-        contentPadding = PaddingValues(horizontal = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        flingBehavior = rememberSnapFlingBehavior(state, SnapPosition.Start),
-    ) {
-        itemsIndexed(columns, key = { i, _ -> "qp$i" }) { _, col ->
-            Column(Modifier.width(width), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                col.forEach { t ->
-                    ListRow(
-                        thumb = t.thumb,
-                        title = t.title,
-                        sub = t.artist,
-                        rank = null,
-                        circle = false,
-                        playing = t.id == cur,
-                        onLongClick = { actions.menu(t, null) },
-                    ) { actions.playOne(t) }
-                }
-                repeat(rows - col.size) { Spacer(Modifier.height(ROW_H + 2.dp)) }
+    val pages = remember(tracks) { tracks.take(18).chunked(6) }
+    if (pages.size == 1) {
+        QuickPicksPage(
+            tracks = pages[0],
+            currentId = cur,
+            isPlayingNow = isPlayingNow,
+            actions = actions,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
+        )
+    } else {
+        val pageWidth = (LocalConfiguration.current.screenWidthDp - 44).dp.coerceAtLeast(280.dp).coerceAtMost(420.dp)
+        val state = rememberLazyListState()
+        LazyRow(
+            Modifier.keepHorizontal(),
+            state = state,
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            flingBehavior = rememberSnapFlingBehavior(state, SnapPosition.Start),
+        ) {
+            itemsIndexed(pages, key = { i, _ -> "qp-page-$i" }) { _, page ->
+                QuickPicksPage(
+                    tracks = page,
+                    currentId = cur,
+                    isPlayingNow = isPlayingNow,
+                    actions = actions,
+                    modifier = Modifier.width(pageWidth),
+                )
             }
         }
+    }
+}
+
+@Composable
+private fun QuickPicksPage(
+    tracks: List<Track>,
+    currentId: String?,
+    isPlayingNow: Boolean,
+    actions: Actions,
+    modifier: Modifier = Modifier,
+) {
+    val rows = listOf(tracks.take(3), tracks.drop(3).take(3))
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        rows.forEach { rowTracks ->
+            if (rowTracks.isNotEmpty()) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                    rowTracks.forEach { t ->
+                        QuickPickCell(
+                            track = t,
+                            playing = t.id == currentId,
+                            animateEq = isPlayingNow,
+                            onLongClick = { actions.menu(t, null) },
+                            onClick = { actions.playOne(t) },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    repeat(3 - rowTracks.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuickPickCell(
+    track: Track,
+    playing: Boolean,
+    animateEq: Boolean,
+    onLongClick: () -> Unit,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(14.dp)
+    Column(
+        modifier.combinedClickable(onLongClick = onLongClick, onClick = onClick),
+    ) {
+        Box(Modifier.fillMaxWidth().aspectRatio(1f)) {
+            AsyncImage(
+                model = track.thumb,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(shape)
+                    .background(VynzColors.Raised)
+                    .border(
+                        width = if (playing) 1.5.dp else 1.dp,
+                        color = if (playing) VynzColors.Live else Color.White.copy(alpha = 0.09f),
+                        shape = shape,
+                    ),
+            )
+            if (playing) {
+                Box(
+                    Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(6.dp)
+                        .size(24.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xC7090A0D)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    EqBars(animate = animateEq)
+                }
+            }
+        }
+        Spacer(Modifier.height(5.dp))
+        Text(
+            track.title,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = if (playing) VynzColors.Live else VynzColors.Text,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            track.artist,
+            fontSize = 10.5.sp,
+            color = VynzColors.TextMuted,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
