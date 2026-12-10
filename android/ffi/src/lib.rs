@@ -207,8 +207,11 @@ impl Ytm {
     }
 
     /// Adres reddedildiyse (ör. HTTP 403) önbellekten at; sonraki çağrı yeniden çözer.
+    /// Ziyaretçi kimliği (visitorData) engellenmişse adres çözülür ama 403 verir: kimliği de
+    /// atarız ki sonraki çözüm yenisini alsın (masaüstündeki davranışla aynı).
     pub fn forget_stream(&self, video_id: String) {
         self.streams.lock().unwrap().remove(&video_id);
+        vynz_core::ytfast::forget_visitor();
     }
 
     pub fn search_songs(&self, query: String) -> Result<Vec<Track>, VynzError> {
