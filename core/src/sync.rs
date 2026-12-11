@@ -671,6 +671,59 @@ pub fn merge_library(base: &LibraryBase, local: &[Playlist], remote: &[Playlist]
     out
 }
 
+/// Eşitleme başlamadan hemen önce alınan yerel anlık kopya (ikinci 3 yönlü birleştirmenin tabanı).
+#[derive(Clone, Debug, Default)]
+pub struct LocalSnapshot {
+    pub likes: Vec<String>,
+    pub dislikes: DislikesBase,
+    pub library: LibraryBase,
+    pub lyric_offsets: LyricOffsets,
+}
+
+/// Eşitleme sonucuyla birleştirilecek anlık (güncel) yerel veri kümesi.
+#[derive(Clone, Debug, Default)]
+pub struct LocalData {
+    pub likes: Vec<TrackInfo>,
+    pub dislikes: Dislikes,
+    pub library: Vec<Playlist>,
+    pub lyric_offsets: LyricOffsets,
+    pub history: Vec<String>,
+}
+
+impl LocalSnapshot {
+    pub fn from_data(
+        likes: &[TrackInfo],
+        dislikes: &Dislikes,
+        library: &[Playlist],
+        lyric_offsets: &LyricOffsets,
+    ) -> Self {
+        Self {
+            likes: likes.iter().map(TrackInfo::key).collect(),
+            dislikes: dislikes.base(),
+            library: library_base(library),
+            lyric_offsets: lyric_offsets.clone(),
+        }
+    }
+}
+
+/// İkinci 3 yönlü birleştirme: ağ isteği sürerken yapılan yerel değişiklikleri (beğeni,
+/// önerilmeyen, liste, söz kayması, yeni dinleme) koruyarak sunucuyla birleşmiş sonucu uygular.
+/// Taban = eşitleme başlarken alınan anlık kopya (`snap`).
+pub fn reconcile_synced(
+    snap: &LocalSnapshot,
+    current: &LocalData,
+    synced: &LocalData,
+    history_max: usize,
+) -> LocalData {
+    LocalData {
+        likes: merge_likes(&snap.likes, &current.likes, &synced.likes),
+        dislikes: merge_dislikes(&snap.dislikes, &current.dislikes, &synced.dislikes),
+        library: merge_library(&snap.library, &current.library, &synced.library),
+        lyric_offsets: merge_lyric_offsets(&snap.lyric_offsets, &current.lyric_offsets, &synced.lyric_offsets),
+        history: merge_history(&current.history, &synced.history, history_max),
+    }
+}
+
 /// Bir cihazın eşitleme sonucu.
 #[derive(Clone, Debug)]
 pub struct DeviceSync {
@@ -1124,5 +1177,57 @@ mod tests {
         assert_eq!(ds.lyric_offsets.get("0-r1"), Some(&1.0));
         // 429'da taban buluttaki hâl kalır.
         assert!(lyric_offsets_eq(&ds.lyric_offsets_base, &remote_offsets));
+    }
+
+    #[test]
+    fn reconcile_synced_preserves_in_flight_local_edits() {
+        let snap_likes = vec![t("a"), t("b")];
+        let snap_dislikes = Dislikes { tracks: vec![t("d1")], artists: vec!["Eski".into()] };
+        let snap_lib = vec![pl("P1", &["1"])];
+        let snap_offsets: LyricOffsets = [("0-a".into(), 0.5)].into();
+        let snap = LocalSnapshot::from_data(&snap_likes, &snap_dislikes, &snap_lib, &snap_offsets);
+
+        // Ağ isteği sürerken kullanıcı yerelde: "c" beğendi, "b" beğenisini kaldırdı, "d2" dislike etti,
+        // "P1" listesine "2" ekledi, "0-c" için +1.0 söz kayması yaptı ve yeni bir dinleme kaydı oluştu.
+        let current = LocalData {
+            likes: vec![t("c"), t("a")],
+            dislikes: Dislikes { tracks: vec![t("d2"), t("d1")], artists: vec!["Eski".into()] },
+            library: vec![pl("P1", &["1", "2"])],
+            lyric_offsets: [("0-a".into(), 0.5), ("0-c".into(), 1.0)].into(),
+            history: vec![
+                r#"{"ts":100,"track":{"source":"Ytm","id":"a","title":"a","artist":"","album":"","duration":100.0,"thumb":"","url":null},"played":40.0,"device":"and-1"}"#.into(),
+                r#"{"ts":200,"track":{"source":"Ytm","id":"new","title":"new","artist":"","album":"","duration":100.0,"thumb":"","url":null},"played":35.0,"device":"and-1"}"#.into(),
+            ],
+        };
+
+        // Sunucudan dönen eşitleme sonucu: uzaktan "r1" beğenisi, "R" listesi, "0-r" kayması ve "pc-1" dinlemesi geldi.
+        let synced = LocalData {
+            likes: vec![t("r1"), t("a"), t("b")],
+            dislikes: Dislikes { tracks: vec![t("d1")], artists: vec!["Eski".into(), "Uzak".into()] },
+            library: vec![pl("P1", &["1"]), pl("R", &["9"])],
+            lyric_offsets: [("0-a".into(), 0.5), ("0-r".into(), -0.5)].into(),
+            history: vec![
+                r#"{"ts":100,"track":{"source":"Ytm","id":"a","title":"a","artist":"","album":"","duration":100.0,"thumb":"","url":null},"played":40.0,"device":"and-1"}"#.into(),
+                r#"{"ts":150,"track":{"source":"Ytm","id":"pc","title":"pc","artist":"","album":"","duration":100.0,"thumb":"","url":null},"played":60.0,"device":"pc-1"}"#.into(),
+            ],
+        };
+
+        let m = reconcile_synced(&snap, &current, &synced, 500);
+        // Beğeniler: "c" (yerel yeni) + "r1" (uzak) + "a" (ortak); "b" (yerelde silindi) düşer.
+        assert_eq!(ids(&m.likes), ["c", "r1", "a"]);
+        // Beğenmemeler: yerel "d2" ve uzak "Uzak" ikisi de korunur.
+        assert_eq!(ids(&m.dislikes.tracks), ["d2", "d1"]);
+        assert_eq!(m.dislikes.artists, ["Eski", "Uzak"]);
+        // Listeler: P1'e yerel "2" eklendi, uzak "R" listesi geldi.
+        let names: Vec<&str> = m.library.iter().map(|p| p.name.as_str()).collect();
+        assert_eq!(names, ["P1", "R"]);
+        assert_eq!(ids(&m.library[0].tracks), ["1", "2"]);
+        // Söz kaymaları: hem yerel "0-c" hem uzak "0-r" korunur.
+        assert_eq!(m.lyric_offsets.get("0-c"), Some(&1.0));
+        assert_eq!(m.lyric_offsets.get("0-r"), Some(&-0.5));
+        // Dinleme geçmişi: hem istek sürerken eklenen ts=200 hem buluttan gelen ts=150 korunur.
+        assert_eq!(m.history.len(), 3);
+        assert!(m.history.iter().any(|l| l.contains("\"ts\":200")));
+        assert!(m.history.iter().any(|l| l.contains("\"ts\":150")));
     }
 }

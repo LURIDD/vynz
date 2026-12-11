@@ -345,15 +345,8 @@ fn from_core_lists(lists: &[core::Playlist]) -> Vec<crate::library::Playlist> {
 /// Bulutla eşitlemenin sonucu. Arayüz iş parçacığında `apply_synced` ile uygulanır.
 pub struct Synced {
     /// Eşitleme başlarken alınan yerel hâl: arada yapılan değişiklikler bununla korunur.
-    snap_likes: Vec<String>,
-    snap_dislikes: core::DislikesBase,
-    snap_lists: core::LibraryBase,
-    snap_lyric_offsets: core::LyricOffsets,
-    likes: Vec<TrackInfo>,
-    dislikes: core::Dislikes,
-    lists: Vec<core::Playlist>,
-    lyric_offsets: core::LyricOffsets,
-    history: Vec<String>,
+    snap: core::LocalSnapshot,
+    synced: core::LocalData,
     likes_base: Vec<String>,
     dislikes_base: core::DislikesBase,
     library_base: core::LibraryBase,
@@ -435,15 +428,14 @@ pub fn sync(
         }
     }
     Ok(Synced {
-        snap_likes: snap_likes.iter().map(TrackInfo::key).collect(),
-        snap_dislikes: snap_dislikes.base(),
-        snap_lists: core::library_base(&core_lists),
-        snap_lyric_offsets,
-        likes: ds.likes,
-        dislikes: ds.dislikes,
-        lists: ds.library,
-        lyric_offsets: ds.lyric_offsets,
-        history: ds.history,
+        snap: core::LocalSnapshot::from_data(&snap_likes, &snap_dislikes, &core_lists, &snap_lyric_offsets),
+        synced: core::LocalData {
+            likes: ds.likes,
+            dislikes: ds.dislikes,
+            library: ds.library,
+            lyric_offsets: ds.lyric_offsets,
+            history: ds.history,
+        },
         likes_base: ds.likes_base,
         dislikes_base: ds.dislikes_base,
         library_base: ds.library_base,
@@ -463,21 +455,24 @@ pub fn apply_synced(
     cur_offsets: &core::LyricOffsets,
     history: &mut crate::history::History,
 ) -> (Vec<TrackInfo>, Vec<crate::library::Playlist>, core::LyricOffsets) {
-    let likes = core::merge_likes(&s.snap_likes, cur_likes, &s.likes);
     let cur_dislikes = core::Dislikes {
         tracks: history.disliked_tracks.clone(),
         artists: history.disliked_artists.clone(),
     };
-    let merged_dislikes = core::merge_dislikes(&s.snap_dislikes, &cur_dislikes, &s.dislikes);
-    if merged_dislikes.base() != cur_dislikes.base() {
-        history.set_dislikes(merged_dislikes.tracks, merged_dislikes.artists);
+    let current = core::LocalData {
+        likes: cur_likes.to_vec(),
+        dislikes: cur_dislikes.clone(),
+        library: to_core_lists(cur_lists),
+        lyric_offsets: cur_offsets.clone(),
+        history: local_history_lines(),
+    };
+    let merged = core::reconcile_synced(&s.snap, &current, &s.synced, usize::MAX);
+    if merged.dislikes.base() != cur_dislikes.base() {
+        history.set_dislikes(merged.dislikes.tracks, merged.dislikes.artists);
     }
-    let lists = from_core_lists(&core::merge_library(&s.snap_lists, &to_core_lists(cur_lists), &s.lists));
-    let lyric_offsets = core::merge_lyric_offsets(&s.snap_lyric_offsets, cur_offsets, &s.lyric_offsets);
-    // Geçmiş: dosyadaki güncel satırlar (eşitleme sürerken eklenenler dahil) + birleşik geçmiş.
-    let merged = vynz_core::listens::merge_history(&local_history_lines(), &s.history, usize::MAX);
-    if merged != crate::history::History::raw_lines() {
-        history.replace_lines(&merged);
+    let lists = from_core_lists(&merged.library);
+    if merged.history != crate::history::History::raw_lines() {
+        history.replace_lines(&merged.history);
     }
     let st = SyncState {
         likes_base: s.likes_base.clone(),
@@ -489,7 +484,7 @@ pub fn apply_synced(
     if let Ok(bytes) = serde_json::to_vec(&st) {
         let _ = write_atomic(&state_path(), &bytes, false);
     }
-    (likes, lists, lyric_offsets)
+    (merged.likes, lists, merged.lyric_offsets)
 }
 
 /// Geri yükleme: ayarlar, liste kapakları ve zevkler buluttan yazılır.
