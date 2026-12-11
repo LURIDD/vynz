@@ -3135,7 +3135,7 @@ fn cloud_sync(ui: &AppWindow, mode: SyncMode) {
         }
         return;
     }
-    let (snap_likes, snap_dislikes, snap_lists, snap_offsets, cached_status) = with_state(|st| {
+    let (snap_likes, snap_dislikes, snap_lists, snap_offsets, snap_boosts, cached_status) = with_state(|st| {
         if vynz_core::sync::unique_names(&mut st.playlists) {
             let _ = library::save(&st.playlists);
         }
@@ -3143,7 +3143,14 @@ fn cloud_sync(ui: &AppWindow, mode: SyncMode) {
             tracks: st.history.disliked_tracks.clone(),
             artists: st.history.disliked_artists.clone(),
         };
-        (st.history.likes.clone(), dislikes, st.playlists.clone(), st.lyr_offsets.clone(), st.sync_status.clone())
+        (
+            st.history.likes.clone(),
+            dislikes,
+            st.playlists.clone(),
+            st.lyr_offsets.clone(),
+            st.history.boosted_tracks.clone(),
+            st.sync_status.clone(),
+        )
     });
     if mode != SyncMode::Auto {
         ui.set_sync_busy(true);
@@ -3153,7 +3160,7 @@ fn cloud_sync(ui: &AppWindow, mode: SyncMode) {
         let status = cached_status.or_else(|| sync::check_me(&acc.token).ok());
         let (allow_covers, max_bytes, days_left) =
             status.as_ref().map(|s| (s.allow_covers, s.max_bytes, s.days_left)).unwrap_or((true, sync::MAX_BACKUP_BYTES, 0));
-        let res = sync::sync(&acc.token, allow_covers, max_bytes, snap_likes, snap_dislikes, snap_lists, snap_offsets);
+        let res = sync::sync(&acc.token, allow_covers, max_bytes, snap_likes, snap_dislikes, snap_lists, snap_offsets, snap_boosts);
         let _ = w.upgrade_in_event_loop(move |ui| {
             SYNC_RUNNING.store(false, Ordering::SeqCst);
             ui.set_sync_busy(false);

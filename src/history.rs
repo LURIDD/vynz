@@ -129,6 +129,12 @@ impl History {
         self.boosted_tracks.iter().any(|t| t.key() == key)
     }
 
+    /// Bulut senkronundan gelen birleşik "daha çok öner" şarkıları.
+    pub fn set_boosts(&mut self, tracks: Vec<TrackInfo>) {
+        self.boosted_tracks = tracks;
+        self.save_boosts();
+    }
+
     /// "Bunu daha çok öner"i değiştir; yeni durumu döner. Öne çıkarılan şarkı "İlgilenmiyorum"dan çıkar.
     pub fn toggle_boost(&mut self, t: &TrackInfo) -> bool {
         let key = t.key();

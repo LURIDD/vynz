@@ -282,6 +282,32 @@ pub fn bundle_likes(b: &BackupBundle) -> Vec<TrackInfo> {
         .unwrap_or_default()
 }
 
+/// Paketteki "daha çok öner" şarkıları (masaüstü boosts.json: `{"tracks": [...]}`).
+/// Okunamayan öğeler atlanır.
+pub fn bundle_boosts(b: &BackupBundle) -> Vec<TrackInfo> {
+    b.boosts
+        .as_ref()
+        .and_then(serde_json::Value::as_object)
+        .and_then(|o| o.get("tracks"))
+        .and_then(serde_json::Value::as_array)
+        .map(|a| a.iter().filter_map(|v| serde_json::from_value(v.clone()).ok()).collect())
+        .unwrap_or_default()
+}
+
+/// Üç yönlü "daha çok öner" (boosts) birleştirmesi (`merge_likes` ile aynı kural).
+pub fn merge_boosts(base: &[String], local: &[TrackInfo], remote: &[TrackInfo]) -> Vec<TrackInfo> {
+    merge_tracks(base, local, remote, true)
+}
+
+/// Liste kapaklarını birleştirir: buluttaki mevcut kapaklar korunur, yerel kapaklar üzerine yazılır.
+pub fn merge_covers(remote: &HashMap<String, String>, local: &HashMap<String, String>) -> HashMap<String, String> {
+    let mut out = remote.clone();
+    for (k, v) in local {
+        out.insert(k.clone(), v.clone());
+    }
+    out
+}
+
 /// Üç yönlü beğeni birleştirmesi. `base`: iki taraf en son eşitlendiğinde ortak olan anahtarlar
 /// (`TrackInfo::key`). Bir tarafta yeni eklenen korunur, bir tarafta silinen (base'de olup o
 /// tarafta olmayan) iki taraftan da düşer. Sıra buluttakidir; yalnız yerelde yeni olanlar başa
@@ -1229,5 +1255,33 @@ mod tests {
         assert_eq!(m.history.len(), 3);
         assert!(m.history.iter().any(|l| l.contains("\"ts\":200")));
         assert!(m.history.iter().any(|l| l.contains("\"ts\":150")));
+    }
+
+    #[test]
+    fn boosts_merge_three_way() {
+        let b = BackupBundle {
+            boosts: Some(serde_json::json!({"tracks": [serde_json::to_value(t("a")).unwrap(), {"bozuk": 1}]})),
+            ..Default::default()
+        };
+        assert_eq!(ids(&bundle_boosts(&b)), ["a"]);
+
+        // İlk eşitleme birleşim
+        let m = merge_boosts(&[], &[t("a"), t("b")], &[t("b"), t("c")]);
+        assert_eq!(ids(&m), ["a", "b", "c"]);
+
+        // İki tarafta silme ve ekleme
+        let base = keys(&["a", "b", "c"]);
+        let m = merge_boosts(&base, &[t("e"), t("a"), t("c")], &[t("d"), t("a"), t("b")]);
+        assert_eq!(ids(&m), ["e", "d", "a"]);
+    }
+
+    #[test]
+    fn merge_covers_unions_and_prefers_local() {
+        let remote: HashMap<String, String> = [("a.jpg".into(), "R_A".into()), ("b.jpg".into(), "R_B".into())].into();
+        let local: HashMap<String, String> = [("b.jpg".into(), "L_B".into()), ("c.jpg".into(), "L_C".into())].into();
+        let m = merge_covers(&remote, &local);
+        assert_eq!(m.get("a.jpg").map(String::as_str), Some("R_A"));
+        assert_eq!(m.get("b.jpg").map(String::as_str), Some("L_B"));
+        assert_eq!(m.get("c.jpg").map(String::as_str), Some("L_C"));
     }
 }

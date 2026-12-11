@@ -240,4 +240,50 @@ impl Settings {
     pub fn download_index(&self) -> i32 {
         DOWNLOAD_KBPS.iter().position(|k| *k == self.download_kbps).unwrap_or(1) as i32
     }
+
+    /// Pencere/oturum alanları hariç tüm kullanıcı tercihleri varsayılanla aynıysa `true`.
+    /// Yeni kurulumda yerel varsayılan ayarların buluttaki özelleştirilmiş ayarları ezmesini önler.
+    pub fn is_default_user_prefs(&self) -> bool {
+        const IGNORED: &[&str] = &[
+            "win_w",
+            "win_h",
+            "win_pos",
+            "win_maximized",
+            "login_prompt_done",
+            "last_seen_version",
+            "skip_version",
+        ];
+        let (Ok(mut a), Ok(mut b)) = (serde_json::to_value(self), serde_json::to_value(Self::default())) else {
+            return false;
+        };
+        if let (Some(oa), Some(ob)) = (a.as_object_mut(), b.as_object_mut()) {
+            for k in IGNORED {
+                oa.remove(*k);
+                ob.remove(*k);
+            }
+        }
+        a == b
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn default_user_prefs_ignores_window_and_prompt_fields() {
+        let mut s = Settings::default();
+        assert!(s.is_default_user_prefs());
+        s.win_w = 1280;
+        s.win_h = 720;
+        s.win_pos = Some([100, 100]);
+        s.win_maximized = true;
+        s.login_prompt_done = true;
+        s.last_seen_version = "0.9.0".into();
+        s.skip_version = "0.9.1".into();
+        assert!(s.is_default_user_prefs());
+
+        s.theme_backdrop = 1;
+        assert!(!s.is_default_user_prefs());
+    }
 }

@@ -319,6 +319,8 @@ struct SyncState {
     library_base: core::LibraryBase,
     #[serde(default)]
     lyric_offsets_base: core::LyricOffsets,
+    #[serde(default)]
+    boosts_base: Vec<String>,
     /// Eski (cihazsız) dinleme satırları bu cihaza yazıldı mı.
     #[serde(default)]
     tagged: bool,
@@ -379,11 +381,14 @@ fn from_core_lists(lists: &[core::Playlist]) -> Vec<crate::library::Playlist> {
 pub struct Synced {
     /// Eşitleme başlarken alınan yerel hâl: arada yapılan değişiklikler bununla korunur.
     snap: core::LocalSnapshot,
+    snap_boosts: Vec<String>,
     synced: core::LocalData,
+    boosts: Vec<TrackInfo>,
     likes_base: Vec<String>,
     dislikes_base: core::DislikesBase,
     library_base: core::LibraryBase,
     lyric_offsets_base: core::LyricOffsets,
+    boosts_base: Vec<String>,
     /// Buluttaki yedek (geri yüklemede ayarlar ve kapaklar buradan).
     pub remote: Option<BackupBundle>,
     pub outcome: PushOutcome,
@@ -407,6 +412,7 @@ pub fn sync(
     snap_dislikes: core::Dislikes,
     snap_lists: Vec<crate::library::Playlist>,
     snap_lyric_offsets: core::LyricOffsets,
+    snap_boosts: Vec<TrackInfo>,
 ) -> Result<Synced, String> {
     let remote = core::download(token)?;
     let state = load_state();
@@ -417,14 +423,33 @@ pub fn sync(
     if !mine.is_empty() {
         local_stats.insert(dev.clone(), mine);
     }
-    // Bu cihazın sahip olduğu alanlar (ayarlar, kapaklar, boosts) yereldekiyle güncellenir;
-    // beğeniler, beğenmemeler, listeler, söz kaymaları ve geçmiş buluttaki hâliyle kalır, birleştirmeyi çekirdek yapar.
+    // Bu cihazın sahip olduğu alanlar bulutu koşulsuz ezmez:
+    // - settings: yerel varsayılan/boşken buluttaki özelleştirilmiş ayarlar korunur
+    // - boosts: 3 yönlü birleştirme (çekirdek)
+    // - playlist_covers: birleşim (buluttaki kapaklar korunur, yereller üstüne yazılır)
     let (local, skipped_covers, total_local_covers) = build_bundle_with_opts(allow_covers, MAX_COVER_TOTAL);
     let base = remote.clone().unwrap_or(BackupBundle { version: 1, ..Default::default() });
     let mut rb = base.clone();
-    rb.settings = local.settings;
-    rb.boosts = local.boosts;
-    rb.playlist_covers = local.playlist_covers;
+    let local_settings_default = local
+        .settings
+        .as_ref()
+        .and_then(|v| serde_json::from_value::<crate::settings::Settings>(v.clone()).ok())
+        .is_none_or(|s| s.is_default_user_prefs());
+    rb.settings = if base.settings.is_some() && local_settings_default {
+        base.settings.clone()
+    } else {
+        local.settings
+    };
+    let remote_boosts = core::bundle_boosts(&base);
+    let merged_boosts = core::merge_boosts(&state.boosts_base, &snap_boosts, &remote_boosts);
+    let merged_boosts_keys: Vec<String> = merged_boosts.iter().map(TrackInfo::key).collect();
+    let remote_boosts_keys: Vec<String> = remote_boosts.iter().map(TrackInfo::key).collect();
+    rb.boosts = if merged_boosts.is_empty() && base.boosts.is_none() {
+        None
+    } else {
+        Some(serde_json::json!({ "tracks": merged_boosts }))
+    };
+    rb.playlist_covers = core::merge_covers(&base.playlist_covers, &local.playlist_covers);
     let orig_core_lists = to_core_lists(&snap_lists);
     let mut core_lists = orig_core_lists.clone();
     normalize_list_cover_names(&mut core_lists, &rb.playlist_covers);
@@ -475,8 +500,14 @@ pub fn sync(
             let _ = save_account(&acc);
         }
     }
+    let boosts_base = if matches!(outcome, PushOutcome::Ok { .. }) {
+        merged_boosts_keys
+    } else {
+        remote_boosts_keys
+    };
     Ok(Synced {
         snap: core::LocalSnapshot::from_data(&snap_likes, &snap_dislikes, &orig_core_lists, &snap_lyric_offsets),
+        snap_boosts: snap_boosts.iter().map(TrackInfo::key).collect(),
         synced: core::LocalData {
             likes: ds.likes,
             dislikes: ds.dislikes,
@@ -484,10 +515,12 @@ pub fn sync(
             lyric_offsets: ds.lyric_offsets,
             history: ds.history,
         },
+        boosts: merged_boosts,
         likes_base: ds.likes_base,
         dislikes_base: ds.dislikes_base,
         library_base: ds.library_base,
         lyric_offsets_base: ds.lyric_offsets_base,
+        boosts_base,
         remote: remote.map(|_| bundle.unwrap_or(base)),
         outcome,
     })
@@ -518,6 +551,11 @@ pub fn apply_synced(
     if merged.dislikes.base() != cur_dislikes.base() {
         history.set_dislikes(merged.dislikes.tracks, merged.dislikes.artists);
     }
+    let cur_boosts = history.boosted_tracks.clone();
+    let merged_boosts = core::merge_boosts(&s.snap_boosts, &cur_boosts, &s.boosts);
+    if merged_boosts.iter().map(TrackInfo::key).ne(cur_boosts.iter().map(TrackInfo::key)) {
+        history.set_boosts(merged_boosts);
+    }
     let lists = from_core_lists(&merged.library);
     if merged.history != crate::history::History::raw_lines() {
         history.replace_lines(&merged.history);
@@ -527,6 +565,7 @@ pub fn apply_synced(
         dislikes_base: s.dislikes_base.clone(),
         library_base: s.library_base.clone(),
         lyric_offsets_base: s.lyric_offsets_base.clone(),
+        boosts_base: s.boosts_base.clone(),
         tagged: true,
     };
     if let Ok(bytes) = serde_json::to_vec(&st) {
