@@ -66,7 +66,11 @@ object Playlists {
         coverDir = File(dir, "playlist-covers").apply { mkdirs() }
         prefs = context.getSharedPreferences("playlists", Context.MODE_PRIVATE)
         _pinned.value = prefs!!.getStringSet("pinned", emptySet())!!.toSet()
-        _order.value = prefs!!.getString("order", null)?.let { s -> JSONArray(s).let { a -> (0 until a.length()).map { a.getString(it) } } }.orEmpty()
+        _order.value = runCatching {
+            prefs!!.getString("order", null)?.let { s ->
+                JSONArray(s).let { a -> (0 until a.length()).map { a.getString(it) } }
+            }.orEmpty()
+        }.getOrDefault(emptyList())
         try {
             if (file!!.exists()) raw = JSONArray(file!!.readText())
         } catch (e: Exception) {

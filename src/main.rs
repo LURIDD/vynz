@@ -1521,6 +1521,27 @@ fn load_offsets() -> HashMap<String, f32> {
     std::fs::read(offsets_path()).ok().and_then(|r| serde_json::from_slice(&r).ok()).unwrap_or_default()
 }
 
+/// Söz kaymalarını UI iş parçacığını bloklamadan, sırayı bozmadan atomik olarak diske yazar.
+fn save_offsets_async(offsets: &HashMap<String, f32>) {
+    static TX: std::sync::OnceLock<std::sync::mpsc::Sender<Vec<u8>>> = std::sync::OnceLock::new();
+    let tx = TX.get_or_init(|| {
+        let (tx, rx) = std::sync::mpsc::channel::<Vec<u8>>();
+        thread::spawn(move || {
+            while let Ok(mut bytes) = rx.recv() {
+                // Art arda hızlı basışlarda yalnızca son hâli diske yaz.
+                while let Ok(newer) = rx.try_recv() {
+                    bytes = newer;
+                }
+                let _ = paths::write_atomic(&offsets_path(), &bytes);
+            }
+        });
+        tx
+    });
+    if let Ok(bytes) = serde_json::to_vec(offsets) {
+        let _ = tx.send(bytes);
+    }
+}
+
 /// Sözler ekranı açıkken saniyede ~20 kez: son konumdan geçen süreyi ekleyerek akıcı dolum.
 fn lyric_tick(ui: &AppWindow) {
     if !ui.get_playing() || ui.get_buffering() {
@@ -3169,13 +3190,7 @@ fn cloud_sync(ui: &AppWindow, mode: SyncMode) {
                     st.lyr_offsets = offsets;
                     st.lyr_line = None;
                     st.lyr_spoken = usize::MAX;
-                    if let Some(dir) = offsets_path().parent() {
-                        let _ = std::fs::create_dir_all(dir);
-                    }
-                    let tmp = offsets_path().with_extension("tmp");
-                    if std::fs::write(&tmp, serde_json::to_vec(&st.lyr_offsets).unwrap_or_default()).is_ok() {
-                        let _ = std::fs::rename(tmp, offsets_path());
-                    }
+                    save_offsets_async(&st.lyr_offsets);
                 }
                 (st.history.likes.len(), st.playlists.len(), offsets_changed)
             });
@@ -7083,12 +7098,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let v = *o;
                 st.lyr_line = None;
                 st.lyr_spoken = usize::MAX;
-                // Şarkıya özel ayar kalıcı olsun
+                // Şarkıya özel ayar kalıcı olsun (UI iş parçacığını bloklamadan atomik yaz).
                 st.lyr_offsets.retain(|_, x| x.abs() > 0.01);
-                if let Some(dir) = offsets_path().parent() {
-                    let _ = std::fs::create_dir_all(dir);
-                }
-                let _ = std::fs::write(offsets_path(), serde_json::to_vec(&st.lyr_offsets).unwrap_or_default());
+                save_offsets_async(&st.lyr_offsets);
                 v
             });
             ui.set_lyric_offset(off);

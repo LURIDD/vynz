@@ -48,18 +48,11 @@ fn last_ping_path() -> PathBuf {
 }
 
 fn write_atomic(path: &Path, bytes: &[u8], secret: bool) -> std::io::Result<()> {
-    if let Some(d) = path.parent() {
-        std::fs::create_dir_all(d)?;
-    }
-    let tmp = path.with_extension("tmp");
-    std::fs::write(&tmp, bytes)?;
-    #[cfg(unix)]
     if secret {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600));
+        paths::write_atomic_secret(path, bytes)
+    } else {
+        paths::write_atomic(path, bytes)
     }
-    let _ = secret;
-    std::fs::rename(tmp, path)
 }
 
 pub fn load_account() -> Option<Account> {

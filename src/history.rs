@@ -117,9 +117,12 @@ impl History {
     }
 
     fn save_boosts(&self) {
-        let _ = std::fs::create_dir_all(dir());
         let f = BoostsFile { tracks: self.boosted_tracks.clone() };
-        let _ = std::fs::write(dir().join("boosts.json"), serde_json::to_vec_pretty(&f).unwrap_or_default());
+        let _ = crate::paths::write_atomic(&dir().join("boosts.json"), &serde_json::to_vec_pretty(&f).unwrap_or_default());
+    }
+
+    fn save_likes(&self) {
+        let _ = crate::paths::write_atomic(&dir().join("likes.json"), &serde_json::to_vec_pretty(&self.likes).unwrap_or_default());
     }
 
     pub fn is_boosted(&self, key: &str) -> bool {
@@ -162,22 +165,14 @@ impl History {
         self.save_dislikes();
     }
 
-    /// Geri al: silinen dinleme geçmişini dosyasıyla birlikte geri yaz.
-    pub fn restore_listens(&mut self, listens: Vec<Listen>) {
-        let _ = std::fs::create_dir_all(dir());
-        let body: String = listens.iter().filter_map(|l| serde_json::to_string(l).ok()).map(|s| s + "\n").collect();
-        let _ = std::fs::write(dir().join("history.jsonl"), body);
+    /// Geri al: silinen dinleme geçmişini dosyasıyla birlikte atomik geri yaz.
+    pub fn restore_listens(&mut self, mut listens: Vec<Listen>) {
         // Geri alma sırasında yeni dinleme eklendiyse onu da koru.
         let newer = std::mem::take(&mut self.listens);
+        listens.extend(newer);
+        let body: String = listens.iter().filter_map(|l| serde_json::to_string(l).ok()).map(|s| s + "\n").collect();
+        let _ = crate::paths::write_atomic(&dir().join("history.jsonl"), body.as_bytes());
         self.listens = listens;
-        for l in newer {
-            if let Ok(line) = serde_json::to_string(&l) {
-                if let Ok(mut f) = std::fs::OpenOptions::new().append(true).open(dir().join("history.jsonl")) {
-                    let _ = writeln!(f, "{line}");
-                }
-            }
-            self.listens.push(l);
-        }
     }
 
     /// Dinleme geçmişini sil (beğeniler kütüphane olduğu için korunur).
@@ -187,9 +182,8 @@ impl History {
     }
 
     fn save_dislikes(&self) {
-        let _ = std::fs::create_dir_all(dir());
         let f = DislikesFile { tracks: self.disliked_tracks.clone(), artists: self.disliked_artists.clone() };
-        let _ = std::fs::write(dir().join("dislikes.json"), serde_json::to_vec_pretty(&f).unwrap_or_default());
+        let _ = crate::paths::write_atomic(&dir().join("dislikes.json"), &serde_json::to_vec_pretty(&f).unwrap_or_default());
     }
 
     pub fn dislike_track(&mut self, t: &TrackInfo) {
@@ -203,7 +197,7 @@ impl History {
         }
         if let Some(pos) = self.likes.iter().position(|x| x.key() == key) {
             self.likes.remove(pos);
-            let _ = std::fs::write(dir().join("likes.json"), serde_json::to_vec_pretty(&self.likes).unwrap_or_default());
+            self.save_likes();
         }
         self.save_dislikes();
     }
@@ -235,12 +229,7 @@ impl History {
     pub fn set_dislikes(&mut self, tracks: Vec<TrackInfo>, artists: Vec<String>) {
         self.disliked_tracks = tracks;
         self.disliked_artists = artists;
-        let _ = std::fs::create_dir_all(dir());
-        let f = DislikesFile { tracks: self.disliked_tracks.clone(), artists: self.disliked_artists.clone() };
-        let tmp = dir().join("dislikes.json.tmp");
-        if std::fs::write(&tmp, serde_json::to_vec_pretty(&f).unwrap_or_default()).is_ok() {
-            let _ = std::fs::rename(tmp, dir().join("dislikes.json"));
-        }
+        self.save_dislikes();
     }
 
     pub fn is_disliked(&self, t: &TrackInfo) -> bool {
@@ -281,8 +270,7 @@ impl History {
         }
         let n = self.likes.len() - before;
         if n > 0 {
-            let _ = std::fs::create_dir_all(dir());
-            let _ = std::fs::write(dir().join("likes.json"), serde_json::to_vec_pretty(&self.likes).unwrap_or_default());
+            self.save_likes();
         }
         n
     }
@@ -290,11 +278,7 @@ impl History {
     /// Bulut senkronundan gelen birleşik beğeniler.
     pub fn set_likes(&mut self, likes: Vec<TrackInfo>) {
         self.likes = likes;
-        let _ = std::fs::create_dir_all(dir());
-        let tmp = dir().join("likes.json.tmp");
-        if std::fs::write(&tmp, serde_json::to_vec_pretty(&self.likes).unwrap_or_default()).is_ok() {
-            let _ = std::fs::rename(tmp, dir().join("likes.json"));
-        }
+        self.save_likes();
     }
 
     /// history.jsonl'ün ham satırları (bulut senkronu).
@@ -307,10 +291,8 @@ impl History {
     /// Bulut senkronundan gelen birleşik geçmişi yaz ve bellekteki dinlemeleri ondan yenile.
     /// Satırlar ham yazılır: başka cihazların eklediği alanlar kaybolmaz.
     pub fn replace_lines(&mut self, lines: &[String]) {
-        let _ = std::fs::create_dir_all(dir());
         let body: String = lines.iter().map(|l| format!("{l}\n")).collect();
-        let tmp = dir().join("history.jsonl.tmp");
-        if std::fs::write(&tmp, body).is_err() || std::fs::rename(&tmp, dir().join("history.jsonl")).is_err() {
+        if crate::paths::write_atomic(&dir().join("history.jsonl"), body.as_bytes()).is_err() {
             return;
         }
         self.listens = lines.iter().filter_map(|l| serde_json::from_str(l).ok()).collect();
@@ -330,8 +312,7 @@ impl History {
             self.likes.insert(0, t.clone());
             true
         };
-        let _ = std::fs::create_dir_all(dir());
-        let _ = std::fs::write(dir().join("likes.json"), serde_json::to_vec_pretty(&self.likes).unwrap_or_default());
+        self.save_likes();
         liked
     }
 

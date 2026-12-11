@@ -214,13 +214,7 @@ impl Settings {
     }
 
     pub fn save(&self) -> std::io::Result<()> {
-        let p = path();
-        if let Some(d) = p.parent() {
-            std::fs::create_dir_all(d)?;
-        }
-        let tmp = p.with_extension("json.tmp");
-        std::fs::write(&tmp, serde_json::to_vec_pretty(self).unwrap_or_default())?;
-        std::fs::rename(tmp, p)
+        crate::paths::write_atomic(&path(), &serde_json::to_vec_pretty(self).unwrap_or_default())
     }
 
     pub fn cache_bytes(&self) -> u64 {
