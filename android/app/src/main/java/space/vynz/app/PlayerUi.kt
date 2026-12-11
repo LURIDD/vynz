@@ -152,11 +152,37 @@ fun MediaController.startRadio(t: Track) {
     sendCustomCommand(PlaybackService.START_RADIO_COMMAND, android.os.Bundle.EMPTY)
 }
 
-/** Sıradaki önerilmeyen parçaları (şu an çalan hariç) çıkarır. */
-fun MediaController.purgeDisliked() {
-    val cur = currentMediaItemIndex
+data class PurgeResult(val removed: Int, val pausedEmpty: Boolean)
+
+/**
+ * Sıradaki önerilmeyen parçaları çıkarır. Çalan şarkı da önerilmiyorsa sonraki uygun parçaya
+ * geçer; sırada başka uygun parça kalmadıysa duraklatır (masaüstü purge_disliked ile aynı).
+ */
+fun MediaController.purgeDisliked(): PurgeResult {
+    var cur = currentMediaItemIndex
+    var removed = 0
     for (i in mediaItemCount - 1 downTo 0) {
         if (i == cur) continue
-        if (Dislikes.isDisliked(getMediaItemAt(i).toTrack())) removeMediaItem(i)
+        if (Dislikes.isDisliked(getMediaItemAt(i).toTrack())) {
+            removeMediaItem(i)
+            removed++
+            if (i < cur) cur--
+        }
     }
+    val curItem = currentMediaItem ?: return PurgeResult(removed, pausedEmpty = false)
+    if (!Dislikes.isDisliked(curItem.toTrack())) return PurgeResult(removed, pausedEmpty = false)
+    val curIdx = currentMediaItemIndex
+    val nextIdx = currentTimeline.getNextWindowIndex(curIdx, Player.REPEAT_MODE_OFF, shuffleModeEnabled)
+    if (nextIdx == C.INDEX_UNSET) {
+        pause()
+        return PurgeResult(removed, pausedEmpty = true)
+    }
+    val wasPlaying = playWhenReady
+    seekTo(nextIdx, 0L)
+    removeMediaItem(curIdx)
+    if (wasPlaying) {
+        prepare()
+        play()
+    }
+    return PurgeResult(removed + 1, pausedEmpty = false)
 }
