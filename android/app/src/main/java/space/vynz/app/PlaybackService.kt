@@ -285,7 +285,11 @@ class PlaybackService : MediaSessionService() {
                 override fun onConnect(session: MediaSession, controller: MediaSession.ControllerInfo): MediaSession.ConnectionResult =
                     MediaSession.ConnectionResult.AcceptedResultBuilder(session)
                         .setAvailableSessionCommands(
-                            MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS.buildUpon().add(LIKE_COMMAND).build(),
+                            MediaSession.ConnectionResult.DEFAULT_SESSION_COMMANDS
+                                .buildUpon()
+                                .add(LIKE_COMMAND)
+                                .add(START_RADIO_COMMAND)
+                                .build(),
                         )
                         .setMediaButtonPreferences(likeButtons(player))
                         .build()
@@ -299,6 +303,11 @@ class PlaybackService : MediaSessionService() {
                     if (customCommand.customAction == LIKE_ACTION) {
                         player.currentMediaItem?.toTrack()?.let { Library.toggleLike(it) }
                         session.setMediaButtonPreferences(likeButtons(player))
+                        return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+                    }
+                    if (customCommand.customAction == START_RADIO_ACTION) {
+                        player.currentMediaItem?.mediaId?.let { radioDry.remove(it) }
+                        extendWithRadio(player, ignoreRepeat = true)
                         return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
                     }
                     return super.onCustomCommand(session, controller, customCommand, args)
@@ -480,8 +489,8 @@ class PlaybackService : MediaSessionService() {
      * radyosunu sona ekler. Tek şarkı çalındığında da böylece sıra kendiliğinden dolar.
      * Tekrar kipi açıkken sıra bitmediği için eklenmez.
      */
-    private fun extendWithRadio(player: Player) {
-        if (player.repeatMode != Player.REPEAT_MODE_OFF) return
+    private fun extendWithRadio(player: Player, ignoreRepeat: Boolean = false) {
+        if (!ignoreRepeat && player.repeatMode != Player.REPEAT_MODE_OFF) return
         val current = player.currentMediaItem ?: return
         val timeline = player.currentTimeline
         var i = player.currentMediaItemIndex
@@ -565,6 +574,8 @@ class PlaybackService : MediaSessionService() {
         const val SAVE_EVERY_MS = 15_000L
         const val SCROBBLE_AFTER_S = 30
         const val ACTION_OPEN_NOW_PLAYING = "space.vynz.app.OPEN_NOW_PLAYING"
+        const val START_RADIO_ACTION = "space.vynz.app.START_RADIO"
+        val START_RADIO_COMMAND = SessionCommand(START_RADIO_ACTION, android.os.Bundle.EMPTY)
 
         fun uriOf(videoId: String): Uri = Uri.parse("$SCHEME:$videoId")
     }

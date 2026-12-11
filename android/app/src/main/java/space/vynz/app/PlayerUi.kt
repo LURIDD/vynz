@@ -137,14 +137,19 @@ fun MediaController.addToQueue(t: Track) {
 
 /**
  * Parçanın radyosunu başlat. Çalan parçaysa kesilmez: sıranın geri kalanı atılır, radyoyu hizmet
- * ekler (masaüstündeki start_radio ile aynı).
+ * ekler (masaüstündeki start_radio ile aynı; tekrar kipi açık olsa da radyo yüklenir).
  */
 fun MediaController.startRadio(t: Track) {
-    if (currentMediaItem?.mediaId != t.id) return playWithRadio(t)
+    if (currentMediaItem?.mediaId != t.id) {
+        playWithRadio(t)
+        sendCustomCommand(PlaybackService.START_RADIO_COMMAND, android.os.Bundle.EMPTY)
+        return
+    }
     shuffleModeEnabled = false
     val cur = currentMediaItemIndex
     if (cur + 1 < mediaItemCount) removeMediaItems(cur + 1, mediaItemCount)
     if (cur > 0) removeMediaItems(0, cur)
+    sendCustomCommand(PlaybackService.START_RADIO_COMMAND, android.os.Bundle.EMPTY)
 }
 
 /** Sıradaki önerilmeyen parçaları (şu an çalan hariç) çıkarır. */
