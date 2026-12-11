@@ -73,8 +73,15 @@ pub fn save_account(acc: &Account) -> Result<(), String> {
     write_atomic(&account_path(), &bytes, true).map_err(|e| format!("hesap kaydedilemedi: {e}"))
 }
 
+/// Ortak eşitleme tabanını (`sync-state.json`) sıfırlar; yeni hesapla ilk eşitleme
+/// güvenli birleşim (union) yapar ve eski hesabın anahtarları yeni veriyi silmez.
+pub fn clear_state() {
+    let _ = std::fs::remove_file(state_path());
+}
+
 pub fn clear_account() {
     let _ = std::fs::remove_file(account_path());
+    clear_state();
 }
 
 /// Sunucudaki oturumu sonlandırır ve yerel oturum dosyasını siler.

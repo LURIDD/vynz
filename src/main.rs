@@ -3285,6 +3285,8 @@ fn open_shared(ui: &AppWindow, t: share::Target) {
                 toast(ui, &e);
                 return;
             }
+            // Yeni giriş: ortak tabanı sıfırla ki ilk eşitleme güvenli birleşim olsun.
+            sync::clear_state();
             ui.set_sync_logged_in(true);
             ui.set_sync_label(acc.display_label().into());
             ui.set_welcome_login_open(false);
