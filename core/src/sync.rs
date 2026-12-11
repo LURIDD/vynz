@@ -530,6 +530,54 @@ impl Playlist {
     pub fn keys(&self) -> Vec<String> {
         self.tracks.iter().map(TrackInfo::key).collect()
     }
+
+    pub fn meta(&self) -> PlaylistMeta {
+        PlaylistMeta {
+            origin: self.origin.clone(),
+            image: self.image.clone(),
+            hidden: self.hidden,
+        }
+    }
+}
+
+/// Listenin üstveri tabanı (3 yönlü birleştirme için).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PlaylistMeta {
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub origin: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub image: String,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub hidden: bool,
+}
+
+/// Bir listenin ortak tabanı: son eşitlemedeki şarkı anahtarları ve üstverisi.
+/// Eski `sync-state.json` / `cloud.json` dosyalarındaki düz `Vec<String>` biçimiyle geriye dönük uyumludur.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct PlaylistBase {
+    pub tracks: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub meta: Option<PlaylistMeta>,
+}
+
+impl<'de> Deserialize<'de> for PlaylistBase {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum Repr {
+            Legacy(Vec<String>),
+            Full {
+                #[serde(default)]
+                tracks: Vec<String>,
+                #[serde(default)]
+                meta: Option<PlaylistMeta>,
+            },
+        }
+        match Repr::deserialize(deserializer)? {
+            Repr::Legacy(tracks) => Ok(PlaylistBase { tracks, meta: None }),
+            Repr::Full { tracks, meta } => Ok(PlaylistBase { tracks, meta }),
+        }
+    }
 }
 
 /// Paketteki listeler. Okunamayan öğeler atlanır.
@@ -541,17 +589,51 @@ pub fn bundle_library(b: &BackupBundle) -> Vec<Playlist> {
         .unwrap_or_default()
 }
 
-/// Listelerin ortak tabanı: liste adı → son eşitlemedeki şarkı anahtarları.
-pub type LibraryBase = HashMap<String, Vec<String>>;
+/// Listelerin ortak tabanı: liste adı → son eşitlemedeki şarkı anahtarları ve üstveri.
+pub type LibraryBase = HashMap<String, PlaylistBase>;
 
 pub fn library_base(lists: &[Playlist]) -> LibraryBase {
-    lists.iter().map(|p| (p.name.clone(), p.keys())).collect()
+    lists
+        .iter()
+        .map(|p| (p.name.clone(), PlaylistBase { tracks: p.keys(), meta: Some(p.meta()) }))
+        .collect()
+}
+
+fn merge_str_field(base: Option<&str>, local: &str, remote: &str) -> String {
+    if local == remote {
+        local.to_string()
+    } else if let Some(b) = base {
+        if local == b {
+            remote.to_string()
+        } else {
+            local.to_string()
+        }
+    } else if !local.is_empty() {
+        local.to_string()
+    } else {
+        remote.to_string()
+    }
+}
+
+fn merge_bool_field(base: Option<bool>, local: bool, remote: bool) -> bool {
+    if local == remote {
+        local
+    } else if let Some(b) = base {
+        if local == b {
+            remote
+        } else {
+            local
+        }
+    } else {
+        local || remote
+    }
 }
 
 /// Üç yönlü liste birleştirmesi (ad anahtar). Bir tarafta yeni liste eklenir, bir tarafta
-/// silinen (tabanda olup o tarafta olmayan) düşer. İki tarafta da olan listede yalnız bir taraf
-/// değiştiyse o taraf alınır; ikisi de değiştiyse şarkılar `merge_likes` gibi birleşir.
-/// Sıra: buluttaki sıra, sonra yerelde yeni olanlar.
+/// silinen (tabanda olup o tarafta olmayan) düşer. İki tarafta da olan listede şarkılar ve
+/// üstveri (`image`, `hidden`, `origin`) ayrı ayrı 3 yönlü birleştirilir: yalnız bir taraf
+/// değiştiyse o taraf alınır; ikisi de değiştiyse şarkılar `merge_tracks` ile birleşir,
+/// üstveride yerel kazanır. Sıra: buluttaki sıra, sonra yerelde yeni olanlar.
 pub fn merge_library(base: &LibraryBase, local: &[Playlist], remote: &[Playlist]) -> Vec<Playlist> {
     let find = |lists: &[Playlist], name: &str| lists.iter().position(|p| p.name == name);
     let mut out = Vec::new();
@@ -563,13 +645,21 @@ pub fn merge_library(base: &LibraryBase, local: &[Playlist], remote: &[Playlist]
             Some(i) => {
                 let l = &local[i];
                 let (lk, rk) = (l.keys(), r.keys());
-                let tracks = match b {
+                let tracks = match b.map(|pb| &pb.tracks) {
                     Some(bk) if *bk == lk => r.tracks.clone(),
                     Some(bk) if *bk == rk => l.tracks.clone(),
                     Some(bk) => merge_tracks(bk, &l.tracks, &r.tracks, false),
                     None => merge_tracks(&[], &l.tracks, &r.tracks, false),
                 };
-                out.push(Playlist { tracks, ..r.clone() });
+                let bm = b.and_then(|pb| pb.meta.as_ref());
+                let origin = merge_str_field(bm.map(|m| m.origin.as_str()), &l.origin, &r.origin);
+                let image = merge_str_field(bm.map(|m| m.image.as_str()), &l.image, &r.image);
+                let hidden = merge_bool_field(bm.map(|m| m.hidden), l.hidden, r.hidden);
+                let mut extra = r.extra.clone();
+                for (k, v) in &l.extra {
+                    extra.entry(k.clone()).or_insert_with(|| v.clone());
+                }
+                out.push(Playlist { name: r.name.clone(), origin, tracks, image, hidden, extra });
             }
         }
     }
@@ -844,6 +934,57 @@ mod tests {
         assert_eq!(names, ["A", "B", "E", "D"]);
         assert_eq!(ids(&m[0].tracks), ["1", "2"]);
         assert_eq!(ids(&m[1].tracks), ["1"]);
+    }
+
+    #[test]
+    fn library_merge_metadata_three_way() {
+        let mut base_a = pl("A", &["1"]);
+        base_a.image = "old.jpg".into();
+        base_a.hidden = false;
+        base_a.origin = "ytm:VL1".into();
+
+        let mut base_b = pl("B", &["1"]);
+        base_b.image = "b1.jpg".into();
+        base_b.hidden = true;
+
+        let base = library_base(&[base_a.clone(), base_b.clone()]);
+
+        // A: yerelde image ve hidden değişti; uzakta origin değişti.
+        let mut local_a = base_a.clone();
+        local_a.image = "new-local.jpg".into();
+        local_a.hidden = true;
+        let mut remote_a = base_a.clone();
+        remote_a.origin = "spotify:123".into();
+
+        // B: uzakta hidden=false oldu, image iki tarafta da değişti (yerel kazanır).
+        let mut local_b = base_b.clone();
+        local_b.image = "b-local.jpg".into();
+        let mut remote_b = base_b.clone();
+        remote_b.image = "b-remote.jpg".into();
+        remote_b.hidden = false;
+
+        let m = merge_library(&base, &[local_a, local_b], &[remote_a, remote_b]);
+        assert_eq!(m[0].image, "new-local.jpg");
+        assert!(m[0].hidden);
+        assert_eq!(m[0].origin, "spotify:123");
+
+        assert_eq!(m[1].image, "b-local.jpg");
+        assert!(!m[1].hidden);
+    }
+
+    #[test]
+    fn library_base_legacy_format_deserializes() {
+        let legacy = r#"{"A":["0-1","0-2"]}"#;
+        let base: LibraryBase = serde_json::from_str(legacy).unwrap();
+        assert_eq!(base["A"].tracks, vec!["0-1", "0-2"]);
+        assert!(base["A"].meta.is_none());
+
+        // Eski tabanda üstveri yokken yerelde konulan kapak korunur.
+        let mut local = pl("A", &["1", "2"]);
+        local.image = "local.jpg".into();
+        let remote = pl("A", &["1", "2"]);
+        let m = merge_library(&base, &[local], &[remote]);
+        assert_eq!(m[0].image, "local.jpg");
     }
 
     #[test]
