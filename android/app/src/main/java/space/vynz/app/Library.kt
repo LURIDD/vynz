@@ -128,3 +128,10 @@ fun writeAtomic(f: File, text: String) {
     tmp.writeText(text)
     if (!tmp.renameTo(f)) Log.w("Vynz", "yazılamadı: ${f.name}")
 }
+
+/** İkili dosyayı (kapak vb.) yarım bırakmadan yazar: önce geçici dosyaya, sonra yerine taşır. */
+fun writeAtomicBytes(f: File, bytes: ByteArray) {
+    val tmp = File(f.parentFile, f.name + ".tmp")
+    tmp.writeBytes(bytes)
+    if (!tmp.renameTo(f)) Log.w("Vynz", "yazılamadı: ${f.name}")
+}

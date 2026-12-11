@@ -121,6 +121,35 @@ fn jpeg_cover_name(orig: &str) -> String {
     }
 }
 
+/// JPEG'e çevrilmiş kapak adlarını (`pl-123.png` → `pl-123.jpg`) listedeki `image` alanıyla eşleştirir.
+fn normalize_list_cover_names(lists: &mut [core::Playlist], covers: &HashMap<String, String>) {
+    for p in lists.iter_mut() {
+        if !p.image.is_empty() && !covers.contains_key(&p.image) {
+            let jpg = jpeg_cover_name(&p.image);
+            if covers.contains_key(&jpg) {
+                p.image = jpg;
+            }
+        }
+    }
+}
+
+fn normalize_library_value_covers(lib: &mut serde_json::Value, covers: &HashMap<String, String>) {
+    let Some(arr) = lib.as_array_mut() else { return };
+    for pl in arr.iter_mut() {
+        let Some(img) = pl.get("image").and_then(serde_json::Value::as_str).map(str::to_string) else {
+            continue;
+        };
+        if !img.is_empty() && !covers.contains_key(&img) {
+            let jpg = jpeg_cover_name(&img);
+            if covers.contains_key(&jpg) {
+                if let Some(obj) = pl.as_object_mut() {
+                    obj.insert("image".into(), serde_json::Value::String(jpg));
+                }
+            }
+        }
+    }
+}
+
 /// Tüm yerel kullanıcı verilerini tek pakette toplar.
 /// Dönen tuple: `(paket, sığmayan_kapak_sayısı, toplam_yerel_kapak_sayısı)`.
 pub fn build_bundle_with_opts(include_covers: bool, max_cover_bytes: usize) -> (BackupBundle, usize, usize) {
@@ -215,10 +244,14 @@ pub fn apply_bundle(b: &BackupBundle) -> Result<RestoreSummary, String> {
     let cfg = paths::config_dir();
     let mut sum = RestoreSummary::default();
     if let Some(lib) = &b.library {
-        if let Some(arr) = lib.as_array() {
+        let mut lib_norm = lib.clone();
+        if !b.playlist_covers.is_empty() {
+            normalize_library_value_covers(&mut lib_norm, &b.playlist_covers);
+        }
+        if let Some(arr) = lib_norm.as_array() {
             sum.playlists = arr.len();
         }
-        let bytes = serde_json::to_vec_pretty(lib).map_err(|e| e.to_string())?;
+        let bytes = serde_json::to_vec_pretty(&lib_norm).map_err(|e| e.to_string())?;
         write_atomic(&data.join("library.json"), &bytes, false).map_err(|e| e.to_string())?;
     }
     if let Some(likes) = &b.likes {
@@ -399,7 +432,22 @@ pub fn sync(
     rb.settings = local.settings;
     rb.boosts = local.boosts;
     rb.playlist_covers = local.playlist_covers;
-    let core_lists = to_core_lists(&snap_lists);
+    let orig_core_lists = to_core_lists(&snap_lists);
+    let mut core_lists = orig_core_lists.clone();
+    normalize_list_cover_names(&mut core_lists, &rb.playlist_covers);
+    // PNG/WebP'den JPEG'e çevrilen kapakların yerel .jpg kopyası yoksa diske yaz ki
+    // apply_synced sonrası masaüstü yeni .jpg adını sorunsuz okusun.
+    let cover_dir = paths::data_dir().join("playlist-covers");
+    for (orig, norm) in orig_core_lists.iter().zip(core_lists.iter()) {
+        if orig.image != norm.image && is_safe_cover_name(&norm.image) {
+            let dst = cover_dir.join(&norm.image);
+            if !dst.exists() {
+                if let Some(bytes) = rb.playlist_covers.get(&norm.image).and_then(|b64| b64_decode(b64)) {
+                    let _ = write_atomic(&dst, &bytes, false);
+                }
+            }
+        }
+    }
     let ds = core::sync_device(
         token,
         &state.likes_base,
@@ -435,7 +483,7 @@ pub fn sync(
         }
     }
     Ok(Synced {
-        snap: core::LocalSnapshot::from_data(&snap_likes, &snap_dislikes, &core_lists, &snap_lyric_offsets),
+        snap: core::LocalSnapshot::from_data(&snap_likes, &snap_dislikes, &orig_core_lists, &snap_lyric_offsets),
         synced: core::LocalData {
             likes: ds.likes,
             dislikes: ds.dislikes,
@@ -597,5 +645,29 @@ mod tests {
         let jpg = crate::art::encode_cover_jpeg(&png_path).unwrap();
         assert!(jpg.len() >= 3 && jpg[0] == 0xFF && jpg[1] == 0xD8 && jpg[2] == 0xFF);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn normalize_cover_names_updates_png_and_webp_to_jpg() {
+        let mut covers = HashMap::new();
+        covers.insert("pl-1.jpg".to_string(), "AAAA".to_string());
+        covers.insert("pl-2.jpg".to_string(), "BBBB".to_string());
+        let mut lists = vec![
+            core::Playlist { name: "A".into(), origin: String::new(), tracks: vec![], image: "pl-1.png".into(), hidden: false, extra: Default::default() },
+            core::Playlist { name: "B".into(), origin: String::new(), tracks: vec![], image: "pl-2.webp".into(), hidden: false, extra: Default::default() },
+            core::Playlist { name: "C".into(), origin: String::new(), tracks: vec![], image: "missing.png".into(), hidden: false, extra: Default::default() },
+        ];
+        normalize_list_cover_names(&mut lists, &covers);
+        assert_eq!(lists[0].image, "pl-1.jpg");
+        assert_eq!(lists[1].image, "pl-2.jpg");
+        assert_eq!(lists[2].image, "missing.png");
+
+        let mut v = serde_json::json!([
+            {"name": "A", "image": "pl-1.png", "tracks": []},
+            {"name": "C", "image": "missing.png", "tracks": []}
+        ]);
+        normalize_library_value_covers(&mut v, &covers);
+        assert_eq!(v[0]["image"], "pl-1.jpg");
+        assert_eq!(v[1]["image"], "missing.png");
     }
 }

@@ -84,9 +84,14 @@ object Playlists {
     fun replaceFromCloud(json: String, covers: Map<String, String>) {
         raw = JSONArray(json)
         covers.forEach { (name, b64) ->
-            if (name.contains('/') || name.contains("..")) return@forEach
-            val f = File(coverDir, name)
-            if (!f.exists()) runCatching { f.writeBytes(Base64.decode(b64, Base64.DEFAULT)) }
+            if (name.contains('/') || name.contains('\\') || name.contains("..")) return@forEach
+            runCatching {
+                val bytes = Base64.decode(b64, Base64.DEFAULT)
+                val f = File(coverDir, name)
+                if (!f.exists() || !f.readBytes().contentEquals(bytes)) {
+                    writeAtomicBytes(f, bytes)
+                }
+            }
         }
         save(edited = false)
     }
