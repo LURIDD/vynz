@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.SystemClock
 import android.util.Log
+import android.widget.Toast
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -40,6 +41,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import space.vynz.ffi.VynzException
+import space.vynz.ffi.Ytm
 
 /**
  * Arka planda çalma: ExoPlayer + MediaSession. Bildirim, kilit ekranı, kulaklık ve Bluetooth
@@ -76,6 +79,8 @@ class PlaybackService : MediaSessionService() {
 
         val http = DefaultHttpDataSource.Factory()
             .setUserAgent(USER_AGENT)
+            .setConnectTimeoutMs(HTTP_TIMEOUT_MS)
+            .setReadTimeoutMs(HTTP_TIMEOUT_MS)
             .setAllowCrossProtocolRedirects(true)
             .setTransferListener(if (BuildConfig.DEBUG) SpeedLog() else null)
 
@@ -86,11 +91,19 @@ class PlaybackService : MediaSessionService() {
             if (spec.uri.scheme != SCHEME) return@Factory spec
             // Opak adres ("ytm:<id>"): kimlik büyük/küçük harfe duyarlı, host alanına konmaz.
             val id = spec.uri.schemeSpecificPart?.takeIf { it.isNotEmpty() }
-                ?: throw IOException("video kimliği yok: ${spec.uri}")
+                ?: throw ResolveIOException(ResolveErrorKind.OTHER, "video kimliği yok: ${spec.uri}")
             val stream = try {
                 ytm.resolveStream(id)
+            } catch (e: VynzException.AgeRestricted) {
+                throw ResolveIOException(ResolveErrorKind.AGE_RESTRICTED, "yaş doğrulaması gerekiyor: ${e.message}", e)
+            } catch (e: VynzException.Unavailable) {
+                throw ResolveIOException(ResolveErrorKind.UNAVAILABLE, "şarkı kullanılamıyor: ${e.message}", e)
+            } catch (e: VynzException.LoginRequired) {
+                throw ResolveIOException(ResolveErrorKind.LOGIN_REQUIRED, "oturum/bot kontrolü: ${e.message}", e)
+            } catch (e: VynzException.Transient) {
+                throw ResolveIOException(ResolveErrorKind.TRANSIENT, "geçici ağ hatası: ${e.message}", e)
             } catch (e: Exception) {
-                throw IOException("çözülemedi: ${e.message}", e)
+                throw ResolveIOException(ResolveErrorKind.OTHER, "çözülemedi: ${e.message}", e)
             }
             var out = spec.withUri(Uri.parse(stream.url))
             if (BuildConfig.DEBUG) {
@@ -122,19 +135,64 @@ class PlaybackService : MediaSessionService() {
         player.addListener(object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
                 Log.w(TAG, "çalma hatası: ${error.errorCodeName}", error)
-                // Süresi dolmuş/reddedilmiş adres: önbellekten at, aynı parçayı bir kez daha dene.
-                val cause = error.cause
+                stallJob?.cancel()
+                stallJob = null
+                retryJob?.cancel()
                 val item = player.currentMediaItem ?: return
-                if (cause is HttpDataSource.InvalidResponseCodeException && cause.responseCode == 403 && retried != item.mediaId) {
-                    retried = item.mediaId
-                    ytm.forgetStream(item.mediaId)
-                    player.prepare()
-                    player.play()
+                val title = item.mediaMetadata.title?.toString()?.takeIf { it.isNotBlank() } ?: "Bu şarkı"
+
+                val resolveErr = findCause<ResolveIOException>(error)
+                if (resolveErr != null) {
+                    when (resolveErr.kind) {
+                        ResolveErrorKind.AGE_RESTRICTED -> {
+                            skipAfterFailure(player, "Yaş doğrulaması gerekiyor, atlandı: $title")
+                            return
+                        }
+                        ResolveErrorKind.UNAVAILABLE -> {
+                            skipAfterFailure(player, "Şarkı kullanılamıyor, atlandı: $title")
+                            return
+                        }
+                        ResolveErrorKind.TRANSIENT,
+                        ResolveErrorKind.LOGIN_REQUIRED,
+                        ResolveErrorKind.OTHER,
+                        -> {
+                            if (scheduleRetry(player, ytm, item, resolveErr.message ?: "çözümleme hatası")) return
+                            skipAfterFailure(player, "Çalınamadı: $title")
+                            return
+                        }
+                    }
                 }
+
+                val httpStatus = findCause<HttpDataSource.InvalidResponseCodeException>(error)
+                if (httpStatus != null) {
+                    val code = httpStatus.responseCode
+                    val retryable = code == 403 || code == 410 || code == 429 || code in 500..599
+                    if (retryable && scheduleRetry(player, ytm, item, "HTTP $code")) return
+                    skipAfterFailure(player, "Çalınamadı (HTTP $code): $title")
+                    return
+                }
+
+                val ioErr = findCause<HttpDataSource.HttpDataSourceException>(error) ?: findCause<IOException>(error)
+                if (ioErr != null) {
+                    if (scheduleRetry(player, ytm, item, "ağ hatası")) return
+                    skipAfterFailure(player, "Bağlantı hatası, atlandı: $title")
+                    return
+                }
+
+                skipAfterFailure(player, "Çalınamadı: $title")
             }
 
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-                retried = null
+                retryJob?.cancel()
+                stallJob?.cancel()
+                stallJob = null
+                retryMediaId = null
+                retryCount = 0
+                if (skippingOnError) {
+                    skippingOnError = false
+                } else {
+                    consecutiveFailures = 0
+                }
                 if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
                     SleepTimer.onTrackEnded()
                 }
@@ -145,9 +203,19 @@ class PlaybackService : MediaSessionService() {
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == Player.STATE_READY) {
+                    retryMediaId = null
+                    retryCount = 0
+                    consecutiveFailures = 0
+                }
                 if (playbackState == Player.STATE_ENDED) {
                     SleepTimer.onTrackEnded()
                 }
+                updateStallWatchdog(player, ytm)
+            }
+
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                updateStallWatchdog(player, ytm)
             }
 
             override fun onTimelineChanged(timeline: androidx.media3.common.Timeline, reason: Int) {
@@ -269,7 +337,95 @@ class PlaybackService : MediaSessionService() {
         )
     }
 
-    private var retried: String? = null
+    private var retryMediaId: String? = null
+    private var retryCount = 0
+    private var consecutiveFailures = 0
+    private var skippingOnError = false
+    private var retryJob: Job? = null
+    private var stallJob: Job? = null
+
+    private inline fun <reified T : Throwable> findCause(error: Throwable): T? {
+        var cur: Throwable? = error
+        var depth = 0
+        while (cur != null && depth++ < 8) {
+            if (cur is T) return cur
+            cur = cur.cause
+        }
+        return null
+    }
+
+    /** Geçici hata veya takılmada önbelleği silip konumu koruyarak en çok 2 kez yeniden dener. */
+    private fun scheduleRetry(player: ExoPlayer, ytm: Ytm, item: MediaItem, reason: String): Boolean {
+        if (retryMediaId != item.mediaId) {
+            retryMediaId = item.mediaId
+            retryCount = 0
+        }
+        if (retryCount >= MAX_RETRIES_PER_TRACK) return false
+        retryCount++
+        val attempt = retryCount
+        val resumePos = player.currentPosition.coerceAtLeast(0L)
+        val waitMs = if (attempt == 1) 400L else 1_200L
+        Log.w(TAG, "$reason — yeniden deneniyor ($attempt/$MAX_RETRIES_PER_TRACK, ${waitMs}ms): ${item.mediaId}")
+        retryJob?.cancel()
+        retryJob = scope.launch {
+            delay(waitMs)
+            withContext(Dispatchers.IO) { ytm.forgetStream(item.mediaId) }
+            if (player.currentMediaItem?.mediaId == item.mediaId) {
+                player.seekTo(player.currentMediaItemIndex, resumePos)
+                player.prepare()
+                player.play()
+            }
+        }
+        return true
+    }
+
+    /** Kurtarılamayan hata: kullanıcıya kısa uyarı göster, ardışık sınır aşılmadıysa sonrakine geç. */
+    private fun skipAfterFailure(player: ExoPlayer, message: String) {
+        retryJob?.cancel()
+        stallJob?.cancel()
+        stallJob = null
+        consecutiveFailures++
+        if (consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) {
+            Toast.makeText(this, "Üst üste çalma hatası, oynatma durduruldu", Toast.LENGTH_SHORT).show()
+            player.pause()
+            return
+        }
+        Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+        if (player.hasNextMediaItem()) {
+            skippingOnError = true
+            player.seekToNextMediaItem()
+            player.prepare()
+            player.play()
+        } else {
+            player.pause()
+        }
+    }
+
+    /** STATE_BUFFERING 12 sn boyunca ilerlemezse önbelleği silip konumu koruyarak yeniden dener. */
+    private fun updateStallWatchdog(player: ExoPlayer, ytm: Ytm) {
+        if (player.playbackState == Player.STATE_BUFFERING && player.playWhenReady) {
+            if (stallJob?.isActive == true) return
+            val watchedId = player.currentMediaItem?.mediaId ?: return
+            val watchedPos = player.currentPosition
+            stallJob = scope.launch {
+                delay(STALL_TIMEOUT_MS)
+                val cur = player.currentMediaItem ?: return@launch
+                if (player.playbackState == Player.STATE_BUFFERING &&
+                    player.playWhenReady &&
+                    cur.mediaId == watchedId &&
+                    player.currentPosition == watchedPos
+                ) {
+                    val title = cur.mediaMetadata.title?.toString()?.takeIf { it.isNotBlank() } ?: "Bu şarkı"
+                    if (!scheduleRetry(player, ytm, cur, "akış takıldı (${STALL_TIMEOUT_MS / 1000}sn)")) {
+                        skipAfterFailure(player, "Akış yanıt vermedi, atlandı: $title")
+                    }
+                }
+            }
+        } else {
+            stallJob?.cancel()
+            stallJob = null
+        }
+    }
 
     /** Sıra, konum, karıştır/tekrar: uygulama yeniden açılınca kaldığı yerden (duraklatılmış) sürer. */
     private fun saveSession(player: Player) {
@@ -401,6 +557,10 @@ class PlaybackService : MediaSessionService() {
         const val TAG = "VynzPlayback"
         const val SCHEME = "ytm"
         const val USER_AGENT = "Vynz/0.2 (Android) ExoPlayerLib"
+        const val HTTP_TIMEOUT_MS = 15_000
+        const val STALL_TIMEOUT_MS = 12_000L
+        const val MAX_RETRIES_PER_TRACK = 2
+        const val MAX_CONSECUTIVE_FAILURES = 3
         /** Çalarken oturumun kaydedilme aralığı. */
         const val SAVE_EVERY_MS = 15_000L
         const val SCROBBLE_AFTER_S = 30
@@ -412,3 +572,17 @@ class PlaybackService : MediaSessionService() {
 
 private const val LIKE_ACTION = "space.vynz.app.LIKE"
 private val LIKE_COMMAND = SessionCommand(LIKE_ACTION, android.os.Bundle.EMPTY)
+
+private enum class ResolveErrorKind {
+    AGE_RESTRICTED,
+    UNAVAILABLE,
+    LOGIN_REQUIRED,
+    TRANSIENT,
+    OTHER,
+}
+
+private class ResolveIOException(
+    val kind: ResolveErrorKind,
+    message: String,
+    cause: Throwable? = null,
+) : IOException(message, cause)
