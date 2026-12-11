@@ -13,12 +13,33 @@ uniffi::setup_scaffolding!();
 #[derive(Debug, uniffi::Error)]
 pub enum VynzError {
     Failed { detail: String },
+    AgeRestricted { detail: String },
+    Unavailable { detail: String },
+    LoginRequired { detail: String },
+    Transient { detail: String },
 }
 
 impl std::fmt::Display for VynzError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            VynzError::Failed { detail } => f.write_str(detail),
+            VynzError::Failed { detail }
+            | VynzError::AgeRestricted { detail }
+            | VynzError::Unavailable { detail }
+            | VynzError::LoginRequired { detail }
+            | VynzError::Transient { detail } => f.write_str(detail),
+        }
+    }
+}
+
+impl From<vynz_core::ytfast::ResolveError> for VynzError {
+    fn from(err: vynz_core::ytfast::ResolveError) -> Self {
+        use vynz_core::ytfast::ResolveError;
+        match err {
+            ResolveError::AgeRestricted(detail) => VynzError::AgeRestricted { detail },
+            ResolveError::Unavailable(detail) => VynzError::Unavailable { detail },
+            ResolveError::LoginRequired(detail) => VynzError::LoginRequired { detail },
+            ResolveError::Transient(detail) => VynzError::Transient { detail },
+            ResolveError::Other(detail) => VynzError::Failed { detail },
         }
     }
 }
@@ -199,8 +220,8 @@ impl Ytm {
                 return Ok(s.clone());
             }
         }
-        let r = vynz_core::ytfast::resolve(&format!("https://music.youtube.com/watch?v={video_id}"))
-            .map_err(|detail| VynzError::Failed { detail })?;
+        let r = vynz_core::ytfast::resolve_typed(&format!("https://music.youtube.com/watch?v={video_id}"))
+            .map_err(VynzError::from)?;
         let s = Stream { url: r.stream, expire: r.expire, content_length: r.content_length, ext: r.ext };
         self.streams.lock().unwrap().insert(video_id, s.clone());
         Ok(s)
