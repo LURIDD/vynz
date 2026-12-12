@@ -2047,3 +2047,15 @@ msgid "Sıradaki {n} şarkı karıştırıldı"
 msgid_plural "Sıradaki {n} şarkı karıştırıldı"
 msgstr[0] "{n} próxima música embaralhada"
 msgstr[1] "{n} próximas músicas embaralhadas"
+
+msgid "Kuyruğu kapat"
+msgstr "Fechar fila"
+
+msgid "Ekolayzır (açık)"
+msgstr "Equalizador (ligado)"
+
+msgid "Diğer araçlar"
+msgstr "Mais ferramentas"
+
+msgid "Uyku zamanlayıcısı (açık)"
+msgstr "Timer para dormir (ligado)"

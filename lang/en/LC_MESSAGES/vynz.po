@@ -2047,3 +2047,15 @@ msgid "Sıradaki {n} şarkı karıştırıldı"
 msgid_plural "Sıradaki {n} şarkı karıştırıldı"
 msgstr[0] "Shuffled {n} upcoming song"
 msgstr[1] "Shuffled {n} upcoming songs"
+
+msgid "Kuyruğu kapat"
+msgstr "Close queue"
+
+msgid "Ekolayzır (açık)"
+msgstr "Equalizer (on)"
+
+msgid "Diğer araçlar"
+msgstr "More tools"
+
+msgid "Uyku zamanlayıcısı (açık)"
+msgstr "Sleep timer (on)"
