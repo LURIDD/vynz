@@ -13,3 +13,6 @@ serde_json = "1"
 [profile.release]
 opt-level = "s"
 strip = true
+
+# Kök çalışma alanından bağımsız (kökte members "." olduğu için exclude tek başına yetmiyor).
+[workspace]
