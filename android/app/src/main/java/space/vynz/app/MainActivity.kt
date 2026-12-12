@@ -43,6 +43,11 @@ import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -212,6 +217,18 @@ fun App(controller: MediaController?, openNowPlayingTick: Int = 0) {
     var ytmLogin by remember { mutableStateOf(false) }
     var addToList by remember { mutableStateOf<Track?>(null) }
     var sleepTimerOpen by remember { mutableStateOf(false) }
+    val snackbar = remember { SnackbarHostState() }
+    fun showUndo(msg: String, undo: () -> Unit) {
+        scope.launch {
+            snackbar.currentSnackbarData?.dismiss()
+            val res = snackbar.showSnackbar(
+                message = msg,
+                actionLabel = "Geri al",
+                duration = SnackbarDuration.Short,
+            )
+            if (res == SnackbarResult.ActionPerformed) undo()
+        }
+    }
     val ytmGeneration by YtmAccount.generation.collectAsState()
     LaunchedEffect(ytmGeneration) { if (ytmGeneration > 0) home.reload() }
     var forced by remember { mutableStateOf<Int?>(null) }
@@ -491,10 +508,26 @@ fun App(controller: MediaController?, openNowPlayingTick: Int = 0) {
                     },
                     onAddToList = { t -> addToList = t },
                     onSleepTimer = { sleepTimerOpen = true },
+                    onUndo = ::showUndo,
                 ) { menu = null }
             }
             addToList?.let { t -> AddToListSheet(t) { addToList = null } }
             if (sleepTimerOpen) SleepTimerSheet { sleepTimerOpen = false }
+            SnackbarHost(
+                hostState = snackbar,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(horizontal = 12.dp, vertical = 12.dp)
+                    .padding(bottom = if (sheet.isOpen) 0.dp else bottom),
+            ) { data ->
+                Snackbar(
+                    snackbarData = data,
+                    containerColor = VynzColors.Floating,
+                    contentColor = VynzColors.Text,
+                    actionColor = accent.color,
+                )
+            }
         }
     }
 }

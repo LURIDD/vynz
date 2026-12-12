@@ -7,5 +7,6 @@ pub mod lyrics;
 pub mod model;
 pub mod recommend;
 pub mod source;
+pub mod stream_cache;
 pub mod sync;
 pub mod ytfast;

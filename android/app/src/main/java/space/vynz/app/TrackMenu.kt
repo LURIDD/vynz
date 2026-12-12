@@ -48,6 +48,7 @@ fun TrackMenu(
     onSearchArtist: (String) -> Unit,
     onAddToList: (Track) -> Unit,
     onSleepTimer: (() -> Unit)? = null,
+    onUndo: ((String, () -> Unit) -> Unit)? = null,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -91,16 +92,42 @@ fun TrackMenu(
             val artist = t.artist.split(",", " & ", " ve ").first().trim()
             if (artist.isNotEmpty()) Item(R.drawable.ic_search, "Sanatçıyı ara") { onSearchArtist(artist); done() }
             Item(R.drawable.ic_ban, "Bunu önerme") {
+                val wasLiked = Library.isLiked(t.id)
                 Dislikes.dislikeTrack(t)
-                c?.purgeDisliked()
-                done("Önerilmeyecek: ${t.title}")
+                val res = c?.purgeDisliked()
+                val msg = if (res?.pausedEmpty == true) {
+                    "Önerilmeyecek: ${t.title} · sırada uygun şarkı kalmadı"
+                } else {
+                    "Önerilmeyecek: ${t.title}"
+                }
+                val undo = {
+                    Dislikes.undislikeTrack(t.id)
+                    if (wasLiked && !Library.isLiked(t.id)) Library.toggleLike(t)
+                }
+                if (onUndo != null) {
+                    onUndo(msg, undo)
+                    done()
+                } else {
+                    done(msg)
+                }
             }
             val primary = Dislikes.primaryArtist(t.artist)
             if (primary.isNotEmpty()) {
                 Item(R.drawable.ic_ban, "Bu sanatçıyı önerme") {
                     Dislikes.dislikeArtist(primary)
-                    c?.purgeDisliked()
-                    done("Önerilmeyecek: $primary")
+                    val res = c?.purgeDisliked()
+                    val msg = when {
+                        res?.pausedEmpty == true -> "Önerilmeyecek: $primary · sırada uygun şarkı kalmadı"
+                        res != null && res.removed > 0 -> "Önerilmeyecek: $primary · sıradan ${res.removed} şarkı çıkarıldı"
+                        else -> "Önerilmeyecek: $primary"
+                    }
+                    val undo = { Dislikes.undislikeArtist(primary) }
+                    if (onUndo != null) {
+                        onUndo(msg, undo)
+                        done()
+                    } else {
+                        done(msg)
+                    }
                 }
             }
             Item(R.drawable.ic_share, "Paylaş") { context.shareText(ShareLinks.track(t.id)); done() }

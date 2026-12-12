@@ -132,11 +132,7 @@ fn store_secret(name: &str, value: Option<&str>) {
     }
 }
 
-/// Adresteki sorgu parametresi (`?ip=...&` biçimi).
-fn url_param(url: &str, name: &str) -> Option<String> {
-    let q = url.split_once('?')?.1;
-    q.split('&').find_map(|kv| kv.strip_prefix(name)?.strip_prefix('=').map(str::to_string))
-}
+use vynz_core::stream_cache::invalidate_stale_map;
 
 fn cache_file() -> PathBuf {
     data_dir().join("streams.json")
@@ -175,14 +171,10 @@ impl Resolver {
     /// Unutulan kayıt sayısı (0 = bu parça önbellekten gelmemişti).
     pub fn invalidate_stale(&self, key: &str) -> usize {
         let mut g = self.inner.lock().unwrap();
-        let Some(r) = g.cache.remove(key) else { return 0 };
-        let mut n = 1;
-        if let Some(ip) = url_param(&r.stream, "ip") {
-            let before = g.cache.len();
-            g.cache.retain(|_, x| url_param(&x.stream, "ip").as_deref() != Some(ip.as_str()));
-            n += before - g.cache.len();
+        let (n, _) = invalidate_stale_map(&mut g.cache, key);
+        if n > 0 {
+            g.dirty = true;
         }
-        g.dirty = true;
         n
     }
 
@@ -593,7 +585,7 @@ fn read_loop(inner: Arc<Mutex<Inner>>, stdout: std::process::ChildStdout, genera
 
 #[cfg(test)]
 mod tests {
-    use super::url_param;
+    use vynz_core::stream_cache::url_param;
 
     #[test]
     fn url_param_reads_ip() {

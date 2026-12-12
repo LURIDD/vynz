@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use vynz_core::model::{Feed as CoreFeed, Page as CorePage, Section, TrackInfo};
 use vynz_core::source::MusicSource;
@@ -13,12 +13,33 @@ uniffi::setup_scaffolding!();
 #[derive(Debug, uniffi::Error)]
 pub enum VynzError {
     Failed { detail: String },
+    AgeRestricted { detail: String },
+    Unavailable { detail: String },
+    LoginRequired { detail: String },
+    Transient { detail: String },
 }
 
 impl std::fmt::Display for VynzError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            VynzError::Failed { detail } => f.write_str(detail),
+            VynzError::Failed { detail }
+            | VynzError::AgeRestricted { detail }
+            | VynzError::Unavailable { detail }
+            | VynzError::LoginRequired { detail }
+            | VynzError::Transient { detail } => f.write_str(detail),
+        }
+    }
+}
+
+impl From<vynz_core::ytfast::ResolveError> for VynzError {
+    fn from(err: vynz_core::ytfast::ResolveError) -> Self {
+        use vynz_core::ytfast::ResolveError;
+        match err {
+            ResolveError::AgeRestricted(detail) => VynzError::AgeRestricted { detail },
+            ResolveError::Unavailable(detail) => VynzError::Unavailable { detail },
+            ResolveError::LoginRequired(detail) => VynzError::LoginRequired { detail },
+            ResolveError::Transient(detail) => VynzError::Transient { detail },
+            ResolveError::Other(detail) => VynzError::Failed { detail },
         }
     }
 }
@@ -161,9 +182,6 @@ pub struct Stream {
     pub ext: Option<String>,
 }
 
-/// Adresin bitmesine bu kadar kala yeniden çöz (masaüstündeki EXPIRY_MARGIN ile aynı).
-const EXPIRY_MARGIN: u64 = 120;
-
 // arm64'te JNA, yazmaçlara sığmayan çok sayıda yapı (RustBuffer) argümanını bozuk geçiriyor
 // (yığın bozulması, rastgele çökme). Bu yüzden çok argümanlı çağrılar tek bir kayıt alır.
 #[derive(uniffi::Record)]
@@ -179,7 +197,7 @@ pub struct PersonalMixesInput {
 #[derive(uniffi::Object)]
 pub struct Ytm {
     inner: vynz_core::innertube::Client,
-    streams: Mutex<HashMap<String, Stream>>,
+    streams: vynz_core::stream_cache::StreamCache,
 }
 
 #[uniffi::export]
@@ -188,30 +206,30 @@ impl Ytm {
     #[uniffi::constructor]
     pub fn new(hl: String, gl: String, state_dir: String) -> Arc<Self> {
         vynz_core::ytfast::set_state_dir(PathBuf::from(state_dir));
-        Arc::new(Self { inner: vynz_core::innertube::Client::new(&hl, &gl), streams: Mutex::new(HashMap::new()) })
+        Arc::new(Self {
+            inner: vynz_core::innertube::Client::new(&hl, &gl),
+            streams: vynz_core::stream_cache::StreamCache::new(),
+        })
     }
 
-    /// Video kimliğinin ses adresi (visionOS istemcisi). Süresi dolmamışsa önbellekten döner.
+    /// Video kimliğinin ses adresi (visionOS istemcisi). Süresi dolmamışsa önbellekten döner;
+    /// aynı video için eşzamanlı istekler çekirdekte tekilleştirilir.
     pub fn resolve_stream(&self, video_id: String) -> Result<Stream, VynzError> {
-        let now = vynz_core::ytfast::now();
-        if let Some(s) = self.streams.lock().unwrap().get(&video_id) {
-            if s.expire > now + EXPIRY_MARGIN {
-                return Ok(s.clone());
-            }
-        }
-        let r = vynz_core::ytfast::resolve(&format!("https://music.youtube.com/watch?v={video_id}"))
-            .map_err(|detail| VynzError::Failed { detail })?;
-        let s = Stream { url: r.stream, expire: r.expire, content_length: r.content_length, ext: r.ext };
-        self.streams.lock().unwrap().insert(video_id, s.clone());
-        Ok(s)
+        let page = format!("https://music.youtube.com/watch?v={video_id}");
+        let r = self
+            .streams
+            .resolve_with(&video_id, vynz_core::ytfast::now(), || vynz_core::ytfast::resolve_typed(&page))
+            .map_err(VynzError::from)?;
+        Ok(Stream { url: r.stream, expire: r.expire, content_length: r.content_length, ext: r.ext })
     }
 
-    /// Adres reddedildiyse (ör. HTTP 403) önbellekten at; sonraki çağrı yeniden çözer.
-    /// Ziyaretçi kimliği (visitorData) engellenmişse adres çözülür ama 403 verir: kimliği de
-    /// atarız ki sonraki çözüm yenisini alsın (masaüstündeki davranışla aynı).
+    /// Adres reddedildiyse (ör. HTTP 403/410) aynı IP'ye bağlı tüm önbellek kayıtlarını at;
+    /// ziyaretçi kimliğini (`visitorData`) yalnızca sorun IP değişikliği değilse sil.
     pub fn forget_stream(&self, video_id: String) {
-        self.streams.lock().unwrap().remove(&video_id);
-        vynz_core::ytfast::forget_visitor();
+        let out = self.streams.forget_stale(&video_id);
+        if out.should_forget_visitor {
+            vynz_core::ytfast::forget_visitor();
+        }
     }
 
     pub fn search_songs(&self, query: String) -> Result<Vec<Track>, VynzError> {

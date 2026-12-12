@@ -14,6 +14,42 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+/// Akış çözümleme hatası (yapılandırılmış ayrım).
+/// `Display` çıktısı masaüstündeki eski hata metni biçimini korur (`"confirm your age"` vb.).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ResolveError {
+    /// Yaş doğrulaması gereken içerik (oturumsuz hiçbir yolla açılmaz).
+    AgeRestricted(String),
+    /// Video kaldırılmış, gizli, bölge kısıtlı ya da oynatılamıyor.
+    Unavailable(String),
+    /// Oturum / bot kontrolü (yaş doğrulaması dışındaki LOGIN_REQUIRED).
+    LoginRequired(String),
+    /// Geçici ağ hatası, zaman aşımı ya da HTTP 429/5xx.
+    Transient(String),
+    /// Diğer hatalar (geçersiz adres, uygun ses akışı yok, json, 4xx).
+    Other(String),
+}
+
+impl std::fmt::Display for ResolveError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::AgeRestricted(s)
+            | Self::Unavailable(s)
+            | Self::LoginRequired(s)
+            | Self::Transient(s)
+            | Self::Other(s) => f.write_str(s),
+        }
+    }
+}
+
+impl std::error::Error for ResolveError {}
+
+impl ResolveError {
+    pub fn is_transient(&self) -> bool {
+        matches!(self, Self::Transient(_))
+    }
+}
+
 /// Çözülmüş akış adresi.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Resolved {
@@ -121,7 +157,55 @@ fn agent() -> ureq::Agent {
         .into()
 }
 
-fn player_request(agent: &ureq::Agent, id: &str, vd: Option<&str>) -> Result<Value, String> {
+fn classify_http_status(status: u16) -> ResolveError {
+    let msg = format!("HTTP {status}");
+    if status == 429 || (500..=599).contains(&status) {
+        ResolveError::Transient(msg)
+    } else {
+        ResolveError::Other(msg)
+    }
+}
+
+pub fn classify_playability(status: &str, reason: &str) -> ResolveError {
+    let msg = format!("{status}: {reason}");
+    let low = reason.to_lowercase();
+    if status == "AGE_CHECK_REQUIRED"
+        || low.contains("confirm your age")
+        || low.contains("age-restricted")
+        || low.contains("age restricted")
+    {
+        return ResolveError::AgeRestricted(msg);
+    }
+    match status {
+        "LOGIN_REQUIRED" => ResolveError::LoginRequired(msg),
+        "UNPLAYABLE" | "ERROR" | "CONTENT_CHECK_REQUIRED" | "LIVE_STREAM_OFFLINE" => {
+            ResolveError::Unavailable(msg)
+        }
+        _ => ResolveError::Other(msg),
+    }
+}
+
+/// Geçici hatalarda (ağ/5xx/429) en çok 2 kez yeniden dener.
+const TRANSIENT_RETRY_DELAYS_MS: [u64; 2] = [300, 800];
+
+fn retry_transient<T, F>(mut op: F, sleep: impl Fn(Duration)) -> Result<T, ResolveError>
+where
+    F: FnMut() -> Result<T, ResolveError>,
+{
+    let mut attempt = 0;
+    loop {
+        match op() {
+            Ok(v) => return Ok(v),
+            Err(e) if e.is_transient() && attempt < TRANSIENT_RETRY_DELAYS_MS.len() => {
+                sleep(Duration::from_millis(TRANSIENT_RETRY_DELAYS_MS[attempt]));
+                attempt += 1;
+            }
+            Err(e) => return Err(e),
+        }
+    }
+}
+
+fn player_request(agent: &ureq::Agent, id: &str, vd: Option<&str>) -> Result<Value, ResolveError> {
     let mut client = json!({
         "clientName": CLIENT_NAME,
         "clientVersion": CLIENT_VERSION,
@@ -142,23 +226,34 @@ fn player_request(agent: &ureq::Agent, id: &str, vd: Option<&str>) -> Result<Val
         "contentCheckOk": true,
         "racyCheckOk": true,
     });
-    let mut req = agent
-        .post(PLAYER_URL)
-        .header("Content-Type", "application/json")
-        .header("User-Agent", UA)
-        .header("Origin", "https://www.youtube.com")
-        .header("X-YouTube-Client-Name", CLIENT_ID)
-        .header("X-YouTube-Client-Version", CLIENT_VERSION);
-    if let Some(vd) = vd {
-        req = req.header("X-Goog-Visitor-Id", vd);
-    }
-    let mut resp = req.send(body.to_string()).map_err(|e| format!("ağ: {e}"))?;
-    let status = resp.status().as_u16();
-    let text = resp.body_mut().with_config().limit(8 << 20).read_to_string().map_err(|e| format!("okuma: {e}"))?;
-    if status != 200 {
-        return Err(format!("HTTP {status}"));
-    }
-    serde_json::from_str(&text).map_err(|e| format!("json: {e}"))
+    let payload = body.to_string();
+    retry_transient(
+        || {
+            let mut req = agent
+                .post(PLAYER_URL)
+                .header("Content-Type", "application/json")
+                .header("User-Agent", UA)
+                .header("Origin", "https://www.youtube.com")
+                .header("X-YouTube-Client-Name", CLIENT_ID)
+                .header("X-YouTube-Client-Version", CLIENT_VERSION);
+            if let Some(vd) = vd {
+                req = req.header("X-Goog-Visitor-Id", vd);
+            }
+            let mut resp = req.send(&payload).map_err(|e| ResolveError::Transient(format!("ağ: {e}")))?;
+            let status = resp.status().as_u16();
+            let text = resp
+                .body_mut()
+                .with_config()
+                .limit(8 << 20)
+                .read_to_string()
+                .map_err(|e| ResolveError::Transient(format!("okuma: {e}")))?;
+            if status != 200 {
+                return Err(classify_http_status(status));
+            }
+            serde_json::from_str(&text).map_err(|e| ResolveError::Other(format!("json: {e}")))
+        },
+        std::thread::sleep,
+    )
 }
 
 /// Veri tasarrufu: açıkken en düşük bit hızlı ses akışı seçilir (telefon ayarı; varsayılan kapalı).
@@ -210,9 +305,9 @@ pub fn status_of(v: &Value) -> (&str, &str) {
     (ps["status"].as_str().unwrap_or(""), ps["reason"].as_str().unwrap_or(""))
 }
 
-/// Sayfa adresini çöz. Hata metni yalnız günlük içindir.
-pub fn resolve(page_url: &str) -> Result<Resolved, String> {
-    let id = video_id(page_url).ok_or("YouTube adresi değil")?;
+/// Sayfa adresini yapılandırılmış hata türüyle çöz.
+pub fn resolve_typed(page_url: &str) -> Result<Resolved, ResolveError> {
+    let id = video_id(page_url).ok_or_else(|| ResolveError::Other("YouTube adresi değil".into()))?;
     let agent = agent();
     let mut vd = load_visitor();
     // En fazla iki tur: visitorData yoksa ya da geçersizse yanıttaki yenisiyle tekrar.
@@ -226,10 +321,16 @@ pub fn resolve(page_url: &str) -> Result<Resolved, String> {
                     store_visitor(r);
                 }
             }
-            let (stream, ext, expire, content_length) = pick_audio(&v).ok_or("uygun ses akışı yok")?;
+            let (stream, ext, expire, content_length) =
+                pick_audio(&v).ok_or_else(|| ResolveError::Unavailable("uygun ses akışı yok".into()))?;
             return Ok(Resolved { stream, expire, ext: Some(ext), content_length });
         }
-        if status == "LOGIN_REQUIRED" {
+        let err = classify_playability(status, reason);
+        if matches!(err, ResolveError::AgeRestricted(_)) {
+            // Yaş doğrulaması oturumsuz visitorData yenilemeyle geçmez; sağlıklı visitorData'yı silme.
+            return Err(err);
+        }
+        if matches!(err, ResolveError::LoginRequired(_)) {
             // Bot kontrolü: yanıttaki taze visitorData ile bir kez daha dene.
             if attempt == 0 && resp_vd.is_some() && resp_vd != vd {
                 store_visitor(resp_vd.as_deref().unwrap_or_default());
@@ -238,9 +339,14 @@ pub fn resolve(page_url: &str) -> Result<Resolved, String> {
             }
             forget_visitor();
         }
-        return Err(format!("{status}: {reason}"));
+        return Err(err);
     }
-    Err("çözülemedi".into())
+    Err(ResolveError::Other("çözülemedi".into()))
+}
+
+/// Sayfa adresini çöz. Hata metni masaüstündeki eski eşleşmelerle uyumludur.
+pub fn resolve(page_url: &str) -> Result<Resolved, String> {
+    resolve_typed(page_url).map_err(|e| e.to_string())
 }
 
 #[derive(Clone, Debug)]
@@ -254,7 +360,7 @@ pub struct CaptionTrack {
 pub fn caption_tracks(id: &str) -> Result<Vec<CaptionTrack>, String> {
     let agent = agent();
     let vd = load_visitor();
-    let v = player_request(&agent, id, vd.as_deref())?;
+    let v = player_request(&agent, id, vd.as_deref()).map_err(|e| e.to_string())?;
     let Some(arr) = v["captions"]["playerCaptionsTracklistRenderer"]["captionTracks"].as_array() else {
         return Ok(Vec::new());
     };
@@ -278,6 +384,70 @@ mod tests {
         assert_eq!(video_id("https://www.youtube.com/watch?list=x&v=daMS-E6Fbis&t=3").as_deref(), Some("daMS-E6Fbis"));
         assert_eq!(video_id("https://youtu.be/daMS-E6Fbis?si=a").as_deref(), Some("daMS-E6Fbis"));
         assert_eq!(video_id("https://soundcloud.com/a/b"), None);
+    }
+
+    #[test]
+    fn playability_error_classification_preserves_desktop_text() {
+        let age = classify_playability("LOGIN_REQUIRED", "Sign in to confirm your age");
+        assert!(matches!(age, ResolveError::AgeRestricted(_)));
+        assert!(age.to_string().to_lowercase().contains("confirm your age"));
+
+        let bot = classify_playability("LOGIN_REQUIRED", "Sign in to confirm you're not a bot");
+        assert!(matches!(bot, ResolveError::LoginRequired(_)));
+
+        let unavail = classify_playability("UNPLAYABLE", "Video unavailable");
+        assert!(matches!(unavail, ResolveError::Unavailable(_)));
+
+        let err = classify_playability("ERROR", "This video is private");
+        assert!(matches!(err, ResolveError::Unavailable(_)));
+    }
+
+    #[test]
+    fn http_status_classification_and_retry() {
+        assert!(classify_http_status(503).is_transient());
+        assert!(classify_http_status(500).is_transient());
+        assert!(classify_http_status(429).is_transient());
+        assert!(!classify_http_status(400).is_transient());
+        assert!(!classify_http_status(403).is_transient());
+
+        let mut calls = 0;
+        let ok = retry_transient(
+            || {
+                calls += 1;
+                if calls < 3 {
+                    Err(ResolveError::Transient(format!("HTTP 503 #{calls}")))
+                } else {
+                    Ok("ok")
+                }
+            },
+            |_| {},
+        );
+        assert_eq!(ok, Ok("ok"));
+        assert_eq!(calls, 3);
+
+        // Kalıcı hata yeniden denenmez.
+        let mut perm_calls = 0;
+        let err: Result<(), ResolveError> = retry_transient(
+            || {
+                perm_calls += 1;
+                Err(ResolveError::AgeRestricted("LOGIN_REQUIRED: Sign in to confirm your age".into()))
+            },
+            |_| {},
+        );
+        assert!(matches!(err, Err(ResolveError::AgeRestricted(_))));
+        assert_eq!(perm_calls, 1);
+
+        // Geçici hata en fazla 2 kez yeniden denenir (toplam 3 çağrı).
+        let mut fail_calls = 0;
+        let err: Result<(), ResolveError> = retry_transient(
+            || {
+                fail_calls += 1;
+                Err(ResolveError::Transient("ağ: timeout".into()))
+            },
+            |_| {},
+        );
+        assert!(matches!(err, Err(ResolveError::Transient(_))));
+        assert_eq!(fail_calls, 3);
     }
 
     /// Ağ testi: `cargo test -p vynz-core ytfast::tests::live -- --ignored --nocapture`

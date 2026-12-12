@@ -137,21 +137,52 @@ fun MediaController.addToQueue(t: Track) {
 
 /**
  * Parçanın radyosunu başlat. Çalan parçaysa kesilmez: sıranın geri kalanı atılır, radyoyu hizmet
- * ekler (masaüstündeki start_radio ile aynı).
+ * ekler (masaüstündeki start_radio ile aynı; tekrar kipi açık olsa da radyo yüklenir).
  */
 fun MediaController.startRadio(t: Track) {
-    if (currentMediaItem?.mediaId != t.id) return playWithRadio(t)
+    if (currentMediaItem?.mediaId != t.id) {
+        playWithRadio(t)
+        sendCustomCommand(PlaybackService.START_RADIO_COMMAND, android.os.Bundle.EMPTY)
+        return
+    }
     shuffleModeEnabled = false
     val cur = currentMediaItemIndex
     if (cur + 1 < mediaItemCount) removeMediaItems(cur + 1, mediaItemCount)
     if (cur > 0) removeMediaItems(0, cur)
+    sendCustomCommand(PlaybackService.START_RADIO_COMMAND, android.os.Bundle.EMPTY)
 }
 
-/** Sıradaki önerilmeyen parçaları (şu an çalan hariç) çıkarır. */
-fun MediaController.purgeDisliked() {
-    val cur = currentMediaItemIndex
+data class PurgeResult(val removed: Int, val pausedEmpty: Boolean)
+
+/**
+ * Sıradaki önerilmeyen parçaları çıkarır. Çalan şarkı da önerilmiyorsa sonraki uygun parçaya
+ * geçer; sırada başka uygun parça kalmadıysa duraklatır (masaüstü purge_disliked ile aynı).
+ */
+fun MediaController.purgeDisliked(): PurgeResult {
+    var cur = currentMediaItemIndex
+    var removed = 0
     for (i in mediaItemCount - 1 downTo 0) {
         if (i == cur) continue
-        if (Dislikes.isDisliked(getMediaItemAt(i).toTrack())) removeMediaItem(i)
+        if (Dislikes.isDisliked(getMediaItemAt(i).toTrack())) {
+            removeMediaItem(i)
+            removed++
+            if (i < cur) cur--
+        }
     }
+    val curItem = currentMediaItem ?: return PurgeResult(removed, pausedEmpty = false)
+    if (!Dislikes.isDisliked(curItem.toTrack())) return PurgeResult(removed, pausedEmpty = false)
+    val curIdx = currentMediaItemIndex
+    val nextIdx = currentTimeline.getNextWindowIndex(curIdx, Player.REPEAT_MODE_OFF, shuffleModeEnabled)
+    if (nextIdx == C.INDEX_UNSET) {
+        pause()
+        return PurgeResult(removed, pausedEmpty = true)
+    }
+    val wasPlaying = playWhenReady
+    seekTo(nextIdx, 0L)
+    removeMediaItem(curIdx)
+    if (wasPlaying) {
+        prepare()
+        play()
+    }
+    return PurgeResult(removed + 1, pausedEmpty = false)
 }
