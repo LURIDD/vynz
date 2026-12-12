@@ -462,10 +462,18 @@ class PlaybackService : MediaSessionService() {
         else Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
     }
 
+    /**
+     * Gerçek bir (VPN olmayan) ağ var mı. ByeDPI gibi VPN'ler uçak modunda da "etkin ağ" olarak
+     * kalır; yalnız etkin ağa bakmak bağlantı yokken de çevrimiçi sanmaya yol açıyordu.
+     */
+    @Suppress("DEPRECATION")
     private fun isOnline(): Boolean {
         val cm = getSystemService(android.net.ConnectivityManager::class.java) ?: return true
-        val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
-        return caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        return cm.allNetworks.any { n ->
+            val c = cm.getNetworkCapabilities(n) ?: return@any false
+            c.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                !c.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN)
+        }
     }
 
     private var netWait: android.net.ConnectivityManager.NetworkCallback? = null
@@ -499,7 +507,11 @@ class PlaybackService : MediaSessionService() {
             }
         }
         netWait = cb
-        runCatching { cm.registerDefaultNetworkCallback(cb) }.onFailure { netWait = null }
+        // Varsayılan istek VPN olmayan ağ ister (NOT_VPN): VPN tüneli tek başına "bağlandı" saymaz.
+        val req = android.net.NetworkRequest.Builder()
+            .addCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            .build()
+        runCatching { cm.registerNetworkCallback(req, cb) }.onFailure { netWait = null }
     }
 
     /** Sıra, konum, karıştır/tekrar: uygulama yeniden açılınca kaldığı yerden (duraklatılmış) sürer. */
