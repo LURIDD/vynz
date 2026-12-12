@@ -48,18 +48,11 @@ fn last_ping_path() -> PathBuf {
 }
 
 fn write_atomic(path: &Path, bytes: &[u8], secret: bool) -> std::io::Result<()> {
-    if let Some(d) = path.parent() {
-        std::fs::create_dir_all(d)?;
-    }
-    let tmp = path.with_extension("tmp");
-    std::fs::write(&tmp, bytes)?;
-    #[cfg(unix)]
     if secret {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600));
+        paths::write_atomic_secret(path, bytes)
+    } else {
+        paths::write_atomic(path, bytes)
     }
-    let _ = secret;
-    std::fs::rename(tmp, path)
 }
 
 pub fn load_account() -> Option<Account> {
@@ -73,8 +66,15 @@ pub fn save_account(acc: &Account) -> Result<(), String> {
     write_atomic(&account_path(), &bytes, true).map_err(|e| format!("hesap kaydedilemedi: {e}"))
 }
 
+/// Ortak eşitleme tabanını (`sync-state.json`) sıfırlar; yeni hesapla ilk eşitleme
+/// güvenli birleşim (union) yapar ve eski hesabın anahtarları yeni veriyi silmez.
+pub fn clear_state() {
+    let _ = std::fs::remove_file(state_path());
+}
+
 pub fn clear_account() {
     let _ = std::fs::remove_file(account_path());
+    clear_state();
 }
 
 /// Sunucudaki oturumu sonlandırır ve yerel oturum dosyasını siler.
@@ -111,6 +111,35 @@ fn jpeg_cover_name(orig: &str) -> String {
         format!("{stem}.jpg")
     } else {
         format!("{orig}.jpg")
+    }
+}
+
+/// JPEG'e çevrilmiş kapak adlarını (`pl-123.png` → `pl-123.jpg`) listedeki `image` alanıyla eşleştirir.
+fn normalize_list_cover_names(lists: &mut [core::Playlist], covers: &HashMap<String, String>) {
+    for p in lists.iter_mut() {
+        if !p.image.is_empty() && !covers.contains_key(&p.image) {
+            let jpg = jpeg_cover_name(&p.image);
+            if covers.contains_key(&jpg) {
+                p.image = jpg;
+            }
+        }
+    }
+}
+
+fn normalize_library_value_covers(lib: &mut serde_json::Value, covers: &HashMap<String, String>) {
+    let Some(arr) = lib.as_array_mut() else { return };
+    for pl in arr.iter_mut() {
+        let Some(img) = pl.get("image").and_then(serde_json::Value::as_str).map(str::to_string) else {
+            continue;
+        };
+        if !img.is_empty() && !covers.contains_key(&img) {
+            let jpg = jpeg_cover_name(&img);
+            if covers.contains_key(&jpg) {
+                if let Some(obj) = pl.as_object_mut() {
+                    obj.insert("image".into(), serde_json::Value::String(jpg));
+                }
+            }
+        }
     }
 }
 
@@ -208,10 +237,14 @@ pub fn apply_bundle(b: &BackupBundle) -> Result<RestoreSummary, String> {
     let cfg = paths::config_dir();
     let mut sum = RestoreSummary::default();
     if let Some(lib) = &b.library {
-        if let Some(arr) = lib.as_array() {
+        let mut lib_norm = lib.clone();
+        if !b.playlist_covers.is_empty() {
+            normalize_library_value_covers(&mut lib_norm, &b.playlist_covers);
+        }
+        if let Some(arr) = lib_norm.as_array() {
             sum.playlists = arr.len();
         }
-        let bytes = serde_json::to_vec_pretty(lib).map_err(|e| e.to_string())?;
+        let bytes = serde_json::to_vec_pretty(&lib_norm).map_err(|e| e.to_string())?;
         write_atomic(&data.join("library.json"), &bytes, false).map_err(|e| e.to_string())?;
     }
     if let Some(likes) = &b.likes {
@@ -286,6 +319,8 @@ struct SyncState {
     library_base: core::LibraryBase,
     #[serde(default)]
     lyric_offsets_base: core::LyricOffsets,
+    #[serde(default)]
+    boosts_base: Vec<String>,
     /// Eski (cihazsız) dinleme satırları bu cihaza yazıldı mı.
     #[serde(default)]
     tagged: bool,
@@ -345,19 +380,15 @@ fn from_core_lists(lists: &[core::Playlist]) -> Vec<crate::library::Playlist> {
 /// Bulutla eşitlemenin sonucu. Arayüz iş parçacığında `apply_synced` ile uygulanır.
 pub struct Synced {
     /// Eşitleme başlarken alınan yerel hâl: arada yapılan değişiklikler bununla korunur.
-    snap_likes: Vec<String>,
-    snap_dislikes: core::DislikesBase,
-    snap_lists: core::LibraryBase,
-    snap_lyric_offsets: core::LyricOffsets,
-    likes: Vec<TrackInfo>,
-    dislikes: core::Dislikes,
-    lists: Vec<core::Playlist>,
-    lyric_offsets: core::LyricOffsets,
-    history: Vec<String>,
+    snap: core::LocalSnapshot,
+    snap_boosts: Vec<String>,
+    synced: core::LocalData,
+    boosts: Vec<TrackInfo>,
     likes_base: Vec<String>,
     dislikes_base: core::DislikesBase,
     library_base: core::LibraryBase,
     lyric_offsets_base: core::LyricOffsets,
+    boosts_base: Vec<String>,
     /// Buluttaki yedek (geri yüklemede ayarlar ve kapaklar buradan).
     pub remote: Option<BackupBundle>,
     pub outcome: PushOutcome,
@@ -381,6 +412,7 @@ pub fn sync(
     snap_dislikes: core::Dislikes,
     snap_lists: Vec<crate::library::Playlist>,
     snap_lyric_offsets: core::LyricOffsets,
+    snap_boosts: Vec<TrackInfo>,
 ) -> Result<Synced, String> {
     let remote = core::download(token)?;
     let state = load_state();
@@ -391,15 +423,49 @@ pub fn sync(
     if !mine.is_empty() {
         local_stats.insert(dev.clone(), mine);
     }
-    // Bu cihazın sahip olduğu alanlar (ayarlar, kapaklar, boosts) yereldekiyle güncellenir;
-    // beğeniler, beğenmemeler, listeler, söz kaymaları ve geçmiş buluttaki hâliyle kalır, birleştirmeyi çekirdek yapar.
+    // Bu cihazın sahip olduğu alanlar bulutu koşulsuz ezmez:
+    // - settings: yerel varsayılan/boşken buluttaki özelleştirilmiş ayarlar korunur
+    // - boosts: 3 yönlü birleştirme (çekirdek)
+    // - playlist_covers: birleşim (buluttaki kapaklar korunur, yereller üstüne yazılır)
     let (local, skipped_covers, total_local_covers) = build_bundle_with_opts(allow_covers, MAX_COVER_TOTAL);
     let base = remote.clone().unwrap_or(BackupBundle { version: 1, ..Default::default() });
     let mut rb = base.clone();
-    rb.settings = local.settings;
-    rb.boosts = local.boosts;
-    rb.playlist_covers = local.playlist_covers;
-    let core_lists = to_core_lists(&snap_lists);
+    let local_settings_default = local
+        .settings
+        .as_ref()
+        .and_then(|v| serde_json::from_value::<crate::settings::Settings>(v.clone()).ok())
+        .is_none_or(|s| s.is_default_user_prefs());
+    rb.settings = if base.settings.is_some() && local_settings_default {
+        base.settings.clone()
+    } else {
+        local.settings
+    };
+    let remote_boosts = core::bundle_boosts(&base);
+    let merged_boosts = core::merge_boosts(&state.boosts_base, &snap_boosts, &remote_boosts);
+    let merged_boosts_keys: Vec<String> = merged_boosts.iter().map(TrackInfo::key).collect();
+    let remote_boosts_keys: Vec<String> = remote_boosts.iter().map(TrackInfo::key).collect();
+    rb.boosts = if merged_boosts.is_empty() && base.boosts.is_none() {
+        None
+    } else {
+        Some(serde_json::json!({ "tracks": merged_boosts }))
+    };
+    rb.playlist_covers = core::merge_covers(&base.playlist_covers, &local.playlist_covers);
+    let orig_core_lists = to_core_lists(&snap_lists);
+    let mut core_lists = orig_core_lists.clone();
+    normalize_list_cover_names(&mut core_lists, &rb.playlist_covers);
+    // PNG/WebP'den JPEG'e çevrilen kapakların yerel .jpg kopyası yoksa diske yaz ki
+    // apply_synced sonrası masaüstü yeni .jpg adını sorunsuz okusun.
+    let cover_dir = paths::data_dir().join("playlist-covers");
+    for (orig, norm) in orig_core_lists.iter().zip(core_lists.iter()) {
+        if orig.image != norm.image && is_safe_cover_name(&norm.image) {
+            let dst = cover_dir.join(&norm.image);
+            if !dst.exists() {
+                if let Some(bytes) = rb.playlist_covers.get(&norm.image).and_then(|b64| b64_decode(b64)) {
+                    let _ = write_atomic(&dst, &bytes, false);
+                }
+            }
+        }
+    }
     let ds = core::sync_device(
         token,
         &state.likes_base,
@@ -434,20 +500,27 @@ pub fn sync(
             let _ = save_account(&acc);
         }
     }
+    let boosts_base = if matches!(outcome, PushOutcome::Ok { .. }) {
+        merged_boosts_keys
+    } else {
+        remote_boosts_keys
+    };
     Ok(Synced {
-        snap_likes: snap_likes.iter().map(TrackInfo::key).collect(),
-        snap_dislikes: snap_dislikes.base(),
-        snap_lists: core::library_base(&core_lists),
-        snap_lyric_offsets,
-        likes: ds.likes,
-        dislikes: ds.dislikes,
-        lists: ds.library,
-        lyric_offsets: ds.lyric_offsets,
-        history: ds.history,
+        snap: core::LocalSnapshot::from_data(&snap_likes, &snap_dislikes, &orig_core_lists, &snap_lyric_offsets),
+        snap_boosts: snap_boosts.iter().map(TrackInfo::key).collect(),
+        synced: core::LocalData {
+            likes: ds.likes,
+            dislikes: ds.dislikes,
+            library: ds.library,
+            lyric_offsets: ds.lyric_offsets,
+            history: ds.history,
+        },
+        boosts: merged_boosts,
         likes_base: ds.likes_base,
         dislikes_base: ds.dislikes_base,
         library_base: ds.library_base,
         lyric_offsets_base: ds.lyric_offsets_base,
+        boosts_base,
         remote: remote.map(|_| bundle.unwrap_or(base)),
         outcome,
     })
@@ -463,33 +536,42 @@ pub fn apply_synced(
     cur_offsets: &core::LyricOffsets,
     history: &mut crate::history::History,
 ) -> (Vec<TrackInfo>, Vec<crate::library::Playlist>, core::LyricOffsets) {
-    let likes = core::merge_likes(&s.snap_likes, cur_likes, &s.likes);
     let cur_dislikes = core::Dislikes {
         tracks: history.disliked_tracks.clone(),
         artists: history.disliked_artists.clone(),
     };
-    let merged_dislikes = core::merge_dislikes(&s.snap_dislikes, &cur_dislikes, &s.dislikes);
-    if merged_dislikes.base() != cur_dislikes.base() {
-        history.set_dislikes(merged_dislikes.tracks, merged_dislikes.artists);
+    let current = core::LocalData {
+        likes: cur_likes.to_vec(),
+        dislikes: cur_dislikes.clone(),
+        library: to_core_lists(cur_lists),
+        lyric_offsets: cur_offsets.clone(),
+        history: local_history_lines(),
+    };
+    let merged = core::reconcile_synced(&s.snap, &current, &s.synced, usize::MAX);
+    if merged.dislikes.base() != cur_dislikes.base() {
+        history.set_dislikes(merged.dislikes.tracks, merged.dislikes.artists);
     }
-    let lists = from_core_lists(&core::merge_library(&s.snap_lists, &to_core_lists(cur_lists), &s.lists));
-    let lyric_offsets = core::merge_lyric_offsets(&s.snap_lyric_offsets, cur_offsets, &s.lyric_offsets);
-    // Geçmiş: dosyadaki güncel satırlar (eşitleme sürerken eklenenler dahil) + birleşik geçmiş.
-    let merged = vynz_core::listens::merge_history(&local_history_lines(), &s.history, usize::MAX);
-    if merged != crate::history::History::raw_lines() {
-        history.replace_lines(&merged);
+    let cur_boosts = history.boosted_tracks.clone();
+    let merged_boosts = core::merge_boosts(&s.snap_boosts, &cur_boosts, &s.boosts);
+    if merged_boosts.iter().map(TrackInfo::key).ne(cur_boosts.iter().map(TrackInfo::key)) {
+        history.set_boosts(merged_boosts);
+    }
+    let lists = from_core_lists(&merged.library);
+    if merged.history != crate::history::History::raw_lines() {
+        history.replace_lines(&merged.history);
     }
     let st = SyncState {
         likes_base: s.likes_base.clone(),
         dislikes_base: s.dislikes_base.clone(),
         library_base: s.library_base.clone(),
         lyric_offsets_base: s.lyric_offsets_base.clone(),
+        boosts_base: s.boosts_base.clone(),
         tagged: true,
     };
     if let Ok(bytes) = serde_json::to_vec(&st) {
         let _ = write_atomic(&state_path(), &bytes, false);
     }
-    (likes, lists, lyric_offsets)
+    (merged.likes, lists, merged.lyric_offsets)
 }
 
 /// Geri yükleme: ayarlar, liste kapakları ve zevkler buluttan yazılır.
@@ -595,5 +677,29 @@ mod tests {
         let jpg = crate::art::encode_cover_jpeg(&png_path).unwrap();
         assert!(jpg.len() >= 3 && jpg[0] == 0xFF && jpg[1] == 0xD8 && jpg[2] == 0xFF);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn normalize_cover_names_updates_png_and_webp_to_jpg() {
+        let mut covers = HashMap::new();
+        covers.insert("pl-1.jpg".to_string(), "AAAA".to_string());
+        covers.insert("pl-2.jpg".to_string(), "BBBB".to_string());
+        let mut lists = vec![
+            core::Playlist { name: "A".into(), origin: String::new(), tracks: vec![], image: "pl-1.png".into(), hidden: false, extra: Default::default() },
+            core::Playlist { name: "B".into(), origin: String::new(), tracks: vec![], image: "pl-2.webp".into(), hidden: false, extra: Default::default() },
+            core::Playlist { name: "C".into(), origin: String::new(), tracks: vec![], image: "missing.png".into(), hidden: false, extra: Default::default() },
+        ];
+        normalize_list_cover_names(&mut lists, &covers);
+        assert_eq!(lists[0].image, "pl-1.jpg");
+        assert_eq!(lists[1].image, "pl-2.jpg");
+        assert_eq!(lists[2].image, "missing.png");
+
+        let mut v = serde_json::json!([
+            {"name": "A", "image": "pl-1.png", "tracks": []},
+            {"name": "C", "image": "missing.png", "tracks": []}
+        ]);
+        normalize_library_value_covers(&mut v, &covers);
+        assert_eq!(v[0]["image"], "pl-1.jpg");
+        assert_eq!(v[1]["image"], "missing.png");
     }
 }

@@ -1521,6 +1521,27 @@ fn load_offsets() -> HashMap<String, f32> {
     std::fs::read(offsets_path()).ok().and_then(|r| serde_json::from_slice(&r).ok()).unwrap_or_default()
 }
 
+/// Söz kaymalarını UI iş parçacığını bloklamadan, sırayı bozmadan atomik olarak diske yazar.
+fn save_offsets_async(offsets: &HashMap<String, f32>) {
+    static TX: std::sync::OnceLock<std::sync::mpsc::Sender<Vec<u8>>> = std::sync::OnceLock::new();
+    let tx = TX.get_or_init(|| {
+        let (tx, rx) = std::sync::mpsc::channel::<Vec<u8>>();
+        thread::spawn(move || {
+            while let Ok(mut bytes) = rx.recv() {
+                // Art arda hızlı basışlarda yalnızca son hâli diske yaz.
+                while let Ok(newer) = rx.try_recv() {
+                    bytes = newer;
+                }
+                let _ = paths::write_atomic(&offsets_path(), &bytes);
+            }
+        });
+        tx
+    });
+    if let Ok(bytes) = serde_json::to_vec(offsets) {
+        let _ = tx.send(bytes);
+    }
+}
+
 /// Sözler ekranı açıkken saniyede ~20 kez: son konumdan geçen süreyi ekleyerek akıcı dolum.
 fn lyric_tick(ui: &AppWindow) {
     if !ui.get_playing() || ui.get_buffering() {
@@ -3114,7 +3135,7 @@ fn cloud_sync(ui: &AppWindow, mode: SyncMode) {
         }
         return;
     }
-    let (snap_likes, snap_dislikes, snap_lists, snap_offsets, cached_status) = with_state(|st| {
+    let (snap_likes, snap_dislikes, snap_lists, snap_offsets, snap_boosts, cached_status) = with_state(|st| {
         if vynz_core::sync::unique_names(&mut st.playlists) {
             let _ = library::save(&st.playlists);
         }
@@ -3122,7 +3143,14 @@ fn cloud_sync(ui: &AppWindow, mode: SyncMode) {
             tracks: st.history.disliked_tracks.clone(),
             artists: st.history.disliked_artists.clone(),
         };
-        (st.history.likes.clone(), dislikes, st.playlists.clone(), st.lyr_offsets.clone(), st.sync_status.clone())
+        (
+            st.history.likes.clone(),
+            dislikes,
+            st.playlists.clone(),
+            st.lyr_offsets.clone(),
+            st.history.boosted_tracks.clone(),
+            st.sync_status.clone(),
+        )
     });
     if mode != SyncMode::Auto {
         ui.set_sync_busy(true);
@@ -3132,7 +3160,7 @@ fn cloud_sync(ui: &AppWindow, mode: SyncMode) {
         let status = cached_status.or_else(|| sync::check_me(&acc.token).ok());
         let (allow_covers, max_bytes, days_left) =
             status.as_ref().map(|s| (s.allow_covers, s.max_bytes, s.days_left)).unwrap_or((true, sync::MAX_BACKUP_BYTES, 0));
-        let res = sync::sync(&acc.token, allow_covers, max_bytes, snap_likes, snap_dislikes, snap_lists, snap_offsets);
+        let res = sync::sync(&acc.token, allow_covers, max_bytes, snap_likes, snap_dislikes, snap_lists, snap_offsets, snap_boosts);
         let _ = w.upgrade_in_event_loop(move |ui| {
             SYNC_RUNNING.store(false, Ordering::SeqCst);
             ui.set_sync_busy(false);
@@ -3169,13 +3197,7 @@ fn cloud_sync(ui: &AppWindow, mode: SyncMode) {
                     st.lyr_offsets = offsets;
                     st.lyr_line = None;
                     st.lyr_spoken = usize::MAX;
-                    if let Some(dir) = offsets_path().parent() {
-                        let _ = std::fs::create_dir_all(dir);
-                    }
-                    let tmp = offsets_path().with_extension("tmp");
-                    if std::fs::write(&tmp, serde_json::to_vec(&st.lyr_offsets).unwrap_or_default()).is_ok() {
-                        let _ = std::fs::rename(tmp, offsets_path());
-                    }
+                    save_offsets_async(&st.lyr_offsets);
                 }
                 (st.history.likes.len(), st.playlists.len(), offsets_changed)
             });
@@ -3285,6 +3307,8 @@ fn open_shared(ui: &AppWindow, t: share::Target) {
                 toast(ui, &e);
                 return;
             }
+            // Yeni giriş: ortak tabanı sıfırla ki ilk eşitleme güvenli birleşim olsun.
+            sync::clear_state();
             ui.set_sync_logged_in(true);
             ui.set_sync_label(acc.display_label().into());
             ui.set_welcome_login_open(false);
@@ -7081,12 +7105,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let v = *o;
                 st.lyr_line = None;
                 st.lyr_spoken = usize::MAX;
-                // Şarkıya özel ayar kalıcı olsun
+                // Şarkıya özel ayar kalıcı olsun (UI iş parçacığını bloklamadan atomik yaz).
                 st.lyr_offsets.retain(|_, x| x.abs() > 0.01);
-                if let Some(dir) = offsets_path().parent() {
-                    let _ = std::fs::create_dir_all(dir);
-                }
-                let _ = std::fs::write(offsets_path(), serde_json::to_vec(&st.lyr_offsets).unwrap_or_default());
+                save_offsets_async(&st.lyr_offsets);
                 v
             });
             ui.set_lyric_offset(off);

@@ -27,10 +27,12 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 import org.json.JSONObject
+import space.vynz.ffi.CloudReconcileInput
 import space.vynz.ffi.CloudSyncInput
 import space.vynz.ffi.cloudDelete
 import space.vynz.ffi.cloudLoginUrl
 import space.vynz.ffi.cloudLogout
+import space.vynz.ffi.cloudReconcile
 import space.vynz.ffi.cloudSetApiBase
 import space.vynz.ffi.cloudSync
 
@@ -223,31 +225,61 @@ object Cloud {
         try {
             // YTM bağlıysa beğenileri önce Beğendiklerim'e katılır, sonra buluta gider.
             YtmAccount.mergeLikes()
+            // Ağ isteği başlamadan anlık kopya al: istek sürerken yapılan yerel değişiklikler
+            // yanıt gelince ikinci 3 yönlü birleştirmeyle korunur (masaüstü apply_synced kuralı).
+            val snapLikes = Library.likes.value
+            val snapDislikesTracks = Dislikes.tracks.value
+            val snapDislikesArtists = Dislikes.artists.value
+            val snapLibrary = Playlists.json()
+            val snapLyricOffsets = LyricOffsets.offsets.value
+            val snapHistory = History.lines()
             val r = cloudSync(
                 CloudSyncInput(
                     token = token,
                     likesBase = base,
-                    likes = Library.likes.value,
+                    likes = snapLikes,
                     dislikesBaseTracks = dislikesBaseTracks,
                     dislikesBaseArtists = dislikesBaseArtists,
-                    dislikesTracks = Dislikes.tracks.value,
-                    dislikesArtists = Dislikes.artists.value,
-                    library = Playlists.json(),
+                    dislikesTracks = snapDislikesTracks,
+                    dislikesArtists = snapDislikesArtists,
+                    library = snapLibrary,
                     libraryBase = libBase,
                     lyricOffsetsBase = lyricOffsetsBase,
-                    lyricOffsets = LyricOffsets.offsets.value,
-                    history = History.lines(),
+                    lyricOffsets = snapLyricOffsets,
+                    history = snapHistory,
                     device = History.deviceId,
                     utcOffset = History.utcOffset(),
                     historyMax = History.MAX_LINES.toUInt(),
                 )
             )
-            History.replaceFromSync(r.history, r.stats)
-            applied = r.likes
-            Library.replaceLikes(r.likes)
-            Dislikes.replaceFromCloud(r.dislikesTracks, r.dislikesArtists)
-            Playlists.replaceFromCloud(r.library, r.covers)
-            LyricOffsets.replaceFromCloud(r.lyricOffsets)
+            val m = cloudReconcile(
+                CloudReconcileInput(
+                    snapLikes = snapLikes,
+                    snapDislikesTracks = snapDislikesTracks,
+                    snapDislikesArtists = snapDislikesArtists,
+                    snapLibrary = snapLibrary,
+                    snapLyricOffsets = snapLyricOffsets,
+                    curLikes = Library.likes.value,
+                    curDislikesTracks = Dislikes.tracks.value,
+                    curDislikesArtists = Dislikes.artists.value,
+                    curLibrary = Playlists.json(),
+                    curLyricOffsets = LyricOffsets.offsets.value,
+                    curHistory = History.lines(),
+                    syncedLikes = r.likes,
+                    syncedDislikesTracks = r.dislikesTracks,
+                    syncedDislikesArtists = r.dislikesArtists,
+                    syncedLibrary = r.library,
+                    syncedLyricOffsets = r.lyricOffsets,
+                    syncedHistory = r.history,
+                    historyMax = History.MAX_LINES.toUInt(),
+                )
+            )
+            History.replaceFromSync(m.history, r.stats)
+            applied = m.likes
+            Library.replaceLikes(m.likes)
+            Dislikes.replaceFromCloud(m.dislikesTracks, m.dislikesArtists)
+            Playlists.replaceFromCloud(m.library, r.covers)
+            LyricOffsets.replaceFromCloud(m.lyricOffsets)
             base = r.likesBase
             dislikesBaseTracks = r.dislikesBaseTracks
             dislikesBaseArtists = r.dislikesBaseArtists
@@ -260,6 +292,10 @@ object Cloud {
                 schedule(wait.toLong() * 1000 + 2_000)
             } else {
                 _lastSync.value = System.currentTimeMillis()
+                if (m.localChanged) {
+                    // Eşitleme sürerken yapılan yerel değişiklikleri buluta gönder.
+                    schedule(8_000)
+                }
             }
             save()
         } catch (e: Exception) {

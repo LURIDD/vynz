@@ -708,6 +708,103 @@ pub fn cloud_sync(input: CloudSyncInput) -> Result<CloudSync, VynzError> {
     })
 }
 
+#[derive(uniffi::Record)]
+pub struct CloudReconcileInput {
+    pub snap_likes: Vec<Track>,
+    pub snap_dislikes_tracks: Vec<Track>,
+    pub snap_dislikes_artists: Vec<String>,
+    pub snap_library: String,
+    pub snap_lyric_offsets: HashMap<String, f32>,
+    pub cur_likes: Vec<Track>,
+    pub cur_dislikes_tracks: Vec<Track>,
+    pub cur_dislikes_artists: Vec<String>,
+    pub cur_library: String,
+    pub cur_lyric_offsets: HashMap<String, f32>,
+    pub cur_history: Vec<String>,
+    pub synced_likes: Vec<Track>,
+    pub synced_dislikes_tracks: Vec<Track>,
+    pub synced_dislikes_artists: Vec<String>,
+    pub synced_library: String,
+    pub synced_lyric_offsets: HashMap<String, f32>,
+    pub synced_history: Vec<String>,
+    pub history_max: u32,
+}
+
+#[derive(uniffi::Record)]
+pub struct CloudReconciled {
+    pub likes: Vec<Track>,
+    pub dislikes_tracks: Vec<Track>,
+    pub dislikes_artists: Vec<String>,
+    pub library: String,
+    pub lyric_offsets: HashMap<String, f32>,
+    pub history: Vec<String>,
+    /// Eşitleme sürerken yerelde yeni değişiklik olduysa true (bir sonraki yüklemeyi tetiklemek için).
+    pub local_changed: bool,
+}
+
+/// Eşitleme yanıtı geldikten sonra, istek sürerken yapılan yerel değişiklikleri koruyan
+/// ikinci 3 yönlü birleştirme (taban = istek öncesi anlık kopya).
+#[uniffi::export]
+pub fn cloud_reconcile(input: CloudReconcileInput) -> Result<CloudReconciled, VynzError> {
+    use vynz_core::model::Source;
+    use vynz_core::sync as s;
+    let parse_lib = |raw: &str| -> Result<Vec<s::Playlist>, VynzError> {
+        let mut v: Vec<s::Playlist> = if raw.trim().is_empty() {
+            Vec::new()
+        } else {
+            serde_json::from_str(raw).map_err(|e| fail(format!("listeler okunamadı: {e}")))?
+        };
+        s::unique_names(&mut v);
+        Ok(v)
+    };
+    let snap_likes: Vec<TrackInfo> = input.snap_likes.into_iter().map(ytm_info).collect();
+    let snap_dislikes = s::Dislikes {
+        tracks: input.snap_dislikes_tracks.into_iter().map(ytm_info).collect(),
+        artists: input.snap_dislikes_artists,
+    };
+    let snap_lib = parse_lib(&input.snap_library)?;
+    let snap = s::LocalSnapshot::from_data(&snap_likes, &snap_dislikes, &snap_lib, &input.snap_lyric_offsets);
+
+    let current = s::LocalData {
+        likes: input.cur_likes.into_iter().map(ytm_info).collect(),
+        dislikes: s::Dislikes {
+            tracks: input.cur_dislikes_tracks.into_iter().map(ytm_info).collect(),
+            artists: input.cur_dislikes_artists,
+        },
+        library: parse_lib(&input.cur_library)?,
+        lyric_offsets: input.cur_lyric_offsets,
+        history: input.cur_history,
+    };
+    let synced = s::LocalData {
+        likes: input.synced_likes.into_iter().map(ytm_info).collect(),
+        dislikes: s::Dislikes {
+            tracks: input.synced_dislikes_tracks.into_iter().map(ytm_info).collect(),
+            artists: input.synced_dislikes_artists,
+        },
+        library: parse_lib(&input.synced_library)?,
+        lyric_offsets: input.synced_lyric_offsets,
+        history: input.synced_history,
+    };
+
+    let merged = s::reconcile_synced(&snap, &current, &synced, input.history_max as usize);
+    let likes_changed = merged.likes.iter().map(TrackInfo::key).ne(synced.likes.iter().map(TrackInfo::key));
+    let dislikes_changed = merged.dislikes.base() != synced.dislikes.base();
+    let lib_changed = serde_json::to_value(&merged.library).ok() != serde_json::to_value(&synced.library).ok();
+    let offsets_changed = !s::lyric_offsets_eq(&merged.lyric_offsets, &synced.lyric_offsets);
+    let history_changed = merged.history != synced.history;
+    let local_changed = likes_changed || dislikes_changed || lib_changed || offsets_changed || history_changed;
+
+    Ok(CloudReconciled {
+        likes: merged.likes.into_iter().filter(|t| t.source == Source::Ytm).map(Track::from).collect(),
+        dislikes_tracks: merged.dislikes.tracks.into_iter().filter(|t| t.source == Source::Ytm).map(Track::from).collect(),
+        dislikes_artists: merged.dislikes.artists,
+        library: serde_json::to_string(&merged.library).map_err(|e| fail(e.to_string()))?,
+        lyric_offsets: merged.lyric_offsets,
+        history: merged.history,
+        local_changed,
+    })
+}
+
 #[uniffi::export]
 pub fn cloud_logout(token: String) {
     vynz_core::sync::logout_remote(&token);
