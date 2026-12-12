@@ -132,8 +132,7 @@ fn store_secret(name: &str, value: Option<&str>) {
     }
 }
 
-/// Adresteki sorgu parametresi (`?ip=...&` biçimi) — ortak çekirdekten.
-use vynz_core::stream_cache::{invalidate_stale_map, url_param};
+use vynz_core::stream_cache::invalidate_stale_map;
 
 fn cache_file() -> PathBuf {
     data_dir().join("streams.json")
@@ -586,7 +585,7 @@ fn read_loop(inner: Arc<Mutex<Inner>>, stdout: std::process::ChildStdout, genera
 
 #[cfg(test)]
 mod tests {
-    use super::url_param;
+    use vynz_core::stream_cache::url_param;
 
     #[test]
     fn url_param_reads_ip() {
