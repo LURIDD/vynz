@@ -1258,6 +1258,33 @@ mod tests {
     }
 
     #[test]
+    fn reconcile_synced_without_local_edits_returns_synced_as_is() {
+        // İstek sürerken yerelde hiçbir şey değişmediyse sonuç sunucu yanıtıyla aynı olmalı;
+        // aksi hâlde Android her eşitlemeden sonra yeniden eşitleme planlar (döngü).
+        let h1 = r#"{"ts":100,"track":{"source":"Ytm","id":"a","title":"a","artist":"","album":"","duration":100.0,"thumb":"","url":null},"played":40.0,"device":"and-1"}"#.to_string();
+        let h2 = r#"{"ts":150,"track":{"source":"Ytm","id":"pc","title":"pc","artist":"","album":"","duration":100.0,"thumb":"","url":null},"played":60.0,"device":"pc-1"}"#.to_string();
+        let likes = vec![t("a"), t("b")];
+        let dislikes = Dislikes { tracks: vec![t("d1")], artists: vec!["Eski".into()] };
+        let lib = vec![pl("P1", &["1"])];
+        let offs: LyricOffsets = [("0-a".into(), 0.5)].into();
+        let snap = LocalSnapshot::from_data(&likes, &dislikes, &lib, &offs);
+        let current = LocalData { likes, dislikes, library: lib, lyric_offsets: offs, history: vec![h1.clone()] };
+        let synced = LocalData {
+            likes: vec![t("r1"), t("a"), t("b")],
+            dislikes: Dislikes { tracks: vec![t("d1")], artists: vec!["Eski".into(), "Uzak".into()] },
+            library: vec![pl("P1", &["1", "7"]), pl("R", &["9"])],
+            lyric_offsets: [("0-a".into(), 0.5), ("0-r".into(), -0.5)].into(),
+            history: vec![h1, h2],
+        };
+        let m = reconcile_synced(&snap, &current, &synced, 500);
+        assert_eq!(ids(&m.likes), ids(&synced.likes));
+        assert_eq!(m.dislikes.base(), synced.dislikes.base());
+        assert_eq!(serde_json::to_value(&m.library).unwrap(), serde_json::to_value(&synced.library).unwrap());
+        assert!(lyric_offsets_eq(&m.lyric_offsets, &synced.lyric_offsets));
+        assert_eq!(m.history, synced.history);
+    }
+
+    #[test]
     fn boosts_merge_three_way() {
         let b = BackupBundle {
             boosts: Some(serde_json::json!({"tracks": [serde_json::to_value(t("a")).unwrap(), {"bozuk": 1}]})),
