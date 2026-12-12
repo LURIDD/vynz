@@ -59,6 +59,8 @@ pub struct Settings {
     pub lyrics_motion: bool,
     /// Gelişmiş: söz ekranında ±0.5 sn senkron düğmeleri
     pub lyrics_offset_buttons: bool,
+    /// Kapak görünümünde düğmelerin altındaki canlı söz satırı
+    pub cover_lyric_line: bool,
     /// Gelişmiş: çalar çubuğunda ekolayzır düğmesi (EQ açıkken her zaman görünür)
     pub eq_button: bool,
     /// Önbellekteki şarkı bu kadar gün çalınmazsa silinir (0 = süresiz)
@@ -154,6 +156,7 @@ impl Default for Settings {
             lyrics_spacing: 1,
             lyrics_motion: true,
             lyrics_offset_buttons: false,
+            cover_lyric_line: true,
             eq_button: false,
             keep_days: 30,
             lyrics_translate: 0,

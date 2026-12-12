@@ -888,6 +888,7 @@ export component AppWindow inherits Window {
     in-out property <int> lyrics-spacing: 1;
     in-out property <bool> lyrics-motion: true;
     in-out property <bool> lyrics-offset-buttons: false;
+    in-out property <bool> cover-lyric-line: true;
     in-out property <bool> eq-button: false;
     in property <int> yt-seed-count;
     // Ortam zemini (ana sayfa + söz ekranı): kapak paleti, hareket, müziğe tepki
@@ -3048,7 +3049,7 @@ export component AppWindow inherits Window {
                                     }
                                     if l.tr != "": Text {
                                         text: l.tr; wrap: word-wrap;
-                                        horizontal-alignment: lyr.centered ? center : l.tr-rtl ? right : left;
+                                        horizontal-alignment: lyr.centered ? center : l.rtl ? right : left;
                                         font-family: Theme.sans; font-weight: 500; font-size: lyr.fsz * 0.46; font-italic: true;
                                         color: active ? Theme.accent.with-alpha(0.95) : #FFFFFFaa;
                                     }
@@ -3097,7 +3098,7 @@ export component AppWindow inherits Window {
                                 }
                                 if l.tr != "": Text {
                                     text: l.tr; wrap: word-wrap;
-                                    horizontal-alignment: lyr.centered ? center : l.tr-rtl ? right : left;
+                                    horizontal-alignment: lyr.centered ? center : l.rtl ? right : left;
                                     font-size: lyr.fsz * 0.36; font-italic: true; color: Theme.accent.with-alpha(0.9);
                                 }
                             }
@@ -3194,6 +3195,7 @@ export component AppWindow inherits Window {
             now-scene := Rectangle {
                 property <length> cs: Math.max(200px, Math.min(410px, self.height - 330px));
                 property <string> cur-line: lyric-active >= 0 && lyric-active < lyric-lines.length ? lyric-lines[lyric-active].text : "";
+                property <bool> cur-rtl: lyric-active >= 0 && lyric-active < lyric-lines.length && lyric-lines[lyric-active].rtl;
                 x: lyrics-mode ? -40px : 0;
                 opacity: lyrics-mode ? 0 : 1;
                 visible: self.opacity > 0;
@@ -3251,16 +3253,27 @@ export component AppWindow inherits Window {
                         PillButton { text: radio-busy ? @tr("Radyo hazırlanıyor…") : @tr("Bu şarkıdan radyo"); enabled: has-now && !radio-busy; clicked => { root.radio-from-current(); } }
                     }
                     Rectangle { height: 22px; }
-                    // Canlı söz satırı: tıklayınca söz kipine geçer
+                    // Canlı söz satırı: tıklayınca söz kipine geçer; satır değişince solup yenisi belirir
                     HorizontalLayout {
                         alignment: center; height: 30px;
-                        if lyric-state == 2 || lyric-state == 3: Rectangle {
+                        if cover-lyric-line && (lyric-state == 2 || lyric-state == 3): peek := Rectangle {
+                            property <string> target: lyric-state == 3 ? @tr("Sözler hazır, görmek için tıkla") : now-scene.cur-line == "" ? "♪" : now-scene.cur-rtl ? "”" + now-scene.cur-line + "“" : "“" + now-scene.cur-line + "”";
+                            property <string> shown: self.target;
+                            property <bool> out: false;
+                            changed target => { peek.out = true; swap.running = true; }
+                            swap := Timer {
+                                interval: 170ms; running: false;
+                                triggered => { self.running = false; peek.shown = peek.target; peek.out = false; }
+                            }
                             width: Math.min(cur.preferred-width + 32px, now-scene.width - 160px);
+                            animate width { duration: 260ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
                             border-radius: 15px;
                             background: cl-ta.has-hover ? #ffffff14 : transparent;
                             cl-ta := TouchArea { mouse-cursor: pointer; clicked => { lyrics-mode = true; } }
                             cur := Text {
-                                text: lyric-state == 3 ? @tr("Sözler hazır, görmek için tıkla") : now-scene.cur-line != "" ? "“" + now-scene.cur-line + "”" : "♪";
+                                text: peek.shown;
+                                opacity: peek.out ? 0 : 1;
+                                animate opacity { duration: 170ms; easing: ease-in-out; }
                                 horizontal-alignment: center; vertical-alignment: center; overflow: elide;
                                 width: parent.width - 32px;
                                 font-family: "Instrument Serif"; font-italic: true; font-size: 19px;
@@ -3268,7 +3281,7 @@ export component AppWindow inherits Window {
                             }
                         }
                     }
-                    if has-lyric-credit && (lyric-state == 2 || lyric-state == 3): HorizontalLayout {
+                    if cover-lyric-line && has-lyric-credit && (lyric-state == 2 || lyric-state == 3): HorizontalLayout {
                         alignment: center; padding-top: 6px;
                         UnisonCredit { user: lyric-credit-user; open(w) => { root.open-lyric-link(w); } }
                     }
@@ -4845,6 +4858,12 @@ export component AppWindow inherits Window {
                                     note: @tr("Söz ekranında kapak arka planının hareketi.");
                                     PillButton { pill-height: 30px; text: @tr("Hareketli"); active: lyrics-motion; clicked => { lyrics-motion = true; root.lyrics-style-changed(); } }
                                     PillButton { pill-height: 30px; text: @tr("Durgun"); active: !lyrics-motion; clicked => { lyrics-motion = false; root.lyrics-style-changed(); } }
+                                }
+                                SettingRow {
+                                    title: @tr("Kapakta söz satırı");
+                                    note: @tr("Sözler kapalıyken kapağın altında o anki söz satırını gösterir; tıklayınca söz ekranı açılır.");
+                                    PillButton { pill-height: 30px; text: @tr("Açık"); active: cover-lyric-line; clicked => { cover-lyric-line = true; root.settings-changed(); } }
+                                    PillButton { pill-height: 30px; text: @tr("Kapalı"); active: !cover-lyric-line; clicked => { cover-lyric-line = false; root.settings-changed(); } }
                                 }
                             }
 

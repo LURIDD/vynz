@@ -1627,7 +1627,6 @@ fn render_lyrics(ui: &AppWindow) {
                 text: x.text.split_whitespace().collect::<Vec<_>>().join(join).into(),
                 tr: trs.get(i).filter(|t| !t.is_empty() && **t != x.text).map(|t| t.as_str().into()).unwrap_or_default(),
                 rtl: lyrics::dir(&x.text).unwrap_or(song_rtl),
-                tr_rtl: trs.get(i).is_some_and(|t| lyrics::is_rtl(t)),
                 t: x.t,
                 state: 1,
                 dist: 9,
@@ -5657,6 +5656,7 @@ fn load_settings_ui(ui: &AppWindow, s: &Settings) {
     ui.set_lyrics_spacing(s.lyrics_spacing.clamp(0, 2));
     ui.set_lyrics_motion(s.lyrics_motion);
     ui.set_lyrics_offset_buttons(s.lyrics_offset_buttons);
+    ui.set_cover_lyric_line(s.cover_lyric_line);
     ui.set_eq_button(s.eq_button);
     ui.set_yt_seed_count(s.yt_seed_count as i32);
     ui.set_lyrics_translate(s.lyrics_translate);
@@ -5750,6 +5750,7 @@ fn apply_settings(ui: &AppWindow) {
         lyrics_spacing: ui.get_lyrics_spacing(),
         lyrics_motion: ui.get_lyrics_motion(),
         lyrics_offset_buttons: ui.get_lyrics_offset_buttons(),
+        cover_lyric_line: ui.get_cover_lyric_line(),
         eq_button: ui.get_eq_button(),
         lyrics_translate: ui.get_lyrics_translate(),
         keep_days: settings::KEEP_DAYS[ui.get_keep_index().clamp(0, 3) as usize],

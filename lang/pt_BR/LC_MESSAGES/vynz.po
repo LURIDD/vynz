@@ -2059,3 +2059,9 @@ msgstr "Mais ferramentas"
 
 msgid "Uyku zamanlayıcısı (açık)"
 msgstr "Timer para dormir (ligado)"
+
+msgid "Kapakta söz satırı"
+msgstr "Linha da letra na capa"
+
+msgid "Sözler kapalıyken kapağın altında o anki söz satırını gösterir; tıklayınca söz ekranı açılır."
+msgstr "Mostra a linha atual da letra abaixo da capa enquanto a letra está fechada; clique nela para abrir a letra."

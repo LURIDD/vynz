@@ -2059,3 +2059,9 @@ msgstr "More tools"
 
 msgid "Uyku zamanlayıcısı (açık)"
 msgstr "Sleep timer (on)"
+
+msgid "Kapakta söz satırı"
+msgstr "Lyric line on cover"
+
+msgid "Sözler kapalıyken kapağın altında o anki söz satırını gösterir; tıklayınca söz ekranı açılır."
+msgstr "Shows the current lyric line under the cover while lyrics are closed; click it to open the lyrics."
