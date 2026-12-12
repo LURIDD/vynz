@@ -229,6 +229,13 @@ fun App(controller: MediaController?, openNowPlayingTick: Int = 0) {
             if (res == SnackbarResult.ActionPerformed) undo()
         }
     }
+    // Çalma hizmetinin uyarıları (bağlantı yok, şarkı atlandı vb.) alttaki çubukta görünür.
+    LaunchedEffect(Unit) {
+        PlaybackService.notices.collect { msg ->
+            snackbar.currentSnackbarData?.dismiss()
+            launch { snackbar.showSnackbar(message = msg, duration = SnackbarDuration.Short) }
+        }
+    }
     val ytmGeneration by YtmAccount.generation.collectAsState()
     LaunchedEffect(ytmGeneration) { if (ytmGeneration > 0) home.reload() }
     var forced by remember { mutableStateOf<Int?>(null) }

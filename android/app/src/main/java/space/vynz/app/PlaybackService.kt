@@ -139,6 +139,10 @@ class PlaybackService : MediaSessionService() {
                 stallJob = null
                 retryJob?.cancel()
                 val item = player.currentMediaItem ?: return
+                if (!isOnline()) {
+                    waitForNetwork(player)
+                    return
+                }
                 val title = item.mediaMetadata.title?.toString()?.takeIf { it.isNotBlank() } ?: "Bu şarkı"
 
                 val resolveErr = findCause<ResolveIOException>(error)
@@ -183,6 +187,10 @@ class PlaybackService : MediaSessionService() {
             }
 
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                // "Bu şarkıyı tekrarla" şarkıya bağlı: başka şarkıya geçilince kapanır (masaüstüyle aynı).
+                if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT && player.repeatMode == Player.REPEAT_MODE_ONE) {
+                    player.repeatMode = Player.REPEAT_MODE_OFF
+                }
                 retryJob?.cancel()
                 stallJob?.cancel()
                 stallJob = null
@@ -306,8 +314,16 @@ class PlaybackService : MediaSessionService() {
                         return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
                     }
                     if (customCommand.customAction == START_RADIO_ACTION) {
-                        player.currentMediaItem?.mediaId?.let { radioDry.remove(it) }
-                        extendWithRadio(player, ignoreRepeat = true)
+                        val id = args.getString("id")
+                        val cur = player.currentMediaItemIndex
+                        // Başka şarkıdan başlatıldıysa yeni sıra (tek parça) zaten radyoyla dolar.
+                        if (id != null && player.currentMediaItem?.mediaId == id) {
+                            player.shuffleModeEnabled = false
+                            if (cur + 1 < player.mediaItemCount) player.removeMediaItems(cur + 1, player.mediaItemCount)
+                            if (cur > 0) player.removeMediaItems(0, cur)
+                            radioDry.remove(id)
+                            extendWithRadio(player, ignoreRepeat = true)
+                        }
                         return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
                     }
                     return super.onCustomCommand(session, controller, customCommand, args)
@@ -395,11 +411,11 @@ class PlaybackService : MediaSessionService() {
         stallJob = null
         consecutiveFailures++
         if (consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) {
-            Toast.makeText(this, "Üst üste çalma hatası, oynatma durduruldu", Toast.LENGTH_SHORT).show()
+            notice("Üst üste çalma hatası, oynatma durduruldu")
             player.pause()
             return
         }
-        Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+        notice(message)
         if (player.hasNextMediaItem()) {
             skippingOnError = true
             player.seekToNextMediaItem()
@@ -424,6 +440,10 @@ class PlaybackService : MediaSessionService() {
                     cur.mediaId == watchedId &&
                     player.currentPosition == watchedPos
                 ) {
+                    if (!isOnline()) {
+                        waitForNetwork(player)
+                        return@launch
+                    }
                     val title = cur.mediaMetadata.title?.toString()?.takeIf { it.isNotBlank() } ?: "Bu şarkı"
                     if (!scheduleRetry(player, ytm, cur, "akış takıldı (${STALL_TIMEOUT_MS / 1000}sn)")) {
                         skipAfterFailure(player, "Akış yanıt vermedi, atlandı: $title")
@@ -434,6 +454,52 @@ class PlaybackService : MediaSessionService() {
             stallJob?.cancel()
             stallJob = null
         }
+    }
+
+    /** Kullanıcıya kısa bildirim: uygulama açıksa alttaki bildirim çubuğunda, değilse Toast. */
+    private fun notice(msg: String) {
+        if (notices.subscriptionCount.value > 0) notices.tryEmit(msg)
+        else Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+    }
+
+    private fun isOnline(): Boolean {
+        val cm = getSystemService(android.net.ConnectivityManager::class.java) ?: return true
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
+        return caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    }
+
+    private var netWait: android.net.ConnectivityManager.NetworkCallback? = null
+
+    /**
+     * İnternet yok: şarkı atlanmaz, hata sayılmaz. Bağlantı gelince aynı şarkı kaldığı yerden sürer.
+     */
+    private fun waitForNetwork(player: ExoPlayer) {
+        retryJob?.cancel()
+        stallJob?.cancel()
+        stallJob = null
+        if (netWait != null) return
+        val resume = player.playWhenReady
+        val idx = player.currentMediaItemIndex
+        val pos = player.currentPosition.coerceAtLeast(0L)
+        notice("İnternet bağlantısı yok · bağlantı gelince devam edecek")
+        val cm = getSystemService(android.net.ConnectivityManager::class.java) ?: return
+        val cb = object : android.net.ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: android.net.Network) {
+                scope.launch {
+                    val me = netWait ?: return@launch
+                    netWait = null
+                    runCatching { cm.unregisterNetworkCallback(me) }
+                    retryMediaId = null
+                    retryCount = 0
+                    consecutiveFailures = 0
+                    if (player.currentMediaItemIndex == idx) player.seekTo(idx, pos)
+                    player.prepare()
+                    if (resume) player.play()
+                }
+            }
+        }
+        netWait = cb
+        runCatching { cm.registerDefaultNetworkCallback(cb) }.onFailure { netWait = null }
     }
 
     /** Sıra, konum, karıştır/tekrar: uygulama yeniden açılınca kaldığı yerden (duraklatılmış) sürer. */
@@ -490,7 +556,9 @@ class PlaybackService : MediaSessionService() {
      * Tekrar kipi açıkken sıra bitmediği için eklenmez.
      */
     private fun extendWithRadio(player: Player, ignoreRepeat: Boolean = false) {
-        if (!ignoreRepeat && player.repeatMode != Player.REPEAT_MODE_OFF) return
+        // Tekrar (tümü) çok parçalı bir sırayı döndürür, radyo eklenmez; tek parçalı sırada ve
+        // "bu şarkıyı tekrarla"da radyo yine yüklenir.
+        if (!ignoreRepeat && player.repeatMode == Player.REPEAT_MODE_ALL && player.mediaItemCount > 1) return
         val current = player.currentMediaItem ?: return
         val timeline = player.currentTimeline
         var i = player.currentMediaItemIndex
@@ -527,6 +595,8 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        netWait?.let { cb -> runCatching { getSystemService(android.net.ConnectivityManager::class.java)?.unregisterNetworkCallback(cb) } }
+        netWait = null
         SleepTimer.detach()
         session?.player?.let(::saveSession)
         History.flush()
@@ -575,6 +645,8 @@ class PlaybackService : MediaSessionService() {
         const val SCROBBLE_AFTER_S = 30
         const val ACTION_OPEN_NOW_PLAYING = "space.vynz.app.OPEN_NOW_PLAYING"
         const val START_RADIO_ACTION = "space.vynz.app.START_RADIO"
+        /** Çalma uyarıları (uygulama açıkken bildirim çubuğunda gösterilir). */
+        val notices = kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 4)
         val START_RADIO_COMMAND = SessionCommand(START_RADIO_ACTION, android.os.Bundle.EMPTY)
 
         fun uriOf(videoId: String): Uri = Uri.parse("$SCHEME:$videoId")
