@@ -504,7 +504,14 @@ fun ScreenTitle(text: String) {
 // ---------------------------------------------------------------- arama
 
 class SearchModel(private val ytm: Ytm, private val scope: CoroutineScope) {
+    private var job: kotlinx.coroutines.Job? = null
+    private var live: kotlinx.coroutines.Job? = null
+    /** Son aranan metin; aynı metin için yeniden istek atılmaz. */
+    private var lastQuery = ""
+
+    /** Yazdıkça arar (kısa bekleme sonrası). Veri tasarrufu açıkken yalnız ara tuşuyla aranır. */
     var query by mutableStateOf("")
+        private set
     var results by mutableStateOf<List<Track>>(emptyList())
         private set
     var cards by mutableStateOf<List<Card>>(emptyList())
@@ -517,29 +524,50 @@ class SearchModel(private val ytm: Ytm, private val scope: CoroutineScope) {
     var error by mutableStateOf<String?>(null)
         private set
 
-    fun search() {
+    fun updateQuery(q: String) {
+        query = q
+        live?.cancel()
+        if (AppPrefs.dataSaver || q.trim().length < 2) return
+        live = scope.launch {
+            kotlinx.coroutines.delay(LIVE_SEARCH_DELAY_MS)
+            search()
+        }
+    }
+
+    fun search(force: Boolean = false) {
+        live?.cancel()
         val q = query.trim()
-        if (q.isEmpty() || busy) return
+        if (q.isEmpty()) return
+        if (!force && q == lastQuery && (job?.isActive == true || error == null)) return
+        // Önceki istek sürüyorsa bırakılır; sonucu yeni aramanın üstüne yazılmaz.
+        job?.cancel()
+        lastQuery = q
         busy = true
         error = null
-        scope.launch {
+        job = scope.launch {
             try {
                 // Şarkılar ve kartlar ayrı istekler; ikisi aynı anda gider, kartlar alınamazsa şarkılar yine gösterilir.
                 val topJob = async(Dispatchers.IO) { runCatching { ytm.searchTop(q) }.getOrNull() }
-                results = withContext(Dispatchers.IO) { ytm.searchSongs(q) }
+                val songs = withContext(Dispatchers.IO) { ytm.searchSongs(q) }
                 val t = topJob.await()
+                results = songs
                 top = t?.takeIf { it.card != null || it.track != null }
                 // En iyi sonuç kartı rafta yinelenmesin.
                 cards = t?.cards.orEmpty().filterNot { c -> t?.card?.let { it.kind == c.kind && it.key == c.key } == true }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 android.util.Log.w("VynzSearch", "arama yapılamadı", e)
                 error = e.message ?: e.toString()
             } finally {
-                busy = false
+                if (job == coroutineContext[kotlinx.coroutines.Job]) busy = false
             }
         }
     }
 }
+
+/** Yazmayı bıraktıktan sonra aramadan önce beklenen süre. */
+private const val LIVE_SEARCH_DELAY_MS = 450L
 
 @Composable
 fun SearchScreen(model: SearchModel, list: LazyListState, actions: Actions, pad: PaddingValues, hideKeyboard: () -> Unit) {
@@ -548,7 +576,7 @@ fun SearchScreen(model: SearchModel, list: LazyListState, actions: Actions, pad:
         item {
             when {
                 model.busy -> Loading()
-                model.error != null -> ErrorBox("Arama yapılamadı.") { model.search() }
+                model.error != null -> ErrorBox("Arama yapılamadı.") { model.search(force = true) }
             }
         }
         if (!model.busy) {
@@ -660,7 +688,7 @@ private fun SearchBox(model: SearchModel, hideKeyboard: () -> Unit) {
             if (model.query.isEmpty()) Text("Şarkı, sanatçı ya da albüm ara", fontSize = 15.sp, color = VynzColors.TextMuted, maxLines = 1)
             BasicTextField(
                 value = model.query,
-                onValueChange = { model.query = it },
+                onValueChange = { model.updateQuery(it) },
                 singleLine = true,
                 textStyle = TextStyle(fontFamily = VynzFonts.Body, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = VynzColors.Text),
                 cursorBrush = SolidColor(LocalAccent.current.color),
@@ -671,7 +699,7 @@ private fun SearchBox(model: SearchModel, hideKeyboard: () -> Unit) {
         }
         if (model.query.isNotEmpty()) {
             Box(
-                Modifier.size(44.dp).clip(CircleShape).clickable(role = Role.Button) { model.query = "" },
+                Modifier.size(44.dp).clip(CircleShape).clickable(role = Role.Button) { model.updateQuery("") },
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(painterResource(R.drawable.ic_close), contentDescription = "Aramayı temizle", tint = VynzColors.TextMuted, modifier = Modifier.size(16.dp))

@@ -510,7 +510,7 @@ fun App(controller: MediaController?, openNowPlayingTick: Int = 0) {
                         queueOpen = false
                         stacks[Tab.Search] = emptyList()
                         scope.launch { pager.scrollToPage(Tab.Search.ordinal) }
-                        search.query = name
+                        search.updateQuery(name)
                         search.search()
                     },
                     onAddToList = { t -> addToList = t },

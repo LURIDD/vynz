@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.draw.alpha
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -663,7 +664,17 @@ fun QueueSheet(p: PlayerUi, onMenu: (MenuTarget) -> Unit, onDismiss: () -> Unit)
     ) {
         Column(Modifier.fillMaxWidth().fillMaxHeight(0.84f)) {
             Text("Sıra", style = androidx.compose.material3.MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 18.dp, bottom = 8.dp))
-            LazyColumn(Modifier.fillMaxWidth().weight(1f).navigationBarsPadding()) {
+            // Önce çalınanlar da listede kalır (soluk); açılışta çalan parça, üstünde bir önceki görünecek biçimde gelir.
+            val listState = androidx.compose.foundation.lazy.rememberLazyListState(
+                initialFirstVisibleItemIndex = (p.played.size - 1).coerceAtLeast(0),
+            )
+            LazyColumn(Modifier.fillMaxWidth().weight(1f).navigationBarsPadding(), state = listState) {
+                items(p.played, key = { (i, it) -> "$i-${it.mediaId}" }) { (i, item) ->
+                    val t = item.toTrack()
+                    Box(Modifier.alpha(0.5f)) {
+                        TrackRow(t, onLongClick = { onMenu(MenuTarget(t, i)) }) { p.c.seekTo(i, 0) }
+                    }
+                }
                 items(p.upNext, key = { (i, it) -> "$i-${it.mediaId}" }) { (i, item) ->
                     val t = item.toTrack()
                     TrackRow(t, playing = i == p.c.currentMediaItemIndex, active = p.playing, onLongClick = { onMenu(MenuTarget(t, i)) }) { p.c.seekTo(i, 0) }

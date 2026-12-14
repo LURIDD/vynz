@@ -31,6 +31,8 @@ class PlayerUi(val c: MediaController) {
     var repeat by mutableIntStateOf(c.repeatMode)
     /** Çalan parça ve sonrakiler, çalma sırasıyla (karıştırma açıksa karışık sıra): (sıra içi konum, öğe). */
     var upNext by mutableStateOf(upNext(c))
+    /** Çalan parçadan önce çalınanlar, çalma sırasıyla (eskiden yeniye); sıra ekranında soluk görünür. */
+    var played by mutableStateOf(played(c))
     var position by mutableFloatStateOf(0f)
     var duration by mutableFloatStateOf(0f)
     var dragging by mutableStateOf(false)
@@ -49,6 +51,7 @@ class PlayerUi(val c: MediaController) {
         shuffle = c.shuffleModeEnabled
         repeat = c.repeatMode
         upNext = upNext(c)
+        played = played(c)
     }
 
     fun tick() {
@@ -78,6 +81,20 @@ class PlayerUi(val c: MediaController) {
                 out += i to c.getMediaItemAt(i)
                 i = timeline.getNextWindowIndex(i, Player.REPEAT_MODE_OFF, c.shuffleModeEnabled)
             }
+            return out
+        }
+
+        fun played(c: MediaController): List<Pair<Int, MediaItem>> {
+            val out = ArrayList<Pair<Int, MediaItem>>()
+            if (c.mediaItemCount == 0) return out
+            val timeline = c.currentTimeline
+            var i = c.currentMediaItemIndex
+            while (out.size < c.mediaItemCount) {
+                i = timeline.getPreviousWindowIndex(i, Player.REPEAT_MODE_OFF, c.shuffleModeEnabled)
+                if (i == C.INDEX_UNSET || i >= c.mediaItemCount) break
+                out += i to c.getMediaItemAt(i)
+            }
+            out.reverse()
             return out
         }
     }
