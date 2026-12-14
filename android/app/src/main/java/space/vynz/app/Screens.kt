@@ -85,6 +85,7 @@ import kotlinx.coroutines.withContext
 import space.vynz.ffi.Card
 import space.vynz.ffi.Page
 import space.vynz.ffi.PersonalMixesInput
+import space.vynz.ffi.QuickPickItem
 import space.vynz.ffi.QuickPicksInput
 import space.vynz.ffi.Shelf
 import space.vynz.ffi.Track
@@ -264,9 +265,6 @@ fun HomeScreen(
     val plays by History.plays.collectAsState()
     val disTracks by Dislikes.tracks.collectAsState()
     val disArtists by Dislikes.artists.collectAsState()
-    val visibleRecents = remember(recents, disTracks, disArtists) {
-        recents.filterNot { Dislikes.isDisliked(it, disTracks, disArtists) }
-    }
     val fallbackTrack = remember(recents, plays) {
         recents.firstOrNull() ?: plays.firstOrNull()?.track
     }
@@ -281,22 +279,26 @@ fun HomeScreen(
             .map { Dislikes.filterShelf(it, disTracks, disArtists) }
             .filter { it.tracks.isNotEmpty() || it.cards.isNotEmpty() }
     }
+    val quickFile = remember(activity) { activity?.filesDir?.let { java.io.File(it, "quick-picks.json") } }
     val picks by produceState(
-        initialValue = visibleRecents.take(QUICK_PICKS),
-        plays.size, visibleRecents, likes, disTracks, disArtists, visiblePersonal, visibleShelves,
+        initialValue = emptyList<QuickPickItem>(),
+        plays.size, likes, disTracks, disArtists, visiblePersonal, visibleShelves,
     ) {
         value = withContext(Dispatchers.IO) {
-            quickPicks(
+            val out = quickPicks(
                 QuickPicksInput(
                     historyLines = History.lines(),
-                    recents = visibleRecents,
                     likes = likes,
                     dislikesTracks = disTracks,
                     dislikesArtists = disArtists,
                     personal = visiblePersonal,
                     fallback = visibleShelves,
+                    snapshot = quickFile?.takeIf { it.exists() }?.let { runCatching { it.readText() }.getOrNull() },
+                    count = QUICK_PICKS.toUInt(),
                 )
             )
+            quickFile?.let { f -> runCatching { f.writeText(out.snapshot) } }
+            out.picks
         }
     }
     LazyColumn(state = list, contentPadding = pad, modifier = Modifier.fillMaxSize()) {
@@ -349,16 +351,16 @@ fun HomeScreen(
 
 /** Hızlı erişim (Yön B: .art-grid-3): kapak odaklı 3×2 ızgara, 6'dan fazla varsa en fazla 3 sayfa yatay kayar. */
 @Composable
-private fun QuickPicks(tracks: List<Track>, isPlayingNow: Boolean, actions: Actions) {
+private fun QuickPicks(tracks: List<QuickPickItem>, isPlayingNow: Boolean, actions: Actions) {
     SectionTitle("Hızlı erişim") {
         Text(
-            "Son dinlenenler",
+            "Geçmiş",
             fontSize = 12.sp,
             fontWeight = FontWeight.Medium,
             color = VynzColors.TextMuted,
             modifier = Modifier
                 .clip(CircleShape)
-                .clickable(role = Role.Button, onClickLabel = "Son dinlenenler") {
+                .clickable(role = Role.Button, onClickLabel = "Geçmiş") {
                     actions.open(Card("history", "", "Geçmiş", "", ""))
                 }
                 .padding(horizontal = 10.dp, vertical = 6.dp),
@@ -401,7 +403,7 @@ private fun QuickPicks(tracks: List<Track>, isPlayingNow: Boolean, actions: Acti
 
 @Composable
 private fun QuickPicksPage(
-    tracks: List<Track>,
+    tracks: List<QuickPickItem>,
     currentId: String?,
     isPlayingNow: Boolean,
     actions: Actions,
@@ -412,9 +414,11 @@ private fun QuickPicksPage(
         rows.forEach { rowTracks ->
             if (rowTracks.isNotEmpty()) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                    rowTracks.forEach { t ->
+                    rowTracks.forEach { q ->
+                        val t = q.track
                         QuickPickCell(
                             track = t,
+                            fresh = q.fresh,
                             playing = t.id == currentId,
                             animateEq = isPlayingNow,
                             onLongClick = { actions.menu(t, null) },
@@ -432,6 +436,7 @@ private fun QuickPicksPage(
 @Composable
 private fun QuickPickCell(
     track: Track,
+    fresh: Boolean,
     playing: Boolean,
     animateEq: Boolean,
     onLongClick: () -> Unit,
@@ -469,6 +474,21 @@ private fun QuickPickCell(
                 ) {
                     EqBars(animate = animateEq)
                 }
+            }
+            if (fresh) {
+                // Keşif kutusu: tanıdık kapakların arasında neden durduğunu söyleyen sakin rozet.
+                Text(
+                    "yeni",
+                    fontSize = 9.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = LocalAccent.current.color,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(6.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(Color(0xC7090A0D))
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                )
             }
         }
         Spacer(Modifier.height(5.dp))

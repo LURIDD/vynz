@@ -3720,13 +3720,14 @@ fn compose_raw(st: &State, h: &HomeData) -> Vec<Section> {
     };
 
     // 1. Hızlı erişim (style 1: kompakt 2×4 kutucuklar)
-    let quick = recommend::quick_picks(&st.history, p, &h.external);
+    let quick = recommend::quick_picks(&st.history, p, &h.external, 8);
     if !quick.is_empty() {
-        let q: Vec<TrackInfo> = quick.into_iter().take(8).collect();
+        let fresh: Vec<bool> = quick.iter().map(|q| q.fresh).collect();
+        let q: Vec<TrackInfo> = quick.into_iter().map(|q| q.track).collect();
         for t in &q {
             seen.insert(t.key());
         }
-        out.push(Section { title: "Hızlı erişim".into(), items: q, cards: Vec::new(), style: 1, ..Default::default() });
+        out.push(Section { title: "Hızlı erişim".into(), items: q, cards: Vec::new(), style: 1, fresh, ..Default::default() });
     }
 
     // 2. Öne çıkan karışımlar (style 5: 2'li büyük vitrin kartları)
@@ -3889,7 +3890,7 @@ fn show_home(ui: &AppWindow, data: HomeData) {
     let mix_shelf = all.iter().position(|s| s.title.ends_with("için karışım")).map(|i| i as i32).unwrap_or(-1);
     let shelves: Vec<Shelf> = all
         .iter()
-        .map(|s| Shelf { title: shelf_title(&s.title).into(), items: model_of(&s.items), cards: cards_of(&s.cards), style: s.style })
+        .map(|s| Shelf { title: shelf_title(&s.title).into(), items: model_of(&s.items), cards: cards_of(&s.cards), style: s.style, fresh: ModelRc::new(VecModel::from(s.fresh.clone())) })
         .collect();
     ui.set_mix_shelf(mix_shelf);
     let mix_card_shelf = all
@@ -4220,7 +4221,7 @@ fn open_artist(ui: &AppWindow, c: Card) {
                 });
             }
             ui.set_artist_tracks(model_of(&tracks));
-            let sh: Vec<Shelf> = shelves.iter().map(|s| Shelf { title: shelf_title(&s.title).into(), items: model_of(&s.items), cards: cards_of(&s.cards), style: s.style }).collect();
+            let sh: Vec<Shelf> = shelves.iter().map(|s| Shelf { title: shelf_title(&s.title).into(), items: model_of(&s.items), cards: cards_of(&s.cards), style: s.style, fresh: ModelRc::new(VecModel::from(s.fresh.clone())) }).collect();
             ui.set_artist_shelves(ModelRc::new(VecModel::from(sh)));
             // Test kancası: sanal masaüstünde tekerlek Slint'e ulaşmıyor.
             if let Some(px) = std::env::var("VYNZ_SHEET_SCROLL").ok().and_then(|v| v.parse::<f32>().ok()) {
@@ -4477,7 +4478,7 @@ fn search(ui: &AppWindow, query: String) {
             if let Some(t) = &top {
                 ui.set_search_top(top_ui(t));
             }
-            let sh: Vec<Shelf> = shelves.iter().map(|s| Shelf { title: shelf_title(&s.title).into(), items: model_of(&s.items), cards: cards_of(&s.cards), style: s.style }).collect();
+            let sh: Vec<Shelf> = shelves.iter().map(|s| Shelf { title: shelf_title(&s.title).into(), items: model_of(&s.items), cards: cards_of(&s.cards), style: s.style, fresh: ModelRc::new(VecModel::from(s.fresh.clone())) }).collect();
             ui.set_search_shelves(ModelRc::new(VecModel::from(sh)));
         });
     }));

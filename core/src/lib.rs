@@ -5,6 +5,7 @@ pub mod innertube;
 pub mod listens;
 pub mod lyrics;
 pub mod model;
+pub mod quick;
 pub mod recommend;
 pub mod source;
 pub mod stream_cache;

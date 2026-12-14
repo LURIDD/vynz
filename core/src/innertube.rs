@@ -613,7 +613,7 @@ fn carousel(r: &Value) -> Option<Section> {
         _ => 2,
     };
     let rows = r["numItemsPerColumn"].as_str().and_then(|s| s.parse().ok()).or_else(|| r["numItemsPerColumn"].as_u64().map(|n| n as u32)).unwrap_or(0);
-    Some(Section { title, items, cards, style, rows, ranked })
+    Some(Section { title, items, cards, style, rows, ranked, fresh: Vec::new() })
 }
 
 enum Item {

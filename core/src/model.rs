@@ -136,6 +136,9 @@ pub struct Section {
     /// Sıralı liste (öğelerde sıra numarası var: listeler, trendler).
     #[serde(default)]
     pub ranked: bool,
+    /// Hızlı erişimde öğe başına "yeni" (hiç dinlenmemiş keşif) işareti; boşsa hiçbiri.
+    #[serde(default)]
+    pub fresh: Vec<bool>,
 }
 
 /// Kaydırdıkça uzayan raf akışı (ana sayfa). `cont` varsa sonraki parça istenebilir.

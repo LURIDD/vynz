@@ -244,6 +244,7 @@ component ShelfRow inherits VerticalLayout {
                         y: Math.floor(r / car.cols) * (car.cell-h + car.gap);
                         width: car.cell-w;
                         track: t;
+                        fresh: i < root.shelf.fresh.length && root.shelf.fresh[i];
                         active: root.now-key != "" && t.key == root.now-key;
                         clicked => { root.play(i); }
                         hovered(on) => { car.hot = on; root.hover(i, on); }

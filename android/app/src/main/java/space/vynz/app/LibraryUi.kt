@@ -68,7 +68,6 @@ import space.vynz.ffi.Track
 @Composable
 fun LibraryScreen(list: LazyListState, actions: Actions, pad: PaddingValues, onYtmLogin: () -> Unit) {
     val likes by Library.likes.collectAsState()
-    val recents by Library.recents.collectAsState()
     val lists by Playlists.lists.collectAsState()
     val pinned by Playlists.pinned.collectAsState()
     val order by Playlists.order.collectAsState()
@@ -106,13 +105,6 @@ fun LibraryScreen(list: LazyListState, actions: Actions, pad: PaddingValues, onY
                 if (row.size == 1) Spacer(Modifier.weight(1f))
             }
         }
-        if (recents.isNotEmpty()) {
-            item { SectionTitle("Son dinlenenler") }
-            val shown = recents.take(RECENTS_SHOWN)
-            itemsIndexed(shown, key = { _, t -> "r" + t.id }) { i, t ->
-                TrackRow(t, playing = t.id == actions.currentId(), onLongClick = { actions.menu(t, null) }) { actions.play(shown, i, false) }
-            }
-        }
     }
     if (creating) NewListDialog(onDismiss = { creating = false }) { name -> Playlists.create(name) }
     menuFor?.let { l ->
@@ -120,7 +112,6 @@ fun LibraryScreen(list: LazyListState, actions: Actions, pad: PaddingValues, onY
     }
 }
 
-private const val RECENTS_SHOWN = 10
 
 /** Kaynak rozeti (VYNZ, YouTube Music, Spotify). */
 @Composable
