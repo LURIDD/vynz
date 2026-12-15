@@ -83,6 +83,10 @@ import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.Animatable
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.ResolvedTextDirection
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.withLink
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.text.drawText
@@ -758,6 +762,9 @@ private fun LyricLine(
 ) {
     val serif = style == LyricStyle.Serif
     val center = style == LyricStyle.Center
+    // Yön satırın ilk güçlü harfinden (masaüstündeki gibi). Belirtilmezse Compose arayüzün yönünü kullanır;
+    // Arapça/İbranice satır soldan sağa sayılır ve dolum ters tarafı siler.
+    val rtl = remember(text) { android.text.TextDirectionHeuristics.FIRSTSTRONG_LTR.isRtl(text, 0, text.length) }
     // Bütün satırlar etkin boyda dizilir; etkin olmayanlar küçültülüp soldurulur. Satır
     // değişince ölçek ve opaklık yumuşakça geçer (yazı yeniden ölçülmez).
     val size = if (serif) (if (landscape) 24 else 27) else (if (landscape) 22 else 25)
@@ -788,6 +795,7 @@ private fun LyricLine(
         lineHeight = (size * if (landscape) 1.16f else 1.2f).sp,
         letterSpacing = if (serif) (-0.01).em else (-0.02).em,
         textAlign = if (center) TextAlign.Center else TextAlign.Start,
+        textDirection = if (rtl) TextDirection.Rtl else TextDirection.Ltr,
     )
     // Parlama rengi: accent'in doygun hâli (en fazla ~%22 beyaz karışımı), çok koyu accent'te alt sınır.
     val glow = remember(accent) { glowColor(accent) }
@@ -806,9 +814,9 @@ private fun LyricLine(
                 this.alpha = alpha * edge()
                 // Ekran dışı tampon yok (o tampon satır sınırında kırpar); opaklık her çizime uygulanır.
                 compositingStrategy = CompositingStrategy.ModulateAlpha
-                transformOrigin = TransformOrigin(if (center) 0.5f else 0f, 0.5f)
+                transformOrigin = TransformOrigin(if (center) 0.5f else if (rtl) 1f else 0f, 0.5f)
             },
-        horizontalAlignment = if (center) Alignment.CenterHorizontally else Alignment.Start,
+        horizontalAlignment = if (center) Alignment.CenterHorizontally else if (rtl) Alignment.End else Alignment.Start,
     ) {
         if (state == LineState.Active && words.isNotEmpty()) {
             KaraokeText(text, words, base, tightShadow, wideShadow) { glowAlpha }
@@ -892,51 +900,93 @@ private class KaraokeMaskPaints {
     val matrix = android.graphics.Matrix()
 }
 
-/** Söylenmemiş kısmı `DstOut` ile siler; söylenen/söylenmeyen sınırında ~1 harf yumuşak geçiş bırakır. */
-private fun maskUnsung(
+/**
+ * Görsel satır [line] içinde ilerleme noktasından sonrasını `DstOut` ile siler; sınırda ~1 harf yumuşak
+ * geçiş bırakır. [top]–[bottom] silinecek yükseklik, [pad] yazının iki yanındaki taşma payıdır.
+ */
+private fun maskLineAfter(
     nc: android.graphics.Canvas,
     lay: TextLayoutResult,
     c: Int,
     at: Float,
+    top: Float,
+    bottom: Float,
     pad: Float,
     fade: Float,
     paints: KaraokeMaskPaints,
 ) {
-    val last = lay.getLineForOffset(c)
     val box = lay.getBoundingBox(c)
     val f = at - c
-    val rtl = lay.getParagraphDirection(c) == androidx.compose.ui.text.style.ResolvedTextDirection.Rtl
+    val rtl = lay.getParagraphDirection(c) == ResolvedTextDirection.Rtl
     val x = if (rtl) box.right - box.width * f else box.left + box.width * f
-    val half = fade * 0.5f
-    val lineTop = if (last == 0) -pad else lay.getLineTop(last)
-    val lineBottom = if (last == lay.lineCount - 1) lay.size.height + pad else lay.getLineBottom(last)
     val leftBound = -pad
     val rightBound = lay.size.width + pad
-    val gradStart = x - half
-    val gradEnd = x + half
+    val gradStart = x - fade * 0.5f
+    val gradEnd = x + fade * 0.5f
 
     paints.matrix.setScale(fade, 1f)
     paints.matrix.postTranslate(gradStart, 0f)
     val shader = if (rtl) paints.gradRtl else paints.gradLtr
     shader.setLocalMatrix(paints.matrix)
     paints.gradPaint.shader = shader
-    nc.drawRect(gradStart, lineTop, gradEnd, lineBottom, paints.gradPaint)
+    nc.drawRect(gradStart, top, gradEnd, bottom, paints.gradPaint)
 
     if (rtl) {
-        if (gradStart > leftBound) nc.drawRect(leftBound, lineTop, gradStart, lineBottom, paints.erase)
+        if (gradStart > leftBound) nc.drawRect(leftBound, top, gradStart, bottom, paints.erase)
     } else {
-        if (gradEnd < rightBound) nc.drawRect(gradEnd, lineTop, rightBound, lineBottom, paints.erase)
+        if (gradEnd < rightBound) nc.drawRect(gradEnd, top, rightBound, bottom, paints.erase)
     }
-    if (last < lay.lineCount - 1) {
-        nc.drawRect(leftBound, lineBottom, rightBound, lay.size.height + pad, paints.erase)
+}
+
+/** Dolum için: etkin görsel satırın kalanını ve altındaki satırları siler (yazı satır kutusundan taşmaz). */
+private fun maskUnsung(
+    nc: android.graphics.Canvas,
+    lay: TextLayoutResult,
+    c: Int,
+    at: Float,
+    fade: Float,
+    paints: KaraokeMaskPaints,
+) {
+    val line = lay.getLineForOffset(c)
+    val top = if (line == 0) 0f else lay.getLineTop(line)
+    val bottom = if (line == lay.lineCount - 1) lay.size.height.toFloat() else lay.getLineBottom(line)
+    maskLineAfter(nc, lay, c, at, top, bottom, 0f, fade, paints)
+    if (line < lay.lineCount - 1) {
+        nc.drawRect(0f, bottom, lay.size.width.toFloat(), lay.size.height.toFloat(), paints.erase)
+    }
+}
+
+/** Bir görsel satırın tek başına dizilmiş hâli ve asıl dizgideki yeri. */
+private class GlowLine(val layout: TextLayoutResult, val topLeft: Offset)
+
+/**
+ * Parlama için görsel satırları ayrı ayrı dizer. Parlama satır kutusundan taştığından bütün yazıyı çizip
+ * dikdörtgenle silmek komşu satırın ışığını da kesiyordu; ayrı dizgiyle her satır kendi ışığıyla çizilir.
+ */
+private fun splitGlowLines(measurer: TextMeasurer, lay: TextLayoutResult): List<GlowLine> {
+    val input = lay.layoutInput
+    return List(lay.lineCount) { i ->
+        val start = lay.getLineStart(i)
+        val end = lay.getLineEnd(i, visibleEnd = true)
+        // Yön satırdan değil bütün yazıdan gelir: karışık yönlü yazıda parça tek başına ters dizilmesin.
+        val rtl = lay.getParagraphDirection(start) == ResolvedTextDirection.Rtl
+        val line = measurer.measure(
+            input.text.subSequence(start, end),
+            style = input.style.copy(textAlign = TextAlign.Left, textDirection = if (rtl) TextDirection.Rtl else TextDirection.Ltr),
+            softWrap = false,
+            maxLines = 1,
+            density = input.density,
+            fontFamilyResolver = input.fontFamilyResolver,
+        )
+        GlowLine(line, Offset(lay.getLineLeft(i) - line.getLineLeft(0), lay.getLineBaseline(i) - line.firstBaseline))
     }
 }
 
 /**
  * Etkin satır, kelime kelime dolum. Üç katman:
  * - Taban (söylenmemiş): gölgesiz, ~%45 beyaz yazı.
- * - Parlama (yalnız söylenen): dar (blur 8 px, alfa 0.55) + geniş (blur 22 px, alfa 0.22); dolgu ile
- *   aynı yumuşak ilerleme maskesiyle kesilir.
+ * - Parlama (yalnız söylenen): dar (blur 8 px, alfa 0.55) + geniş (blur 22 px, alfa 0.22). Biten görsel
+ *   satırlar maskesiz, etkin olan kendi katmanında yumuşak ilerleme maskesiyle çizilir.
  * - Dolum (yalnız söylenen): düz beyaz yazı, sınırda ~1 harf yumuşak geçiş.
  */
 @Composable
@@ -952,6 +1002,8 @@ private fun KaraokeText(
     val ranges = remember(text) { Regex("\\S+").findAll(text).map { it.range.first to it.range.last + 1 }.toList() }
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
     val paints = remember { KaraokeMaskPaints() }
+    val measurer = rememberTextMeasurer()
+    val glowLines = remember(layout, measurer) { layout?.let { splitGlowLines(measurer, it) }.orEmpty() }
 
     fun progressAt(t: Float): Float {
         val n = minOf(ranges.size, words.size)
@@ -991,12 +1043,27 @@ private fun KaraokeText(
                     if (at <= 0f) return@drawBehind
                     val pad = GLOW_PAD.toPx()
                     translate(pad, pad) {
-                        drawText(lay, color = Color.White, shadow = wideShadow)
-                        drawText(lay, color = Color.White, shadow = tightShadow)
-                        if (at < text.length) {
+                        fun glow(g: GlowLine) {
+                            drawText(g.layout, color = Color.White, topLeft = g.topLeft, shadow = wideShadow)
+                            drawText(g.layout, color = Color.White, topLeft = g.topLeft, shadow = tightShadow)
+                        }
+                        if (at >= text.length) {
+                            glowLines.forEach { glow(it) }
+                        } else {
                             val c = at.toInt().coerceIn(0, text.length - 1)
-                            val fade = lay.getBoundingBox(c).width.coerceIn(10.dp.toPx(), 18.dp.toPx())
-                            maskUnsung(drawContext.canvas.nativeCanvas, lay, c, at, pad, fade, paints)
+                            val line = lay.getLineForOffset(c)
+                            for (i in 0 until line) glowLines.getOrNull(i)?.let { glow(it) }
+                            glowLines.getOrNull(line)?.let {
+                                val top = lay.getLineTop(line) - pad
+                                val bottom = lay.getLineBottom(line) + pad
+                                val fade = lay.getBoundingBox(c).width.coerceIn(10.dp.toPx(), 18.dp.toPx())
+                                // Ayrı katman: silme yalnız bu satırın ışığına işler, biten satırlarınkine değil.
+                                val nc = drawContext.canvas.nativeCanvas
+                                val saved = nc.saveLayer(-pad, top, lay.size.width + pad, bottom, null)
+                                glow(it)
+                                maskLineAfter(nc, lay, c, at, top, bottom, pad, fade, paints)
+                                nc.restoreToCount(saved)
+                            }
                         }
                     }
                 },
@@ -1014,7 +1081,7 @@ private fun KaraokeText(
                     if (at < text.length) {
                         val c = at.toInt().coerceIn(0, text.length - 1)
                         val fade = lay.getBoundingBox(c).width.coerceIn(10.dp.toPx(), 18.dp.toPx())
-                        maskUnsung(drawContext.canvas.nativeCanvas, lay, c, at, 0f, fade, paints)
+                        maskUnsung(drawContext.canvas.nativeCanvas, lay, c, at, fade, paints)
                     }
                 },
         )
