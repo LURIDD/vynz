@@ -31,7 +31,6 @@ if _overlay and os.path.isdir(_overlay):
 
 import yt_dlp  # noqa: E402
 
-FAST_ARGS = {"youtube": {"player_client": ["web_music"], "player_skip": ["webpage", "configs"]}}
 DENO_PATH = os.environ.get("VYNZ_DENO") or None
 
 # Rust tarafı çerez tarayıcısını ilk argüman olarak verir ("-" = yok).
@@ -88,10 +87,10 @@ def _jar_add(jar, header):
             True, 2147483647, False, None, None, {}))
 
 
-def ydl(fast, cookies, auth=None):
+def ydl(cookies, auth=None):
     # Her iş parçacığı kendi örneğini tutar: çerezler ve oynatıcı önbelleği bir kez yüklenir.
     # auth (Y7): yaş kısıtlı içerik için YTM çerez oturumu, {"browser": ad} ya da {"cookie": başlık}.
-    key = (fast, cookies, json.dumps(auth, sort_keys=True) if auth else None)
+    key = (cookies, json.dumps(auth, sort_keys=True) if auth else None)
     cache = getattr(local, "cache", None)
     if cache is None:
         cache = local.cache = {}
@@ -112,8 +111,6 @@ def ydl(fast, cookies, auth=None):
             opts["cookiesfrombrowser"] = ("firefox", _zen_profile()) if b == "zen" else (b,)
         elif cookies:
             opts["cookiesfrombrowser"] = (cookies,)
-        if fast:
-            opts["extractor_args"] = FAST_ARGS
         if DENO_PATH:
             opts["js_runtimes"] = {"deno": {"path": DENO_PATH}}
         y = yt_dlp.YoutubeDL(opts)
@@ -133,16 +130,18 @@ def expire_of(url):
 
 def resolve(url, cookies, auth=None):
     is_yt = "youtube.com" in url or "youtu.be" in url
-    attempts = [(True, cookies), (False, cookies)] if is_yt else [(False, None)]
+    # Yalnız web_music istemcisiyle "hızlı" deneme kaldırıldı: yt-dlp 2026.12.12'de ya hata veriyor ya da
+    # sesi düşük kaliteli 18 biçimine düşürüyor. Varsayılan istemciler 251 (~130k) veriyor.
+    attempts = [cookies] if is_yt else [None]
     if is_yt and cookies:
-        attempts.append((False, None))  # çerez sorunluysa girişsiz dene
+        attempts.append(None)  # çerez sorunluysa girişsiz dene
     if is_yt and auth:
         # Yaş kısıtlı (Y7): girişsiz yollar zaten denendi, yalnız oturumla tam istemci listesi.
-        attempts = [(False, None)]
+        attempts = [None]
     last = None
-    for fast, ck in attempts:
+    for ck in attempts:
         try:
-            info = ydl(fast, ck, auth if is_yt else None).extract_info(url, download=False)
+            info = ydl(ck, auth if is_yt else None).extract_info(url, download=False)
             stream = info.get("url")
             if not stream and info.get("requested_formats"):
                 stream = info["requested_formats"][0].get("url")
@@ -1347,7 +1346,7 @@ def handle(req):
 def warm():
     # İlk "şimdi çal" isteği soğuk başlamasın: örneği (çerezlerle) önceden kur.
     try:
-        y = ydl(True, WARM_COOKIES)
+        y = ydl(WARM_COOKIES)
         _ = y.cookiejar  # çerezleri şimdi yükle (yt-dlp tembel yükler)
     except Exception:  # noqa: BLE001
         pass
