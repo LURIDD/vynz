@@ -679,6 +679,7 @@ private fun Lines(p: PlayerUi, model: LyricsModel, l: Lyrics, id: String, offset
     val style = UiPrefs.lyricStyle
     val accent = LocalAccent.current.color
     val tr = if (UiPrefs.translate) model.translation(id) else null
+    val songRtl = remember(l) { songIsRtl(l) }
     // Yalnız etkin satır değişince yeniden oluşturulur.
     val active by remember(l) { derivedStateOf { if (l.synced) l.lines.indexOfLast { it.t <= pos() + LINE_LEAD } else -1 } }
     val list = rememberLazyListState()
@@ -713,6 +714,7 @@ private fun Lines(p: PlayerUi, model: LyricsModel, l: Lyrics, id: String, offset
                 }
                 LyricLine(
                     line.text,
+                    songRtl,
                     line.words,
                     tr?.getOrNull(i)?.takeIf { state == LineState.Active && it.isNotBlank() && !it.equals(line.text, ignoreCase = true) },
                     state,
@@ -725,6 +727,18 @@ private fun Lines(p: PlayerUi, model: LyricsModel, l: Lyrics, id: String, offset
             }
         }
     }
+}
+
+/** Yazının yönü ilk güçlü harfinden; harf yoksa `fallback`. */
+private fun isRtl(text: String, fallback: Boolean): Boolean {
+    val h = android.text.TextDirectionHeuristics.FIRSTSTRONG_RTL.takeIf { fallback } ?: android.text.TextDirectionHeuristics.FIRSTSTRONG_LTR
+    return h.isRtl(text, 0, text.length)
+}
+
+/** Şarkının genel yönü: harfli satırların çoğu sağdan solaysa (masaüstündeki song_rtl). */
+private fun songIsRtl(l: Lyrics): Boolean {
+    val strong = l.lines.filter { isRtl(it.text, true) == isRtl(it.text, false) }
+    return strong.count { isRtl(it.text, false) } * 2 > strong.size
 }
 
 private enum class LineState { Past, Active, Upcoming }
@@ -750,6 +764,7 @@ private fun edgeAlpha(info: LazyListLayoutInfo, index: Int, landscape: Boolean):
 @Composable
 private fun LyricLine(
     text: String,
+    songRtl: Boolean,
     words: List<space.vynz.ffi.WordSpan>,
     translation: String?,
     state: LineState,
@@ -764,7 +779,8 @@ private fun LyricLine(
     val center = style == LyricStyle.Center
     // Yön satırın ilk güçlü harfinden (masaüstündeki gibi). Belirtilmezse Compose arayüzün yönünü kullanır;
     // Arapça/İbranice satır soldan sağa sayılır ve dolum ters tarafı siler.
-    val rtl = remember(text) { android.text.TextDirectionHeuristics.FIRSTSTRONG_LTR.isRtl(text, 0, text.length) }
+    // Harfsiz satır (♪) şarkının genel yönünü alır.
+    val rtl = remember(text, songRtl) { isRtl(text, songRtl) }
     // Bütün satırlar etkin boyda dizilir; etkin olmayanlar küçültülüp soldurulur. Satır
     // değişince ölçek ve opaklık yumuşakça geçer (yazı yeniden ölçülmez).
     val size = if (serif) (if (landscape) 24 else 27) else (if (landscape) 22 else 25)
