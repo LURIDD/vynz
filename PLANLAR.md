@@ -330,3 +330,10 @@ Kaynak: başka bir Claude oturumundaki ölçüm; kod değiştirilmedi. Kullanıc
 - **Düet satırları (A10A):** ikinci şarkıcının satırları sağa yaslı. Parantezli arka vokal (A9) var; şarkıcı ayrımı yok. Şarkıcı bilgisi yalnız bazı kaynaklarda bulunur (Unison TTML `ttm:agent`), kapsamı ölçülmedi.
 - **Mini söz penceresi (B15C):** her zaman üstte, küçük kapak + 2-3 satır söz.
 - Sahne açıklamaları ("(slow piano intro)") arka vokal sanılıp sağa yaslanıyor; altyazı kaynaklı sözde ayıklanmalı.
+
+### Y18. Süzülen renkler: söz ekranında akan zemin (16 Ara 2026, 0.6.0, kullanıcı onayladı)
+- **İstek:** Tam ekran söz görünümünde kapak renkleri ağır çekimde süzülsün (Apple Music söz ekranı benzeri).
+- **Bugün:** "Sıvı kapak" zemini (`bg-style` 3, `CoverBg`) kayıyor ve dönüyor ama hareket fark edilmeyecek kadar yavaş.
+- **Öneri:** Bulanık kapağı büken ve döndüren küçük bir GPU shader'ı (Slint çizim öncesi kancası). Önce deneme: Slint'in kullandığı çizici ve Windows uyumu bilinmiyor. Olmazsa yedek: mevcut katmanların hızını ve genliğini artırmak.
+- **Koşullar:** Pil ve GPU tüketimi ölçülür; duraklatınca, pencere gizliyken ve oyun modunda durur; "hareket" ayarına uyar; sözler okunaklı kalır; titreşim (dither) katmanı üstte kalır.
+- Aynı çalışma Android'e de taşınabilir (AGSL, Android 13+); eski sürümler için yedek gerekir.
