@@ -164,6 +164,35 @@ fn content_box(img: &image::RgbaImage) -> (u32, u32, u32, u32) {
 }
 
 /// Doygun piksellere ağırlık veren ortalama, sonra koyu zeminde okunur aralığa çekilir.
+/// Renkli piksellerin en kalabalık ton dilimi (h, s). Kapağın az bir kısmı renkliyse None: gri kapak gri kalır.
+fn dominant_hue(img: &image::RgbaImage) -> Option<(f64, f64)> {
+    const N: usize = 12;
+    let mut bins = [[0f64; 4]; N];
+    let (mut total, mut colored) = (0u32, 0u32);
+    for p in img.pixels().step_by(7) {
+        total += 1;
+        let (r, g, b) = (p[0] as f64 / 255.0, p[1] as f64 / 255.0, p[2] as f64 / 255.0);
+        let max = r.max(g).max(b);
+        let sat = if max > 0.0 { (max - r.min(g).min(b)) / max } else { 0.0 };
+        if sat < 0.35 || max < 0.25 {
+            continue;
+        }
+        colored += 1;
+        let (h, _, _) = rgb_to_hsl(r, g, b);
+        let w = sat * max;
+        let bin = &mut bins[((h.rem_euclid(1.0) * N as f64) as usize).min(N - 1)];
+        for (i, v) in [r * w, g * w, b * w, w].into_iter().enumerate() {
+            bin[i] += v;
+        }
+    }
+    if total == 0 || (colored as f64) < total as f64 * 0.15 {
+        return None;
+    }
+    let best = bins.iter().max_by(|a, b| a[3].total_cmp(&b[3]))?;
+    let (h, s, _) = rgb_to_hsl(best[0] / best[3], best[1] / best[3], best[2] / best[3]);
+    Some((h, s))
+}
+
 fn accent_of(img: &image::RgbaImage) -> (u8, u8, u8) {
     let (mut r, mut g, mut b, mut w) = (0f64, 0f64, 0f64, 0f64);
     for p in img.pixels().step_by(7) {
@@ -177,7 +206,11 @@ fn accent_of(img: &image::RgbaImage) -> (u8, u8, u8) {
         b += pb * weight;
         w += weight;
     }
-    let (h, s, _) = rgb_to_hsl(r / w, g / w, b / w);
+    let (mut h, mut s, _) = rgb_to_hsl(r / w, g / w, b / w);
+    // Çok renkli kapakta karşıt renkler ortalamada birbirini götürüp griye düşer: baskın rengi al.
+    if s < 0.20 && let Some((dh, ds)) = dominant_hue(img) {
+        (h, s) = (dh, ds);
+    }
     // Koyu tema: açıklık 0.68, doygunluk en az 0.45 (gri kapakta nötr kalsın)
     let s = if s < 0.12 { s } else { s.max(0.45).min(0.85) };
     let (r, g, b) = hsl_to_rgb(h, s, 0.68);
@@ -544,5 +577,26 @@ mod tests {
                 canvas.save(format!("{od}/{k:02}.png")).unwrap();
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod accent_tests {
+    use super::*;
+
+    #[test]
+    fn multicolor_cover_is_not_gray() {
+        // Mavi ve sarı yarı yarıya: ortalaması gri, baskın renk değil
+        let multi = image::RgbaImage::from_fn(70, 70, |x, _| {
+            if x < 38 { image::Rgba([20, 60, 230, 255]) } else { image::Rgba([240, 210, 20, 255]) }
+        });
+        let (r, g, b) = accent_of(&multi);
+        assert!(r.max(g).max(b) - r.min(g).min(b) > 60, "{r} {g} {b}");
+        let gray = image::RgbaImage::from_fn(70, 70, |x, _| {
+            let v = (x * 3) as u8;
+            image::Rgba([v, v, v, 255])
+        });
+        let (r, g, b) = accent_of(&gray);
+        assert!(r.max(g).max(b) - r.min(g).min(b) < 8);
     }
 }

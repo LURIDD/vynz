@@ -8959,6 +8959,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         ambience::GRAIN,
         ambience::GRAIN,
     )));
+    ui.set_fx_dither(Image::from_rgba8(SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(
+        &ambience::dither_rgba(),
+        ambience::GRAIN,
+        ambience::GRAIN,
+    )));
     ui.set_can_react(cfg!(any(target_os = "linux", target_os = "windows")));
     if std::env::var_os("VYNZ_SLEEP_TEST").is_some() {
         ui.set_sleep_unit(1);

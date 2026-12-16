@@ -916,6 +916,7 @@ export component AppWindow inherits Window {
     in property <int> yt-seed-count;
     // Ortam zemini (ana sayfa + söz ekranı): kapak paleti, hareket, müziğe tepki
     in property <image> fx-disc;
+    in property <image> fx-dither;
     in property <image> fx-grain;
     in property <bool> has-amb: false;
     in property <image> amb-d1;
@@ -1312,6 +1313,8 @@ export component AppWindow inherits Window {
             width: parent.width; height: parent.height;
             source: fx-grain; horizontal-tiling: repeat; vertical-tiling: repeat;
         }
+        // Basamaklanmayı dağıtan, seçilmeyen titreşim (kumlanma ayarından bağımsız)
+        Image { width: parent.width; height: parent.height; source: fx-dither; horizontal-tiling: repeat; vertical-tiling: repeat; image-rendering: pixelated; }
     }
 
     // ---------- Ana alan ----------
@@ -3070,6 +3073,8 @@ export component AppWindow inherits Window {
                         animate y { duration: LyricFx.d(lyr.curtain-rise < 0.08 ? 0ms : 500ms); easing: ease-out; }
                     }
                 }
+                // Basamaklanmayı dağıtan, seçilmeyen titreşim (en üstte; bütün zemin türleri)
+                Image { width: parent.width; height: parent.height; source: fx-dither; horizontal-tiling: repeat; vertical-tiling: repeat; image-rendering: pixelated; }
 
                 // B7C: Duraklatmadan devamda merkezden yayılan sıcak parlama dalgası
                 Rectangle {
@@ -3354,7 +3359,8 @@ export component AppWindow inherits Window {
                                     text: @tr("Söz yok");
                                     font-size: 11.5px; font-weight: 600;
                                     color: Theme.text-muted;
-                                    opacity: 0.72;
+                                    opacity: 0.72 * lyr.chrome-op; // boşta kontrollerle birlikte söner
+                                    animate opacity { duration: LyricFx.d(400ms); easing: ease-in-out; }
                                     vertical-alignment: center;
                                 }
                             }

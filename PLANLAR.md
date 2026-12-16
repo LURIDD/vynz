@@ -337,3 +337,9 @@ Kaynak: başka bir Claude oturumundaki ölçüm; kod değiştirilmedi. Kullanıc
 - **Öneri:** Bulanık kapağı büken ve döndüren küçük bir GPU shader'ı (Slint çizim öncesi kancası). Önce deneme: Slint'in kullandığı çizici ve Windows uyumu bilinmiyor. Olmazsa yedek: mevcut katmanların hızını ve genliğini artırmak.
 - **Koşullar:** Pil ve GPU tüketimi ölçülür; duraklatınca, pencere gizliyken ve oyun modunda durur; "hareket" ayarına uyar; sözler okunaklı kalır; titreşim (dither) katmanı üstte kalır.
 - Aynı çalışma Android'e de taşınabilir (AGSL, Android 13+); eski sürümler için yedek gerekir.
+
+### Y19. Uzun şarkı adı kayan yazı (16 Ara 2026, 0.6.0, masaüstü + Android)
+- **İstek:** Ad sığmıyorsa "..." yerine döngü hâlinde kaysın.
+- **Öneri:** Yalnız çalan şarkının adında (söz ekranı, oynatıcı, mini oynatıcı), listelerde değil. Yalnız sığmayınca; başta ~2,5 sn bekle, yavaşça kay, araya boşluk koyup başa dön. Kenarlar yumuşak silinsin.
+- Duraklatınca, pencere gizliyken ve "hareket" kapalıyken durur ("..." kalır). Sağdan sola yazılarda yön ters.
+- Android: Compose `basicMarquee` hazır; masaüstünde Slint bileşeni yazılacak.

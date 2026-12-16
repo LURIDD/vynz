@@ -120,6 +120,23 @@ pub fn tinted_disc(base: &[u8], c: (u8, u8, u8)) -> Vec<u8> {
     out
 }
 
+/// Titreşim: 8 bit ekranda koyu geçişlerin sayılabilen basamaklarını dağıtır. Kumlanmadan farklı olarak
+/// gözle seçilmez (piksel başına en çok 1-2 seviye) ve kapatılmaz; görsel 1:1 döşenmelidir.
+pub fn dither_rgba() -> Vec<u8> {
+    let n = (GRAIN * GRAIN) as usize;
+    let mut rng = Rng(0x2545_F491);
+    let mut out = Vec::with_capacity(n * 4);
+    for _ in 0..n {
+        // Üçgen dağılım -1..1; koyu zeminde beyaz çok, siyah az etki ettiği için siyah tarafı güçlendirilir
+        let d = rng.unit() - rng.unit();
+        let (c, a) = if d >= 0.0 { (255u8, d * 2.6) } else { (0u8, -d * 5.0) };
+        let a = (a + rng.unit()).floor() as u8;
+        // önceden çarpılmışla karışmasın diye beyazda renk = 255 düz alfa
+        out.extend_from_slice(&[c, c, c, a]);
+    }
+    out
+}
+
 /// Kumlanma: yarısı açık yarısı koyu, çok düşük alfa. Ortalaması nötr kalır, yalnız basamakları dağıtır.
 pub fn grain_rgba() -> Vec<u8> {
     let n = GRAIN as usize;
