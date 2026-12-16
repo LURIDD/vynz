@@ -303,3 +303,25 @@ Bu belge, kullanıcının (LURID) bildirdiği 12 geliştirme/sorun maddesini, te
 - **Windows (VM, CI derlemesi):** setup.exe HKCU kaydını yazıyor; Çalıştır ile `vynz://` soğuk açılış ve açık kopyaya iletme çalıştı (Edge ile ara sayfa VM DNS sorunu yüzünden denenemedi).
 - **Açık:** vynz.space alan adı (Worker'a özel alan adı olarak eklenir, `SHARE_BASE` değişir; eski workers.dev bağlantıları çalışmaya devam eder), Vynz'deki yerel listeler için KV deposu (`/l/<kod>`), Discord davet/"Katıl" (join secret) denemesi.
 - **Yayın:** `cd share-page && npx wrangler@4 login && npx wrangler@4 deploy` (giriş sonrası `wrangler logout`). Hesabın workers.dev alt alanı `lurid`.
+
+### Y16. Ortak söz kayması düzeltmeleri (14 Ara 2026, RAFTA)
+Kullanıcı kararı: şimdilik bekliyor, kendiliğinden başlama.
+- **Amaç:** kayan senkron sözler, geliştiricinin elle gözlemi gerekmeden sunucudan düzeltilsin; şarkı açılınca istemci düzeltme var mı diye sorar, varsa uygular.
+- **Anahtar:** şarkı anahtarı + söz kaynağı (LRCLIB/YTM/Unison) + söz içeriği özeti. Kaynak değişince eski düzeltme uygulanmaz.
+- **Düzeltme:** `offset` (sabit kayma) + isteğe bağlı `scale` (klip/albüm sürümü gibi biriken kayma).
+- **Veri kaynakları:** (1) pasif: kullanıcı ±0.5 ayarıyla şarkıyı bitirirse anonim gönderim; ≥3 farklı kurulum, yayılım ≤0.3 sn ise ortanca kendiliğinden yayın (±0.5 düğmeleri Gelişmiş'ten söz ekranına taşınmalı). (2) "Sözler kayıyor" düğmesi → kuyruk → klibin YouTube otomatik altyazısıyla (json3 kelime zamanları, `pick_caption`) hizalama, eminse yayın. (3) isteğe bağlı yönetici onay sayfası.
+- **İstemci:** `GET vynz.space/api/lyrics-fix?k=..&h=..`, Cloudflare kenar önbelleği (olumsuz yanıt dahil); öncelik kullanıcının kendi ayarı > sunucu > yok. Masaüstü + Android (`LyricOffsets.kt`) aynı uç.
+- **D1:** `lyric_reports` (anahtar, özet, kurulum, offset, scale, zaman), `lyric_fixes` (anahtar, özet, offset, scale, oy, durum). Kurulum başına şarkıya tek oy, günlük sınır, aykırı değer eleme, IP yok.
+- **Açık kararlar:** kendiliğinden yayın mı her düzeltme onaylı mı; ilk sürüm pasif+düğme, altyazı hizalaması sonra (önerilen).
+- **Tahmin:** Worker+D1 1 oturum, masaüstü 1, Android 0,5; altyazı hizalaması ayrı ≥1 oturum.
+
+### F16. Açılışta toplu kapak yüklemesi belleği şişiriyor (16 Ara 2026, AÇIK)
+Kaynak: başka bir Claude oturumundaki ölçüm; kod değiştirilmedi. Kullanıcı bu tarafa iletilmesini istedi.
+- **Ölçüm (release, 12 Ara derlemesi, Linux, gerçek profil):** RSS ~400, Pss ~305, anon ~248 MB; iki dakikada sabit (sızıntı görünmüyor). 27 Kas'ta anon 108-119 MB idi (test kopyası, kütüphane boyutu farklı olabilir). `[heap]` 148 MB. Python yardımcısı ayrıca Pss ~89 MB (önceden ~72).
+- **Bulgu:** açılıştan sonraki ~20 sn içinde ~1010 kapak işlendi (`covers/*.img` mtime), 834'ü 15-20. sn aralığında. 160x160 RGBA ≈ 100 KB, hepsi tutulursa ~100 MB.
+- **LRU neden yetmiyor:** `MAX_ARTS_RAM` (128) yalnız `ARTS` haritasını sınırlar; `apply_art` → `update_rows`/`update_cards` görüntüyü modellere de kopyalar, model yaşadıkça bellek boşalmaz.
+- **CPU:** 6 kapak iş parçacığı (`start_art_pool`) toplam ~26 sn CPU harcadı. `art::load` her kapakta iki `blur(…, 10.0)` hesaplıyor, oysa `MAX_BLURS_RAM` 24. Payın bulanıklaştırmadan geldiği tahmin, profillenmedi.
+- **`malloc_trim`:** yalnız `hide_main` → `trim_heap` yolunda; pencere açıkken boş bellek geri verilmiyor.
+- **Bilinmiyor:** 834'lük dalgayı ne başlattı (beğenilenler 605 şarkı, listeler, eşitleme?); heap'in ne kadarı canlı, ne kadarı boş.
+- **Öneri:** (1) kapağı yalnız görünen ve yakın satırlara yükle, uzaklaşınca modelden bırak; (2) bulanık sürümleri yalnız çalan (ve sıradaki) şarkı için hesapla; (3) toplu yükleme bitince `malloc_trim` (Linux/glibc).
+- **Hedef (doğrulanmadı):** anon 120-150 MB. Büyük kütüphaneyle, Windows dahil ölç; hızlı kaydırmada kapak gecikmesine bak.

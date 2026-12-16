@@ -6773,7 +6773,11 @@ fn on_mpris(ui: &AppWindow, a: mpris::Act) {
         Act::Volume(v) => {
             let v = v.clamp(0.0, 1.0);
             ui.set_volume(v as f32);
-            with_state(|st| st.player.send(Cmd::Volume(v)));
+            with_state(|st| {
+                st.player.send(Cmd::Volume(v));
+                // Yeni değeri MPRIS'e geri bildir; yoksa istemciler eski sesi görüp oradan hesaplar.
+                st.mpris.send(mpris::Msg::Volume(v));
+            });
         }
         Act::Shuffle(on) => {
             if on != ui.get_shuffle_on() {
