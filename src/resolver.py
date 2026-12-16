@@ -44,7 +44,6 @@ META_OPS = {
     "search",
     "collection",
     "radio",
-    "lyrics",
     "home",
     "explore",
     "playlists",
@@ -1166,33 +1165,6 @@ def home(use_auth=False):
     return secs
 
 
-def lyrics(video_id):
-    y = ytmusic()
-    wp = y.get_watch_playlist(videoId=video_id, limit=1)
-    bid = (wp or {}).get("lyrics")
-    if not bid:
-        return {"source": "youtube", "synced": False, "lines": []}
-    data = y.get_lyrics(bid, timestamps=True)
-    if not data or not data.get("lyrics"):
-        return {"source": "youtube", "synced": False, "lines": []}
-    raw = data["lyrics"]
-    if isinstance(raw, list):
-        lines = []
-        for ln in raw:
-            if isinstance(ln, dict):
-                st = ln.get("start_time") or 0
-                en = ln.get("end_time") or 0
-                tx = ln.get("text") or ""
-            else:
-                st = getattr(ln, "start_time", None) or 0
-                en = getattr(ln, "end_time", None) or 0
-                tx = getattr(ln, "text", None) or ""
-            lines.append({"t": st / 1000.0, "end": en / 1000.0, "text": tx})
-        return {"source": "youtube", "synced": True, "lines": lines}
-    lines = [{"t": None, "end": None, "text": t} for t in str(raw).split("\n")]
-    return {"source": "youtube", "synced": False, "lines": lines}
-
-
 def flat_extract(url):
     opts = {
         "quiet": True,
@@ -1238,9 +1210,9 @@ def handle(req):
         except Exception as e:  # noqa: BLE001
             send({"rid": req["rid"], "ok": False, "error": str(e).splitlines()[0][:300] if str(e) else "hata"})
         return
-    if op in ("home", "lyrics"):
+    if op == "home":
         try:
-            data = home(bool(req.get("auth"))) if op == "home" else lyrics(req.get("id") or "")
+            data = home(bool(req.get("auth")))
             send({"rid": req["rid"], "ok": True, "data": data})
         except Exception as e:  # noqa: BLE001
             send({"rid": req["rid"], "ok": False, "error": str(e).splitlines()[0][:300] if str(e) else "hata"})

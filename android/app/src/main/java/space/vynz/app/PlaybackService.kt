@@ -268,7 +268,14 @@ class PlaybackService : MediaSessionService() {
                                 listened = 0
                             }
                             History.tick(id)
-                            if (++listened == SCROBBLE_AFTER_S) {
+                            val sec = ++listened
+                            if (sec == LYRICS_PREFETCH_AFTER_S) {
+                                // Şarkı 5 sn çalınca arka planda söz önbelleğe alınır (erken geçilirse aranmaz).
+                                player.currentMediaItem?.toTrack()?.let { tr ->
+                                    scope.launch(Dispatchers.IO) { LyricsPrefetch.prefetch(this@PlaybackService, tr) }
+                                }
+                            }
+                            if (sec == SCROBBLE_AFTER_S) {
                                 // Yeniden açılıp kaldığı yerden süren parça ikinci kez yazılmaz.
                                 val started = System.currentTimeMillis() - listened * 1000L
                                 val fresh = player.currentMediaItem?.let { History.add(it.toTrack(), started) } ?: true
@@ -671,6 +678,7 @@ class PlaybackService : MediaSessionService() {
         const val MAX_CONSECUTIVE_FAILURES = 3
         /** Çalarken oturumun kaydedilme aralığı. */
         const val SAVE_EVERY_MS = 15_000L
+        const val LYRICS_PREFETCH_AFTER_S = 5
         const val SCROBBLE_AFTER_S = 30
         const val ACTION_OPEN_NOW_PLAYING = "space.vynz.app.OPEN_NOW_PLAYING"
         const val START_RADIO_ACTION = "space.vynz.app.START_RADIO"

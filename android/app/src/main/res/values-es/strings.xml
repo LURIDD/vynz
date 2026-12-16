@@ -168,6 +168,7 @@
     <string name="lyrics_source_plain">Letra · %s</string>
     <string name="lyrics_no_track">No hay ninguna canción sonando</string>
     <string name="lyrics_not_found">No se encontró la letra de esta canción</string>
+    <string name="lyrics_network_error">No se pudo conectar</string>
     <string name="lyrics_seek_line">Ir a esta línea</string>
 
     <!-- Historial, perfil, ajustes, ocultos -->

@@ -170,6 +170,7 @@
     <string name="lyrics_source_plain">Lyrics · %s</string>
     <string name="lyrics_no_track">No song playing</string>
     <string name="lyrics_not_found">No lyrics found for this song</string>
+    <string name="lyrics_network_error">Couldn\'t connect</string>
     <string name="lyrics_seek_line">Jump to this line</string>
 
     <!-- History, Profile, Settings, Dislikes -->

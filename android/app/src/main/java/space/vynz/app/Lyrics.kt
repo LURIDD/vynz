@@ -2,6 +2,10 @@ package space.vynz.app
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.widget.Toast
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -43,6 +47,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -112,12 +117,16 @@ import androidx.compose.ui.unit.sp
 import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import space.vynz.ffi.Lyrics
+import space.vynz.ffi.LyricsOutcome
 import space.vynz.ffi.Track
-import space.vynz.ffi.lyrics as fetchLyrics
+import space.vynz.ffi.clearLyricsCacheEntry
+import space.vynz.ffi.pruneLyricsCache
+import space.vynz.ffi.resolveLyrics
 import space.vynz.ffi.translate as translateLines
 
 /** Söz yazı stilleri (Atmosfer sözler tasarımı). */
@@ -153,11 +162,49 @@ object UiPrefs {
     }
 }
 
+/**
+ * Arka plan söz ön-yüklemesi ve ortak disk önbelleği (`cacheDir/lyrics`).
+ * PlaybackService 5 sn çalan parça için çağırır; söz ekranı açıksa disk önbelleğinden anında gelir.
+ */
+object LyricsPrefetch {
+    private val inFlight = java.util.Collections.synchronizedSet(HashSet<String>())
+    private var pruned = false
+
+    fun cacheDir(context: Context): String = java.io.File(context.cacheDir, "lyrics").path
+
+    fun pruneAsync(context: Context, scope: CoroutineScope) {
+        if (pruned) return
+        pruned = true
+        val dir = cacheDir(context)
+        scope.launch(Dispatchers.IO) { runCatching { pruneLyricsCache(dir) } }
+    }
+
+    fun prefetch(context: Context, track: Track) {
+        if (track.id.isEmpty() || !inFlight.add(track.id)) return
+        val dir = cacheDir(context)
+        try {
+            resolveLyrics(track, LYRICS_AGENT, dir)
+        } catch (_: Exception) {
+        } finally {
+            inFlight.remove(track.id)
+        }
+    }
+}
+
+private val RETRY_DELAYS_MS = longArrayOf(5_000L, 20_000L, 60_000L)
+
 /** Sözler ve çevirileri; parça kimliğine göre önbellekte. */
-/** `cacheDir`: Unison ETag önbelleği (uygulamanın önbellek dizininde). */
+/** `cacheDir`: ortak söz disk önbelleği (`cacheDir/lyrics`). */
 class LyricsModel(private val scope: CoroutineScope, private val cacheDir: String = "") {
     private val found = mutableStateMapOf<String, Lyrics>()
-    private val failed = mutableStateMapOf<String, String>()
+    /** Söz yok / enstrümantal (bağlantı hatası buraya yazılmaz). */
+    private val empty = mutableStateMapOf<String, Boolean>()
+    /** Yalnız şu anki parçanın geçici bağlantı hatası (oturum belleğinde kalıcı tutulmaz). */
+    private var netErrorId by mutableStateOf<String?>(null)
+    private var activeTrack: Track? = null
+    private var retryAttempt = 0
+    private var retryJob: Job? = null
+
     private val translations = mutableStateMapOf<String, List<String>>()
     /** Çevirisi gereksiz (zaten hedef dilde) ya da alınamayan parçalar ve nedeni (string kaynak kimliği). */
     private val noTranslation = mutableStateMapOf<String, Int>()
@@ -165,27 +212,92 @@ class LyricsModel(private val scope: CoroutineScope, private val cacheDir: Strin
     private val trBusy = HashSet<String>()
 
     fun lyrics(id: String) = found[id]
-    fun error(id: String) = failed[id]
+    fun isNotFound(id: String) = id in empty
+    fun isNetworkError(id: String) = netErrorId == id
     fun translation(id: String) = translations[id]
     fun translationNote(id: String) = noTranslation[id]
     fun translating(id: String) = id in trBusy
 
     fun load(t: Track) {
-        if (t.id in found || t.id in failed || !busy.add(t.id)) return
+        if (activeTrack?.id != t.id) {
+            activeTrack = t
+            if (netErrorId != t.id) {
+                netErrorId = null
+                retryAttempt = 0
+                retryJob?.cancel()
+                retryJob = null
+            }
+        }
+        if (t.id in found || t.id in empty || !busy.add(t.id)) return
+        if (netErrorId == t.id) netErrorId = null
         scope.launch {
             try {
-                found[t.id] = withContext(Dispatchers.IO) { fetchLyrics(t, LYRICS_AGENT, cacheDir) }
-            } catch (e: Exception) {
-                failed[t.id] = e.message ?: e.toString()
+                when (val outcome = withContext(Dispatchers.IO) { resolveLyrics(t, LYRICS_AGENT, cacheDir) }) {
+                    is LyricsOutcome.Found -> {
+                        found[t.id] = outcome.lyrics
+                        if (netErrorId == t.id) netErrorId = null
+                        if (activeTrack?.id == t.id) {
+                            retryAttempt = 0
+                            retryJob?.cancel()
+                            retryJob = null
+                        }
+                    }
+                    is LyricsOutcome.Instrumental, is LyricsOutcome.NotFound -> {
+                        empty[t.id] = outcome is LyricsOutcome.Instrumental
+                        if (netErrorId == t.id) netErrorId = null
+                    }
+                    is LyricsOutcome.NetworkError -> {
+                        if (activeTrack?.id == t.id) {
+                            netErrorId = t.id
+                            scheduleRetry(t)
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+                if (activeTrack?.id == t.id) {
+                    netErrorId = t.id
+                    scheduleRetry(t)
+                }
             } finally {
                 busy.remove(t.id)
             }
         }
     }
 
+    private fun scheduleRetry(t: Track) {
+        val idx = retryAttempt
+        if (idx >= RETRY_DELAYS_MS.size) return
+        retryAttempt = idx + 1
+        retryJob?.cancel()
+        retryJob = scope.launch {
+            delay(RETRY_DELAYS_MS[idx])
+            if (activeTrack?.id == t.id && netErrorId == t.id) {
+                load(t)
+            }
+        }
+    }
+
+    /** Ağ geri geldiğinde bağlantı hatası almış aktif parça için hemen yeniden dener. */
+    fun onNetworkAvailable() {
+        val t = activeTrack ?: return
+        if (netErrorId == t.id) {
+            retryAttempt = 0
+            retryJob?.cancel()
+            retryJob = null
+            load(t)
+        }
+    }
+
     fun retry(t: Track) {
-        failed.remove(t.id)
-        load(t)
+        empty.remove(t.id)
+        if (netErrorId == t.id) netErrorId = null
+        retryAttempt = 0
+        retryJob?.cancel()
+        retryJob = null
+        scope.launch {
+            withContext(Dispatchers.IO) { runCatching { clearLyricsCacheEntry(t, cacheDir) } }
+            load(t)
+        }
     }
 
     fun translate(id: String, target: String) {
@@ -226,6 +338,22 @@ fun LyricsScreen(p: PlayerUi, model: LyricsModel, landscape: Boolean, onRotate: 
     val offRef = remember { mutableFloatStateOf(0f) }
     offRef.floatValue = offset
     LaunchedEffect(id) { track?.let(model::load) }
+    // Ağ geri geldiğinde bağlantı hatası alan sözü kendiliğinden yeniden dene.
+    DisposableEffect(context, model) {
+        val cm = context.getSystemService(ConnectivityManager::class.java)
+        val cb = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                model.onNetworkAvailable()
+            }
+        }
+        val req = NetworkRequest.Builder()
+            .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            .build()
+        val registered = runCatching { cm?.registerNetworkCallback(req, cb) }.isSuccess
+        onDispose {
+            if (registered) runCatching { cm?.unregisterNetworkCallback(cb) }
+        }
+    }
     val target = AppPrefs.translationTarget(context)
     LaunchedEffect(id, UiPrefs.translate, model.lyrics(id ?: "")) {
         if (id != null && UiPrefs.translate) model.translate(id, target)
@@ -659,7 +787,8 @@ private fun SourceNote(l: Lyrics?, modifier: Modifier = Modifier) {
 private fun Stage(p: PlayerUi, model: LyricsModel, track: Track?, offset: Float, pos: () -> Float, landscape: Boolean, modifier: Modifier) {
     val id = track?.id
     val l = id?.let(model::lyrics)
-    val err = id?.let(model::error)
+    val notFound = id?.let(model::isNotFound) == true
+    val netErr = id?.let(model::isNetworkError) == true
     Box(
         modifier
             .fillMaxWidth(),
@@ -668,7 +797,11 @@ private fun Stage(p: PlayerUi, model: LyricsModel, track: Track?, offset: Float,
         when {
             track == null -> Message(stringResource(R.string.lyrics_no_track))
             l != null -> Lines(p, model, l, id, offset, pos, landscape)
-            err != null -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            netErr -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Message(stringResource(R.string.lyrics_network_error))
+                SmallPill(R.drawable.ic_repeat, stringResource(R.string.action_retry)) { model.retry(track) }
+            }
+            notFound -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Message(stringResource(R.string.lyrics_not_found))
                 SmallPill(R.drawable.ic_repeat, stringResource(R.string.action_retry)) { model.retry(track) }
             }

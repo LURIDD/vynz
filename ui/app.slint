@@ -964,6 +964,7 @@ export component AppWindow inherits Window {
     in-out property <int> lyrics-translate: 0;
     in property <string> lyric-tr-note;
     callback lyrics-web-search();
+    callback lyrics-retry();
     in property <string> lyric-source;
     // Unison sözlerinde zorunlu atıf: "Lyrics from Unison" ve gönderen kişi (ikisi de bağlantı)
     in property <bool> has-lyric-credit;
@@ -2777,7 +2778,7 @@ export component AppWindow inherits Window {
 
         // B4A (kullanıcı revizyonu): söz bulunamadığında 5 sn sonra kapak düzeni ortaya çekilir;
         // sonraki şarkıda ya da sözler geç gelirse hemen eski yerine döner.
-        property <bool> is-empty: has-now && (lyric-state == 4 || lyric-state == 0);
+        property <bool> is-empty: has-now && (lyric-state == 4 || lyric-state == 5 || lyric-state == 0);
         property <bool> empty-centered: false;
         property <int> empty-secs: 0;
         property <bool> center-layout: LyricFx.empty-center-fallback && self.empty-centered && !self.focus-on && !self.is-compact;
@@ -3716,8 +3717,41 @@ export component AppWindow inherits Window {
                             }
                             HorizontalLayout {
                                 spacing: 10px; alignment: lyr.centered ? center : start;
+                                PillButton { pill-height: 36px; text: @tr("Yeniden dene"); clicked => { lyr.wake(); root.lyrics-retry(); } }
                                 PillButton { pill-height: 36px; text: @tr("Sözleri web'de ara"); primary: true; clicked => { lyr.wake(); root.lyrics-web-search(); } }
                                 if queue-index + 1 < queue.length: PillButton { pill-height: 36px; text: @tr("Sıradakine geç"); clicked => { lyr.wake(); root.next(); } }
+                            }
+                        }
+
+                        // Bağlantı hatası: söz yok değil, geçici ağ sorunu (otomatik yeniden denenecek)
+                        if lyric-state == 5 && has-now: VerticalLayout {
+                            alignment: center; spacing: 14px; padding-left: lview.gp; padding-right: lview.gp;
+                            HorizontalLayout {
+                                alignment: lyr.centered ? center : start;
+                                Rectangle {
+                                    width: 52px; height: 52px; border-radius: 14px;
+                                    background: #ffffff14;
+                                    border-width: 1px; border-color: #ffffff1f;
+                                    Icon {
+                                        width: 24px; height: 24px;
+                                        commands: Icons.music; stroke: Theme.text-primary;
+                                    }
+                                }
+                            }
+                            Text {
+                                text: @tr("Bağlantı kurulamadı");
+                                horizontal-alignment: lyr.centered ? center : left;
+                                font-family: lyr.fam; font-weight: lyr.wgt; font-size: 28px; letter-spacing: lyr.lsp; color: Theme.text-primary;
+                                wrap: word-wrap;
+                            }
+                            Text {
+                                text: @tr("İnternet bağlantını kontrol et; kendiliğinden yeniden denenecek.");
+                                wrap: word-wrap; horizontal-alignment: lyr.centered ? center : left;
+                                font-size: 14px; color: Theme.text-secondary;
+                            }
+                            HorizontalLayout {
+                                spacing: 10px; alignment: lyr.centered ? center : start;
+                                PillButton { pill-height: 36px; text: @tr("Yeniden dene"); primary: true; clicked => { lyr.wake(); root.lyrics-retry(); } }
                             }
                         }
 

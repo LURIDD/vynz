@@ -208,7 +208,8 @@ fun App(controller: MediaController?, openNowPlayingTick: Int = 0) {
     val home = remember { HomeModel(ytm, scope, context.cacheDir) }
     val search = remember { SearchModel(ytm, scope) }
     val pages = remember { PageCache(ytm, scope) }
-    val lyrics = remember { LyricsModel(scope, java.io.File(context.cacheDir, "unison").path) }
+    val lyrics = remember { LyricsModel(scope, LyricsPrefetch.cacheDir(context)) }
+    LaunchedEffect(Unit) { LyricsPrefetch.pruneAsync(context, scope) }
     val roots: Map<Tab, LazyListState> = mapOf(
         Tab.Home to rememberLazyListState(),
         Tab.Search to rememberLazyListState(),

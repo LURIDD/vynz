@@ -3,11 +3,11 @@
 
 use std::sync::Once;
 
-pub use vynz_core::ytfast::{CaptionTrack, UA, enabled, now, status_of, video_id};
+pub use vynz_core::ytfast::{enabled, now, status_of, video_id};
 
 use crate::resolve::Resolved;
 
-fn init() {
+pub(crate) fn init() {
     static ONCE: Once = Once::new();
     ONCE.call_once(|| vynz_core::ytfast::set_state_dir(crate::paths::cache_dir()));
 }
@@ -15,11 +15,6 @@ fn init() {
 pub fn resolve(page_url: &str) -> Result<Resolved, String> {
     init();
     vynz_core::ytfast::resolve(page_url)
-}
-
-pub fn caption_tracks(id: &str) -> Result<Vec<CaptionTrack>, String> {
-    init();
-    vynz_core::ytfast::caption_tracks(id)
 }
 
 pub(crate) fn load_visitor() -> Option<String> {

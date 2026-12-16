@@ -2085,6 +2085,12 @@ msgstr "Nenhuma letra encontrada para esta faixa"
 msgid "Enstrümantal olabilir ya da söz kaynaklarında henüz yok."
 msgstr "Pode ser instrumental ou ainda não estar nas fontes de letras."
 
+msgid "Bağlantı kurulamadı"
+msgstr "Não foi possível conectar"
+
+msgid "İnternet bağlantını kontrol et; kendiliğinden yeniden denenecek."
+msgstr "Verifique sua conexão com a internet; tentará novamente automaticamente."
+
 msgid "Odak modu · F"
 msgstr "Modo foco · F"
 
