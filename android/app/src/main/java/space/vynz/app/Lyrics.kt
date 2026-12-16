@@ -342,9 +342,11 @@ private fun Portrait(p: PlayerUi, model: LyricsModel, track: Track?, offset: Flo
                     .padding(start = 20.dp, end = 20.dp, bottom = stageBottom.coerceAtLeast(0.dp)),
             )
             // S1 Eriyen Zemin: kutu/kenarlık yok; sözler kapak rengine hafif tonlu koyu degradeye erir.
+            // Üst 20 dp saydam erime bandı söz dokunması/kaydırmasına açık kalır; altından itibaren
+            // (satırların eriyip görünmez olduğu kısım + kontroller) dokunma arkadaki sözlere geçmez.
             val lyr = track?.id?.let(model::lyrics)
             val showOffset = track != null && lyr?.synced == true && (AppPrefs.lyricOffsetButtons || kotlin.math.abs(offset) > 0.01f)
-            Column(
+            Box(
                 Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
@@ -358,38 +360,45 @@ private fun Portrait(p: PlayerUi, model: LyricsModel, track: Track?, offset: Flo
                             1.00f to fadeBase,
                         ),
                     )
-                    .windowInsetsPadding(safe.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
-                    .padding(start = 20.dp, end = 20.dp, top = 56.dp, bottom = 10.dp),
+                    .padding(top = 20.dp),
             ) {
-                Row(Modifier.fillMaxWidth().padding(start = 2.dp, end = 2.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    SourceNote(lyr, Modifier.weight(1f))
-                    if (showOffset) {
-                        OffsetControl(track.id, offset)
-                    } else {
-                        Text(stringResource(UiPrefs.lyricStyle.labelRes), fontSize = 12.sp, fontWeight = FontWeight.Medium, color = VynzColors.TextMuted)
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .pointerInput(Unit) { detectTapGestures { } }
+                        .windowInsetsPadding(safe.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
+                        .padding(start = 20.dp, end = 20.dp, top = 36.dp, bottom = 10.dp),
+                ) {
+                    Row(Modifier.fillMaxWidth().padding(start = 2.dp, end = 2.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        SourceNote(lyr, Modifier.weight(1f))
+                        if (showOffset) {
+                            OffsetControl(track.id, offset)
+                        } else {
+                            Text(stringResource(UiPrefs.lyricStyle.labelRes), fontSize = 12.sp, fontWeight = FontWeight.Medium, color = VynzColors.TextMuted)
+                        }
                     }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(clock(p.position), fontFamily = VynzFonts.Mono, fontSize = 11.5.sp, color = VynzColors.TextMuted)
-                    Spacer(Modifier.width(10.dp))
-                    Scrubber(p, Modifier.weight(1f), trackHeight = 3.dp)
-                    Spacer(Modifier.width(10.dp))
-                    Text(clock(p.duration), fontFamily = VynzFonts.Mono, fontSize = 11.5.sp, color = VynzColors.TextMuted)
-                }
-                Spacer(Modifier.height(6.dp))
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    GhostTool(
-                        R.drawable.ic_translate,
-                        stringResource(R.string.lyrics_translate),
-                        active = if (UiPrefs.translate) accent.color else null,
-                        onClick = onTranslate,
-                    )
-                    Spacer(Modifier.weight(1f))
-                    IconTap(R.drawable.ic_skip_previous, stringResource(R.string.action_previous), size = 22.dp) { p.c.seekToPrevious() }
-                    PlayButton(p, 48.dp)
-                    IconTap(R.drawable.ic_skip_next, stringResource(R.string.action_next), size = 22.dp, enabled = p.c.hasNextMediaItem()) { p.c.seekToNext() }
-                    Spacer(Modifier.weight(1f))
-                    StyleGhostTool()
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(clock(p.position), fontFamily = VynzFonts.Mono, fontSize = 11.5.sp, color = VynzColors.TextMuted)
+                        Spacer(Modifier.width(10.dp))
+                        Scrubber(p, Modifier.weight(1f), trackHeight = 3.dp)
+                        Spacer(Modifier.width(10.dp))
+                        Text(clock(p.duration), fontFamily = VynzFonts.Mono, fontSize = 11.5.sp, color = VynzColors.TextMuted)
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        GhostTool(
+                            R.drawable.ic_translate,
+                            stringResource(R.string.lyrics_translate),
+                            active = if (UiPrefs.translate) accent.color else null,
+                            onClick = onTranslate,
+                        )
+                        Spacer(Modifier.weight(1f))
+                        IconTap(R.drawable.ic_skip_previous, stringResource(R.string.action_previous), size = 22.dp) { p.c.seekToPrevious() }
+                        PlayButton(p, 48.dp)
+                        IconTap(R.drawable.ic_skip_next, stringResource(R.string.action_next), size = 22.dp, enabled = p.c.hasNextMediaItem()) { p.c.seekToNext() }
+                        Spacer(Modifier.weight(1f))
+                        StyleGhostTool()
+                    }
                 }
             }
         }
