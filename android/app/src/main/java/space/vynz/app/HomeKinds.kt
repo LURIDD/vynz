@@ -45,7 +45,11 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -68,7 +72,8 @@ import space.vynz.ffi.Track
 /** Liste rafı: sütunlar yatay kayar, her sütunda `rows` satır; sütun ekranın ~%86'sı. */
 @Composable
 fun ColumnShelf(shelf: Shelf, actions: Actions) {
-    SectionTitle(shelf.title) { ShelfAllLink(shelf, actions) }
+    val context = LocalContext.current
+    SectionTitle(localizeShelfTitle(context, shelf.title)) { ShelfAllLink(shelf, actions) }
     val rows = shelf.rows.toInt().coerceIn(2, 4)
     val width = (LocalConfiguration.current.screenWidthDp * 0.86f).dp.coerceAtMost(380.dp)
     // Öğeler: şarkılar ya da kartlar (sanatçılar), ortak satır biçiminde.
@@ -163,7 +168,7 @@ fun FeaturedCard(card: Card, kicker: String, actions: Actions) {
             .clip(shape)
             .background(Brush.linearGradient(listOf(accent.copy(alpha = 0.14f), Color(0x0AFFFFFF))))
             .border(1.dp, accent.copy(alpha = 0.24f), shape)
-            .clickable(onClickLabel = "Aç") { actions.open(card) }
+            .clickable(onClickLabel = stringResource(R.string.action_open)) { actions.open(card) }
             .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -171,7 +176,7 @@ fun FeaturedCard(card: Card, kicker: String, actions: Actions) {
         Cover(card.thumb, 104.dp, shape = if (artist) CircleShape else RoundedCornerShape(14.dp))
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text(kicker.uppercase(java.util.Locale.getDefault()), fontFamily = VynzFonts.Mono, fontSize = 10.sp, letterSpacing = 0.09.em, color = accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(localizeShelfTitle(LocalContext.current, kicker).uppercase(LocalLocale.current.platformLocale), fontFamily = VynzFonts.Mono, fontSize = 10.sp, letterSpacing = 0.09.em, color = accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(4.dp))
             Text(card.title, fontFamily = VynzFonts.Display, fontSize = 17.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.02).em, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 21.sp)
             if (card.sub.isNotEmpty()) {
@@ -183,13 +188,13 @@ fun FeaturedCard(card: Card, kicker: String, actions: Actions) {
                         .padding(top = 10.dp)
                         .clip(RoundedCornerShape(10.dp))
                         .background(VynzColors.Text)
-                        .clickable(role = Role.Button, onClickLabel = "Çal") { actions.playCard(card) }
+                        .clickable(role = Role.Button, onClickLabel = stringResource(R.string.action_play)) { actions.playCard(card) }
                         .padding(horizontal = 12.dp, vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(painterResource(R.drawable.ic_play), contentDescription = null, tint = VynzColors.OnPrimary, modifier = Modifier.size(12.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Çal", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = VynzColors.OnPrimary)
+                    Text(stringResource(R.string.action_play), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = VynzColors.OnPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -239,11 +244,13 @@ fun StageCard(
     val accent = LocalAccent.current.color
     val isPlaying = activePlayer != null && activePlayer.playing
     val isPaused = activePlayer != null && !activePlayer.playing && activePlayer.playedInSession
-    val pillLabel = when {
-        isPlaying -> "Şimdi çalıyor"
-        isPaused -> "Duraklatıldı"
-        else -> "Kaldığın yer"
-    }
+    val pillLabel = stringResource(
+        when {
+            isPlaying -> R.string.stage_now_playing
+            isPaused -> R.string.stage_paused
+            else -> R.string.stage_pick_up
+        },
+    )
 
     val artwork: Any? = if (activePlayer != null) activePlayer.meta.artworkUri else fallbackTrack!!.thumb
     val title = if (activePlayer != null) activePlayer.meta.titleText else fallbackTrack!!.title
@@ -288,7 +295,7 @@ fun StageCard(
                 )
             }
             .border(1.dp, Color.White.copy(alpha = 0.12f), shape)
-            .clickable(onClickLabel = if (activePlayer != null) "Şimdi çalıyor ekranını aç" else "Kaldığın yerden çal") {
+            .clickable(onClickLabel = stringResource(if (activePlayer != null) R.string.stage_open_now_playing else R.string.stage_play_pick_up)) {
                 if (activePlayer != null) onOpenNowPlaying() else fallbackTrack?.let(onPlayFallback)
             }
             .padding(16.dp),
@@ -330,7 +337,7 @@ fun StageCard(
                 Row(
                     Modifier
                         .clip(CircleShape)
-                        .clickable(role = Role.Button, onClickLabel = "Sırayı aç", onClick = onOpenQueue)
+                        .clickable(role = Role.Button, onClickLabel = stringResource(R.string.stage_open_queue), onClick = onOpenQueue)
                         .padding(horizontal = 6.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -342,10 +349,12 @@ fun StageCard(
                         modifier = Modifier.size(13.dp),
                     )
                     Text(
-                        "Sıra · $queueCount",
+                        stringResource(R.string.stage_queue_count, queueCount),
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.Medium,
                         color = VynzColors.TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
@@ -377,7 +386,7 @@ fun StageCard(
                         .align(Alignment.BottomEnd)
                         .size(44.dp)
                         .clip(CircleShape)
-                        .clickable(role = Role.Button, onClickLabel = if (isPlaying) "Duraklat" else "Oynat") {
+                        .clickable(role = Role.Button, onClickLabel = stringResource(if (isPlaying) R.string.action_pause else R.string.action_play_control)) {
                             if (activePlayer != null) activePlayer.toggle() else fallbackTrack?.let(onPlayFallback)
                         },
                     contentAlignment = Alignment.BottomEnd,
@@ -396,7 +405,7 @@ fun StageCard(
                         } else {
                             Icon(
                                 painterResource(R.drawable.ic_play),
-                                contentDescription = "Oynat",
+                                contentDescription = stringResource(R.string.action_play_control),
                                 tint = VynzColors.OnPrimary,
                                 modifier = Modifier.size(15.dp),
                             )
@@ -468,18 +477,19 @@ fun StageCard(
 
         // Alt satır: sıradaki parça
         if (nextMeta != null) {
+            val upNextPrefix = stringResource(R.string.stage_up_next_prefix)
             Spacer(Modifier.height(12.dp))
             HorizontalDivider(color = Color.White.copy(alpha = 0.08f))
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .clickable(role = Role.Button, onClickLabel = "Sırayı aç", onClick = onOpenQueue)
+                    .clickable(role = Role.Button, onClickLabel = stringResource(R.string.stage_open_queue), onClick = onOpenQueue)
                     .padding(top = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     buildAnnotatedString {
-                        withStyle(SpanStyle(color = VynzColors.TextSecondary)) { append("Sıradaki: ") }
+                        withStyle(SpanStyle(color = VynzColors.TextSecondary)) { append(upNextPrefix) }
                         withStyle(SpanStyle(color = VynzColors.Text, fontWeight = FontWeight.SemiBold)) {
                             append(nextMeta.titleText)
                         }
@@ -545,12 +555,13 @@ fun PersonalMixCards(mixes: List<Shelf>, actions: Actions) {
         ) {
             itemsIndexed(extra, key = { i, s -> "mix-extra-$i-${s.title}" }) { _, shelf ->
                 val shape = CircleShape
+                val displayTitle = localizeShelfTitle(LocalContext.current, shelf.title)
                 Row(
                     Modifier
                         .clip(shape)
                         .background(VynzColors.Surface1)
                         .border(1.dp, VynzColors.Border, shape)
-                        .clickable(onClickLabel = "Listeyi aç: ${shelf.title}") {
+                        .clickable(onClickLabel = stringResource(R.string.mix_open_list, displayTitle)) {
                             val key = ShelfStore.put(shelf)
                             actions.open(Card("shelf", key, shelf.title, "", ""))
                         }
@@ -560,7 +571,7 @@ fun PersonalMixCards(mixes: List<Shelf>, actions: Actions) {
                 ) {
                     Cover(shelf.tracks.firstOrNull()?.thumb.orEmpty(), 24.dp, shape = CircleShape)
                     Text(
-                        shelf.title,
+                        displayTitle,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = VynzColors.Text,
@@ -578,16 +589,18 @@ private fun DuoMixCard(shelf: Shelf, isDiscover: Boolean, actions: Actions, modi
     val accent = LocalAccent.current.color
     val tint = if (isDiscover) VynzColors.Live else accent
     val shape = RoundedCornerShape(20.dp)
+    val displayTitle = localizeShelfTitle(LocalContext.current, shelf.title)
     val thumb = shelf.tracks.firstOrNull()?.thumb.orEmpty()
     val artists = shelf.tracks
         .mapNotNull { it.artist.split(',').firstOrNull()?.trim()?.takeIf(String::isNotEmpty) }
         .distinct()
         .take(3)
         .joinToString(", ")
+    val trackCountText = pluralStringResource(R.plurals.track_count, shelf.tracks.size, shelf.tracks.size)
     val sub = when {
-        artists.isNotEmpty() && isDiscover -> "$artists · ${shelf.tracks.size} parça"
+        artists.isNotEmpty() && isDiscover -> stringResource(R.string.mix_artists_tracks, artists, trackCountText)
         artists.isNotEmpty() -> artists
-        else -> "${shelf.tracks.size} parça"
+        else -> trackCountText
     }
     val openList = {
         val key = ShelfStore.put(shelf)
@@ -605,7 +618,7 @@ private fun DuoMixCard(shelf: Shelf, isDiscover: Boolean, actions: Actions, modi
                 ),
             )
             .border(1.dp, tint.copy(alpha = if (isDiscover) 0.24f else 0.25f), shape)
-            .clickable(onClickLabel = "Listeyi aç: ${shelf.title}", onClick = openList)
+            .clickable(onClickLabel = stringResource(R.string.mix_open_list, displayTitle), onClick = openList)
             .padding(13.dp),
         verticalArrangement = Arrangement.Top,
     ) {
@@ -619,7 +632,7 @@ private fun DuoMixCard(shelf: Shelf, isDiscover: Boolean, actions: Actions, modi
                 Modifier
                     .size(38.dp)
                     .clip(CircleShape)
-                    .clickable(role = Role.Button, onClickLabel = "Çal: ${shelf.title}") {
+                    .clickable(role = Role.Button, onClickLabel = stringResource(R.string.mix_play, displayTitle)) {
                         actions.play(shelf.tracks, 0, false)
                     },
                 contentAlignment = Alignment.TopEnd,
@@ -643,7 +656,7 @@ private fun DuoMixCard(shelf: Shelf, isDiscover: Boolean, actions: Actions, modi
         Spacer(Modifier.height(10.dp))
         Column {
             Text(
-                if (isDiscover) "KEŞİF" else "KİŞİSEL",
+                stringResource(if (isDiscover) R.string.mix_kicker_discover else R.string.mix_kicker_personal),
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 0.08.em,
@@ -652,7 +665,7 @@ private fun DuoMixCard(shelf: Shelf, isDiscover: Boolean, actions: Actions, modi
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                shelf.title,
+                displayTitle,
                 fontFamily = VynzFonts.Display,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Bold,
@@ -688,7 +701,8 @@ fun SkeletonShelves() {
         label = "parıltı",
     )
     val fill = Color.White.copy(alpha = a)
-    Column(Modifier.loadingSemantics()) {
+    val loadingDesc = stringResource(R.string.loading)
+    Column(Modifier.loadingSemantics(loadingDesc)) {
         repeat(3) {
             Box(Modifier.padding(start = 16.dp, top = 26.dp, bottom = 12.dp).size(140.dp, 18.dp).clip(RoundedCornerShape(6.dp)).background(fill))
             Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -704,4 +718,4 @@ fun SkeletonShelves() {
     }
 }
 
-private fun Modifier.loadingSemantics() = this.then(Modifier.clearAndSetSemantics { contentDescription = "Yükleniyor" })
+private fun Modifier.loadingSemantics(desc: String) = this.then(Modifier.clearAndSetSemantics { contentDescription = desc })

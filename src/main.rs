@@ -4955,26 +4955,46 @@ fn build_playlist_infos(st: &mut State) -> Vec<PlaylistInfo> {
             });
             continue;
         }
-        // İlk 4 farklı kapak anahtarını ARTS (160px) önbelleğinden topla
-        let mut tiles: Vec<(Image, Color)> = Vec::with_capacity(4);
+        // Mozaik: listenin ilk 4 farklı kapaklı şarkısı (sırayla, yüklenmiş olsun olmasın). Dördü de
+        // yüklenince kurulur ve liste adına saklanır; kapak önbelleğinden düşse ya da eşitleme
+        // listeyi tazelese de aynı mozaik kalır (önceden her tazelemede o an yüklü olanlardan
+        // kurulduğu için birkaç kez değişip yanıp sönüyordu).
+        let mut want: Vec<String> = Vec::with_capacity(4);
         let mut seen_thumbs: HashSet<&str> = HashSet::new();
         for t in &p.tracks {
-            if !t.thumb.is_empty() && !seen_thumbs.insert(t.thumb.as_str()) {
+            if t.thumb.is_empty() || !seen_thumbs.insert(t.thumb.as_str()) {
                 continue;
             }
-            if let Some(pair) = ARTS.with(|a| a.borrow().get(&t.key()).cloned()) {
-                tiles.push(pair);
-                if tiles.len() == 4 {
-                    break;
-                }
+            want.push(t.key());
+            if want.len() == 4 {
+                break;
             }
         }
+        let loaded: Vec<(Image, Color)> =
+            want.iter().filter_map(|k| ARTS.with(|a| a.borrow().get(k).cloned())).collect();
+        let (used, tiles): (Option<String>, Vec<(Image, Color)>) = MOSAICS.with(|m| {
+            let mut m = m.borrow_mut();
+            match m.get(&p.name) {
+                Some((keys, tiles)) if *keys == want => (keys.first().cloned(), tiles.clone()),
+                _ if !want.is_empty() && loaded.len() == want.len() => {
+                    m.insert(p.name.clone(), (want.clone(), loaded.clone()));
+                    (want.first().cloned(), loaded)
+                }
+                // Yeni kapaklar henüz yüklenmedi: hazır olana kadar eski mozaik kalsın.
+                Some((keys, tiles)) => (keys.first().cloned(), tiles.clone()),
+                // İlk açılış: 4 kapaklık listede mozaik dördü birden yüklenince gelir (önce tek kapak,
+                // sonra mozaik diye iki kez değişmesin); daha az kapaklı listede yüklenen gösterilir.
+                None if want.len() == 4 => (None, Vec::new()),
+                None => (None, loaded),
+            }
+        });
         let accent = tiles.first().map(|(_, c)| *c).unwrap_or(NEUTRAL);
-        let soft = p
-            .tracks
-            .iter()
-            .find(|t| ARTS.with(|a| a.borrow().contains_key(&t.key())))
-            .and_then(|t| tiles.first().and_then(|(i, _)| soft_art(&t.key(), i)));
+        // Bulanık zemin ilk döşemeden; anahtarı o döşemenin şarkısı (eksik mozaikte önbelleğe alınmaz).
+        let soft = match (&used, tiles.first()) {
+            (Some(k), Some((i, _))) => soft_art(k, i),
+            (None, Some((i, _))) => soft_art(&format!("mz-tmp:{}:{}", p.name, tiles.len()), i),
+            _ => None,
+        };
         let has_soft = soft.is_some();
         let mosaic = tiles.len() == 4;
         let (art, has_art) = tiles.first().map(|(i, _)| (i.clone(), true)).unwrap_or_default();
@@ -5023,6 +5043,8 @@ fn playlist_source(origin: &str) -> String {
 }
 
 thread_local! {
+    /// Liste adı → (mozaikteki 4 şarkının anahtarı, kapakları). Bkz. build_playlist_infos.
+    static MOSAICS: RefCell<HashMap<String, (Vec<String>, Vec<(Image, Color)>)>> = RefCell::new(HashMap::new());
     /// Kapak anahtarı → 12×12 yumuşatılmış kapak (Kitaplık kartlarının bulanık zemini; ~600 B/adet).
     static SOFTS: RefCell<HashMap<String, Image>> = RefCell::new(HashMap::new());
 }

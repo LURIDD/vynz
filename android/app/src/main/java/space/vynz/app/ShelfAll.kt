@@ -23,6 +23,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -55,14 +57,15 @@ const val SHELF_ALL_MIN = 5
 @Composable
 fun ShelfAllLink(shelf: Shelf, actions: Actions) {
     if (shelf.cards.size + shelf.tracks.size < SHELF_ALL_MIN) return
+    val displayTitle = localizeShelfTitle(LocalContext.current, shelf.title)
     Text(
-        "Tümü",
+        stringResource(R.string.action_all),
         fontSize = 13.sp,
         fontWeight = FontWeight.SemiBold,
         color = VynzColors.TextSecondary,
         modifier = Modifier
             .clip(CircleShape)
-            .clickable(role = Role.Button, onClickLabel = "${shelf.title}: tümünü göster") {
+            .clickable(role = Role.Button, onClickLabel = stringResource(R.string.shelf_show_all, displayTitle)) {
                 actions.open(Card("shelf", ShelfStore.put(shelf), shelf.title, "", ""))
             }
             .padding(horizontal = 10.dp, vertical = 6.dp),
@@ -83,13 +86,13 @@ fun ShelfAllScreen(card: Card, list: LazyListState, actions: Actions, pad: Paddi
                 Modifier.fillMaxWidth().padding(top = pad.calculateTopPadding()).padding(start = 6.dp, end = 16.dp, top = 4.dp, bottom = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                CircleIcon(R.drawable.ic_back, "Geri", size = 40.dp, tint = VynzColors.Text, onClick = onBack)
+                CircleIcon(R.drawable.ic_back, stringResource(R.string.action_back), size = 40.dp, tint = VynzColors.Text, onClick = onBack)
                 Spacer(Modifier.width(6.dp))
-                Text(card.title, style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(localizeShelfTitle(LocalContext.current, card.title), style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
         if (shelf == null) {
-            item { Hint("Bu raf artık yok. Ana sayfayı yenileyip yeniden aç.") }
+            item { Hint(stringResource(R.string.shelf_gone_hint)) }
             return@LazyColumn
         }
         // Kartlar iki sütunlu ızgara (sanatçılar yuvarlak), şarkılar liste.

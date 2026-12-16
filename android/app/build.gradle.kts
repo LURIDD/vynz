@@ -59,6 +59,8 @@ android {
         versionCode = 2
         versionName = "0.2.0"
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+        val updateCheck = project.findProperty("vynzUpdateCheck")?.toString()?.toBooleanStrictOrNull() ?: true
+        buildConfigField("boolean", "UPDATE_CHECK", updateCheck.toString())
     }
 
     // Yayın imzası: dört ortam değişkeni de tanımlıysa yayın anahtarı, değilse hata ayıklama
@@ -122,4 +124,5 @@ dependencies {
     implementation(libs.coil.network)
     implementation(libs.browser)
     implementation("${libs.jna.get()}@aar")
+    testImplementation(libs.junit)
 }

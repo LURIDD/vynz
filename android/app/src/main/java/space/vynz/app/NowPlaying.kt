@@ -66,8 +66,10 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
@@ -102,6 +104,7 @@ fun NowPlaying(p: PlayerUi, sheet: PlayerSheet, onMenu: (MenuTarget) -> Unit, on
     val accent = LocalAccent.current
     val current = p.c.currentMediaItem?.toTrack()
     val context = LocalContext.current
+    val resources = LocalResources.current
     val view = LocalView.current
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
@@ -154,9 +157,9 @@ fun NowPlaying(p: PlayerUi, sheet: PlayerSheet, onMenu: (MenuTarget) -> Unit, on
         ) {
             Column(Modifier.weight(1f).sheetDrag(sheet)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    CircleIcon(R.drawable.ic_chevron_down, "Kapat", Modifier.offset(x = (-6).dp), tint = VynzColors.Text, onClick = onClose)
+                    CircleIcon(R.drawable.ic_chevron_down, stringResource(R.string.action_close), Modifier.offset(x = (-6).dp), tint = VynzColors.Text, onClick = onClose)
                     Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("ŞİMDİ ÇALIYOR", fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.12.em, color = VynzColors.TextMuted)
+                        Text(stringResource(R.string.now_playing_header), fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.12.em, color = VynzColors.TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if (sleep.active) {
                             Row(
                                 Modifier
@@ -164,13 +167,13 @@ fun NowPlaying(p: PlayerUi, sheet: PlayerSheet, onMenu: (MenuTarget) -> Unit, on
                                     .clip(CircleShape)
                                     .background(accent.color.copy(alpha = 0.18f))
                                     .border(1.dp, accent.color.copy(alpha = 0.4f), CircleShape)
-                                    .clickable(role = Role.Button, onClickLabel = "Uyku zamanlayıcısı", onClick = onSleepTimer)
+                                    .clickable(role = Role.Button, onClickLabel = stringResource(R.string.sleep_timer_title), onClick = onSleepTimer)
                                     .padding(horizontal = 10.dp, vertical = 3.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Icon(painterResource(R.drawable.ic_sleep), contentDescription = null, tint = accent.color, modifier = Modifier.size(12.dp))
                                 Spacer(Modifier.width(5.dp))
-                                Text(formatSleepShort(sleep), fontFamily = VynzFonts.Mono, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = VynzColors.Text)
+                                Text(formatSleepShort(context, sleep), fontFamily = VynzFonts.Mono, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = VynzColors.Text)
                             }
                         } else {
                             val subtitle = current?.album.orEmpty().ifEmpty { p.meta.titleText }
@@ -179,7 +182,7 @@ fun NowPlaying(p: PlayerUi, sheet: PlayerSheet, onMenu: (MenuTarget) -> Unit, on
                             }
                         }
                     }
-                    CircleIcon(R.drawable.ic_more, "Şarkı menüsü", Modifier.offset(x = 6.dp), tint = VynzColors.Text, enabled = current != null) {
+                    CircleIcon(R.drawable.ic_more, stringResource(R.string.now_playing_track_menu), Modifier.offset(x = 6.dp), tint = VynzColors.Text, enabled = current != null) {
                         current?.let { onMenu(MenuTarget(it, null, fromNowPlaying = true)) }
                     }
                 }
@@ -339,17 +342,17 @@ fun NowPlaying(p: PlayerUi, sheet: PlayerSheet, onMenu: (MenuTarget) -> Unit, on
                         DeckHeartButton(current)
                         DeckCircleAction(
                             icon = R.drawable.ic_radio,
-                            description = "Bu şarkıdan radyo",
+                            description = stringResource(R.string.now_playing_radio_from_song),
                             enabled = current != null,
                         ) {
                             current?.let {
                                 p.c.startRadio(it)
-                                android.widget.Toast.makeText(context, "Radyo: ${it.title}", android.widget.Toast.LENGTH_SHORT).show()
+                                android.widget.Toast.makeText(context, resources.getString(R.string.now_playing_radio_toast, it.title), android.widget.Toast.LENGTH_SHORT).show()
                             }
                         }
                         DeckCircleAction(
                             icon = R.drawable.ic_lyrics,
-                            description = "Sözler",
+                            description = stringResource(R.string.now_playing_lyrics),
                             onClick = onLyrics,
                         )
                     }
@@ -440,7 +443,7 @@ private fun DeckHeartButton(t: Track?) {
     val accent = LocalAccent.current.color
     DeckCircleAction(
         icon = if (liked) R.drawable.ic_heart_filled else R.drawable.ic_heart,
-        description = if (liked) "Beğeniyi kaldır" else "Beğen",
+        description = stringResource(if (liked) R.string.action_unlike else R.string.action_like),
         tint = accent,
         background = accent.copy(alpha = 0.16f),
         border = accent.copy(alpha = 0.34f),
@@ -518,7 +521,7 @@ private fun UpNextBar(p: PlayerUi, onOpen: () -> Unit) {
                     openedByDrag = 0f
                 },
             )
-            .clickable(onClickLabel = "Sırayı aç", onClick = onOpen)
+            .clickable(onClickLabel = stringResource(R.string.stage_open_queue), onClick = onOpen)
             .padding(start = 10.dp, end = 12.dp, top = 9.dp, bottom = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -526,12 +529,12 @@ private fun UpNextBar(p: PlayerUi, onOpen: () -> Unit) {
             Cover(next.thumb, 42.dp, modifier = Modifier.border(1.dp, Color(0x1AFFFFFF), RoundedCornerShape(10.dp)), shape = RoundedCornerShape(10.dp))
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
-                Text("SIRADAKİ", fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.08.em, color = accent.color)
+                Text(stringResource(R.string.now_playing_up_next_label), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.08.em, color = accent.color)
                 Text(next.title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(next.artist, fontSize = 12.sp, color = VynzColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         } else {
-            Text("Sırada başka şarkı yok", fontSize = 13.sp, color = VynzColors.TextSecondary, modifier = Modifier.weight(1f).padding(vertical = 8.dp, horizontal = 4.dp))
+            Text(stringResource(R.string.now_playing_queue_empty), fontSize = 13.sp, color = VynzColors.TextSecondary, modifier = Modifier.weight(1f).padding(vertical = 8.dp, horizontal = 4.dp))
         }
         Icon(
             painterResource(R.drawable.ic_queue),
@@ -563,13 +566,14 @@ fun Scrubber(p: PlayerUi, modifier: Modifier = Modifier, trackHeight: Dp = 4.dp)
         p.position = (x / width).coerceIn(0f, 1f) * dur
     }
     val thumb = 12.dp
+    val scrubberDesc = stringResource(R.string.now_playing_scrubber_desc)
     Box(
         modifier
             .fillMaxWidth()
             .height(28.dp)
             .onSizeChanged { width = it.width.toFloat().coerceAtLeast(1f) }
             .semantics {
-                contentDescription = "Şarkı konumu"
+                contentDescription = scrubberDesc
                 progressBarRangeInfo = ProgressBarRangeInfo(p.position, 0f..dur.coerceAtLeast(1f))
                 setProgress { v -> p.c.seekTo((v * 1000).toLong()); true }
             }
@@ -612,10 +616,10 @@ private fun Transport(p: PlayerUi) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
         IconTap(
             R.drawable.ic_shuffle,
-            if (p.shuffle) "Karıştırmayı kapat" else "Karıştır",
+            stringResource(if (p.shuffle) R.string.action_shuffle_off else R.string.action_shuffle),
             tint = if (p.shuffle) accent else VynzColors.TextSecondary,
         ) { p.c.shuffleModeEnabled = !p.shuffle }
-        IconTap(R.drawable.ic_skip_previous, "Önceki", size = 28.dp) { p.c.seekToPrevious() }
+        IconTap(R.drawable.ic_skip_previous, stringResource(R.string.action_previous), size = 28.dp) { p.c.seekToPrevious() }
         Box(
             Modifier
                 .size(60.dp)
@@ -627,14 +631,16 @@ private fun Transport(p: PlayerUi) {
         ) {
             PlayPauseIcon(p, 26.dp, tint = VynzColors.OnPrimary)
         }
-        IconTap(R.drawable.ic_skip_next, "Sonraki", size = 28.dp, enabled = p.c.hasNextMediaItem()) { p.c.seekToNext() }
+        IconTap(R.drawable.ic_skip_next, stringResource(R.string.action_next), size = 28.dp, enabled = p.c.hasNextMediaItem()) { p.c.seekToNext() }
         IconTap(
             if (p.repeat == Player.REPEAT_MODE_ONE) R.drawable.ic_repeat_one else R.drawable.ic_repeat,
-            when (p.repeat) {
-                Player.REPEAT_MODE_OFF -> "Tekrarla"
-                Player.REPEAT_MODE_ALL -> "Bu şarkıyı tekrarla"
-                else -> "Tekrarı kapat"
-            },
+            stringResource(
+                when (p.repeat) {
+                    Player.REPEAT_MODE_OFF -> R.string.action_repeat
+                    Player.REPEAT_MODE_ALL -> R.string.action_repeat_one
+                    else -> R.string.action_repeat_off
+                },
+            ),
             tint = if (p.repeat != Player.REPEAT_MODE_OFF) accent else VynzColors.TextSecondary,
         ) { p.cycleRepeat() }
     }
@@ -663,7 +669,7 @@ fun QueueSheet(p: PlayerUi, onMenu: (MenuTarget) -> Unit, onDismiss: () -> Unit)
         scrimColor = Color.Black.copy(alpha = 0.48f),
     ) {
         Column(Modifier.fillMaxWidth().fillMaxHeight(0.84f)) {
-            Text("Sıra", style = androidx.compose.material3.MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 18.dp, bottom = 8.dp))
+            Text(stringResource(R.string.queue_title), style = androidx.compose.material3.MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 18.dp, bottom = 8.dp))
             // Önce çalınanlar da listede kalır (soluk); açılışta çalan parça, üstünde bir önceki görünecek biçimde gelir.
             val listState = androidx.compose.foundation.lazy.rememberLazyListState(
                 initialFirstVisibleItemIndex = (p.played.size - 1).coerceAtLeast(0),
