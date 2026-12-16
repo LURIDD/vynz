@@ -965,6 +965,8 @@ export component AppWindow inherits Window {
     in property <int> lyric-seek-seq: 0;
     // B14C: Sıradaki şarkının kapak vurgu rengi (alttan renk sızması)
     in property <color> next-accent: Theme.accent;
+    in property <image> next-wave-a;
+    in property <image> next-wave-b;
     // B13A: Söz satırı paylaşma / alıntı kartı geri çağrıları
     callback lyric-copy-line(string);
     callback quote-copy-image([string]);
@@ -2900,13 +2902,16 @@ export component AppWindow inherits Window {
         property <float> remain-s: Math.max(0, duration - position - (duration >= self.fade-s * 2 + 5 ? self.fade-s : 0));
         property <bool> up-next-on: LyricFx.up-next-curtain && has-now && lyrics-mode && duration > 15 && self.remain-s > 0.05 && self.remain-s <= 5.0 && queue-index >= 0 && queue-index + 1 < queue.length && repeat-mode != 2 && !self.focus-on && !self.is-compact;
         property <float> up-next-prog: self.up-next-on ? Math.clamp((5.0 - self.remain-s) / 5.0, 0, 1) : 0;
-        // Renk 5 sn boyunca alttan yükselir; renk kart açılırken alınır, şarkı değişince (next-accent bir
-        // sonrakine geçer) sönerken başka renge sıçramasın.
-        property <float> curtain-op: self.up-next-on ? 0.25 + 0.75 * self.up-next-prog : 0;
-        property <color> curtain-col: Theme.accent;
-        property <color> next-col: next-accent;
-        changed up-next-on => { if (self.up-next-on) { self.curtain-col = next-accent; } }
-        changed next-col => { if (self.up-next-on) { self.curtain-col = next-accent; } }
+        // Yeni şarkının rengi 5 sn boyunca iki dalga hâlinde alttan yükselir. Görsel ve yükseklik yalnız kart
+        // açıkken güncellenir: şarkı değişince dalga olduğu yerde sönerken başka renge sıçramasın.
+        property <float> curtain-op: self.up-next-on ? 0.35 + 0.65 * self.up-next-prog : 0;
+        property <float> curtain-rise: 0;
+        property <image> wave-a;
+        property <image> wave-b;
+        property <image> next-wave: next-wave-b;
+        changed up-next-on => { if (self.up-next-on) { self.wave-a = next-wave-a; self.wave-b = next-wave-b; self.curtain-rise = self.up-next-prog; } }
+        changed next-wave => { if (self.up-next-on) { self.wave-a = next-wave-a; self.wave-b = next-wave-b; } }
+        changed up-next-prog => { if (self.up-next-on) { self.curtain-rise = self.up-next-prog; } }
 
         // B13A: Sağ tık bağlam menüsü ve Alıntı Kartı önizleme durumu
         property <bool> lctx-open: false;
@@ -3041,15 +3046,29 @@ export component AppWindow inherits Window {
                 // Koyu degradelerdeki basamakları dağıtan kumlanma
                 if bg-grain: Image { width: parent.width; height: parent.height; source: fx-grain; horizontal-tiling: repeat; vertical-tiling: repeat; }
 
-                // B14C: Şarkı sonu alttan yeni şarkının rengi yükselir (son 5 sn), geçişte yavaşça yeni zemine karışır
-                Rectangle {
-                    width: parent.width; height: parent.height * (0.45 + 0.55 * lyr.up-next-prog);
-                    y: parent.height - self.height;
-                    background: @linear-gradient(0deg, lyr.curtain-col.with-alpha(0.50) 0%, lyr.curtain-col.with-alpha(0.22) 45%, lyr.curtain-col.with-alpha(0) 100%);
+                // B14C: Şarkı sonu yeni şarkının rengi dalga dalga yükselir, geçişte yeni zemine karışır
+                waves := Rectangle {
+                    width: parent.width; height: parent.height; clip: true;
                     opacity: lyr.curtain-op;
                     visible: self.opacity > 0.005;
-                    animate opacity { duration: LyricFx.d(1200ms); easing: ease-in-out; }
-                    animate height { duration: LyricFx.d(1200ms); easing: ease-in-out; }
+                    animate opacity { duration: LyricFx.d(1400ms); easing: ease-in-out; }
+                    property <bool> moving: self.visible && lyrics-motion;
+                    property <float> pa: self.moving ? mod(animation-tick(), 9s) / 9s : 0;
+                    property <float> pb: self.moving ? mod(animation-tick(), 13s) / 13s : 0;
+                    Image {
+                        width: parent.width * 2; height: parent.height * 1.15; image-fit: fill;
+                        x: -parent.width + parent.width * waves.pb;
+                        y: parent.height * (0.78 - 0.83 * lyr.curtain-rise);
+                        source: lyr.wave-b; opacity: 0.62;
+                        animate y { duration: LyricFx.d(lyr.curtain-rise < 0.08 ? 0ms : 500ms); easing: ease-out; }
+                    }
+                    Image {
+                        width: parent.width * 2; height: parent.height * 1.15; image-fit: fill;
+                        x: -parent.width * waves.pa;
+                        y: parent.height * (0.86 - 0.71 * lyr.curtain-rise);
+                        source: lyr.wave-a; opacity: 0.72;
+                        animate y { duration: LyricFx.d(lyr.curtain-rise < 0.08 ? 0ms : 500ms); easing: ease-out; }
+                    }
                 }
 
                 // B7C: Duraklatmadan devamda merkezden yayılan sıcak parlama dalgası

@@ -731,7 +731,8 @@ export component IconButton inherits Rectangle {
         animate y { duration: LyricFx.d(160ms); easing: ease-out; }
         commands: root.icon;
         stroke: root.primary ? Theme.on-primary : (ta.has-hover && !root.filled ? Theme.text-primary : root.tint);
-        fill: root.filled ? root.tint : transparent;
+        // Çal/duraklat dolu çizilir (içi boş duraklat iki kutu gibi duruyordu)
+        fill: root.primary && (root.icon == Icons.play || root.icon == Icons.pause) ? Theme.on-primary : root.filled ? root.tint : transparent;
         stroke-width: root.primary ? 1.8px : 1.4px;
     }
 }

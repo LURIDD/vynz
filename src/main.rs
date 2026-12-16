@@ -1578,6 +1578,25 @@ fn update_next_accent(ui: &AppWindow) {
         })
         .unwrap_or_else(|| ui.global::<Theme>().get_accent());
     ui.set_next_accent(col);
+    refresh_waves(ui, col);
+}
+
+/// Şarkı sonunda yükselen iki dalganın görselleri; yalnız renk değişince yeniden boyanır.
+fn refresh_waves(ui: &AppWindow, col: Color) {
+    thread_local! {
+        static LAST: std::cell::Cell<Option<u32>> = const { std::cell::Cell::new(None) };
+        static BASE: [Vec<u8>; 2] = [ambience::wave_alpha(0), ambience::wave_alpha(1)];
+    }
+    if LAST.with(|l| l.replace(Some(col.as_argb_encoded()))) == Some(col.as_argb_encoded()) {
+        return;
+    }
+    let img = |i: usize, turn: f32| {
+        let c = ambience::vivid((col.red(), col.green(), col.blue()), turn);
+        let px = BASE.with(|b| ambience::tinted_wave(&b[i], c));
+        Image::from_rgba8(SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(&px, ambience::WAVE_W, ambience::WAVE_H))
+    };
+    ui.set_next_wave_a(img(0, 0.0));
+    ui.set_next_wave_b(img(1, 22.0));
 }
 
 /// Ortam zemini renkleri: kapak paleti; yoksa vurgu renginden türetilir (Slint tarafı).

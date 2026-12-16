@@ -55,6 +55,60 @@ pub fn disc_rgba() -> Vec<u8> {
     out
 }
 
+/// Şarkı sonu dalgası: yatayda iki tam dönem içerir (genişliğin yarısı kadar kaydırılınca dikişsiz döner).
+pub const WAVE_W: u32 = 768;
+pub const WAVE_H: u32 = 320;
+
+/// Yumuşak tepeli dalga (alfa: tepede 0, dibe doğru dolar). `kind` iki katmanın biçimini ayırır.
+pub fn wave_alpha(kind: u8) -> Vec<u8> {
+    use std::f32::consts::TAU;
+    let (w, h) = (WAVE_W as usize, WAVE_H as usize);
+    let (a1, a2, ph, soft) = if kind == 0 { (0.11, 0.045, 0.0, 0.42) } else { (0.085, 0.06, 2.1, 0.55) };
+    let mut rng = Rng(0x51F1_5EED ^ kind as u32);
+    let mut out = vec![0u8; w * h];
+    for x in 0..w {
+        let u = (x as f32 / w as f32 * 2.0).fract();
+        let crest = 0.17 + a1 * (TAU * u + ph).sin() + a2 * (TAU * 2.0 * u + ph * 1.7).sin();
+        for y in 0..h {
+            let t = ((y as f32 / h as f32 - crest) / soft).clamp(0.0, 1.0);
+            let a = t * t * (3.0 - 2.0 * t);
+            let d = if t > 0.0 { rng.unit() - rng.unit() } else { 0.0 };
+            out[y * w + x] = (a * 255.0 + d).round().clamp(0.0, 255.0) as u8;
+        }
+    }
+    out
+}
+
+pub fn tinted_wave(alpha: &[u8], c: (u8, u8, u8)) -> Vec<u8> {
+    alpha.iter().flat_map(|a| [c.0, c.1, c.2, *a]).collect()
+}
+
+/// Dalga rengi: doygunluğu artırır, parlaklığı beyaz yazı okunacak aralıkta tutar. `turn` tonu kaydırır (derece).
+/// Renksiz (gri) kapaklar gri kalır; ton uydurulmaz.
+pub fn vivid(c: (u8, u8, u8), turn: f32) -> (u8, u8, u8) {
+    let (r, g, b) = (c.0 as f32 / 255.0, c.1 as f32 / 255.0, c.2 as f32 / 255.0);
+    let (mx, mn) = (r.max(g).max(b), r.min(g).min(b));
+    let d = mx - mn;
+    let s = if mx > 0.0 { d / mx } else { 0.0 };
+    let hue = if d <= 0.0 {
+        0.0
+    } else if mx == r {
+        60.0 * ((g - b) / d).rem_euclid(6.0)
+    } else if mx == g {
+        60.0 * ((b - r) / d + 2.0)
+    } else {
+        60.0 * ((r - g) / d + 4.0)
+    };
+    let s2 = if s < 0.10 { s } else { (s * 1.7).clamp(0.60, 0.92) };
+    let v2 = if s < 0.10 { mx.clamp(0.30, 0.55) } else { mx.clamp(0.60, 0.78) };
+    let h = (hue + turn).rem_euclid(360.0) / 60.0;
+    let f = |n: f32| {
+        let k = (n + h).rem_euclid(6.0);
+        ((v2 - v2 * s2 * k.min(4.0 - k).clamp(0.0, 1.0)) * 255.0).round() as u8
+    };
+    (f(5.0), f(3.0), f(1.0))
+}
+
 /// Beyaz diski verilen renge boya (düz alfa; renk kanalı sabit, alfa diskten).
 pub fn tinted_disc(base: &[u8], c: (u8, u8, u8)) -> Vec<u8> {
     let mut out = base.to_vec();
@@ -237,5 +291,34 @@ mod tests {
             let (_, s, _) = rgb_to_hsl(r as f64 / 255.0, g as f64 / 255.0, b as f64 / 255.0);
             assert!(s < 0.2, "{r},{g},{b}");
         }
+    }
+}
+
+#[cfg(test)]
+mod wave_tests {
+    use super::*;
+
+    #[test]
+    fn wave_loops_and_fades() {
+        for kind in [0, 1] {
+            let a = wave_alpha(kind);
+            let (w, h) = (WAVE_W as usize, WAVE_H as usize);
+            assert!(a[..w].iter().all(|v| *v == 0), "tepe satırı boş olmalı");
+            assert!(a[(h - 1) * w..].iter().all(|v| *v > 250), "dip dolu olmalı");
+            let y = h / 3;
+            for x in 0..w / 2 {
+                assert!(a[y * w + x].abs_diff(a[y * w + x + w / 2]) <= 3, "iki dönem aynı olmalı");
+            }
+        }
+    }
+
+    #[test]
+    fn vivid_keeps_hue_and_gray() {
+        let (r, g, b) = vivid((140, 70, 80), 0.0);
+        assert!(r > g && r > b && r as i32 - g as i32 > 80);
+        let (r, g, b) = vivid((120, 120, 122), 18.0);
+        assert!(r.abs_diff(g) < 6 && g.abs_diff(b) < 6);
+        let (r, g, b) = vivid((60, 80, 200), 0.0);
+        assert!(b > r && b > g);
     }
 }
