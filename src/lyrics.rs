@@ -14,7 +14,7 @@ use serde_json::Value;
 use crate::model::{Source, TrackInfo};
 use crate::resolve::{Prio, Resolver};
 use vynz_core::lyrics::{fill_ends, parse_lrc};
-pub use vynz_core::lyrics::{dir, gap, is_rtl, progress, song_rtl, translate, word_spans, Credit, Line, Lyrics, Progress, Word};
+pub use vynz_core::lyrics::{dir, gap, progress, song_rtl, translate, word_spans, Credit, Line, Lyrics, Progress, Word};
 
 /// Uygulamanın kimliği (Unison ve LRCLIB istekleri için).
 pub const USER_AGENT: &str = concat!("Vynz/", env!("CARGO_PKG_VERSION"), " (https://github.com/LURIDD/vynz)");
@@ -169,29 +169,50 @@ fn with_json3_fmt(url: &str) -> String {
     }
 }
 
-/// Yalnız müzik notası veya sahne açıklaması içeren altyazı satırlarını ayıkla (`[Music]`, `[♪♪♪]`, `♪`).
-fn is_caption_noise(s: &str) -> bool {
-    let t = s.trim();
-    if t.is_empty() {
-        return true;
-    }
-    let stripped: String = t
+/// Altyazıdaki sahne etiketleri (`[Music]`, `[موسيقى]`, `(Applause)`); karşılaştırma küçük harfle.
+const CAPTION_TAGS: &[&str] = &[
+    "music", "müzik", "muzik", "applause", "alkış", "alkis", "cheering", "laughter", "instrumental",
+    "enstrümantal", "موسيقى", "موسيقي", "تصفيق", "ضحك", "música", "musica", "aplausos", "risas", "risos",
+    "musique", "applaudissements", "rires", "musik", "applaus", "gelächter", "музыка", "аплодисменты", "смех",
+    "موسیقی", "musica strumentale", "音楽", "拍手", "음악", "박수",
+];
+
+fn is_tag_word(inner: &str) -> bool {
+    let w: String = inner
         .chars()
-        .filter(|c| !matches!(c, '♪' | '♫' | '♬' | '🎵' | '🎶' | '[' | ']' | '(' | ')' | ' ' | '\t'))
-        .collect();
-    if stripped.is_empty() {
-        return true;
-    }
-    if (t.starts_with('[') && t.ends_with(']')) || (t.starts_with('(') && t.ends_with(')')) {
-        let inner = stripped.to_lowercase();
-        if matches!(
-            inner.as_str(),
-            "music" | "müzik" | "muzik" | "applause" | "alkış" | "alkis" | "cheering" | "laughter" | "instrumental" | "enstrümantal"
-        ) {
-            return true;
+        .filter(|c| !matches!(c, '♪' | '♫' | '♬' | '🎵' | '🎶'))
+        .collect::<String>()
+        .trim()
+        .to_lowercase();
+    w.is_empty() || CAPTION_TAGS.contains(&w.as_str())
+}
+
+/// Satırdaki `[...]` / `(...)` sahne etiketlerini çıkar (satır içinde de olabilir: "söz [موسيقى]").
+fn strip_caption_tags(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut rest = s;
+    while let Some(i) = rest.find(['[', '(']) {
+        let close = if rest[i..].starts_with('[') { ']' } else { ')' };
+        match rest[i + 1..].find(close) {
+            Some(j) if is_tag_word(&rest[i + 1..i + 1 + j]) => {
+                out.push_str(&rest[..i]);
+                rest = &rest[i + 1 + j + 1..];
+            }
+            _ => {
+                out.push_str(&rest[..=i]);
+                rest = &rest[i + 1..];
+            }
         }
     }
-    false
+    out.push_str(rest);
+    out.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// Yalnız müzik notası veya sahne açıklaması içeren altyazı satırlarını ayıkla (`[Music]`, `[♪♪♪]`, `♪`).
+fn is_caption_noise(s: &str) -> bool {
+    !strip_caption_tags(s)
+        .chars()
+        .any(|c| !matches!(c, '♪' | '♫' | '♬' | '🎵' | '🎶' | '[' | ']' | '(' | ')') && !c.is_whitespace())
 }
 
 fn parse_yt_json3(body: &str) -> Result<Vec<Line>, String> {
@@ -216,6 +237,7 @@ fn parse_yt_json3(body: &str) -> Result<Vec<Line>, String> {
             .filter(|s| !s.is_empty())
             .collect::<Vec<_>>()
             .join(" ");
+        let clean = strip_caption_tags(&clean);
         let clean = clean.trim().trim_matches(|c| matches!(c, '♪' | '♫' | '♬')).trim();
         if is_caption_noise(clean) {
             continue;
@@ -546,6 +568,18 @@ mod tests {
         let ly2 = parse_ytm_lyrics(plain).unwrap();
         assert!(!ly2.synced);
         assert_eq!(ly2.lines.len(), 1);
+    }
+
+    #[test]
+    fn caption_tags_are_stripped_in_any_language_and_inline() {
+        assert!(is_caption_noise("[Music]"));
+        assert!(is_caption_noise("[موسيقى]"));
+        assert!(is_caption_noise("♪ [♪♪♪] ♪"));
+        assert!(is_caption_noise("(Applause) [Music]"));
+        assert_eq!(strip_caption_tags("السيفون و لو في شيلة انا حمال [موسيقى]"), "السيفون و لو في شيلة انا حمال");
+        assert_eq!(strip_caption_tags("[Music] hold on (yeah)"), "hold on (yeah)");
+        assert_eq!(strip_caption_tags("broken [bracket"), "broken [bracket");
+        assert!(!is_caption_noise("(Ooh)"));
     }
 
     #[test]

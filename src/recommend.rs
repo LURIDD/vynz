@@ -61,9 +61,17 @@ pub fn build_with_blocked(
     vynz_core::recommend::build_with_blocked(&to_profile(h), seeds, radios, blocked_artists)
 }
 
-/// Hızlı erişim kutucukları: son dinlenenler + en sevilenler + karışımdan, 16 tane.
-pub fn quick_picks(h: &History, personal: &[Section], fallback: &[Section]) -> Vec<TrackInfo> {
-    vynz_core::recommend::quick_picks(&to_profile(h), personal, fallback)
+/// Hızlı erişim kutucukları (kurallar core/src/quick.rs). Izgara önbellekte saklanır ve
+/// QUICK_REFRESH_HOURS boyunca yerinde kalır (kas hafızası).
+pub fn quick_picks(h: &History, personal: &[Section], fallback: &[Section], n: usize) -> Vec<vynz_core::quick::QuickPick> {
+    use vynz_core::quick::{refresh_quick, QuickSnapshot};
+    let path = crate::paths::cache_dir().join("quick-picks.json");
+    let old = std::fs::read_to_string(&path).ok().and_then(|j| serde_json::from_str::<QuickSnapshot>(&j).ok());
+    let snap = refresh_quick(old, &to_profile(h), personal, fallback, n, vynz_core::recommend::now_unix());
+    if let Ok(j) = serde_json::to_string(&snap) {
+        let _ = std::fs::write(&path, j);
+    }
+    snap.picks
 }
 
 #[cfg(test)]

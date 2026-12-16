@@ -48,6 +48,8 @@ export struct Shelf {
     cards: [CardUi],
     // 0 kart rafı, 1 hızlı seçim kutucukları
     style: int,
+    // hızlı erişimde öğe başına "yeni" (hiç dinlenmemiş keşif); boş olabilir
+    fresh: [bool],
 }
 
 // Aktarma ekranındaki satır: kaynak listedeki şarkı ve bulunan karşılığı.
@@ -68,6 +70,48 @@ export struct ImportRow {
     has-art: bool,
 }
 
+// Söz ekranı animasyon ve etkileşim bayrakları: tek noktadan açılıp kapatılabilir
+// (ileride Sade / Dengeli / Canlı profilleri için; şimdilik Ayarlar'a konmaz).
+export global LyricFx {
+    // Azaltılmış hareket: `lyrics-motion` ile eşlenir; kapalıyken tüm geçişler anlık.
+    in-out property <bool> motion: true;
+    // Bölüm A: akış
+    in-out property <bool> stagger-scroll: true;     // A1B kademeli dalga kayma
+    in-out property <bool> past-fade: true;          // A2A geçilen satır soluklaşma
+    in-out property <bool> past-blur: true;          // A2 deneme: geçilen satırda sahte bulanıklık (SoftText)
+    in-out property <bool> future-depth: true;       // A3A gelecek satır derinliği
+    in-out property <bool> soft-sweep: true;         // A4A yumuşak degrade süpürme + çeviri parlaklaşma
+    in-out property <bool> active-scale: true;       // A6A etkin satır hafif büyüme
+    in-out property <bool> gap-dots: true;           // A7B & A8A enstrümantal & giriş 3 nokta geri sayım
+    in-out property <bool> backing-vocal: true;      // A9B&9C parantezli arka vokal
+    // 0: 9B girintili yankı, 1: 9C sağa yaslı fısıltı
+    in-out property <int> backing-style: 1;
+    in-out property <bool> fast-word-pulse: true;    // A15B hızlı bölümde kelime nabzı
+    in-out property <bool> click-ripple: true;       // A16A satıra tıklama vurgu dalgası
+    in-out property <bool> sync-pill: true;          // A16C & B5A&5C "Senkrona dön" hapı + 4 sn geri sayım
+    // Bölüm B: ekran ve etkileşim
+    in-out property <bool> open-stagger: true;       // B1B açılışta yayılımlı yükseliş
+    in-out property <bool> track-crossfade: true;    // B2C şarkı değişiminde kapak çapraz geçiş + kademeli sözler
+    in-out property <bool> loading-fx: true;         // B3A&3C iskelet parıltı + kapak nefes
+    in-out property <bool> empty-center-fallback: true; // B4A 5 sn sonra ortalanan kapak düzeni
+    in-out property <bool> plain-auto-scroll: true;  // B4B senkronsuz sözlerde süreye orantılı kayma
+    in-out property <bool> seek-crossfade: true;     // B6C uzun sarmada çapraz geçişle atlama
+    in-out property <bool> pause-fx: true;           // B7C duraklatmada 0.945x kapak + devamda parlama dalgası
+    in-out property <bool> ambience-eq: true;        // B8A & B17B atmosfer akışı + enstrümantal arada mini ekolayzır
+    in-out property <bool> idle-hide: true;          // B9A 3 sn fare hareketsizse arayüz söner
+    in-out property <bool> focus-mode-enabled: true; // B12A odak modu (F + simge)
+    in-out property <bool> share-quote: true;        // B13A sağ tık bağlam menüsü + alıntı kartı
+    in-out property <bool> up-next-curtain: true;    // B14B&14C son 5 sn Sıradaki kartı + alttan renk sızması
+    in-out property <bool> narrow-reflow: true;      // B15B pencere daraltmada yumuşak yeniden akış
+    // Bölüm C: masaüstü mikro etkileşimler
+    in-out property <bool> cover-parallax: true;     // C M3 kapakta fare paralaksı + yüzey ışığı
+    in-out property <bool> topbar-micro: true;       // C M5 sağ üst simge çubuğu mikro etkileşimleri
+
+    public pure function d(ms: duration) -> duration {
+        return motion ? ms : 0ms;
+    }
+}
+
 // Söz satırındaki kelime: state 0 söylendi, 1 şu an, 2 sırada; row 0/1 (uzun satır ikiye bölünür)
 export struct LyricWord {
     text: string,
@@ -80,6 +124,8 @@ export struct LyricWord {
     dur: int,
     // uzun tutulan kelime: söylenirken hafifçe büyür
     long: bool,
+    // A15B: hızlı bölümde gerçek kelime zamanı varsa mikro nabız
+    fast: bool,
 }
 
 // Etkin satırın bir görsel satırı (gerçek genişliğe göre bölünmüş)
@@ -94,12 +140,13 @@ export struct LyricLine {
     text: string,
     // çeviri (kapalıysa boş)
     tr: string,
-    // sağdan sola yazı (satır / çeviri)
+    // sağdan sola yazı (çeviri de satırın yönüne hizalanır)
     rtl: bool,
-    tr-rtl: bool,
     t: float,
     state: int,
     dist: int,
+    // A9B&9C: parantezli arka vokal satırı
+    backing: bool,
 }
 
 // Söz stili: 0 Modern, 1 Klasik (serif), 2 Sade
@@ -237,18 +284,18 @@ export component KaraokeWord inherits Rectangle {
     property <bool> current: word.state == 1;
     property <bool> sung: word.state == 0;
     property <float> f: word.fill;
-    animate f { duration: root.word.dur * 1ms; easing: linear; }
-    // yumuşak kenar genişliği: ~0.45 harf boyu, kısa kelimede en çok yarısı
-    property <float> feather: Math.min(0.5, root.size * 0.45 / Math.max(1px, root.width));
+    animate f { duration: LyricFx.motion ? root.word.dur * 1ms : 0ms; easing: linear; }
+    // yumuşak kenar genişliği: ~0.45 harf boyu, kısa kelimede en çok yarısı (A4A)
+    property <float> feather: LyricFx.soft-sweep ? Math.min(0.5, root.size * 0.45 / Math.max(1px, root.width)) : 0.0;
     property <float> solid: Math.clamp(root.f * (1 + root.feather) - root.feather, 0, 1);
     property <float> clear: Math.clamp(root.f * (1 + root.feather), 0, 1);
     width: t.preferred-width;
     height: t.preferred-height;
-    transform-scale: root.current && root.word.long ? 1.04 : 1.0;
+    transform-scale: root.current && root.word.long ? 1.04 : (root.current && root.word.fast && LyricFx.fast-word-pulse ? 1.035 : 1.0);
     transform-origin: { x: self.width / 2, y: self.height * 0.8 };
-    animate transform-scale { duration: 350ms; easing: ease-out; }
+    animate transform-scale { duration: LyricFx.d(root.word.fast ? 240ms : 350ms); easing: cubic-bezier(0.22, 1, 0.36, 1); }
 
-    // Işıma: kelimeyi ortalayan kare içinde dairesel, kenarlara varmadan sönen ışık (kutu gibi görünmesin)
+    // Işıma: kelimeyi ortalayan kare içinde dairesel, kenarlara varmadan sönen ışık (A5: mevcut parlama korunur)
     glow := Rectangle {
         width: Math.max(root.width, root.height) + root.size * 0.9;
         height: self.width;
@@ -259,8 +306,8 @@ export component KaraokeWord inherits Rectangle {
     }
     // Not: Slint'in metin degradesi her harfe ayrı uygulanıyor (yarım dolu harfler bölünüyor);
     // bu yüzden dolum kırpma ile, yumuşak kenar da azalan parlaklıkta dar dilimlerle yapılır.
-    property <length> lift: (root.current ? -0.05 : root.sung ? -0.02 : 0) * root.size;
-    animate lift { duration: 450ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+    property <length> lift: (root.current ? (root.word.fast && LyricFx.fast-word-pulse ? -0.065 : -0.05) : root.sung ? -0.02 : 0) * root.size;
+    animate lift { duration: LyricFx.d(root.word.fast ? 260ms : 450ms); easing: cubic-bezier(0.22, 1, 0.36, 1); }
     property <length> solid-x: root.solid * root.width;
     property <length> step: (root.clear - root.solid) * root.width / 4;
     // dolan kısmın sol kenarı: soldan sağa 0, sağdan sola width - solid-x
@@ -303,23 +350,112 @@ export component KaraokeWord inherits Rectangle {
     ]
 }
 
-// Müzik arası: büyüyen üç nokta
+// Müzik arası & şarkı girişi: geri sayım 3 nokta (A7B & A8A)
+// 3 nokta sırayla dolar, yeni söz başlarken (progress > 0.92) küçülüp çekilir.
 export component GapDots inherits Rectangle {
     in property <float> progress;
     in property <length> size: 14px;
     // sağdan sola: ilk nokta sağda
     in property <bool> rtl;
+    property <bool> receding: root.progress > 0.92;
     width: 3 * size + 2 * size * 0.8;
-    height: size;
+    height: size * 1.3;
+    opacity: receding ? 0.18 : 1.0;
+    transform-scale: receding ? 0.82 : 1.0;
+    animate opacity, transform-scale { duration: LyricFx.d(300ms); easing: cubic-bezier(0.22, 1, 0.36, 1); }
     for i in 3: Rectangle {
         property <float> on: Math.clamp(root.progress * 3 - i, 0, 1);
+        property <bool> lit: on > 0.35;
         x: (root.rtl ? 2 - i : i) * root.size * 1.8;
-        width: root.size * (0.55 + 0.45 * on); height: self.width;
-        y: (root.size - self.height) / 2;
-        border-radius: self.width / 2;
-        background: #FFFFFF;
-        opacity: 0.25 + 0.75 * on;
-        animate width, opacity { duration: 300ms; }
+        y: (root.height - root.size) / 2;
+        width: root.size; height: root.size;
+        // Dolu noktanın arkasında yumuşak ışıma
+        if lit: Rectangle {
+            width: root.size * 2.1; height: self.width;
+            x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+            background: @radial-gradient(circle, #ffffff55 0%, #ffffff00 68%);
+            opacity: on;
+        }
+        Rectangle {
+            width: root.size * (0.76 + 0.36 * on); height: self.width;
+            x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+            border-radius: self.width / 2;
+            background: #FFFFFF;
+            opacity: 0.24 + 0.76 * on;
+            animate width, opacity { duration: LyricFx.d(300ms); easing: cubic-bezier(0.22, 1, 0.36, 1); }
+        }
+    }
+}
+
+// B17B: Enstrümantal arada başlık yanında 5 çubuklu mini ekolayzır
+export component MiniEq inherits Rectangle {
+    in property <bool> running: false;
+    property <int> tick;
+    width: 24px;
+    height: 15px;
+    Timer {
+        interval: 170ms;
+        running: root.running && LyricFx.motion && !Motion.paused;
+        triggered => { root.tick += 1; }
+    }
+    for i in 5: Rectangle {
+        x: i * 5px;
+        width: 2.5px;
+        border-radius: 1.25px;
+        property <float> phase: root.running && LyricFx.motion
+            ? Math.abs(Math.sin((root.tick * (29 + Math.mod(i * 13, 17)) + i * 47) * 1deg))
+            : 0.35 + Math.mod(i * 3, 5) * 0.12;
+        height: parent.height * (0.28 + 0.72 * phase);
+        y: parent.height - self.height;
+        background: Theme.accent.mix(#FFFFFF, 0.45);
+        opacity: 0.45 + 0.51 * phase;
+        animate height, opacity { duration: LyricFx.d(165ms); easing: ease-in-out; }
+    }
+}
+
+// A16C & B5A&5C: "Senkrona dön" hapı + 4 sn geri sayım çemberi (tek birleşik bileşen)
+export component SyncReturnPill inherits Rectangle {
+    in property <bool> shown: false;
+    // 1.0 -> 0.0 kalan süre oranı (4 sn geri sayım)
+    in property <float> remain: 1.0;
+    callback clicked;
+    width: row.preferred-width;
+    height: 36px;
+    border-radius: 18px;
+    background: ta.has-hover ? Theme.surface-3 : Theme.floating.with-alpha(0.88);
+    border-width: 1px;
+    border-color: Theme.accent.with-alpha(0.45);
+    drop-shadow-blur: 24px; drop-shadow-offset-y: 8px; drop-shadow-color: #00000099;
+    opacity: root.shown ? 1 : 0;
+    visible: self.opacity > 0.01;
+    animate opacity, background { duration: LyricFx.d(260ms); easing: cubic-bezier(0.22, 1, 0.36, 1); }
+
+    ta := TouchArea {
+        enabled: root.shown;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    row := HorizontalLayout {
+        padding-left: 12px; padding-right: 14px; spacing: 8px; alignment: center;
+        // 4 sn geri sayım çemberi (12 noktalı halka; canlı bulanıklık yok, saf vektör)
+        Rectangle {
+            width: 18px; height: 18px; y: 9px;
+            for k in 12: Rectangle {
+                property <angle> a: (k * 30 - 90) * 1deg;
+                property <float> frac: (11 - k) / 12.0;
+                width: 2.6px; height: 2.6px; border-radius: 1.3px;
+                x: 9px + 6.5px * Math.cos(a) - 1.3px;
+                y: 9px + 6.5px * Math.sin(a) - 1.3px;
+                background: frac < root.remain ? Theme.accent : #ffffff33;
+                animate background { duration: LyricFx.d(120ms); }
+            }
+        }
+        Text {
+            text: @tr("Senkrona dön");
+            vertical-alignment: center;
+            font-size: 12.5px; font-weight: 700;
+            color: Theme.text-primary;
+        }
     }
 }
 
@@ -554,14 +690,17 @@ export component IconButton inherits Rectangle {
     in property <bool> filled;
     // Birincil görünüm ama küçük boy (dar yerler: mini oynatıcı)
     in property <length> size: primary ? 40px : 34px;
+    // C M5: sağ üst simge çubuğu mikro etkileşimi (parlama + hafif yükselme + hızlı ipucu)
+    in property <bool> micro: false;
     callback clicked;
 
     width: root.size;
     height: self.width;
     border-radius: self.width / 2;
     opacity: enabled ? 1 : 0.35;
-    background: primary ? (ta.has-hover && enabled ? #FFFFFF : Theme.text-primary) : (ta.has-hover && enabled ? Theme.surface-2 : transparent);
-    animate background { duration: Theme.micro; }
+    background: primary ? (ta.has-hover && enabled ? #FFFFFF : Theme.text-primary) : (ta.has-hover && enabled ? (root.micro && LyricFx.topbar-micro ? #ffffff22 : Theme.surface-2) : transparent);
+    transform-scale: root.micro && LyricFx.topbar-micro && ta.pressed && enabled ? 0.92 : 1.0;
+    animate background, transform-scale { duration: LyricFx.d(Theme.micro); easing: ease-out; }
 
     ta := TouchArea {
         enabled: root.enabled;
@@ -572,7 +711,7 @@ export component IconButton inherits Rectangle {
         }
     }
     Timer {
-        interval: 500ms;
+        interval: root.micro && LyricFx.topbar-micro ? 140ms : 500ms;
         running: ta.has-hover && root.tip != "" && !(Tip.text == root.tip && Tip.cx == root.absolute-position.x + root.width / 2);
         triggered => {
             Tip.cx = root.absolute-position.x + root.width / 2;
@@ -588,6 +727,8 @@ export component IconButton inherits Rectangle {
         background: root.tint;
     }
     Icon {
+        y: (root.height - self.height) / 2 + (root.micro && LyricFx.topbar-micro && ta.has-hover && root.enabled ? -1.5px : 0px);
+        animate y { duration: LyricFx.d(160ms); easing: ease-out; }
         commands: root.icon;
         stroke: root.primary ? Theme.on-primary : (ta.has-hover && !root.filled ? Theme.text-primary : root.tint);
         fill: root.filled ? root.tint : transparent;
@@ -926,6 +1067,8 @@ export component ImportLine inherits Rectangle {
 export component Tile inherits Rectangle {
     in property <Track> track;
     in property <bool> active;
+    // hiç dinlenmemiş keşif şarkısı: sakin "yeni" rozeti
+    in property <bool> fresh;
     callback clicked;
     callback hovered(bool);
     callback menu(length, length);
@@ -955,6 +1098,12 @@ export component Tile inherits Rectangle {
             ArtistLink { text: root.track.artist; key: root.track.key; font-size: 12px; secondary(x, y) => { root.menu(x, y); } }
         }
         if root.active: EqBars { y: 23px; running: true; }
+        if root.fresh && !root.active: Text {
+            text: @tr("yeni");
+            vertical-alignment: center;
+            font-size: 11px; font-weight: 600;
+            color: Theme.accent;
+        }
     }
 }
 
@@ -1307,6 +1456,44 @@ export component HaloGlow inherits Rectangle {
                 source: root.blur2-b; image-fit: cover;
                 opacity: parent.mix * halo-box.alpha;
             }
+        }
+    }
+}
+
+// A2 deneme: sahte bulanıklık. Slint'te canlı bulanıklık yok; yazının çevresine 8 soluk kopya
+// dağıtılıp asıl yazı soldurulur. Katman açmamak için opaklık değil renk saydamlığı kullanılır.
+export component SoftText inherits Rectangle {
+    in property <string> text;
+    in property <TextHorizontalAlignment> halign: left;
+    in property <string> family;
+    in property <int> weight: 400;
+    in property <length> size: 16px;
+    in property <length> spacing: 0px;
+    in property <bool> italic: false;
+    in property <color> text-color: #ffffff;
+    // 0: net, 1: tam bulanık
+    in property <float> blur: 0;
+    property <length> r: root.size * 0.06 * root.blur;
+    height: main.preferred-height;
+    main := Text {
+        width: parent.width;
+        text: root.text; wrap: word-wrap; horizontal-alignment: root.halign;
+        font-family: root.family; font-weight: root.weight; font-size: root.size;
+        letter-spacing: root.spacing; font-italic: root.italic;
+        color: root.text-color.transparentize(0.7 * root.blur);
+    }
+    if root.blur > 0.01: Rectangle {
+        width: parent.width; height: parent.height;
+        for k in [
+            { x: 1.0, y: 0.0 }, { x: 0.707, y: 0.707 }, { x: 0.0, y: 1.0 }, { x: -0.707, y: 0.707 },
+            { x: -1.0, y: 0.0 }, { x: -0.707, y: -0.707 }, { x: 0.0, y: -1.0 }, { x: 0.707, y: -0.707 },
+        ]: Text {
+            x: k.x * root.r; y: k.y * root.r;
+            width: parent.width;
+            text: root.text; wrap: word-wrap; horizontal-alignment: root.halign;
+            font-family: root.family; font-weight: root.weight; font-size: root.size;
+            letter-spacing: root.spacing; font-italic: root.italic;
+            color: root.text-color.transparentize(1.0 - 0.16 * root.blur);
         }
     }
 }

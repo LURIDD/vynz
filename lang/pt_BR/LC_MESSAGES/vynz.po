@@ -2059,3 +2059,77 @@ msgstr "Mais ferramentas"
 
 msgid "Uyku zamanlayıcısı (açık)"
 msgstr "Timer para dormir (ligado)"
+
+msgid "Kapakta söz satırı"
+msgstr "Linha da letra na capa"
+
+msgid "Sözler kapalıyken kapağın altında o anki söz satırını gösterir; tıklayınca söz ekranı açılır."
+msgstr "Mostra a linha atual da letra abaixo da capa enquanto a letra está fechada; clique nela para abrir a letra."
+
+msgid "yeni"
+msgstr "novo"
+
+
+msgid "Senkrona dön"
+msgstr "Voltar à sincronia"
+
+msgid "Sıradaki · {} sn"
+msgstr "A seguir · {} s"
+
+msgid "Söz yok"
+msgstr "Sem letra"
+
+msgid "Bu parça için söz bulunamadı"
+msgstr "Nenhuma letra encontrada para esta faixa"
+
+msgid "Enstrümantal olabilir ya da söz kaynaklarında henüz yok."
+msgstr "Pode ser instrumental ou ainda não estar nas fontes de letras."
+
+msgid "Odak modu · F"
+msgstr "Modo foco · F"
+
+msgid "Odak modundan çık · F"
+msgstr "Sair do modo foco · F"
+
+msgid "Tam ekran · F11"
+msgstr "Tela cheia · F11"
+
+msgid "Tam ekrandan çık · F11"
+msgstr "Sair da tela cheia · F11"
+
+msgid "Kapat · Esc"
+msgstr "Fechar · Esc"
+
+msgid "Satırı kopyala"
+msgstr "Copiar verso"
+
+msgid "Alıntı kartı"
+msgstr "Cartão de citação"
+
+msgid "{} satır"
+msgstr "{} linhas"
+
+
+msgid "Görseli kopyala"
+msgstr "Copiar imagem"
+
+msgid "Klasörü aç"
+msgstr "Abrir pasta"
+
+msgid "Satır kopyalandı"
+msgstr "Verso copiado"
+
+msgid "Alıntı kartı panoya kopyalandı"
+msgstr "Cartão de citação copiado"
+
+msgid "Görsel kopyalanamadı: {}"
+msgstr "Não foi possível copiar a imagem: {}"
+
+msgid "Alıntı kartı kaydedildi"
+msgstr "Cartão de citação salvo"
+
+msgid "Kaydedilemedi: {}"
+msgstr "Não foi possível salvar: {}"
+
+msgid "Yenileniyor…"
+msgstr "Atualizando…"

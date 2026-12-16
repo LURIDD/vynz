@@ -549,18 +549,36 @@ pub fn set_data_saver(on: bool) {
 #[derive(uniffi::Record)]
 pub struct QuickPicksInput {
     pub history_lines: Vec<String>,
-    pub recents: Vec<Track>,
     pub likes: Vec<Track>,
     pub dislikes_tracks: Vec<Track>,
     pub dislikes_artists: Vec<String>,
     pub personal: Vec<Shelf>,
     pub fallback: Vec<Shelf>,
+    /// Önceki ızgara (JSON); yoksa ya da okunamazsa yeniden kurulur.
+    pub snapshot: Option<String>,
+    pub count: u32,
 }
 
+#[derive(uniffi::Record)]
+pub struct QuickPickItem {
+    pub track: Track,
+    /// Hiç dinlenmemiş keşif şarkısı ("yeni" rozeti).
+    pub fresh: bool,
+}
+
+#[derive(uniffi::Record)]
+pub struct QuickPicks {
+    pub picks: Vec<QuickPickItem>,
+    /// Saklanacak ızgara (JSON).
+    pub snapshot: String,
+}
+
+/// Hızlı erişim ızgarası (kurallar core/src/quick.rs); kutular QUICK_REFRESH_HOURS boyunca yerinde kalır.
 #[uniffi::export]
-pub fn quick_picks(input: QuickPicksInput) -> Vec<Track> {
-    let QuickPicksInput { history_lines, recents, likes, dislikes_tracks, dislikes_artists, personal, fallback } = input;
-    use vynz_core::recommend::{quick_picks as core_quick_picks, Profile};
+pub fn quick_picks(input: QuickPicksInput) -> QuickPicks {
+    let QuickPicksInput { history_lines, likes, dislikes_tracks, dislikes_artists, personal, fallback, snapshot, count } = input;
+    use vynz_core::quick::{refresh_quick, QuickSnapshot};
+    use vynz_core::recommend::{now_unix, Profile};
     use vynz_core::sync::Dislikes;
 
     let profile = Profile::from_lines(
@@ -577,21 +595,14 @@ pub fn quick_picks(input: QuickPicksInput) -> Vec<Track> {
         items: s.tracks.into_iter().map(ytm_info).collect(),
         ..Default::default()
     };
-    let mut personal_secs: Vec<Section> = Vec::with_capacity(personal.len() + 1);
-    if !recents.is_empty() {
-        // Yeni başlatılmış (<30 sn) dinlemeler de hızlı seçimlerin başında görünsün.
-        personal_secs.push(Section {
-            title: String::new(),
-            items: recents.into_iter().map(ytm_info).collect(),
-            ..Default::default()
-        });
-    }
-    personal_secs.extend(personal.into_iter().map(to_sec));
+    let personal_secs: Vec<Section> = personal.into_iter().map(to_sec).collect();
     let fallback_secs: Vec<Section> = fallback.into_iter().map(to_sec).collect();
-    core_quick_picks(&profile, &personal_secs, &fallback_secs)
-        .into_iter()
-        .map(Track::from)
-        .collect()
+    let old = snapshot.and_then(|j| serde_json::from_str::<QuickSnapshot>(&j).ok());
+    let snap = refresh_quick(old, &profile, &personal_secs, &fallback_secs, count as usize, now_unix());
+    QuickPicks {
+        snapshot: serde_json::to_string(&snap).unwrap_or_default(),
+        picks: snap.picks.into_iter().map(|q| QuickPickItem { track: Track::from(q.track), fresh: q.fresh }).collect(),
+    }
 }
 
 /// Test amaçlı bulut API taban adresini değiştirir (yalnız debug derlemesinde çağrılır).

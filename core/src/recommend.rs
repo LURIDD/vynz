@@ -420,26 +420,6 @@ pub fn build_with_blocked(
     out
 }
 
-/// Hızlı erişim kutucukları: son dinlenenler + en sevilenler + karışımdan, 16 tane.
-pub fn quick_picks(p: &Profile, personal: &[Section], fallback: &[Section]) -> Vec<TrackInfo> {
-    let mut seen = HashSet::new();
-    let mut out = Vec::new();
-    let mut push = |t: &TrackInfo, out: &mut Vec<TrackInfo>| {
-        if out.len() < 16 && !p.is_disliked(t) && seen.insert(t.key()) {
-            out.push(t.clone());
-        }
-    };
-    for t in p.recent(6) {
-        push(&t, &mut out);
-    }
-    for s in personal.iter().chain(fallback.iter()) {
-        for t in s.items.iter().take(4) {
-            push(t, &mut out);
-        }
-    }
-    out
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

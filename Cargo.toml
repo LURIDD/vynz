@@ -8,11 +8,13 @@ repository = "https://github.com/LURIDD/vynz"
 
 [dependencies]
 vynz-core = { path = "core" }
-arboard = { version = "3.7", default-features = false, features = ["wayland-data-control"] }
+ab_glyph = { version = "0.2", features = ["variable-fonts"] }
+arboard = { version = "3.7", default-features = false, features = ["wayland-data-control", "image-data"] }
 ctrlc = { version = "3.5.2", features = ["termination"] }
 dirs = "6"
 flate2 = "1"
 image = "0.25.10"
+resvg = { version = "0.48", default-features = false }
 libmpv2 = "7"
 open = "5"
 roxmltree = "0.21.2"
