@@ -5,7 +5,7 @@ import "fonts/InstrumentSerif-Regular.ttf";
 import "fonts/InstrumentSerif-Italic.ttf";
 
 import { Theme, Icons, Icon } from "theme.slint";
-import { HistDay, Track, Shelf, ImportRow, PlaylistInfo, PlaylistCover, TasteGenre, LyricWord, LyricRow, LyricLine, LyricStyle, KaraokeWord, GapDots, Ambience, CoverBg, HaloGlow, Motion, ArtistStat, Status, Sources, SourceBadge, Fmt, Cover, EqBars, NavButton, IconButton, TipLayer, PillButton, ConfirmPill, Scrubber, TrackCard, TrackRow, ImportLine, Tile, MenuItem, CardUi, CardTile, MoodTile, PagerArrow, ArtistLink, Nav, EqSlider, DlItem } from "parts.slint";
+import { HistDay, Track, Shelf, ImportRow, PlaylistInfo, PlaylistCover, TasteGenre, LyricFx, LyricWord, LyricRow, LyricLine, LyricStyle, KaraokeWord, SoftText, GapDots, MiniEq, SyncReturnPill, Ambience, CoverBg, HaloGlow, Motion, ArtistStat, Status, Sources, SourceBadge, Fmt, Cover, EqBars, NavButton, IconButton, TipLayer, PillButton, ConfirmPill, Scrubber, TrackCard, TrackRow, ImportLine, Tile, MenuItem, CardUi, CardTile, MoodTile, PagerArrow, ArtistLink, Nav, EqSlider, DlItem } from "parts.slint";
 export { Nav }
 
 export struct YtLibPlaylist {
@@ -15,7 +15,7 @@ export struct YtLibPlaylist {
     selected: bool,
 }
 
-export { Theme, Motion, Track, Shelf, ImportRow, PlaylistInfo, TasteGenre, LyricWord, LyricRow, LyricLine, CardUi, ArtistStat }
+export { Theme, Motion, LyricFx, Track, Shelf, ImportRow, PlaylistInfo, TasteGenre, LyricWord, LyricRow, LyricLine, CardUi, ArtistStat }
 
 // Başlıklı, sayfalı yatay raf: üzerine gelince oklar belirir, şerit kayar.
 // style: 0 şarkı kartı, 1 hızlı erişim kutucuğu, 2 liste/albüm, 3 sanatçı, 4 ruh hâli
@@ -605,6 +605,8 @@ export component AppWindow inherits Window {
     // Veri (Rust doldurur)
     in property <[Shelf]> shelves;
     in property <bool> home-loading: true;
+    // "Önerileri yenile" sürerken düğme durumu (eski raflar yerinde kalır)
+    in property <bool> home-refreshing: false;
     in property <[Track]> results;
     in property <bool> searching;
     in property <bool> sc-searching;
@@ -916,11 +918,14 @@ export component AppWindow inherits Window {
     in property <bool> can-react: false;
     callback viz-check();
     callback amb-check();
-    changed lyrics-open => { root.viz-check(); root.amb-check(); }
+    changed lyrics-open => {
+        if (!lyrics-open) { lyrics-focus = false; }
+        root.viz-check(); root.amb-check();
+    }
     changed bg-reactive => { root.viz-check(); }
     changed bg-style => { root.viz-check(); root.amb-check(); }
     changed bg-motion => { root.amb-check(); }
-    changed lyrics-motion => { root.amb-check(); }
+    changed lyrics-motion => { LyricFx.motion = lyrics-motion; root.amb-check(); }
     changed playing => { root.amb-check(); }
     callback tastes-closed();
     changed tastes-open => { root.amb-check(); if (!tastes-open) { root.tastes-closed(); } }
@@ -933,6 +938,21 @@ export component AppWindow inherits Window {
     in-out property <bool> sidebar-peek: false;
     // Şimdi Çalıyor sahnesi: true = sözler, false = büyük kapak
     in-out property <bool> lyrics-mode: true;
+    changed lyrics-mode => { if (!lyrics-mode) { lyrics-focus = false; } }
+    // B12A: Odak modu (F tuşu / sağ üst simge)
+    in-out property <bool> lyrics-focus: false;
+    // B6C: Uzun sarma çapraz geçiş tetikleyicisi
+    in property <int> lyric-seek-seq: 0;
+    // B14C: Sıradaki şarkının kapak vurgu rengi (alttan renk sızması)
+    in property <color> next-accent: Theme.accent;
+    // B13A: Söz satırı paylaşma / alıntı kartı geri çağrıları
+    callback lyric-copy-line(string);
+    callback quote-copy-image([string]);
+    callback quote-save-image([string]);
+    // B13A: önizleme, çıktının kendisi (Rust aynı PNG'yi üretir)
+    callback quote-render([string]);
+    in-out property <image> quote-preview;
+    in-out property <bool> quote-preview-ok: false;
     // Sahneyi istenen kipte aç; zaten o kipte açıksa kapat.
     public function show-now(lm: bool) {
         if (lyrics-open && lyrics-mode == lm) { lyrics-open = false; }
@@ -1182,6 +1202,9 @@ export component AppWindow inherits Window {
             if (sleep-pop) { sleep-pop = false; return accept; }
             if (player-more-pop) { player-more-pop = false; return accept; }
             if (search-input.has-focus || pl-input-focus) { keys.focus(); return accept; }
+            if (lyrics-open && lyr.quote-open) { lyr.quote-open = false; return accept; }
+            if (lyrics-open && lyr.lctx-open) { lyr.lctx-open = false; return accept; }
+            if (lyrics-open && lyrics-focus) { lyrics-focus = false; return accept; }
             if (fullscreen) { root.toggle-fullscreen(); return accept; }
             if (lyrics-open) { lyrics-open = false; return accept; }
             if (drawer-open) { drawer-open = false; return accept; }
@@ -1206,6 +1229,12 @@ export component AppWindow inherits Window {
             return accept;
         }
         if (e.text == "l" || e.text == "L") { root.show-now(true); return accept; }
+        // B12A: Odak modu (F tuşu; mevcut kısayollarla çakışmaz)
+        if ((e.text == "f" || e.text == "F") && lyrics-open && lyrics-mode && LyricFx.focus-mode-enabled) {
+            lyrics-focus = !lyrics-focus;
+            lyr.wake();
+            return accept;
+        }
         return reject;
     }
 
@@ -1415,7 +1444,7 @@ export component AppWindow inherits Window {
                             if !has-now && has-mix: PillButton { pill-height: tight ? 34px : 40px; text: @tr("Karışımı çal"); primary: true; clicked => { root.play-mix(); } }
                             if has-now: PillButton { pill-height: tight ? 34px : 40px; text: lyrics-open && lyrics-mode ? @tr("Sözleri kapat") : @tr("Sözler"); primary: true; clicked => { root.show-now(true); } }
                             if has-now: PillButton { pill-height: tight ? 34px : 40px; text: radio-busy ? @tr("Radyo hazırlanıyor…") : @tr("Bu şarkıdan radyo"); enabled: !radio-busy; clicked => { root.radio-from-current(); } }
-                            PillButton { pill-height: tight ? 34px : 40px; text: @tr("Önerileri yenile"); clicked => { root.refresh-home(); } }
+                            PillButton { pill-height: tight ? 34px : 40px; text: home-refreshing ? @tr("Yenileniyor…") : @tr("Önerileri yenile"); enabled: !home-refreshing; clicked => { root.refresh-home(); } }
                         }
                     }
                 }
@@ -2718,6 +2747,176 @@ export component AppWindow inherits Window {
         property <bool> centered: lyrics-align == 1;
         property <bool> menu: false;
 
+        // B15B: 760 px altında kompakt tek satır üst başlık düzeni
+        property <bool> is-compact: LyricFx.narrow-reflow && self.width < 760px;
+        // B12A: Odak modu (sol sütun gizlenir, sözler ortaya yayılır)
+        property <bool> focus-on: LyricFx.focus-mode-enabled && lyrics-focus && lyrics-mode && !self.is-compact && !self.is-empty;
+
+        // B9A: 3 sn fare hareketsiz kalınca üst simgeler, kontroller ve Kaynak söner
+        property <bool> is-idle: false;
+        property <int> idle-secs: 0;
+        property <bool> hold: false;
+        property <float> chrome-op: (LyricFx.idle-hide && self.is-idle && lyrics-mode && !self.menu && !self.lctx-open && !self.quote-open) ? 0.0 : 1.0;
+        public function wake() {
+            self.idle-secs = 0;
+            self.is-idle = false;
+        }
+        Timer {
+            interval: 1s;
+            running: !window-hidden && lyrics-open && lyrics-mode && playing && !lyr.menu && !lyr.lctx-open && !lyr.quote-open && !lyr.is-idle && LyricFx.idle-hide;
+            triggered => {
+                // Fare sol sütunda (kapak + kontroller) ya da üst simge şeridindeyse sönme
+                if (lyr.hold || (wta.has-hover && wta.mouse-y < 72px)) {
+                    lyr.idle-secs = 0;
+                } else {
+                    lyr.idle-secs += 1;
+                    if (lyr.idle-secs >= 3) { lyr.is-idle = true; }
+                }
+            }
+        }
+
+        // B4A (kullanıcı revizyonu): söz bulunamadığında 5 sn sonra kapak düzeni ortaya çekilir;
+        // sonraki şarkıda ya da sözler geç gelirse hemen eski yerine döner.
+        property <bool> is-empty: has-now && (lyric-state == 4 || lyric-state == 0);
+        property <bool> empty-centered: false;
+        property <int> empty-secs: 0;
+        property <bool> center-layout: LyricFx.empty-center-fallback && self.empty-centered && !self.focus-on && !self.is-compact;
+        changed is-empty => {
+            if (!self.is-empty) {
+                self.empty-centered = false;
+                self.empty-secs = 0;
+            }
+        }
+        Timer {
+            interval: 1s;
+            running: !window-hidden && lyrics-open && lyrics-mode && lyr.is-empty && !lyr.empty-centered && LyricFx.empty-center-fallback;
+            triggered => {
+                lyr.empty-secs += 1;
+                if (lyr.empty-secs >= 5) { lyr.empty-centered = true; }
+            }
+        }
+
+        // B2C: Şarkı değişiminde kapak A/B çapraz geçiş + söz kademeli tazeleme
+        property <image> cov-a: now.art;
+        property <image> cov-b: now.art;
+        property <bool> cov-has-a: has-now && now.has-art;
+        property <bool> cov-has-b: false;
+        property <bool> cov-slot-b: false;
+        property <string> track-key: now.key;
+        property <bool> now-art-ready: has-now && now.has-art;
+        property <bool> track-swapping: false;
+        changed track-key => {
+            self.empty-centered = false;
+            self.empty-secs = 0;
+            self.lctx-open = false;
+            self.quote-open = false;
+            if (LyricFx.track-crossfade) {
+                if (self.cov-slot-b) {
+                    self.cov-a = now.art;
+                    self.cov-has-a = has-now && now.has-art;
+                    self.cov-slot-b = false;
+                } else {
+                    self.cov-b = now.art;
+                    self.cov-has-b = has-now && now.has-art;
+                    self.cov-slot-b = true;
+                }
+                if (LyricFx.motion && lyrics-open && lyrics-mode) {
+                    self.track-swapping = true;
+                    swap-tmr.running = true; swap-tmr.restart();
+                }
+            } else {
+                self.cov-a = now.art;
+                self.cov-has-a = has-now && now.has-art;
+                self.cov-slot-b = false;
+            }
+        }
+        changed now-art-ready => {
+            if (self.cov-slot-b) {
+                self.cov-b = now.art;
+                self.cov-has-b = self.now-art-ready;
+            } else {
+                self.cov-a = now.art;
+                self.cov-has-a = self.now-art-ready;
+            }
+        }
+        swap-tmr := Timer {
+            interval: 220ms; running: false;
+            triggered => { self.running = false; lyr.track-swapping = false; }
+        }
+
+        // B7C: Duraklatmadan devam edince merkezden sıcak parlama dalgası
+        property <bool> resume-flash: false;
+        property <bool> play-obs: playing;
+        changed play-obs => {
+            if (self.play-obs && lyrics-open && lyrics-mode && LyricFx.pause-fx && LyricFx.motion) {
+                self.resume-flash = true;
+                resume-tmr.running = true; resume-tmr.restart();
+            }
+        }
+        resume-tmr := Timer {
+            interval: 650ms; running: false;
+            triggered => { self.running = false; lyr.resume-flash = false; }
+        }
+
+        // B3A&3C: Yükleniyor parıltı + kapak nefes zamanlayıcısı (yalnız yüklenirken çalışır)
+        property <int> load-tick: 0;
+        Timer {
+            interval: 90ms;
+            running: !window-hidden && lyrics-open && lyrics-mode && lyric-state == 1 && LyricFx.loading-fx && LyricFx.motion;
+            triggered => { lyr.load-tick += 1; }
+        }
+
+        // B14B&14C: Son 5 sn Sıradaki kartı geri sayım + alttan yeni renk sızması
+        property <float> remain-s: Math.max(0, duration - position);
+        property <bool> up-next-on: LyricFx.up-next-curtain && has-now && lyrics-mode && duration > 15 && self.remain-s > 0.05 && self.remain-s <= 5.0 && queue-index >= 0 && queue-index + 1 < queue.length && !self.focus-on && !self.is-compact;
+        property <float> up-next-prog: self.up-next-on ? Math.clamp((5.0 - self.remain-s) / 5.0, 0, 1) : 0;
+        property <float> curtain-op: self.up-next-on && self.remain-s < 3.8 ? Math.clamp((3.8 - self.remain-s) / 3.8, 0, 1) * 0.50 : 0;
+
+        // B13A: Sağ tık bağlam menüsü ve Alıntı Kartı önizleme durumu
+        property <bool> lctx-open: false;
+        property <length> lctx-x: 0px;
+        property <length> lctx-y: 0px;
+        property <string> lctx-text: "";
+        property <int> lctx-idx: -1;
+        property <bool> lctx-plain: false;
+        property <bool> quote-open: false;
+        property <int> quote-start: 0;
+        property <int> quote-count: 1;
+        property <bool> quote-plain: false;
+        property <int> quote-max-lines: self.quote-plain ? lyric-plain.length : lyric-lines.length;
+        property <string> quote-l1: self.quote-plain
+            ? (self.quote-start >= 0 && self.quote-start < lyric-plain.length ? lyric-plain[self.quote-start].text : "")
+            : (self.quote-start >= 0 && self.quote-start < lyric-lines.length ? lyric-lines[self.quote-start].text : "");
+        property <string> quote-l2: self.quote-count >= 2 ? (self.quote-plain
+            ? (self.quote-start + 1 >= 0 && self.quote-start + 1 < lyric-plain.length ? lyric-plain[self.quote-start + 1].text : "")
+            : (self.quote-start + 1 >= 0 && self.quote-start + 1 < lyric-lines.length ? lyric-lines[self.quote-start + 1].text : "")) : "";
+        property <string> quote-l3: self.quote-count >= 3 ? (self.quote-plain
+            ? (self.quote-start + 2 >= 0 && self.quote-start + 2 < lyric-plain.length ? lyric-plain[self.quote-start + 2].text : "")
+            : (self.quote-start + 2 >= 0 && self.quote-start + 2 < lyric-lines.length ? lyric-lines[self.quote-start + 2].text : "")) : "";
+
+        // Alıntı kartı önizlemesi: açılınca ve içerik değişince yeniden çizilir
+        property <string> quote-sig: self.quote-open ? (self.quote-l1 + "\n" + self.quote-l2 + "\n" + self.quote-l3 + "\n" + now.key) : "";
+        changed quote-sig => {
+            if (self.quote-sig != "") {
+                root.quote-render([self.quote-l1, self.quote-l2, self.quote-l3]);
+            } else {
+                root.quote-preview-ok = false;
+            }
+        }
+
+        // Panel kapanınca geçici durumları sıfırla
+        property <bool> open-obs: lyrics-open;
+        changed open-obs => {
+            if (!self.open-obs) {
+                self.is-idle = false;
+                self.idle-secs = 0;
+                self.empty-centered = false;
+                self.empty-secs = 0;
+                self.lctx-open = false;
+                self.quote-open = false;
+            }
+        }
+
         // Windows'ta ve tam ekranda kenardan kenara: üst şerit pencere düğmeleriyle paylaşılır
         property <bool> edge: is-windows || fullscreen;
         property <length> top-y: edge ? 3px : 16px;
@@ -2727,7 +2926,7 @@ export component AppWindow inherits Window {
         // Animasyon 0..1 katsayılarında; pencere boyutu değişince panel kaymadan yerleşir
         property <float> open-t: lyrics-open ? 1 : 0;
         property <float> full-t: (lyrics-open && lyrics-mode) ? 1 : 0;
-        animate open-t, full-t, opacity { duration: 240ms; easing: ease-out; }
+        animate open-t, full-t, opacity { duration: LyricFx.d(260ms); easing: cubic-bezier(0.22, 1, 0.36, 1); }
         property <length> full-h: edge ? root.height : root.height - 24px;
         property <length> base-h: root.height - Theme.player-clearance - 4px;
         property <length> open-y: edge ? 0px : 12px;
@@ -2745,628 +2944,1102 @@ export component AppWindow inherits Window {
             triggered => { root.lyric-tick(); }
         }
 
-        Rectangle {
-            border-radius: lyr.edge ? 0px : Theme.r-xl;
-            clip: true;
-            background: Theme.canvas;
-            TouchArea { clicked => { lyr.menu = false; } }
-
-            // 0: Kapak, 3: Sıvı kapak (kendi kapak-tonu karartmasıyla; 4: Hale için zemin Theme.canvas)
-            if bg-style == 0 || bg-style == 3: CoverBg {
-                blur-a: blur-a; blur-b: blur-b;
-                has-a: blur-has-a; has-b: blur-has-b; slot-b: blur-slot-b;
-                has-blur: has-blur && has-now;
-                blur2-a: blur2-a; blur2-b: blur2-b;
-                has2-a: blur2-has-a; has2-b: blur2-has-b; slot2-b: blur2-slot-b;
-                has-blur2: has-blur2 && has-now;
-                liquid: bg-style == 3;
-                lyrics: true;
-                c1: amb1; c2: amb2; c3: amb3;
-                t: bg-motion && lyrics-motion ? amb-t : 0;
-                level: [0.70, 0.85, 1.0][bg-level];
-                beat: bg-reactive ? beat : 0;
-            }
-
-            // 1: Renk lekeleri (+ altta t ile kesintisiz dönen bulanık kapak)
-            if bg-style == 1 && has-blur && has-now: Image {
-                width: parent.width * 1.5; height: self.width;
-                x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
-                source: now-blur; image-fit: cover; opacity: 0.7;
-                transform-rotation: (bg-motion && lyrics-motion ? amb-t * 3.0 : 0) * 1deg;
-            }
-            if bg-style == 1 && has-blur && has-now && lyrics-motion: Image {
-                width: parent.width * 0.9; height: self.width;
-                x: parent.width * 0.55 - self.width / 2; y: parent.height * 0.6 - self.height / 2;
-                source: now-blur; image-fit: cover; opacity: 0.45;
-                transform-rotation: (bg-motion ? -amb-t * 4.8 : 0) * 1deg;
-            }
-            if bg-style == 1: Ambience {
-                disc: fx-disc; grain: fx-grain; show-grain: false;
-                c1: amb1; c2: amb2; c3: amb3; d1: amb-d1; d2: amb-d2; d3: amb-d3;
-                level: [0.35, 0.5, 0.7][bg-level];
-                t: bg-motion && lyrics-motion ? amb-t : 0;
-                beat: bg-reactive ? beat : 0;
-            }
-
-            // 2: Sade (hareketsiz, c1'den üstten aşağı tek koyu degrade)
-            if bg-style == 2: Rectangle {
-                background: @linear-gradient(180deg, amb1.with-alpha([0.22, 0.34, 0.48][bg-level]) 0%, Theme.canvas 78%);
-            }
-
-            // Renk lekeleri için eski sabit karartma (0/3 kendi kapak-tonu örtüsünü çizer, 4'te zemin Theme.canvas)
-            if bg-style == 1: Rectangle { background: @linear-gradient(90deg, #090A0Df0 0%, #090A0Db8 42%, #090A0Dc8 100%); }
-            if bg-style == 1: Rectangle { background: @linear-gradient(180deg, #090A0D99 0%, transparent 30%, transparent 70%, #090A0Dbb 100%); }
-            // Koyu degradelerdeki basamakları dağıtan kumlanma
-            if bg-grain: Image { width: parent.width; height: parent.height; source: fx-grain; horizontal-tiling: repeat; vertical-tiling: repeat; }
-
-            // ----- Söz kipi -----
+        // B9A: Sarmalayan dokunma alanı, çocukların üzerindeki her fare hareketini de görür
+        // (Slint `moved` yalnız basılıyken çalışır; mouse-x/y ise hover'da da güncellenir).
+        wta := TouchArea {
+            changed mouse-x => { lyr.wake(); }
+            changed mouse-y => { lyr.wake(); }
             Rectangle {
-                x: lyrics-mode ? 0 : 40px;
-                opacity: lyrics-mode ? 1 : 0;
-                visible: self.opacity > 0;
-                animate x, opacity { duration: 280ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
-            HorizontalLayout {
-                // Kapak kenardan uzak, geniş pencerede ortaya doğru kayar
-                // lview ışıma payı (gp) kadar iki yana taşar; metin aynı yerde kalır
-                padding-left: tight ? 28px : narrow ? 48px : Math.max(112px, lyr.width * 0.09);
-                padding-right: tight ? 24px : Math.max(0px, 64px - lview.gp);
-                padding-top: 48px; padding-bottom: 36px;
-                spacing: Math.max(tight ? 24px : narrow ? 36px : 64px, lyr.width * 0.05) - lview.gp;
-                // Sol: büyük kapak + kapak altı sade kontroller
-                VerticalLayout {
-                    property <length> cs: Math.max(tight ? 180px : narrow ? 220px : 260px, Math.min(Math.min(440px, lyr.width * (narrow ? 0.28 : 0.3)), lyr.height - 290px));
-                    width: cs; alignment: center; spacing: 14px;
-                    Rectangle {
-                        width: parent.cs; height: parent.cs;
-                        if bg-style == 4 && has-now && has-blur2: HaloGlow {
-                            blur2-a: blur2-a; blur2-b: blur2-b;
-                            has-a: blur2-has-a; has-b: blur2-has-b; slot-b: blur2-slot-b;
-                            t: bg-motion && lyrics-motion ? amb-t : 0;
-                            level: [0.60, 0.75, 0.90][bg-level];
-                            beat: bg-reactive ? beat : 0;
-                            spread: 2.6 * halo-spread;
-                            use-tint: halo-color == 1; tint: Theme.accent;
-                        }
-                        Cover {
-                            width: parent.width; height: parent.height; radius: Theme.r-lg;
-                            art: now.art; has-art: has-now && now.has-art;
-                            drop-shadow-blur: 60px; drop-shadow-offset-y: 30px; drop-shadow-color: #000000b8;
-                            TouchArea {
-                                pointer-event(e) => {
-                                    if (has-now && e.button == PointerEventButton.right && e.kind == PointerEventKind.down) {
-                                        menu-x = self.absolute-position.x + self.mouse-x; menu-y = self.absolute-position.y + self.mouse-y;
-                                        lyr.menu = false; menu-pl-open = false; menu-open = true; menu-kind = 7; root.menu-for(7, 0, 0);
-                                    }
-                                }
-                            }
-                        }
-                        // Beğeni yalnız başlık satırındaki kalpte (kapak rozeti kaldırıldı)
-                    }
-
-                    // Başlık & sanatçı + sağda sade kalp
-                    HorizontalLayout {
-                        spacing: 10px;
-                        VerticalLayout {
-                            horizontal-stretch: 1; spacing: 2px;
-                            Text { text: has-now ? now.title : @tr("Çalan yok"); font-family: Theme.display; font-size: 22px; font-weight: 800; letter-spacing: -0.6px; color: Theme.text-primary; overflow: elide; }
-                            ArtistLink { text: has-now ? now.artist : ""; key: now.key; font-size: 13.5px; }
-                        }
-                        if has-now: IconButton { tip: liked ? @tr("Beğenmekten vazgeç") : @tr("Beğen");
-                            y: 4px; icon: Icons.heart;
-                            tint: liked ? #FB7185 : Theme.text-muted;
-                            filled: liked;
-                            clicked => { root.toggle-like(); }
-                        }
-                    }
-
-                    // Kapağın altında sade oynatma kontrolleri (alt çubuk gizliyken ana kontrol alanı)
-                    VerticalLayout {
-                        spacing: 6px;
-                        lprog := Scrubber {
-                            enabled: has-now && duration > 0;
-                            value: duration > 0 ? position / duration : 0;
-                            seek(f) => { root.seek(f * duration); }
-                        }
-                        HorizontalLayout {
-                            Text {
-                                text: Fmt.time(lprog.dragging ? lprog.shown * duration : position);
-                                horizontal-stretch: 1; font-family: Theme.mono; font-size: 11px;
-                                color: lprog.dragging ? Theme.text-primary : Theme.text-muted;
-                            }
-                            Text { text: Fmt.time(duration); font-family: Theme.mono; font-size: 11px; color: Theme.text-muted; }
-                        }
-                    }
-
-                    HorizontalLayout {
-                        alignment: space-between;
-                        HorizontalLayout {
-                            spacing: 2px;
-                            IconButton { tip: shuffle-on ? @tr("Karıştırmayı kapat") : @tr("Karıştır"); y: 3px; width: 32px; height: 32px; icon: Icons.shuffle; dot: shuffle-on; enabled: has-now; tint: shuffle-on ? Theme.accent : Theme.text-muted; clicked => { root.toggle-shuffle(); } }
-                            Rectangle {
-                                width: 32px; height: 32px; y: 3px;
-                                IconButton { tip: repeat-mode == 0 ? @tr("Tekrarla") : repeat-mode == 1 ? @tr("Tekrar: tümü") : @tr("Tekrar: bu şarkı"); width: 32px; height: 32px; icon: Icons.repeat; dot: repeat-mode > 0; enabled: has-now; tint: repeat-mode > 0 ? Theme.accent : Theme.text-muted; clicked => { root.cycle-repeat(); } }
-                                if repeat-mode == 2: Text { x: 21px; y: 2px; text: "1"; font-size: 9px; font-weight: 800; color: Theme.accent; }
-                            }
-                        }
-                        HorizontalLayout {
-                            spacing: 10px;
-                            IconButton { tip: @tr("Önceki"); y: 3px; icon: Icons.skip-back; enabled: has-now; tint: Theme.text-primary; clicked => { root.prev(); } }
-                            IconButton { tip: playing ? @tr("Duraklat") : @tr("Çal"); icon: playing ? Icons.pause : Icons.play; primary: true; enabled: has-now; clicked => { root.toggle-play(); } }
-                            IconButton { tip: @tr("Sonraki"); y: 3px; icon: Icons.skip-forward; enabled: has-now; tint: Theme.text-primary; clicked => { root.next(); } }
-                        }
-                        HorizontalLayout {
-                            spacing: 4px;
-                            IconButton { tip: volume < 0.001 ? @tr("Sesi aç") : @tr("Sesi kapat");
-                                y: 4px; width: 30px; height: 30px;
-                                icon: volume < 0.001 ? Icons.volume-x : Icons.volume;
-                                tint: Theme.text-muted;
-                                clicked => {
-                                    if (volume > 0.001) { root.muted-volume = volume; volume = 0; }
-                                    else { volume = root.muted-volume > 0.001 ? root.muted-volume : 0.5; }
-                                    root.set-volume(volume);
-                                }
-                            }
-                            Scrubber {
-                                width: 52px; y: 12px; live: true; wheel: true;
-                                value: volume;
-                                seek(f) => { volume = f; root.set-volume(f); }
-                            }
-                        }
-                    }
-
-                    // Gelişmiş ayar; kapalıyken yalnız kaydırma varsa (sıfırlayabilsin diye) görünür.
-                    if lyric-state == 2 && (lyrics-offset-buttons || lyric-offset != 0): HorizontalLayout {
-                        spacing: 6px; alignment: start;
-                        PillButton { pill-height: 28px; text: @tr("−0.5 sn"); clicked => { root.lyric-shift(-0.5); } }
-                        Text {
-                            text: (lyric-offset > 0 ? "+" : "") + @tr("{} sn", Math.round(lyric-offset * 10) / 10);
-                            vertical-alignment: center; font-family: Theme.mono; font-size: 11px; color: Theme.text-secondary; width: 54px; horizontal-alignment: center;
-                        }
-                        PillButton { pill-height: 28px; text: @tr("+0.5 sn"); clicked => { root.lyric-shift(0.5); } }
-                    }
-                    if lyric-source != "" && !has-lyric-credit: Text { text: @tr("Kaynak: {}", lyric-source) + (lyric-state == 2 ? @tr(" · satıra tıkla, oraya atla") : ""); font-size: 11px; color: Theme.text-muted; }
-                    if has-lyric-credit && (lyric-state == 2 || lyric-state == 3): UnisonCredit { user: lyric-credit-user; open(w) => { root.open-lyric-link(w); } }
-                    if lyrics-translate > 0 && lyric-tr-note != "": Text { text: lyric-tr-note; font-size: 11px; color: Theme.accent; }
+                border-radius: lyr.edge ? 0px : Theme.r-xl;
+                clip: true;
+                background: Theme.canvas;
+                TouchArea {
+                    clicked => { lyr.menu = false; lyr.lctx-open = false; lyr.wake(); }
                 }
 
-                // Sağ: kayan söz akışı
-                lview := Rectangle {
-                    clip: true;
-                    // KaraokeWord ışıması kare: dar kelimede (♪) yandan ~1 fsz taşar; kırpılıp kutu gibi
-                    // görünmesin diye iç pay. Kapakla arada en az 12 px boşluk kalsın.
-                    property <length> gp: Math.min(lyr.fsz * 1.1, Math.max(64px, lyr.width * 0.05) - 12px);
-                    property <length> active-y: 0;
-                    property <length> anchor: self.height * 0.4;
-                    property <length> top: self.height * 0.06;
-                    property <bool> manual: false;
-                    property <length> manual-y: 0px;
-                    property <length> col-h: 0px;
-                    property <int> idle-ticks: 0;
-                    property <string> track-key: now.key;
-                    changed track-key => { self.manual = false; self.idle-ticks = 0; }
+                // 0: Kapak, 3: Sıvı kapak (kendi kapak-tonu karartmasıyla; 4: Hale için zemin Theme.canvas)
+                if bg-style == 0 || bg-style == 3: CoverBg {
+                    blur-a: blur-a; blur-b: blur-b;
+                    has-a: blur-has-a; has-b: blur-has-b; slot-b: blur-slot-b;
+                    has-blur: has-blur && has-now;
+                    blur2-a: blur2-a; blur2-b: blur2-b;
+                    has2-a: blur2-has-a; has2-b: blur2-has-b; slot2-b: blur2-slot-b;
+                    has-blur2: has-blur2 && has-now;
+                    liquid: bg-style == 3;
+                    lyrics: true;
+                    c1: amb1; c2: amb2; c3: amb3;
+                    t: bg-motion && lyrics-motion ? amb-t : 0;
+                    level: [0.70, 0.85, 1.0][bg-level];
+                    beat: bg-reactive ? beat : 0;
+                }
 
-                    function wheel(dy: length) {
-                        if (lyric-state != 2) { return; }
-                        if (!self.manual) {
-                            self.manual-y = Math.min(self.top, lyric-active < 0 ? self.top : self.anchor - self.active-y);
-                        }
-                        self.manual = true;
-                        self.idle-ticks = 0;
-                        let min-y = Math.min(self.anchor - self.col-h + 80px, 0px);
-                        self.manual-y = Math.clamp(self.manual-y + dy * 1.4, min-y, self.anchor);
-                    }
+                // 1: Renk lekeleri (+ altta t ile kesintisiz dönen bulanık kapak)
+                if bg-style == 1 && has-blur && has-now: Image {
+                    width: parent.width * 1.5; height: self.width;
+                    x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+                    source: now-blur; image-fit: cover; opacity: 0.7;
+                    transform-rotation: (bg-motion && lyrics-motion ? amb-t * 3.0 : 0) * 1deg;
+                }
+                if bg-style == 1 && has-blur && has-now && lyrics-motion: Image {
+                    width: parent.width * 0.9; height: self.width;
+                    x: parent.width * 0.55 - self.width / 2; y: parent.height * 0.6 - self.height / 2;
+                    source: now-blur; image-fit: cover; opacity: 0.45;
+                    transform-rotation: (bg-motion ? -amb-t * 4.8 : 0) * 1deg;
+                }
+                if bg-style == 1: Ambience {
+                    disc: fx-disc; grain: fx-grain; show-grain: false;
+                    c1: amb1; c2: amb2; c3: amb3; d1: amb-d1; d2: amb-d2; d3: amb-d3;
+                    level: [0.35, 0.5, 0.7][bg-level];
+                    t: bg-motion && lyrics-motion ? amb-t : 0;
+                    beat: bg-reactive ? beat : 0;
+                }
 
-                    Timer {
-                        interval: 1s;
-                        running: lview.manual && playing && lyrics-open && !window-hidden;
-                        triggered => {
-                            lview.idle-ticks += 1;
-                            if (lview.idle-ticks >= 10) {
-                                lview.manual = false;
-                                lview.idle-ticks = 0;
-                            }
-                        }
-                    }
+                // 2: Sade (hareketsiz, c1'den üstten aşağı tek koyu degrade)
+                if bg-style == 2: Rectangle {
+                    background: @linear-gradient(180deg, amb1.with-alpha([0.22, 0.34, 0.48][bg-level]) 0%, Theme.canvas 78%);
+                }
 
-                    TouchArea {
-                        scroll-event(e) => {
-                            lview.wheel(e.delta-y);
-                            return accept;
-                        }
-                    }
+                // Renk lekeleri için eski sabit karartma (0/3 kendi kapak-tonu örtüsünü çizer, 4'te zemin Theme.canvas)
+                if bg-style == 1: Rectangle { background: @linear-gradient(90deg, #090A0Df0 0%, #090A0Db8 42%, #090A0Dc8 100%); }
+                if bg-style == 1: Rectangle { background: @linear-gradient(180deg, #090A0D99 0%, transparent 30%, transparent 70%, #090A0Dbb 100%); }
+                // Koyu degradelerdeki basamakları dağıtan kumlanma
+                if bg-grain: Image { width: parent.width; height: parent.height; source: fx-grain; horizontal-tiling: repeat; vertical-tiling: repeat; }
 
-                    // Etkin satırın arkasında kapak renginde yumuşak ışıma
-                    if lyric-state == 2: Rectangle {
-                        width: lview.width * 1.1; height: lview.height * 0.7;
-                        x: lyr.centered ? (lview.width - self.width) / 2 : -lview.width * 0.25 + lview.gp;
-                        y: (lyric-active < 0 ? lview.top : Math.min(lview.anchor, lview.top + lview.active-y)) - self.height / 2;
-                        opacity: lview.manual ? 0.35 : 1.0;
-                        animate y { duration: 560ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
-                        background: @radial-gradient(circle, Theme.accent.with-alpha(0.16) 0%, transparent 60%);
-                        animate background, opacity { duration: 400ms; }
-                    }
-                    if lyric-state == 2: ltrack := Rectangle {
-                        // Etkin satır görünümün %40'ına hizalanır; manuel kaydırmada kullanıcının konumunu korur.
-                        // Sözler en üstten başlar: sütun üst boşluktan aşağı inmez. Etkin satır %40'a
-                        // ulaşana kadar yerinde kalır, sonra satırlar oraya hizalanarak kayar.
-                        y: lview.manual ? lview.manual-y : Math.min(lview.top, lyric-active < 0 ? lview.top : lview.anchor - lview.active-y);
-                        animate y { duration: lview.manual ? 120ms : 560ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
-                        x: lview.gp;
-                        width: lview.width - 2 * lview.gp;
-                        height: col.preferred-height;
-                        changed height => { lview.col-h = self.height; }
-                        col := VerticalLayout {
-                            width: parent.width;
-                            spacing: lyr.fsz * [0.45, 0.75, 1.0][lyrics-spacing];
-                            if lyric-active < 0 && lyric-gap >= 0: HorizontalLayout {
-                                property <bool> rtl: lyric-lines.length > 0 && lyric-lines[0].rtl;
-                                alignment: lyr.centered ? center : self.rtl ? end : start;
-                                GapDots { progress: lyric-gap; size: lyr.fsz * 0.38; rtl: parent.rtl; }
-                            }
-                            for l[i] in lyric-lines: Rectangle {
-                                property <bool> active: l.state == 0;
-                                // Üst/alt %18 kenarda satır opaklığını doğrusal 0'a indir (zemin bağımsız erime)
-                                property <length> cy: ltrack.y + self.y + self.height / 2;
-                                property <length> edge: Math.max(1px, lview.height * 0.18);
-                                property <float> fade: Math.clamp(Math.min(cy, lview.height - cy) / edge, 0, 1);
-                                height: body.preferred-height;
-                                changed active => { if (self.active) { lview.active-y = self.y + self.height / 2; } }
-                                changed y => { if (self.active) { lview.active-y = self.y + self.height / 2; } }
-                                changed height => { if (self.active) { lview.active-y = self.y + self.height / 2; } }
-                                opacity: (active ? 1 : lview.manual ? 0.72 : (l.dist == 1 ? 0.55 : l.dist == 2 ? 0.38 : l.dist <= 4 ? 0.26 : 0.14)) * fade;
-                                transform-scale: active ? 1.0 : 0.93;
-                                transform-origin: { x: lyr.centered ? self.width / 2 : l.rtl ? self.width : 0px, y: self.height / 2 };
-                                animate opacity, transform-scale { duration: 420ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
-                                lt := TouchArea {
-                                    mouse-cursor: pointer;
-                                    clicked => {
-                                        lview.manual = false;
-                                        lview.idle-ticks = 0;
-                                        root.lyric-seek(l.t);
-                                    }
-                                    scroll-event(e) => {
-                                        lview.wheel(e.delta-y);
-                                        return accept;
-                                    }
+                // B14C: Şarkı sonu alttan yeni şarkının rengi sızması (son 3.8 sn)
+                Rectangle {
+                    x: 0; y: parent.height * 0.55;
+                    width: parent.width; height: parent.height * 0.45;
+                    background: @linear-gradient(0deg, next-accent.with-alpha(0.55) 0%, transparent 100%);
+                    opacity: lyr.curtain-op;
+                    visible: self.opacity > 0.005;
+                    animate opacity { duration: LyricFx.d(700ms); easing: ease-in-out; }
+                }
+
+                // B7C: Duraklatmadan devamda merkezden yayılan sıcak parlama dalgası
+                Rectangle {
+                    width: parent.width; height: parent.height;
+                    background: @radial-gradient(circle, #ffffff36 0%, #ffffff10 30%, transparent 58%);
+                    opacity: lyr.resume-flash ? 0.85 : 0.0;
+                    transform-scale: lyr.resume-flash ? 1.32 : 0.78;
+                    visible: self.opacity > 0.005;
+                    animate opacity { duration: LyricFx.d(620ms); easing: ease-out; }
+                    animate transform-scale { duration: LyricFx.d(650ms); easing: cubic-bezier(0.22, 1, 0.36, 1); }
+                }
+
+                // ----- Söz kipi -----
+                lyrics-scene := Rectangle {
+                    property <length> lpad: tight ? 28px : narrow ? 48px : Math.max(112px, lyr.width * 0.09);
+                    property <length> rpad: tight ? 24px : Math.max(0px, 64px - lview.gp);
+                    property <length> cgap: Math.max(tight ? 24px : narrow ? 36px : 64px, lyr.width * 0.05) - lview.gp;
+                    property <length> cs: Math.max(tight ? 180px : narrow ? 220px : 260px, Math.min(Math.min(440px, lyr.width * (narrow ? 0.28 : 0.3)), lyr.height - 290px));
+                    x: lyrics-mode ? 0 : 40px;
+                    opacity: lyrics-mode ? 1 : 0;
+                    visible: self.opacity > 0;
+                    animate x, opacity { duration: LyricFx.d(280ms); easing: cubic-bezier(0.22, 1, 0.36, 1); }
+
+                    // B15B: Kompakt dar düzen (< 760 px) — tek satır üst başlık
+                    if lyr.is-compact: Rectangle {
+                        x: 20px; y: 52px;
+                        width: parent.width - 40px; height: 74px;
+                        border-radius: Theme.r-md;
+                        background: #14121470;
+                        border-width: 1px; border-color: #ffffff1a;
+                        HorizontalLayout {
+                            padding-left: 12px; padding-right: 12px; spacing: 12px; alignment: space-between;
+                            HorizontalLayout {
+                                spacing: 12px; horizontal-stretch: 1;
+                                Cover {
+                                    y: 11px; width: 52px; height: 52px; radius: 8px;
+                                    art: now.art; has-art: has-now && now.has-art;
                                 }
-                                body := VerticalLayout {
-                                    spacing: lyr.fsz * 0.15;
-                                    if !active: Text {
-                                        text: l.text; wrap: word-wrap;
-                                        horizontal-alignment: lyr.centered ? center : l.rtl ? right : left;
-                                        font-family: lyr.fam; font-weight: lyr.wgt; font-size: lyr.fsz; letter-spacing: lyr.lsp;
-                                        font-italic: lyrics-style == 1;
-                                        color: lt.has-hover ? #FFFFFF : #FFFFFFcc;
+                                VerticalLayout {
+                                    alignment: center; spacing: 2px; horizontal-stretch: 1; min-width: 0px;
+                                    Text { text: has-now ? now.title : @tr("Çalan yok"); font-family: Theme.display; font-size: 15px; font-weight: 800; color: Theme.text-primary; overflow: elide; }
+                                    ArtistLink { text: has-now ? now.artist : ""; key: now.key; font-size: 12px; }
+                                }
+                            }
+                            HorizontalLayout {
+                                spacing: 6px; alignment: center;
+                                IconButton { y: 20px; size: 32px; tip: @tr("Önceki"); icon: Icons.skip-back; enabled: has-now; tint: Theme.text-primary; clicked => { root.prev(); } }
+                                IconButton { y: 17px; size: 38px; tip: playing ? @tr("Duraklat") : @tr("Çal"); icon: playing ? Icons.pause : Icons.play; primary: true; enabled: has-now; clicked => { root.toggle-play(); } }
+                                IconButton { y: 20px; size: 32px; tip: @tr("Sonraki"); icon: Icons.skip-forward; enabled: has-now; tint: Theme.text-primary; clicked => { root.next(); } }
+                            }
+                        }
+                    }
+
+                    // Sol sütun (normal + B4A ortalanmış kapak düzeni + B12A odak modunda kenara kayma)
+                    left-col := Rectangle {
+                        visible: !lyr.is-compact && self.opacity > 0.01;
+                        width: lyrics-scene.cs;
+                        height: left-vbox.preferred-height;
+                        x: lyr.focus-on ? lyrics-scene.lpad - 48px
+                            : lyr.center-layout ? (lyrics-scene.width - self.width) / 2
+                            : lyrics-scene.lpad;
+                        // B1B: Açılışta yayılımlı yükseliş
+                        y: (lyrics-scene.height - self.height) / 2 + (LyricFx.open-stagger ? (1 - lyr.open-t) * 26px : 0px);
+                        opacity: lyr.focus-on ? 0.0 : (LyricFx.open-stagger ? lyr.open-t : 1.0);
+                        transform-scale: lyr.focus-on ? 0.96 : 1.0;
+                        animate x, y, opacity, transform-scale { duration: LyricFx.d(550ms); easing: cubic-bezier(0.22, 1, 0.36, 1); }
+                        property <length> px: wta.absolute-position.x + wta.mouse-x - self.absolute-position.x;
+                        property <length> py: wta.absolute-position.y + wta.mouse-y - self.absolute-position.y;
+                        property <bool> pointer-in: self.visible && wta.has-hover
+                            && self.px >= -16px && self.px <= self.width + 16px && self.py >= -16px && self.py <= self.height + 16px;
+                        changed pointer-in => { lyr.hold = self.pointer-in; if (self.pointer-in) { lyr.wake(); } }
+
+                        left-vbox := VerticalLayout {
+                            width: parent.width;
+                            alignment: center; spacing: 14px;
+
+                            // Kapak (B2C A/B çapraz geçiş + B3C yükleniyor nefes + B7C duraklatma 0.945x + C M3 fare paralaksı & yüzey ışığı)
+                            cov-box := Rectangle {
+                                width: lyrics-scene.cs; height: lyrics-scene.cs;
+                                // Fare konumu hover'da da güncellenir (TouchArea `moved` yalnız basılıyken çalışır)
+                                property <bool> hov: cov-ta.has-hover && LyricFx.cover-parallax && LyricFx.motion;
+                                property <float> nx: self.hov ? Math.clamp(cov-ta.mouse-x / Math.max(1px, cov-ta.width) - 0.5, -0.5, 0.5) : 0;
+                                property <float> ny: self.hov ? Math.clamp(cov-ta.mouse-y / Math.max(1px, cov-ta.height) - 0.5, -0.5, 0.5) : 0;
+                                property <float> breathe: (lyric-state == 1 && LyricFx.loading-fx && LyricFx.motion)
+                                    ? 1.0 + 0.018 * (0.5 - 0.5 * Math.cos((lyr.load-tick * 9.0) * 1deg))
+                                    : 1.0;
+                                if bg-style == 4 && has-now && has-blur2: HaloGlow {
+                                    blur2-a: blur2-a; blur2-b: blur2-b;
+                                    has-a: blur2-has-a; has-b: blur2-has-b; slot-b: blur2-slot-b;
+                                    t: bg-motion && lyrics-motion ? amb-t : 0;
+                                    level: [0.60, 0.75, 0.90][bg-level];
+                                    beat: bg-reactive ? beat : 0;
+                                    spread: 2.6 * halo-spread;
+                                    use-tint: halo-color == 1; tint: Theme.accent;
+                                }
+                                cov-frame := Rectangle {
+                                    // Ölçek transform-scale yerine boyutla: transform kapağı ara katmana
+                                    // çizip büyüterek bulanıklaştırıyordu; boyutla görüntü tam çözünürlükte çizilir.
+                                    property <float> sc: (!playing && has-now && LyricFx.pause-fx)
+                                        ? 0.945
+                                        : (cov-box.hov ? 1.015 : cov-box.breathe);
+                                    animate sc { duration: LyricFx.d(450ms); easing: cubic-bezier(0.22, 1, 0.36, 1); }
+                                    width: parent.width * self.sc; height: parent.height * self.sc;
+                                    x: (parent.width - self.width) / 2 + (cov-box.hov ? cov-box.nx * 10px : 0px);
+                                    y: (parent.height - self.height) / 2 + (cov-box.hov ? cov-box.ny * 10px : 0px);
+                                    border-radius: Theme.r-lg;
+                                    clip: true;
+                                    background: @linear-gradient(135deg, Theme.surface-3 0%, Theme.surface-1 100%);
+                                    drop-shadow-blur: (!playing && has-now && LyricFx.pause-fx) ? 34px : 60px;
+                                    drop-shadow-offset-y: (!playing && has-now && LyricFx.pause-fx) ? 16px : 30px;
+                                    drop-shadow-color: (!playing && has-now && LyricFx.pause-fx) ? #00000080 : #000000b8;
+                                    animate drop-shadow-blur, drop-shadow-offset-y { duration: LyricFx.d(450ms); easing: cubic-bezier(0.22, 1, 0.36, 1); }
+
+                                    if !(has-now && now.has-art): Icon {
+                                        width: Math.max(24px, parent.width * 0.3); height: self.width;
+                                        commands: Icons.disc; stroke: Theme.text-muted;
                                     }
-                                    if active: VerticalLayout {
-                                        spacing: lyr.fsz * 0.12;
-                                        for r in lyric-rows: HorizontalLayout {
-                                            alignment: lyr.centered ? center : r.rtl ? end : start;
-                                            spacing: lyric-word-gap;
-                                            for w in r.words: KaraokeWord {
-                                                word: w; family: lyr.fam; weight: lyr.wgt; size: lyr.fsz; spacing: lyr.lsp; italic: lyrics-style == 1; rtl: r.rtl;
+                                    // B2C: Kapak A/B çapraz geçiş yuvaları
+                                    if lyr.cov-has-a: Image {
+                                        width: parent.width; height: parent.height;
+                                        source: lyr.cov-a; image-fit: cover;
+                                        opacity: !lyr.cov-slot-b ? 1.0 : 0.0;
+                                        visible: self.opacity > 0.005;
+                                        animate opacity { duration: LyricFx.d(360ms); easing: ease-in-out; }
+                                    }
+                                    if lyr.cov-has-b: Image {
+                                        width: parent.width; height: parent.height;
+                                        source: lyr.cov-b; image-fit: cover;
+                                        opacity: lyr.cov-slot-b ? 1.0 : 0.0;
+                                        visible: self.opacity > 0.005;
+                                        animate opacity { duration: LyricFx.d(360ms); easing: ease-in-out; }
+                                    }
+                                    // C M3: Kapakta fare yüzey ışığı (glare)
+                                    if LyricFx.cover-parallax: Rectangle {
+                                        width: parent.width * 1.4; height: parent.height * 1.4;
+                                        x: (cov-box.nx + 0.5) * parent.width - self.width / 2;
+                                        y: (cov-box.ny + 0.5) * parent.height - self.height / 2;
+                                        background: @radial-gradient(circle, #ffffff38 0%, #ffffff10 26%, transparent 56%);
+                                        opacity: cov-box.hov ? 1.0 : 0.0;
+                                        visible: self.opacity > 0.01;
+                                        animate opacity { duration: LyricFx.d(280ms); easing: ease; }
+                                    }
+                                    cov-ta := TouchArea {
+                                        pointer-event(e) => {
+                                            lyr.wake();
+                                            if (has-now && e.button == PointerEventButton.right && e.kind == PointerEventKind.down) {
+                                                menu-x = self.absolute-position.x + self.mouse-x; menu-y = self.absolute-position.y + self.mouse-y;
+                                                lyr.menu = false; lyr.lctx-open = false; menu-pl-open = false; menu-open = true; menu-kind = 7; root.menu-for(7, 0, 0);
                                             }
                                         }
                                     }
-                                    if l.tr != "": Text {
-                                        text: l.tr; wrap: word-wrap;
-                                        horizontal-alignment: lyr.centered ? center : l.rtl ? right : left;
-                                        font-family: Theme.sans; font-weight: 500; font-size: lyr.fsz * 0.46; font-italic: true;
-                                        color: active ? Theme.accent.with-alpha(0.95) : #FFFFFFaa;
-                                    }
-                                    if active && lyric-gap >= 0: HorizontalLayout {
-                                        alignment: lyr.centered ? center : l.rtl ? end : start;
-                                        padding-top: lyr.fsz * 0.4;
-                                        GapDots { progress: lyric-gap; size: lyr.fsz * 0.38; rtl: l.rtl; }
-                                    }
                                 }
                             }
-                        }
-                    }
-                    // Manuel kaydırma aktifken alt ortada "Kaldığı yere dön" chip'i
-                    if lyric-state == 2 && lview.manual: Rectangle {
-                        width: lr-row.preferred-width;
-                        height: 36px;
-                        x: (parent.width - self.width) / 2;
-                        y: parent.height - self.height - 16px;
-                        border-radius: 18px;
-                        background: lr-ta.has-hover ? Theme.surface-3 : Theme.floating;
-                        border-width: 1px;
-                        border-color: Theme.accent.with-alpha(0.55);
-                        drop-shadow-blur: 24px; drop-shadow-offset-y: 8px; drop-shadow-color: #00000099;
-                        animate background { duration: Theme.micro; }
-                        lr-ta := TouchArea {
-                            mouse-cursor: pointer;
-                            clicked => { lview.manual = false; lview.idle-ticks = 0; }
-                        }
-                        lr-row := HorizontalLayout {
-                            padding-left: 14px; padding-right: 14px; spacing: 8px; alignment: center;
-                            Icon { y: 10px; width: 15px; height: 15px; commands: Icons.refresh; stroke: Theme.accent; }
-                            Text { text: @tr("Kaldığı yere dön"); vertical-alignment: center; font-size: 12.5px; font-weight: 700; color: Theme.text-primary; }
-                        }
-                    }
-                    if lyric-state == 3: Flickable {
-                        content-height: plain.preferred-height;
-                        plain := VerticalLayout {
-                            spacing: 12px; alignment: start;
-                            Text { text: @tr("Bu şarkının sözleri zamanlı değil."); font-size: 12.5px; color: Theme.text-muted; }
-                            for l in lyric-plain: VerticalLayout {
-                                spacing: 2px;
-                                Text {
-                                    text: l.text; wrap: word-wrap;
-                                    horizontal-alignment: lyr.centered ? center : l.rtl ? right : left;
-                                    font-family: lyr.fam; font-weight: lyr.wgt; font-size: lyr.fsz * 0.62; color: Theme.text-secondary;
-                                }
-                                if l.tr != "": Text {
-                                    text: l.tr; wrap: word-wrap;
-                                    horizontal-alignment: lyr.centered ? center : l.rtl ? right : left;
-                                    font-size: lyr.fsz * 0.36; font-italic: true; color: Theme.accent.with-alpha(0.9);
-                                }
-                            }
-                        }
-                    }
-                    // Yükleniyor: nabız gibi atan satır iskeleti
-                    if lyric-state == 1: VerticalLayout {
-                        alignment: center; spacing: 22px; padding-left: lview.gp; padding-right: lview.gp;
-                        property <bool> pulse;
-                        Timer { interval: 700ms; running: lyrics-open; triggered => { parent.pulse = !parent.pulse; } }
-                        for k in 6: Rectangle {
-                            height: lyr.fsz * 0.7; border-radius: 10px;
-                            width: lview.width * (k == 2 ? 0.62 : 0.32 + Math.mod(k * 37, 40) / 100);
-                            x: lyr.centered ? (lview.width - self.width) / 2 : 0;
-                            background: #ffffff;
-                            opacity: (k == 2 ? 0.16 : 0.07) * (parent.pulse ? 1.3 : 0.8);
-                            animate opacity { duration: 650ms; }
-                        }
-                    }
-                    // Söz yok: müziğe yer açan bir sahne
-                    if lyric-state == 4 || (lyric-state == 0 && has-now): VerticalLayout {
-                        alignment: center; spacing: 18px; padding-left: lview.gp; padding-right: lview.gp;
-                        // Hareketli ses çubukları (saniyede ~4 adım)
-                        bars := Rectangle {
-                            height: 120px;
-                            property <int> tick;
-                            Timer { interval: 240ms; running: lyrics-open && playing; triggered => { bars.tick += 1; } }
-                            property <length> bw: 10px;
-                            property <int> n: 28;
-                            for i in 28: Rectangle {
-                                property <float> h: Math.abs(Math.sin((bars.tick * (23 + Math.mod(i * 7, 11)) + i * 41) * 1deg));
-                                x: (lyr.centered ? (lview.width - bars.n * 16px) / 2 : 0px) + i * 16px;
-                                width: bars.bw; border-radius: 5px;
-                                height: 12px + (playing ? 100px * h : 8px);
-                                y: (bars.height - self.height) / 2;
-                                background: @linear-gradient(180deg, Theme.accent 0%, Theme.accent.with-alpha(0.35) 100%);
-                                animate height { duration: 230ms; easing: ease-in-out; }
-                            }
-                        }
-                        Text {
-                            text: @tr("Bu şarkının sözleri bulunamadı");
-                            horizontal-alignment: lyr.centered ? center : left;
-                            font-family: lyr.fam; font-weight: lyr.wgt; font-size: 34px; letter-spacing: lyr.lsp; color: Theme.text-primary;
-                        }
-                        Text {
-                            text: @tr("Enstrümantal olabilir ya da söz kaynaklarında henüz yok. Arkana yaslan, müziğin tadını çıkar.");
-                            wrap: word-wrap; horizontal-alignment: lyr.centered ? center : left;
-                            font-size: 15px; color: Theme.text-secondary;
-                        }
-                        HorizontalLayout {
-                            spacing: 10px; alignment: lyr.centered ? center : start;
-                            PillButton { text: @tr("Sözleri web'de ara"); primary: true; clicked => { root.lyrics-web-search(); } }
-                            if queue-index + 1 < queue.length: PillButton { text: @tr("Sıradakine geç"); clicked => { root.next(); } }
-                        }
-                        // Sırada ne var
-                        if queue-index >= 0 && queue-index + 1 < queue.length: HorizontalLayout {
-                            alignment: lyr.centered ? center : start;
-                            Rectangle {
-                                width: 340px; height: 72px; border-radius: Theme.r-md;
-                                background: nx-ta.has-hover ? Theme.surface-2 : Theme.surface-1;
-                                nx-ta := TouchArea { mouse-cursor: pointer; clicked => { root.next(); } }
-                                HorizontalLayout {
-                                    padding: 12px; spacing: 12px;
-                                    Cover { width: 48px; height: 48px; radius: 8px; art: queue[queue-index + 1].art; has-art: queue[queue-index + 1].has-art; }
-                                    VerticalLayout {
-                                        alignment: center;
-                                        Text { text: @tr("Sırada"); font-size: 11px; font-weight: 700; color: Theme.accent; }
-                                        Text { text: queue[queue-index + 1].title; font-size: 14px; font-weight: 700; color: Theme.text-primary; overflow: elide; }
-                                        ArtistLink { text: queue[queue-index + 1].artist; key: queue[queue-index + 1].key; font-size: 12px; }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    // Hiçbir şey çalmıyor
-                    if lyric-state == 0 && !has-now: VerticalLayout {
-                        alignment: center; spacing: 16px;
-                        Text {
-                            text: @tr("Bir şarkı çaldığında sözleri burada akar.");
-                            horizontal-alignment: lyr.centered ? center : left;
-                            font-family: lyr.fam; font-weight: lyr.wgt; font-size: 34px; color: Theme.text-primary;
-                        }
-                        Text { text: @tr("Kelime kelime dolan satırlar, istersen çevirisiyle."); horizontal-alignment: lyr.centered ? center : left; font-size: 15px; color: Theme.text-secondary; }
-                        HorizontalLayout {
-                            alignment: lyr.centered ? center : start;
-                            if has-mix: PillButton { text: @tr("Karışımı çal"); primary: true; clicked => { root.play-mix(); } }
-                        }
-                    }
-                }
-            }
-            }
 
-            // ----- Kapak kipi: büyük kapak, kimlik, hızlı işlemler, canlı söz satırı -----
-            now-scene := Rectangle {
-                property <length> cs: Math.max(200px, Math.min(410px, self.height - 330px));
-                property <string> cur-line: lyric-active >= 0 && lyric-active < lyric-lines.length ? lyric-lines[lyric-active].text : "";
-                property <bool> cur-rtl: lyric-active >= 0 && lyric-active < lyric-lines.length && lyric-lines[lyric-active].rtl;
-                x: lyrics-mode ? -40px : 0;
-                opacity: lyrics-mode ? 0 : 1;
-                visible: self.opacity > 0;
-                animate x, opacity { duration: 280ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
-                VerticalLayout {
-                    alignment: center; padding-left: tight ? 28px : 64px; padding-right: tight ? 28px : 64px;
-                    HorizontalLayout {
-                        alignment: center;
-                        Rectangle {
-                            width: now-scene.cs; height: now-scene.cs;
-                            if bg-style == 4 && has-now && has-blur2: HaloGlow {
-                                blur2-a: blur2-a; blur2-b: blur2-b;
-                                has-a: blur2-has-a; has-b: blur2-has-b; slot-b: blur2-slot-b;
-                                t: bg-motion && lyrics-motion ? amb-t : 0;
-                                level: [0.60, 0.75, 0.90][bg-level];
-                                beat: bg-reactive ? beat : 0;
-                                spread: 2.6 * halo-spread;
-                                use-tint: halo-color == 1; tint: Theme.accent;
+                            // Başlık & sanatçı + B17B enstrümantal arada mini ekolayzır + sağda sade kalp
+                            HorizontalLayout {
+                                spacing: 10px;
+                                VerticalLayout {
+                                    horizontal-stretch: 1; spacing: 2px;
+                                    HorizontalLayout {
+                                        spacing: 8px; alignment: start;
+                                        Text {
+                                            horizontal-stretch: 1;
+                                            text: has-now ? now.title : @tr("Çalan yok");
+                                            font-family: Theme.display; font-size: 22px; font-weight: 800; letter-spacing: -0.6px;
+                                            color: Theme.text-primary; overflow: elide;
+                                        }
+                                        if LyricFx.ambience-eq && lyric-state == 2 && lyric-gap >= 0 && playing: MiniEq {
+                                            y: 7px;
+                                            running: !window-hidden && lyrics-open && lyrics-mode && playing && lyric-gap >= 0;
+                                        }
+                                    }
+                                    ArtistLink { text: has-now ? now.artist : ""; key: now.key; font-size: 13.5px; }
+                                }
+                                if has-now: IconButton { tip: liked ? @tr("Beğenmekten vazgeç") : @tr("Beğen");
+                                    y: 4px; icon: Icons.heart;
+                                    tint: liked ? #FB7185 : Theme.text-muted;
+                                    filled: liked;
+                                    opacity: lyr.chrome-op;
+                                    animate opacity { duration: LyricFx.d(450ms); easing: ease; }
+                                    clicked => { lyr.wake(); root.toggle-like(); }
+                                }
                             }
-                            Cover {
-                                width: now-scene.cs; height: now-scene.cs; radius: Theme.r-xl;
-                                art: now.art; has-art: has-now && now.has-art;
-                                drop-shadow-blur: 80px; drop-shadow-offset-y: 36px; drop-shadow-color: #000000c0;
-                                transform-scale: lyrics-mode ? 0.9 : (playing ? 1.0 : 0.96);
-                                animate transform-scale { duration: 420ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
-                                TouchArea {
-                                    pointer-event(e) => {
-                                        if (has-now && e.button == PointerEventButton.right && e.kind == PointerEventKind.down) {
-                                            menu-x = self.absolute-position.x + self.mouse-x; menu-y = self.absolute-position.y + self.mouse-y;
-                                            lyr.menu = false; menu-pl-open = false; menu-open = true; menu-kind = 7; root.menu-for(7, 0, 0);
+
+                            // Kapağın altında sade oynatma kontrolleri (B9A: boşta kalınca söner)
+                            VerticalLayout {
+                                spacing: 6px;
+                                opacity: lyr.chrome-op;
+                                animate opacity { duration: LyricFx.d(500ms); easing: ease; }
+                                lprog := Scrubber {
+                                    enabled: has-now && duration > 0;
+                                    value: duration > 0 ? position / duration : 0;
+                                    seek(f) => { lyr.wake(); root.seek(f * duration); }
+                                }
+                                HorizontalLayout {
+                                    Text {
+                                        text: Fmt.time(lprog.dragging ? lprog.shown * duration : position);
+                                        horizontal-stretch: 1; font-family: Theme.mono; font-size: 11px;
+                                        color: lprog.dragging ? Theme.text-primary : Theme.text-muted;
+                                    }
+                                    Text { text: Fmt.time(duration); font-family: Theme.mono; font-size: 11px; color: Theme.text-muted; }
+                                }
+                            }
+
+                            HorizontalLayout {
+                                alignment: space-between;
+                                opacity: lyr.chrome-op;
+                                animate opacity { duration: LyricFx.d(500ms); easing: ease; }
+                                HorizontalLayout {
+                                    spacing: 2px;
+                                    IconButton { tip: shuffle-on ? @tr("Karıştırmayı kapat") : @tr("Karıştır"); y: 3px; width: 32px; height: 32px; icon: Icons.shuffle; dot: shuffle-on; enabled: has-now; tint: shuffle-on ? Theme.accent : Theme.text-muted; clicked => { lyr.wake(); root.toggle-shuffle(); } }
+                                    Rectangle {
+                                        width: 32px; height: 32px; y: 3px;
+                                        IconButton { tip: repeat-mode == 0 ? @tr("Tekrarla") : repeat-mode == 1 ? @tr("Tekrar: tümü") : @tr("Tekrar: bu şarkı"); width: 32px; height: 32px; icon: Icons.repeat; dot: repeat-mode > 0; enabled: has-now; tint: repeat-mode > 0 ? Theme.accent : Theme.text-muted; clicked => { lyr.wake(); root.cycle-repeat(); } }
+                                        if repeat-mode == 2: Text { x: 21px; y: 2px; text: "1"; font-size: 9px; font-weight: 800; color: Theme.accent; }
+                                    }
+                                }
+                                HorizontalLayout {
+                                    spacing: 10px;
+                                    IconButton { tip: @tr("Önceki"); y: 3px; icon: Icons.skip-back; enabled: has-now; tint: Theme.text-primary; clicked => { lyr.wake(); root.prev(); } }
+                                    IconButton { tip: playing ? @tr("Duraklat") : @tr("Çal"); icon: playing ? Icons.pause : Icons.play; primary: true; enabled: has-now; clicked => { lyr.wake(); root.toggle-play(); } }
+                                    IconButton { tip: @tr("Sonraki"); y: 3px; icon: Icons.skip-forward; enabled: has-now; tint: Theme.text-primary; clicked => { lyr.wake(); root.next(); } }
+                                }
+                                HorizontalLayout {
+                                    spacing: 4px;
+                                    IconButton { tip: volume < 0.001 ? @tr("Sesi aç") : @tr("Sesi kapat");
+                                        y: 4px; width: 30px; height: 30px;
+                                        icon: volume < 0.001 ? Icons.volume-x : Icons.volume;
+                                        tint: Theme.text-muted;
+                                        clicked => {
+                                            lyr.wake();
+                                            if (volume > 0.001) { root.muted-volume = volume; volume = 0; }
+                                            else { volume = root.muted-volume > 0.001 ? root.muted-volume : 0.5; }
+                                            root.set-volume(volume);
+                                        }
+                                    }
+                                    Scrubber {
+                                        width: 52px; y: 12px; live: true; wheel: true;
+                                        value: volume;
+                                        seek(f) => { lyr.wake(); volume = f; root.set-volume(f); }
+                                    }
+                                }
+                            }
+
+                            // B14B: Son 5 sn "Sıradaki" kartı geri sayım + alt ilerleme çubuğu
+                            if lyr.up-next-on: Rectangle {
+                                height: 58px;
+                                border-radius: Theme.r-sm;
+                                background: un-ta.has-hover ? #ffffff1c : #ffffff14;
+                                border-width: 1px; border-color: #ffffff1f;
+                                clip: true;
+                                un-ta := TouchArea { mouse-cursor: pointer; clicked => { lyr.wake(); root.next(); } }
+                                HorizontalLayout {
+                                    padding-left: 10px; padding-right: 12px; spacing: 10px; alignment: start;
+                                    Cover {
+                                        y: 10px; width: 36px; height: 36px; radius: 6px;
+                                        art: queue[queue-index + 1].art; has-art: queue[queue-index + 1].has-art;
+                                    }
+                                    VerticalLayout {
+                                        alignment: center; horizontal-stretch: 1; min-width: 0px; spacing: 1px;
+                                        Text {
+                                            text: @tr("Sıradaki · {} sn", Math.ceil(lyr.remain-s));
+                                            font-size: 10.5px; font-weight: 700; color: next-accent;
+                                        }
+                                        Text {
+                                            text: queue[queue-index + 1].title;
+                                            font-size: 12.5px; font-weight: 700; color: Theme.text-primary; overflow: elide;
+                                        }
+                                    }
+                                }
+                                Rectangle {
+                                    x: 0; y: parent.height - 2.5px;
+                                    height: 2.5px; width: parent.width * lyr.up-next-prog;
+                                    background: next-accent;
+                                }
+                            }
+
+                            // B4A (kullanıcı revizyonu): ortadayken kapağın altında küçük, sönük "Söz yok" ipucu
+                            if lyr.center-layout: HorizontalLayout {
+                                alignment: center; spacing: 8px;
+                                Text {
+                                    text: @tr("Söz yok");
+                                    font-size: 11.5px; font-weight: 600;
+                                    color: Theme.text-muted;
+                                    opacity: 0.72;
+                                    vertical-alignment: center;
+                                }
+                            }
+
+                            // Gelişmiş ayar; kapalıyken yalnız kaydırma varsa (sıfırlayabilsin diye) görünür.
+                            if lyric-state == 2 && (lyrics-offset-buttons || lyric-offset != 0): HorizontalLayout {
+                                spacing: 6px; alignment: start;
+                                opacity: lyr.chrome-op;
+                                animate opacity { duration: LyricFx.d(500ms); easing: ease; }
+                                PillButton { pill-height: 28px; text: @tr("−0.5 sn"); clicked => { lyr.wake(); root.lyric-shift(-0.5); } }
+                                Text {
+                                    text: (lyric-offset > 0 ? "+" : "") + @tr("{} sn", Math.round(lyric-offset * 10) / 10);
+                                    vertical-alignment: center; font-family: Theme.mono; font-size: 11px; color: Theme.text-secondary; width: 54px; horizontal-alignment: center;
+                                }
+                                PillButton { pill-height: 28px; text: @tr("+0.5 sn"); clicked => { lyr.wake(); root.lyric-shift(0.5); } }
+                            }
+                            if lyric-source != "" && !has-lyric-credit: Text {
+                                text: @tr("Kaynak: {}", lyric-source) + (lyric-state == 2 ? @tr(" · satıra tıkla, oraya atla") : "");
+                                font-size: 11px; color: Theme.text-muted;
+                                opacity: lyr.chrome-op;
+                                animate opacity { duration: LyricFx.d(500ms); easing: ease; }
+                            }
+                            if has-lyric-credit && (lyric-state == 2 || lyric-state == 3): Rectangle {
+                                height: uc.preferred-height;
+                                opacity: lyr.chrome-op;
+                                animate opacity { duration: LyricFx.d(500ms); easing: ease; }
+                                uc := UnisonCredit { user: lyric-credit-user; open(w) => { lyr.wake(); root.open-lyric-link(w); } }
+                            }
+                            if lyrics-translate > 0 && lyric-tr-note != "": Text {
+                                text: lyric-tr-note; font-size: 11px; color: Theme.accent;
+                                opacity: lyr.chrome-op;
+                                animate opacity { duration: LyricFx.d(500ms); easing: ease; }
+                            }
+                        }
+                    }
+
+                    // Sağ: kayan söz akışı (B12A odak modunda ortaya yayılır, B4A ortalanınca söner, B15B darda altta)
+                    lview := Rectangle {
+                        clip: true;
+                        // KaraokeWord ışıması kare: dar kelimede (♪) yandan ~1 fsz taşar; kırpılıp kutu gibi
+                        // görünmesin diye iç pay. Kapakla arada en az 12 px boşluk kalsın.
+                        property <length> gp: Math.min(lyr.fsz * 1.1, Math.max(64px, lyr.width * 0.05) - 12px);
+                        x: lyr.is-compact ? 16px
+                            : lyr.focus-on ? lyrics-scene.width * 0.16
+                            : lyrics-scene.lpad + lyrics-scene.cs + lyrics-scene.cgap;
+                        y: lyr.is-compact ? 138px : 48px;
+                        width: lyr.is-compact ? lyrics-scene.width - 32px
+                            : lyr.focus-on ? lyrics-scene.width * 0.68
+                            : Math.max(180px, lyrics-scene.width - (lyrics-scene.lpad + lyrics-scene.cs + lyrics-scene.cgap) - lyrics-scene.rpad);
+                        height: lyr.is-compact ? Math.max(120px, lyrics-scene.height - 154px) : Math.max(160px, lyrics-scene.height - 84px);
+                        opacity: lyr.center-layout ? 0.0 : 1.0;
+                        visible: self.opacity > 0.01;
+                        animate x, y, width, height, opacity { duration: LyricFx.d(520ms); easing: cubic-bezier(0.22, 1, 0.36, 1); }
+
+                        property <length> active-y: 0;
+                        property <length> anchor: self.height * 0.4;
+                        property <length> top: self.height * 0.06;
+                        property <bool> manual: false;
+                        property <length> manual-y: 0px;
+                        property <length> col-h: 0px;
+                        // A16C & B5A&5C: 4.0 sn geri sayım (100 ms adımla 40 → 0)
+                        property <int> sync-ticks: 40;
+                        property <string> track-key: now.key;
+                        // B4B: düz metin manuel kaydırma bayrağı
+                        property <bool> plain-manual: false;
+                        // A16A: son tıklanan satırın vurgu dalgası
+                        property <int> ripple-idx: -1;
+                        // B6C: uzun sarmada çapraz geçişle atlama
+                        property <bool> seek-fading: false;
+                        property <int> seek-obs: lyric-seek-seq;
+                        changed seek-obs => {
+                            if (LyricFx.seek-crossfade && LyricFx.motion && lyrics-open && lyrics-mode && lyric-state == 2) {
+                                self.seek-fading = true;
+                                seek-tmr.running = true; seek-tmr.restart();
+                            }
+                        }
+                        seek-tmr := Timer {
+                            interval: 165ms; running: false;
+                            triggered => { self.running = false; lview.seek-fading = false; }
+                        }
+                        ripple-tmr := Timer {
+                            interval: 520ms; running: false;
+                            triggered => { self.running = false; lview.ripple-idx = -1; }
+                        }
+                        changed track-key => {
+                            self.manual = false;
+                            self.sync-ticks = 40;
+                            self.plain-manual = false;
+                            self.ripple-idx = -1;
+                        }
+
+                        // Hedef dikey kayma konumu
+                        property <length> track-y: self.manual
+                            ? self.manual-y
+                            : Math.min(self.top, lyric-active < 0 ? self.top : self.anchor - self.active-y);
+
+                        function wheel(dy: length) {
+                            lyr.wake();
+                            if (lyric-state != 2) { return; }
+                            if (!self.manual) {
+                                self.manual-y = Math.min(self.top, lyric-active < 0 ? self.top : self.anchor - self.active-y);
+                            }
+                            self.manual = true;
+                            self.sync-ticks = 40;
+                            let min-y = Math.min(self.anchor - self.col-h + 80px, 0px);
+                            self.manual-y = Math.clamp(self.manual-y + dy * 1.4, min-y, self.anchor);
+                        }
+
+                        // B5C: 4 sn geri sayım zamanlayıcısı (100 ms adımda akıcı çember)
+                        Timer {
+                            interval: 100ms;
+                            running: lview.manual && playing && lyrics-open && lyrics-mode && !window-hidden && LyricFx.sync-pill;
+                            triggered => {
+                                lview.sync-ticks -= 1;
+                                if (lview.sync-ticks <= 0) {
+                                    lview.manual = false;
+                                    lview.sync-ticks = 40;
+                                }
+                            }
+                        }
+
+                        TouchArea {
+                            moved => { lyr.wake(); }
+                            clicked => { lyr.lctx-open = false; lyr.menu = false; lyr.wake(); }
+                            scroll-event(e) => {
+                                lview.wheel(e.delta-y);
+                                return accept;
+                            }
+                        }
+
+                        if lyric-state == 2: ltrack := Rectangle {
+                            // A1B kademeli dalga kayma: her satır kendi iç kapsayıcısında `track-y`'ye
+                            // uzaklığına göre gecikmeyle (min(dist, 5) * 35ms) kayar; B6C uzun sarmada
+                            // anlık atlayıp çapraz solma yapar.
+                            y: 0px;
+                            x: lview.gp;
+                            width: lview.width - 2 * lview.gp;
+                            height: col.preferred-height;
+                            opacity: (lview.seek-fading || lyr.track-swapping) ? 0.15 : 1.0;
+                            animate opacity { duration: LyricFx.d(180ms); easing: ease; }
+                            changed height => { lview.col-h = self.height; }
+
+                            col := VerticalLayout {
+                                width: parent.width;
+                                spacing: lyr.fsz * [0.45, 0.75, 1.0][lyrics-spacing];
+                                // A8A: Şarkı girişi 3 nokta geri sayım
+                                if lyric-active < 0 && lyric-gap >= 0 && LyricFx.gap-dots: Rectangle {
+                                    height: intro-row.preferred-height;
+                                    intro-row := HorizontalLayout {
+                                        y: lview.track-y;
+                                        animate y { duration: LyricFx.d(lview.seek-fading ? 0ms : 480ms); easing: cubic-bezier(0.22, 1, 0.36, 1); }
+                                        property <bool> rtl: lyric-lines.length > 0 && lyric-lines[0].rtl;
+                                        alignment: lyr.centered ? center : self.rtl ? end : start;
+                                        GapDots { progress: lyric-gap; size: lyr.fsz * 0.38; rtl: parent.rtl; }
+                                    }
+                                }
+                                for l[i] in lyric-lines: row-item := Rectangle {
+                                    property <bool> active: l.state == 0;
+                                    property <bool> past: l.state < 0;
+                                    property <bool> is-bg: l.backing && LyricFx.backing-vocal;
+                                    property <bool> bg-right: self.is-bg && LyricFx.backing-style == 1;
+                                    property <bool> paused-dim: !playing && has-now && LyricFx.pause-fx;
+                                    // A2A (geçilen satır) & A3A (gelecek satır) & B7C (duraklatma) & B12A (odak) opaklık hesabı
+                                    property <float> base-op: active
+                                        ? 1.0
+                                        : lview.manual ? 0.72
+                                        : lyr.focus-on ? 0.22
+                                        : paused-dim ? 0.20
+                                        : past
+                                            ? (LyricFx.past-fade ? Math.max(0.28, 0.44 - l.dist * 0.05) : 0.32)
+                                            : (LyricFx.future-depth ? Math.max(0.30, 0.48 - l.dist * 0.05) : 0.38);
+                                    // A6A (etkin satır 1.045x, odakta 1.08x) + A2A (geçilen 0.97x) + A3A (gelecek derinlik 0.92..0.978x)
+                                    property <float> base-scale: active
+                                        ? (LyricFx.active-scale ? (lyr.focus-on ? 1.08 : 1.045) : 1.0)
+                                        : past
+                                            ? (LyricFx.past-fade ? 0.97 : 0.94)
+                                            : (LyricFx.future-depth ? Math.max(0.92, 1.0 - l.dist * 0.022) : 0.94);
+                                    // Üst/alt %18 kenarda satır opaklığını doğrusal 0'a indir (zemin bağımsız erime)
+                                    property <length> cy: lview.track-y + self.y + self.height / 2;
+                                    property <length> edge: Math.max(1px, lview.height * 0.18);
+                                    property <float> fade: Math.clamp(Math.min(cy, lview.height - cy) / edge, 0, 1);
+                                    height: body.preferred-height;
+                                    changed active => { if (self.active) { lview.active-y = self.y + self.height / 2; } }
+                                    changed y => { if (self.active) { lview.active-y = self.y + self.height / 2; } }
+                                    changed height => { if (self.active) { lview.active-y = self.y + self.height / 2; } }
+
+                                    // A1B: Kademeli dalga kayma + B1B: Açılışta yayılımlı yükseliş
+                                    line-wrap := Rectangle {
+                                        width: parent.width;
+                                        height: parent.height;
+                                        y: lview.track-y + (LyricFx.open-stagger ? (1 - lyr.open-t) * (20px + Math.min(i, 6) * 6px) : 0px);
+                                        animate y {
+                                            duration: LyricFx.d(lview.seek-fading ? 0ms : (lview.manual ? 120ms : 480ms));
+                                            delay: (LyricFx.stagger-scroll && LyricFx.motion && !lview.manual && !lview.seek-fading) ? Math.min(l.dist, 5) * 35ms : 0ms;
+                                            easing: cubic-bezier(0.22, 1, 0.36, 1);
+                                        }
+                                        opacity: parent.base-op * (parent.is-bg ? 0.84 : 1.0) * parent.fade;
+                                        transform-scale: parent.base-scale;
+                                        transform-origin: {
+                                            x: lyr.centered ? self.width / 2 : (l.rtl || parent.bg-right) ? self.width : 0px,
+                                            y: self.height / 2
+                                        };
+                                        animate opacity { duration: LyricFx.d(420ms); easing: ease; }
+                                        animate transform-scale { duration: LyricFx.d(480ms); easing: cubic-bezier(0.22, 1, 0.36, 1); }
+
+                                        // A16A: Satıra tıklama vurgu dalgası
+                                        if LyricFx.click-ripple: Rectangle {
+                                            property <bool> hit: lview.ripple-idx == i;
+                                            x: -10px; y: -6px;
+                                            width: parent.width + 20px; height: parent.height + 12px;
+                                            border-radius: 10px;
+                                            background: #ffffff20;
+                                            opacity: self.hit ? 0.9 : 0.0;
+                                            transform-scale: self.hit ? 1.02 : 0.985;
+                                            visible: self.opacity > 0.01;
+                                            animate opacity { duration: LyricFx.d(480ms); easing: ease-out; }
+                                            animate transform-scale { duration: LyricFx.d(480ms); easing: ease-out; }
+                                        }
+
+                                        lt := TouchArea {
+                                            mouse-cursor: pointer;
+                                            moved => { lyr.wake(); }
+                                            clicked => {
+                                                lyr.wake();
+                                                lyr.lctx-open = false;
+                                                lview.manual = false;
+                                                lview.sync-ticks = 40;
+                                                if (LyricFx.click-ripple && LyricFx.motion) {
+                                                    lview.ripple-idx = i;
+                                                    ripple-tmr.running = true; ripple-tmr.restart();
+                                                }
+                                                root.lyric-seek(l.t);
+                                            }
+                                            pointer-event(e) => {
+                                                if (LyricFx.share-quote && e.button == PointerEventButton.right && e.kind == PointerEventKind.down) {
+                                                    lyr.wake();
+                                                    lyr.menu = false;
+                                                    lyr.lctx-x = self.absolute-position.x + self.mouse-x - lyr.absolute-position.x;
+                                                    lyr.lctx-y = self.absolute-position.y + self.mouse-y - lyr.absolute-position.y;
+                                                    lyr.lctx-text = l.text;
+                                                    lyr.lctx-idx = i;
+                                                    lyr.lctx-plain = false;
+                                                    lyr.lctx-open = true;
+                                                }
+                                            }
+                                            scroll-event(e) => {
+                                                lview.wheel(e.delta-y);
+                                                return accept;
+                                            }
+                                        }
+                                        body := VerticalLayout {
+                                            spacing: lyr.fsz * 0.15;
+                                            padding-left: (row-item.is-bg && LyricFx.backing-style == 0 && !l.rtl) ? lyr.fsz * 0.9 : 0px;
+                                            padding-right: (row-item.is-bg && (LyricFx.backing-style == 1 || l.rtl)) ? 18px : 8px;
+                                            if !row-item.active: SoftText {
+                                                text: l.text;
+                                                halign: lyr.centered ? center : (row-item.bg-right ? (l.rtl ? left : right) : (l.rtl ? right : left));
+                                                family: lyr.fam;
+                                                weight: row-item.is-bg ? 600 : lyr.wgt;
+                                                size: row-item.is-bg ? lyr.fsz * 0.72 : lyr.fsz;
+                                                spacing: lyr.lsp;
+                                                italic: lyrics-style == 1 || row-item.is-bg;
+                                                text-color: lt.has-hover ? #FFFFFF : #FFFFFFcc;
+                                                // Geçilen satır uzaklaştıkça bulanıklaşır; fare üstündeyken netleşir
+                                                blur: (row-item.past && LyricFx.past-blur && LyricFx.motion && !lview.manual && !lt.has-hover)
+                                                    ? Math.min(1.0, 0.55 + l.dist * 0.15) : 0.0;
+                                                animate blur { duration: LyricFx.d(480ms); easing: ease; }
+                                            }
+                                            if row-item.active: VerticalLayout {
+                                                spacing: lyr.fsz * 0.12;
+                                                for r in lyric-rows: HorizontalLayout {
+                                                    alignment: lyr.centered ? center : (row-item.bg-right ? (r.rtl ? start : end) : (r.rtl ? end : start));
+                                                    spacing: lyric-word-gap;
+                                                    for w in r.words: KaraokeWord {
+                                                        word: w; family: lyr.fam;
+                                                        weight: row-item.is-bg ? 600 : lyr.wgt;
+                                                        size: row-item.is-bg ? lyr.fsz * 0.72 : lyr.fsz;
+                                                        spacing: lyr.lsp;
+                                                        italic: lyrics-style == 1 || row-item.is-bg;
+                                                        rtl: r.rtl;
+                                                    }
+                                                }
+                                            }
+                                            // A4A: Çeviri satırı etkin satırla birlikte yumuşakça parlaklaşır
+                                            if l.tr != "": Text {
+                                                text: l.tr; wrap: word-wrap;
+                                                horizontal-alignment: lyr.centered ? center : (row-item.bg-right ? (l.rtl ? left : right) : (l.rtl ? right : left));
+                                                font-family: Theme.sans; font-weight: 500; font-size: lyr.fsz * 0.46; font-italic: true;
+                                                color: row-item.active ? Theme.accent.with-alpha(0.95) : #FFFFFF66;
+                                                animate color { duration: LyricFx.d(380ms); easing: ease; }
+                                            }
+                                            // A7B: Enstrümantal arada 3 nokta geri sayım
+                                            if row-item.active && lyric-gap >= 0 && LyricFx.gap-dots: HorizontalLayout {
+                                                alignment: lyr.centered ? center : l.rtl ? end : start;
+                                                padding-top: lyr.fsz * 0.4;
+                                                GapDots { progress: lyric-gap; size: lyr.fsz * 0.38; rtl: l.rtl; }
+                                            }
                                         }
                                     }
                                 }
                             }
                         }
-                    }
-                    Rectangle { height: 30px; }
-                    Text {
-                        text: has-now ? now.title : @tr("Çalan yok"); horizontal-alignment: center; overflow: elide;
-                        font-family: Theme.display; font-size: 40px; font-weight: 800; letter-spacing: -1.4px; color: Theme.text-primary;
-                    }
-                    Rectangle { height: 8px; }
-                    HorizontalLayout {
-                        alignment: center; spacing: 8px;
-                        if has-now: ArtistLink { text: now.artist; key: now.key; font-size: 15px; font-weight: 700; text-color: Theme.text-primary; hover-color: Theme.accent; }
-                        if has-now && now.album != "": Text { text: "·"; font-size: 15px; color: Theme.text-secondary; }
-                        if has-now && now.album != "": Text { text: now.album; font-size: 15px; color: Theme.text-secondary; overflow: elide; }
-                        if has-now: SourceBadge { y: 0px; source: now.source; }
-                    }
-                    Rectangle { height: 24px; }
-                    HorizontalLayout {
-                        alignment: center; spacing: 10px;
-                        PillButton { text: liked ? @tr("Beğenildi") : @tr("Beğen"); active: liked; enabled: has-now; clicked => { root.toggle-like(); } }
-                        PillButton { text: @tr("Sözleri göster"); primary: true; enabled: has-now; clicked => { lyrics-mode = true; } }
-                        PillButton { text: radio-busy ? @tr("Radyo hazırlanıyor…") : @tr("Bu şarkıdan radyo"); enabled: has-now && !radio-busy; clicked => { root.radio-from-current(); } }
-                    }
-                    Rectangle { height: 22px; }
-                    // Canlı söz satırı: tıklayınca söz kipine geçer; satır değişince solup yenisi belirir
-                    HorizontalLayout {
-                        alignment: center; height: 30px;
-                        if cover-lyric-line && (lyric-state == 2 || lyric-state == 3): peek := Rectangle {
-                            property <string> target: lyric-state == 3 ? @tr("Sözler hazır, görmek için tıkla") : now-scene.cur-line == "" ? "♪" : now-scene.cur-rtl ? "”" + now-scene.cur-line + "“" : "“" + now-scene.cur-line + "”";
-                            property <string> shown: self.target;
-                            property <bool> out: false;
-                            changed target => { peek.out = true; swap.running = true; }
-                            swap := Timer {
-                                interval: 170ms; running: false;
-                                triggered => { self.running = false; peek.shown = peek.target; peek.out = false; }
+
+                        // A16C & B5A&5C: Tek birleşik "Senkrona dön" hapı + 4 sn geri sayım çemberi
+                        if lyric-state == 2 && LyricFx.sync-pill: SyncReturnPill {
+                            shown: lview.manual;
+                            remain: lview.sync-ticks / 40.0;
+                            x: (parent.width - self.width) / 2;
+                            y: lview.manual ? parent.height - self.height - 16px : parent.height - self.height + 4px;
+                            animate y { duration: LyricFx.d(300ms); easing: cubic-bezier(0.22, 1, 0.36, 1); }
+                            clicked => { lyr.wake(); lview.manual = false; lview.sync-ticks = 40; }
+                        }
+
+                        // B4B: Senkronsuz (düz metin) sözlerde süreye orantılı yavaş kayan düz metin
+                        if lyric-state == 3: plain-flick := Flickable {
+                            content-height: plain.preferred-height + 80px;
+                            property <length> auto-y: (LyricFx.plain-auto-scroll && !lview.plain-manual && duration > 0 && plain.preferred-height > lview.height)
+                                ? -Math.clamp(position / duration, 0, 1) * Math.max(0px, plain.preferred-height - lview.height + 40px)
+                                : self.content-y;
+                            changed auto-y => {
+                                if (LyricFx.plain-auto-scroll && !lview.plain-manual && playing && duration > 0) {
+                                    self.content-y = self.auto-y;
+                                }
                             }
-                            width: Math.min(cur.preferred-width + 32px, now-scene.width - 160px);
-                            animate width { duration: 260ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
-                            border-radius: 15px;
-                            background: cl-ta.has-hover ? #ffffff14 : transparent;
-                            cl-ta := TouchArea { mouse-cursor: pointer; clicked => { lyrics-mode = true; } }
-                            cur := Text {
-                                text: peek.shown;
-                                opacity: peek.out ? 0 : 1;
-                                animate opacity { duration: 170ms; easing: ease-in-out; }
-                                horizontal-alignment: center; vertical-alignment: center; overflow: elide;
-                                width: parent.width - 32px;
-                                font-family: "Instrument Serif"; font-italic: true; font-size: 19px;
-                                color: cl-ta.has-hover ? Theme.text-primary : Theme.text-secondary;
+                            flicked => { lview.plain-manual = true; lyr.wake(); }
+                            plain := VerticalLayout {
+                                spacing: 12px; alignment: start;
+                                padding-left: lview.gp; padding-right: lview.gp;
+                                Text { text: @tr("Bu şarkının sözleri zamanlı değil."); font-size: 12.5px; color: Theme.text-muted; }
+                                for l[pi] in lyric-plain: Rectangle {
+                                    height: pb.preferred-height;
+                                    TouchArea {
+                                        moved => { lyr.wake(); }
+                                        pointer-event(e) => {
+                                            if (LyricFx.share-quote && e.button == PointerEventButton.right && e.kind == PointerEventKind.down) {
+                                                lyr.wake();
+                                                lyr.menu = false;
+                                                lyr.lctx-x = self.absolute-position.x + self.mouse-x - lyr.absolute-position.x;
+                                                lyr.lctx-y = self.absolute-position.y + self.mouse-y - lyr.absolute-position.y;
+                                                lyr.lctx-text = l.text;
+                                                lyr.lctx-idx = pi;
+                                                lyr.lctx-plain = true;
+                                                lyr.lctx-open = true;
+                                            }
+                                        }
+                                    }
+                                    pb := VerticalLayout {
+                                        spacing: 2px;
+                                        Text {
+                                            text: l.text; wrap: word-wrap;
+                                            horizontal-alignment: lyr.centered ? center : l.rtl ? right : left;
+                                            font-family: lyr.fam; font-weight: lyr.wgt; font-size: lyr.fsz * 0.62; color: Theme.text-secondary;
+                                        }
+                                        if l.tr != "": Text {
+                                            text: l.tr; wrap: word-wrap;
+                                            horizontal-alignment: lyr.centered ? center : l.rtl ? right : left;
+                                            font-size: lyr.fsz * 0.36; font-italic: true; color: Theme.accent.with-alpha(0.9);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // B3A: Yükleniyor — sağda parıltılı iskelet satırlar (ana + alt çubuk)
+                        if lyric-state == 1: VerticalLayout {
+                            alignment: center; spacing: 20px; padding-left: lview.gp; padding-right: lview.gp;
+                            for w[k] in [0.68, 0.82, 0.54, 0.76, 0.62, 0.74]: VerticalLayout {
+                                spacing: 7px;
+                                property <float> wave: LyricFx.loading-fx && LyricFx.motion
+                                    ? 0.5 + 0.5 * Math.sin((lyr.load-tick * 16 - k * 42) * 1deg)
+                                    : 0.4;
+                                Rectangle {
+                                    height: lyr.fsz * 0.62; border-radius: 9px;
+                                    width: (lview.width - 2 * lview.gp) * w;
+                                    x: lyr.centered ? (lview.width - 2 * lview.gp - self.width) / 2 : 0px;
+                                    background: #ffffff;
+                                    opacity: 0.06 + 0.11 * parent.wave;
+                                }
+                                Rectangle {
+                                    height: lyr.fsz * 0.24; border-radius: 5px;
+                                    width: (lview.width - 2 * lview.gp) * w * 0.52;
+                                    x: lyr.centered ? (lview.width - 2 * lview.gp - self.width) / 2 : 0px;
+                                    background: #ffffff;
+                                    opacity: 0.04 + 0.05 * parent.wave;
+                                }
+                            }
+                        }
+
+                        // B4A (kullanıcı revizyonu): Söz bulunamadı — sağ alanda DİKEY ORTALI nota + mesaj
+                        // 5 sn sonra sol sütun ortaya çekilir ve bu alan söner.
+                        if lyric-state == 4 || (lyric-state == 0 && has-now): VerticalLayout {
+                            alignment: center; spacing: 14px; padding-left: lview.gp; padding-right: lview.gp;
+                            HorizontalLayout {
+                                alignment: lyr.centered ? center : start;
+                                Rectangle {
+                                    width: 52px; height: 52px; border-radius: 14px;
+                                    background: #ffffff14;
+                                    border-width: 1px; border-color: #ffffff1f;
+                                    Icon {
+                                        width: 24px; height: 24px;
+                                        commands: Icons.music; stroke: Theme.text-primary;
+                                    }
+                                }
+                            }
+                            Text {
+                                text: @tr("Bu parça için söz bulunamadı");
+                                horizontal-alignment: lyr.centered ? center : left;
+                                font-family: lyr.fam; font-weight: lyr.wgt; font-size: 28px; letter-spacing: lyr.lsp; color: Theme.text-primary;
+                                wrap: word-wrap;
+                            }
+                            Text {
+                                text: @tr("Enstrümantal olabilir ya da söz kaynaklarında henüz yok.");
+                                wrap: word-wrap; horizontal-alignment: lyr.centered ? center : left;
+                                font-size: 14px; color: Theme.text-secondary;
+                            }
+                            HorizontalLayout {
+                                spacing: 10px; alignment: lyr.centered ? center : start;
+                                PillButton { pill-height: 36px; text: @tr("Sözleri web'de ara"); primary: true; clicked => { lyr.wake(); root.lyrics-web-search(); } }
+                                if queue-index + 1 < queue.length: PillButton { pill-height: 36px; text: @tr("Sıradakine geç"); clicked => { lyr.wake(); root.next(); } }
+                            }
+                        }
+
+                        // Hiçbir şey çalmıyor
+                        if lyric-state == 0 && !has-now: VerticalLayout {
+                            alignment: center; spacing: 16px;
+                            Text {
+                                text: @tr("Bir şarkı çaldığında sözleri burada akar.");
+                                horizontal-alignment: lyr.centered ? center : left;
+                                font-family: lyr.fam; font-weight: lyr.wgt; font-size: 34px; color: Theme.text-primary;
+                            }
+                            Text { text: @tr("Kelime kelime dolan satırlar, istersen çevirisiyle."); horizontal-alignment: lyr.centered ? center : left; font-size: 15px; color: Theme.text-secondary; }
+                            HorizontalLayout {
+                                alignment: lyr.centered ? center : start;
+                                if has-mix: PillButton { text: @tr("Karışımı çal"); primary: true; clicked => { root.play-mix(); } }
                             }
                         }
                     }
-                    if cover-lyric-line && has-lyric-credit && (lyric-state == 2 || lyric-state == 3): HorizontalLayout {
-                        alignment: center; padding-top: 6px;
-                        UnisonCredit { user: lyric-credit-user; open(w) => { root.open-lyric-link(w); } }
+                }
+
+                // ----- Kapak kipi: büyük kapak, kimlik, hızlı işlemler, canlı söz satırı -----
+                now-scene := Rectangle {
+                    property <length> cs: Math.max(200px, Math.min(410px, self.height - 330px));
+                    property <string> cur-line: lyric-active >= 0 && lyric-active < lyric-lines.length ? lyric-lines[lyric-active].text : "";
+                    property <bool> cur-rtl: lyric-active >= 0 && lyric-active < lyric-lines.length && lyric-lines[lyric-active].rtl;
+                    x: lyrics-mode ? -40px : 0;
+                    opacity: lyrics-mode ? 0 : 1;
+                    visible: self.opacity > 0;
+                    animate x, opacity { duration: LyricFx.d(280ms); easing: cubic-bezier(0.22, 1, 0.36, 1); }
+                    VerticalLayout {
+                        alignment: center; padding-left: tight ? 28px : 64px; padding-right: tight ? 28px : 64px;
+                        HorizontalLayout {
+                            alignment: center;
+                            Rectangle {
+                                width: now-scene.cs; height: now-scene.cs;
+                                if bg-style == 4 && has-now && has-blur2: HaloGlow {
+                                    blur2-a: blur2-a; blur2-b: blur2-b;
+                                    has-a: blur2-has-a; has-b: blur2-has-b; slot-b: blur2-slot-b;
+                                    t: bg-motion && lyrics-motion ? amb-t : 0;
+                                    level: [0.60, 0.75, 0.90][bg-level];
+                                    beat: bg-reactive ? beat : 0;
+                                    spread: 2.6 * halo-spread;
+                                    use-tint: halo-color == 1; tint: Theme.accent;
+                                }
+                                Cover {
+                                    width: now-scene.cs; height: now-scene.cs; radius: Theme.r-xl;
+                                    art: now.art; has-art: has-now && now.has-art;
+                                    drop-shadow-blur: 80px; drop-shadow-offset-y: 36px; drop-shadow-color: #000000c0;
+                                    transform-scale: lyrics-mode ? 0.9 : (playing ? 1.0 : 0.96);
+                                    animate transform-scale { duration: LyricFx.d(420ms); easing: cubic-bezier(0.22, 1, 0.36, 1); }
+                                    TouchArea {
+                                        pointer-event(e) => {
+                                            if (has-now && e.button == PointerEventButton.right && e.kind == PointerEventKind.down) {
+                                                menu-x = self.absolute-position.x + self.mouse-x; menu-y = self.absolute-position.y + self.mouse-y;
+                                                lyr.menu = false; menu-pl-open = false; menu-open = true; menu-kind = 7; root.menu-for(7, 0, 0);
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        Rectangle { height: 30px; }
+                        Text {
+                            text: has-now ? now.title : @tr("Çalan yok"); horizontal-alignment: center; overflow: elide;
+                            font-family: Theme.display; font-size: 40px; font-weight: 800; letter-spacing: -1.4px; color: Theme.text-primary;
+                        }
+                        Rectangle { height: 8px; }
+                        HorizontalLayout {
+                            alignment: center; spacing: 8px;
+                            if has-now: ArtistLink { text: now.artist; key: now.key; font-size: 15px; font-weight: 700; text-color: Theme.text-primary; hover-color: Theme.accent; }
+                            if has-now && now.album != "": Text { text: "·"; font-size: 15px; color: Theme.text-secondary; }
+                            if has-now && now.album != "": Text { text: now.album; font-size: 15px; color: Theme.text-secondary; overflow: elide; }
+                            if has-now: SourceBadge { y: 0px; source: now.source; }
+                        }
+                        Rectangle { height: 24px; }
+                        HorizontalLayout {
+                            alignment: center; spacing: 10px;
+                            PillButton { text: liked ? @tr("Beğenildi") : @tr("Beğen"); active: liked; enabled: has-now; clicked => { root.toggle-like(); } }
+                            PillButton { text: @tr("Sözleri göster"); primary: true; enabled: has-now; clicked => { lyrics-mode = true; } }
+                            PillButton { text: radio-busy ? @tr("Radyo hazırlanıyor…") : @tr("Bu şarkıdan radyo"); enabled: has-now && !radio-busy; clicked => { root.radio-from-current(); } }
+                        }
+                        Rectangle { height: 22px; }
+                        // Canlı söz satırı: tıklayınca söz kipine geçer; satır değişince solup yenisi belirir
+                        HorizontalLayout {
+                            alignment: center; height: 30px;
+                            if cover-lyric-line && (lyric-state == 2 || lyric-state == 3): peek := Rectangle {
+                                property <string> target: lyric-state == 3 ? @tr("Sözler hazır, görmek için tıkla") : now-scene.cur-line == "" ? "♪" : now-scene.cur-rtl ? "”" + now-scene.cur-line + "“" : "“" + now-scene.cur-line + "”";
+                                property <string> shown: self.target;
+                                property <bool> out: false;
+                                changed target => { peek.out = true; swap.running = true; }
+                                swap := Timer {
+                                    interval: 170ms; running: false;
+                                    triggered => { self.running = false; peek.shown = peek.target; peek.out = false; }
+                                }
+                                width: Math.min(cur.preferred-width + 32px, now-scene.width - 160px);
+                                animate width { duration: LyricFx.d(260ms); easing: cubic-bezier(0.22, 1, 0.36, 1); }
+                                border-radius: 15px;
+                                background: cl-ta.has-hover ? #ffffff14 : transparent;
+                                cl-ta := TouchArea { mouse-cursor: pointer; clicked => { lyrics-mode = true; } }
+                                cur := Text {
+                                    text: peek.shown;
+                                    opacity: peek.out ? 0 : 1;
+                                    animate opacity { duration: LyricFx.d(170ms); easing: ease-in-out; }
+                                    horizontal-alignment: center; vertical-alignment: center; overflow: elide;
+                                    width: parent.width - 32px;
+                                    font-family: "Instrument Serif"; font-italic: true; font-size: 19px;
+                                    color: cl-ta.has-hover ? Theme.text-primary : Theme.text-secondary;
+                                }
+                            }
+                        }
+                        if cover-lyric-line && has-lyric-credit && (lyric-state == 2 || lyric-state == 3): HorizontalLayout {
+                            alignment: center; padding-top: 6px;
+                            UnisonCredit { user: lyric-credit-user; open(w) => { root.open-lyric-link(w); } }
+                        }
                     }
                 }
-            }
 
-            // Windows'ta Lyrics açıkken de üst şeritten pencereyi sürükle / çift tıkla büyüt
-            if is-windows && !fullscreen: TouchArea {
-                x: 60px; y: 0px; width: parent.width - 310px; height: 48px;
-                pointer-event(e) => {
-                    if (e.button == PointerEventButton.left && e.kind == PointerEventKind.down) {
-                        root.win-drag();
+                // Windows'ta Lyrics açıkken de üst şeritten pencereyi sürükle / çift tıkla büyüt
+                if is-windows && !fullscreen: TouchArea {
+                    x: 60px; y: 0px; width: parent.width - 310px; height: 48px;
+                    pointer-event(e) => {
+                        if (e.button == PointerEventButton.left && e.kind == PointerEventKind.down) {
+                            root.win-drag();
+                        }
                     }
+                    double-clicked => { root.win-maximize(); }
                 }
-                double-clicked => { root.win-maximize(); }
-            }
 
-            // Sol üst: kenar çubuğunu üst katman olarak aç/kapa
-            IconButton { tip: @tr("Menü");
-                x: 16px; y: lyr.top-y;
-                icon: Icons.menu;
-                tint: sidebar-peek ? Theme.accent : Theme.text-secondary;
-                clicked => { sidebar-peek = !sidebar-peek; }
-            }
+                // Sol üst: kenar çubuğunu üst katman olarak aç/kapa (B9A: boşta söner)
+                IconButton { tip: @tr("Menü"); micro: true;
+                    x: 16px; y: lyr.top-y;
+                    icon: Icons.menu;
+                    tint: sidebar-peek ? Theme.accent : Theme.text-secondary;
+                    opacity: lyr.chrome-op;
+                    animate opacity { duration: LyricFx.d(500ms); easing: ease; }
+                    clicked => { lyr.wake(); sidebar-peek = !sidebar-peek; }
+                }
 
-            // Sağ üst: söz/kapak kipi, kuyruk, stil, çekmeceyi indir
-            HorizontalLayout {
-                x: parent.width - self.preferred-width - lyr.right-pad; y: lyr.top-y; spacing: 6px;
-                IconButton { tip: fullscreen ? @tr("Tam ekrandan çık") : @tr("Tam ekran"); icon: fullscreen ? Icons.shrink : Icons.expand; tint: fullscreen ? Theme.accent : Theme.text-secondary; clicked => { root.toggle-fullscreen(); } }
-                IconButton { tip: @tr("Kuyruk"); icon: Icons.list-music; tint: drawer-open ? Theme.accent : Theme.text-secondary; clicked => { drawer-open = !drawer-open; } }
-                IconButton { tip: lyrics-mode ? @tr("Kapak") : @tr("Sözler"); icon: Icons.mic; tint: lyrics-mode ? Theme.accent : Theme.text-secondary; clicked => { lyrics-mode = !lyrics-mode; lyr.menu = false; } }
-                if lyrics-mode: IconButton { tip: @tr("Söz görünümü"); icon: Icons.type; tint: lyr.menu ? Theme.accent : Theme.text-secondary; clicked => { lyr.menu = !lyr.menu; } }
-                IconButton { tip: @tr("Kapat"); icon: Icons.chevron-down; clicked => { lyrics-open = false; sidebar-peek = false; lyr.menu = false; } }
-            }
+                // Sağ üst: odak modu (B12A), tam ekran, kuyruk, söz/kapak kipi, stil, kapat (C M5 mikro etkileşim + B9A boşta sönme)
+                HorizontalLayout {
+                    x: parent.width - self.preferred-width - lyr.right-pad; y: lyr.top-y; spacing: 6px;
+                    opacity: lyr.chrome-op;
+                    animate opacity { duration: LyricFx.d(500ms); easing: ease; }
+                    if lyrics-mode && LyricFx.focus-mode-enabled && !lyr.is-compact && !lyr.is-empty: IconButton {
+                        micro: true;
+                        tip: lyrics-focus ? @tr("Odak modundan çık · F") : @tr("Odak modu · F");
+                        icon: Icons.focus;
+                        tint: lyrics-focus ? Theme.accent : Theme.text-secondary;
+                        clicked => { lyr.wake(); lyrics-focus = !lyrics-focus; }
+                    }
+                    IconButton { micro: true; tip: fullscreen ? @tr("Tam ekrandan çık · F11") : @tr("Tam ekran · F11"); icon: fullscreen ? Icons.shrink : Icons.expand; tint: fullscreen ? Theme.accent : Theme.text-secondary; clicked => { lyr.wake(); root.toggle-fullscreen(); } }
+                    IconButton { micro: true; tip: @tr("Kuyruk"); icon: Icons.list-music; tint: drawer-open ? Theme.accent : Theme.text-secondary; clicked => { lyr.wake(); drawer-open = !drawer-open; } }
+                    IconButton { micro: true; tip: lyrics-mode ? @tr("Kapak") : @tr("Sözler"); icon: Icons.mic; tint: lyrics-mode ? Theme.accent : Theme.text-secondary; clicked => { lyr.wake(); lyrics-mode = !lyrics-mode; lyr.menu = false; } }
+                    if lyrics-mode: IconButton { micro: true; tip: @tr("Söz görünümü"); icon: Icons.type; tint: lyr.menu ? Theme.accent : Theme.text-secondary; clicked => { lyr.wake(); lyr.menu = !lyr.menu; } }
+                    IconButton { micro: true; tip: @tr("Kapat · Esc"); icon: Icons.chevron-down; clicked => { lyrics-open = false; sidebar-peek = false; lyr.menu = false; lyr.lctx-open = false; lyr.quote-open = false; } }
+                }
 
-            // Stil menüsü
-            if lyr.menu: Rectangle {
-                x: parent.width - self.width - lyr.right-pad; y: lyr.top-y + 44px;
-                width: 300px; height: smenu.preferred-height;
-                border-radius: Theme.r-lg; background: Theme.floating;
-                drop-shadow-blur: 30px; drop-shadow-offset-y: 12px; drop-shadow-color: #000000b0;
-                TouchArea { }
-                smenu := VerticalLayout {
-                    padding: 16px; spacing: 10px;
-                    Text { text: @tr("Yazı stili"); font-size: 12px; font-weight: 700; color: Theme.text-muted; }
-                    HorizontalLayout {
-                        spacing: 6px;
-                        for name[i] in [@tr("Modern"), @tr("Klasik"), @tr("Sade")]: Rectangle {
-                            height: 54px; border-radius: Theme.r-md;
-                            background: lyrics-style == i ? Theme.surface-3 : st-ta.has-hover ? Theme.surface-2 : Theme.surface-1;
-                            st-ta := TouchArea { mouse-cursor: pointer; clicked => { lyrics-style = i; root.lyrics-style-changed(); } }
-                            VerticalLayout {
-                                alignment: center;
-                                Text { text: @tr("Aa"); horizontal-alignment: center; font-family: LyricStyle.families[i]; font-weight: LyricStyle.weights[i]; font-size: 20px; color: Theme.text-primary; font-italic: i == 1; }
-                                Text { text: name; horizontal-alignment: center; font-size: 10.5px; color: Theme.text-secondary; }
+                // B13A: Söz satırı sağ tık bağlam menüsü ("Satırı kopyala" + "Alıntı kartı")
+                if lyr.lctx-open: Rectangle {
+                    x: Math.clamp(lyr.lctx-x, 12px, parent.width - self.width - 12px);
+                    y: Math.clamp(lyr.lctx-y, 48px, parent.height - self.height - 12px);
+                    width: 210px; height: lctx-col.preferred-height;
+                    border-radius: Theme.r-md;
+                    background: Theme.floating;
+                    border-width: 1px; border-color: #ffffff22;
+                    drop-shadow-blur: 28px; drop-shadow-offset-y: 12px; drop-shadow-color: #000000aa;
+                    TouchArea { }
+                    lctx-col := VerticalLayout {
+                        padding: 6px; spacing: 2px;
+                        MenuItem {
+                            icon: Icons.copy;
+                            text: @tr("Satırı kopyala");
+                            clicked => {
+                                lyr.lctx-open = false;
+                                root.lyric-copy-line(lyr.lctx-text);
+                            }
+                        }
+                        MenuItem {
+                            icon: Icons.quote;
+                            text: @tr("Alıntı kartı");
+                            clicked => {
+                                lyr.lctx-open = false;
+                                lyr.quote-start = lyr.lctx-idx;
+                                lyr.quote-plain = lyr.lctx-plain;
+                                lyr.quote-count = Math.min(2, Math.max(1, (lyr.lctx-plain ? lyric-plain.length : lyric-lines.length) - lyr.lctx-idx));
+                                lyr.quote-open = true;
                             }
                         }
                     }
-                    Text { text: @tr("Boyut"); font-size: 12px; font-weight: 700; color: Theme.text-muted; }
-                    HorizontalLayout {
-                        spacing: 6px;
-                        for name[i] in [@tr("Küçük"), @tr("Orta"), @tr("Büyük")]: PillButton { pill-height: 30px; text: name; active: lyrics-size == i; clicked => { lyrics-size = i; root.lyrics-style-changed(); } }
+                }
+
+                // B13A: Alıntı Kartı önizleme penceresi (Görseli kopyala + Kaydet…)
+                if lyr.quote-open: Rectangle {
+                    x: 0; y: 0; width: parent.width; height: parent.height;
+                    background: #09090dcc;
+                    TouchArea { clicked => { lyr.quote-open = false; } }
+                    Rectangle {
+                        width: Math.min(440px, parent.width - 48px);
+                        height: qm-col.preferred-height;
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                        border-radius: Theme.r-xl;
+                        background: Theme.floating;
+                        border-width: 1px; border-color: #ffffff1f;
+                        drop-shadow-blur: 48px; drop-shadow-offset-y: 20px; drop-shadow-color: #000000cc;
+                        TouchArea { }
+                        qm-col := VerticalLayout {
+                            padding: 20px; spacing: 16px;
+                            HorizontalLayout {
+                                alignment: space-between;
+                                Text { text: @tr("Alıntı kartı"); font-family: Theme.display; font-size: 16px; font-weight: 800; color: Theme.text-primary; vertical-alignment: center; }
+                                HorizontalLayout {
+                                    spacing: 6px; alignment: center;
+                                    Text { text: @tr("{} satır", lyr.quote-count); font-size: 12px; color: Theme.text-secondary; vertical-alignment: center; }
+                                    PillButton {
+                                        pill-height: 26px; text: "−";
+                                        enabled: lyr.quote-count > 1;
+                                        clicked => { lyr.quote-count = Math.max(1, lyr.quote-count - 1); }
+                                    }
+                                    PillButton {
+                                        pill-height: 26px; text: "+";
+                                        enabled: lyr.quote-count < 3 && lyr.quote-start + lyr.quote-count < lyr.quote-max-lines;
+                                        clicked => { lyr.quote-count = Math.min(3, lyr.quote-count + 1); }
+                                    }
+                                    IconButton { size: 28px; icon: Icons.x; tip: @tr("Kapat"); clicked => { lyr.quote-open = false; } }
+                                }
+                            }
+
+                            // 4:5 alıntı kartı önizlemesi: kaydedilen / kopyalanan görselin kendisi
+                            Rectangle {
+                                // Kartın oranı metne göre değişir; önizleme aynı oranda
+                                property <float> ratio: root.quote-preview-ok && root.quote-preview.width > 0
+                                    ? root.quote-preview.height / root.quote-preview.width : 1.0;
+                                height: Math.min(440px, self.width * self.ratio);
+                                animate height { duration: 180ms; easing: ease-out; }
+                                Rectangle {
+                                    width: parent.height / parent.ratio; height: parent.height;
+                                    x: (parent.width - self.width) / 2;
+                                    border-radius: Theme.r-lg; clip: true;
+                                    background: Theme.surface-2;
+                                    border-width: 1px; border-color: #ffffff1f;
+                                    if root.quote-preview-ok: Image {
+                                        width: parent.width; height: parent.height;
+                                        source: root.quote-preview; image-fit: contain;
+                                    }
+                                }
+                            }
+
+                            HorizontalLayout {
+                                spacing: 10px; alignment: end;
+                                PillButton {
+                                    pill-height: 36px;
+                                    text: @tr("Kaydet");
+                                    clicked => {
+                                        root.quote-save-image([lyr.quote-l1, lyr.quote-l2, lyr.quote-l3]);
+                                        lyr.quote-open = false;
+                                    }
+                                }
+                                PillButton {
+                                    pill-height: 36px;
+                                    primary: true;
+                                    text: @tr("Görseli kopyala");
+                                    clicked => {
+                                        root.quote-copy-image([lyr.quote-l1, lyr.quote-l2, lyr.quote-l3]);
+                                        lyr.quote-open = false;
+                                    }
+                                }
+                            }
+                        }
                     }
-                    Text { text: @tr("Satır aralığı"); font-size: 12px; font-weight: 700; color: Theme.text-muted; }
-                    HorizontalLayout {
-                        spacing: 6px;
-                        for name[i] in [@tr("Sıkı"), @tr("Normal"), @tr("Geniş")]: PillButton { pill-height: 30px; text: name; active: lyrics-spacing == i; clicked => { lyrics-spacing = i; root.lyrics-style-changed(); } }
-                    }
-                    Text { text: @tr("Hizalama"); font-size: 12px; font-weight: 700; color: Theme.text-muted; }
-                    HorizontalLayout {
-                        spacing: 6px;
-                        PillButton { pill-height: 30px; text: @tr("Sola"); active: lyrics-align == 0; clicked => { lyrics-align = 0; root.lyrics-style-changed(); } }
-                        PillButton { pill-height: 30px; text: @tr("Ortaya"); active: lyrics-align == 1; clicked => { lyrics-align = 1; root.lyrics-style-changed(); } }
-                    }
-                    Text { text: @tr("Çeviri"); font-size: 12px; font-weight: 700; color: Theme.text-muted; }
-                    HorizontalLayout {
-                        spacing: 6px;
-                        for name[i] in [@tr("Kapalı"), @tr("Türkçe"), @tr("English")]: PillButton { pill-height: 30px; text: name; active: lyrics-translate == i; clicked => { lyrics-translate = i; root.lyrics-style-changed(); } }
-                    }
-                    Text { text: @tr("Zemin"); font-size: 12px; font-weight: 700; color: Theme.text-muted; }
-                    HorizontalLayout {
-                        spacing: 6px;
-                        PillButton { pill-height: 30px; text: @tr("Hareketli"); active: lyrics-motion; clicked => { lyrics-motion = true; root.lyrics-style-changed(); } }
-                        PillButton { pill-height: 30px; text: @tr("Durgun"); active: !lyrics-motion; clicked => { lyrics-motion = false; root.lyrics-style-changed(); } }
+                }
+
+                // Stil menüsü
+                if lyr.menu: Rectangle {
+                    x: parent.width - self.width - lyr.right-pad; y: lyr.top-y + 44px;
+                    width: 300px; height: smenu.preferred-height;
+                    border-radius: Theme.r-lg; background: Theme.floating;
+                    drop-shadow-blur: 30px; drop-shadow-offset-y: 12px; drop-shadow-color: #000000b0;
+                    TouchArea { }
+                    smenu := VerticalLayout {
+                        padding: 16px; spacing: 10px;
+                        Text { text: @tr("Yazı stili"); font-size: 12px; font-weight: 700; color: Theme.text-muted; }
+                        HorizontalLayout {
+                            spacing: 6px;
+                            for name[i] in [@tr("Modern"), @tr("Klasik"), @tr("Sade")]: Rectangle {
+                                height: 54px; border-radius: Theme.r-md;
+                                background: lyrics-style == i ? Theme.surface-3 : st-ta.has-hover ? Theme.surface-2 : Theme.surface-1;
+                                st-ta := TouchArea { mouse-cursor: pointer; clicked => { lyrics-style = i; root.lyrics-style-changed(); } }
+                                VerticalLayout {
+                                    alignment: center;
+                                    Text { text: @tr("Aa"); horizontal-alignment: center; font-family: LyricStyle.families[i]; font-weight: LyricStyle.weights[i]; font-size: 20px; color: Theme.text-primary; font-italic: i == 1; }
+                                    Text { text: name; horizontal-alignment: center; font-size: 10.5px; color: Theme.text-secondary; }
+                                }
+                            }
+                        }
+                        Text { text: @tr("Boyut"); font-size: 12px; font-weight: 700; color: Theme.text-muted; }
+                        HorizontalLayout {
+                            spacing: 6px;
+                            for name[i] in [@tr("Küçük"), @tr("Orta"), @tr("Büyük")]: PillButton { pill-height: 30px; text: name; active: lyrics-size == i; clicked => { lyrics-size = i; root.lyrics-style-changed(); } }
+                        }
+                        Text { text: @tr("Satır aralığı"); font-size: 12px; font-weight: 700; color: Theme.text-muted; }
+                        HorizontalLayout {
+                            spacing: 6px;
+                            for name[i] in [@tr("Sıkı"), @tr("Normal"), @tr("Geniş")]: PillButton { pill-height: 30px; text: name; active: lyrics-spacing == i; clicked => { lyrics-spacing = i; root.lyrics-style-changed(); } }
+                        }
+                        Text { text: @tr("Hizalama"); font-size: 12px; font-weight: 700; color: Theme.text-muted; }
+                        HorizontalLayout {
+                            spacing: 6px;
+                            PillButton { pill-height: 30px; text: @tr("Sola"); active: lyrics-align == 0; clicked => { lyrics-align = 0; root.lyrics-style-changed(); } }
+                            PillButton { pill-height: 30px; text: @tr("Ortaya"); active: lyrics-align == 1; clicked => { lyrics-align = 1; root.lyrics-style-changed(); } }
+                        }
+                        Text { text: @tr("Çeviri"); font-size: 12px; font-weight: 700; color: Theme.text-muted; }
+                        HorizontalLayout {
+                            spacing: 6px;
+                            for name[i] in [@tr("Kapalı"), @tr("Türkçe"), @tr("English")]: PillButton { pill-height: 30px; text: name; active: lyrics-translate == i; clicked => { lyrics-translate = i; root.lyrics-style-changed(); } }
+                        }
+                        Text { text: @tr("Zemin"); font-size: 12px; font-weight: 700; color: Theme.text-muted; }
+                        HorizontalLayout {
+                            spacing: 6px;
+                            PillButton { pill-height: 30px; text: @tr("Hareketli"); active: lyrics-motion; clicked => { lyrics-motion = true; root.lyrics-style-changed(); } }
+                            PillButton { pill-height: 30px; text: @tr("Durgun"); active: !lyrics-motion; clicked => { lyrics-motion = false; root.lyrics-style-changed(); } }
+                        }
                     }
                 }
             }

@@ -225,6 +225,13 @@ pub fn copy(text: &str) -> Result<(), String> {
     with_clipboard(|c| c.set_text(text.to_string()))
 }
 
+/// RGBA görseli panoya koy (B13A alıntı kartı).
+pub fn copy_image(width: usize, height: usize, rgba: Vec<u8>) -> Result<(), String> {
+    use std::borrow::Cow;
+    let img = arboard::ImageData { width, height, bytes: Cow::Owned(rgba) };
+    with_clipboard(|c| c.set_image(img))
+}
+
 /// Panodaki metni oku.
 pub fn paste() -> Result<String, String> {
     with_clipboard(|c| c.get_text())

@@ -2068,3 +2068,68 @@ msgstr "Shows the current lyric line under the cover while lyrics are closed; cl
 
 msgid "yeni"
 msgstr "new"
+
+
+msgid "Senkrona dön"
+msgstr "Back to sync"
+
+msgid "Sıradaki · {} sn"
+msgstr "Up next · {} s"
+
+msgid "Söz yok"
+msgstr "No lyrics"
+
+msgid "Bu parça için söz bulunamadı"
+msgstr "No lyrics found for this track"
+
+msgid "Enstrümantal olabilir ya da söz kaynaklarında henüz yok."
+msgstr "It may be instrumental or not in lyrics sources yet."
+
+msgid "Odak modu · F"
+msgstr "Focus mode · F"
+
+msgid "Odak modundan çık · F"
+msgstr "Exit focus mode · F"
+
+msgid "Tam ekran · F11"
+msgstr "Fullscreen · F11"
+
+msgid "Tam ekrandan çık · F11"
+msgstr "Exit fullscreen · F11"
+
+msgid "Kapat · Esc"
+msgstr "Close · Esc"
+
+msgid "Satırı kopyala"
+msgstr "Copy line"
+
+msgid "Alıntı kartı"
+msgstr "Quote card"
+
+msgid "{} satır"
+msgstr "{} lines"
+
+
+msgid "Görseli kopyala"
+msgstr "Copy image"
+
+msgid "Klasörü aç"
+msgstr "Open folder"
+
+msgid "Satır kopyalandı"
+msgstr "Line copied"
+
+msgid "Alıntı kartı panoya kopyalandı"
+msgstr "Quote card copied to clipboard"
+
+msgid "Görsel kopyalanamadı: {}"
+msgstr "Could not copy image: {}"
+
+msgid "Alıntı kartı kaydedildi"
+msgstr "Quote card saved"
+
+msgid "Kaydedilemedi: {}"
+msgstr "Could not save: {}"
+
+msgid "Yenileniyor…"
+msgstr "Refreshing…"

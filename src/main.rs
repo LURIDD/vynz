@@ -24,6 +24,7 @@ mod model;
 mod mpris;
 mod paths;
 mod player;
+mod quote_card;
 mod recommend;
 mod resolve;
 mod runtime;
@@ -562,16 +563,29 @@ fn toast_library(ui: &AppWindow, msg: &str) {
     show_toast(ui, msg, Some(Undo::GoLibrary));
 }
 
+/// Bildirim + "Klasörü aç" düğmesi (B13A alıntı kartı kaydı).
+fn toast_open_dir(ui: &AppWindow, msg: &str, dir: std::path::PathBuf) {
+    dbg(&format!("bildirim: {msg}"));
+    show_toast(ui, msg, Some(Undo::OpenDir(dir)));
+}
+
 fn show_toast(ui: &AppWindow, msg: &str, u: Option<Undo>) {
     let go = matches!(u, Some(Undo::GoLibrary));
-    let has_undo = u.is_some() && !go;
+    let open_dir = matches!(u, Some(Undo::OpenDir(_)));
+    let has_undo = u.is_some() && !go && !open_dir;
     ui.set_toast(msg.into());
     ui.set_toast_undo(has_undo);
-    ui.set_toast_action(if go { tr!("Kitaplığa git").into() } else { "".into() });
+    ui.set_toast_action(if go {
+        tr!("Kitaplığa git").into()
+    } else if open_dir {
+        tr!("Klasörü aç").into()
+    } else {
+        "".into()
+    });
     let weak = ui.as_weak();
     with_state(|st| {
         st.undo = u; // yeni bildirim eskisinin geri alma hakkını kapatır
-        let secs = if has_undo || go { 8 } else { 4 };
+        let secs = if has_undo || go || open_dir { 8 } else { 4 };
         st.toast_timer.start(TimerMode::SingleShot, Duration::from_secs(secs), move || {
             with_state(|st| st.undo = None);
             if let Some(ui) = weak.upgrade() {
@@ -587,6 +601,8 @@ fn show_toast(ui: &AppWindow, msg: &str, u: Option<Undo>) {
 enum Undo {
     /// Geri alma değil: bildirimdeki "Kitaplığa git" düğmesi
     GoLibrary,
+    /// Geri alma değil: kaydedilen alıntı kartının klasörünü aç
+    OpenDir(std::path::PathBuf),
     Playlist { idx: usize, pl: library::Playlist },
     PlaylistTrack { pl: usize, pos: usize, t: TrackInfo },
     QueueItem { pos: usize, t: TrackInfo },
@@ -615,6 +631,9 @@ fn apply_undo(ui: &AppWindow) {
     ui.set_toast_action("".into());
     match u {
         Undo::GoLibrary => ui.invoke_go("library".into()),
+        Undo::OpenDir(dir) => {
+            let _ = open::that_detached(dir);
+        }
         Undo::Playlist { idx, pl } => {
             with_state(|st| {
                 let idx = idx.min(st.playlists.len());
@@ -993,6 +1012,16 @@ fn apply_art(ui: &AppWindow, key: String, a: art::Art) {
         ui.set_has_blur2(true);
         set_ambience(&ui, Some(pal));
     }
+    update_next_accent(&ui);
+}
+
+/// B14C: Sıradaki şarkının kapak vurgu rengi (son 5 sn alttan renk sızması).
+fn update_next_accent(ui: &AppWindow) {
+    let next_key = with_state(|st| st.index.and_then(|i| st.queue.get(i + 1)).map(|t| t.key()));
+    let col = next_key
+        .and_then(|k| ARTS.with(|a| a.borrow().get(&k).map(|(_, c)| *c)))
+        .unwrap_or_else(|| ui.global::<Theme>().get_accent());
+    ui.set_next_accent(col);
 }
 
 /// Ortam zemini renkleri: kapak paleti; yoksa vurgu renginden türetilir (Slint tarafı).
@@ -1454,6 +1483,7 @@ fn set_now_ui(ui: &AppWindow, t: &TrackInfo, i: usize) {
     ui.set_playing(true);
     let accent = ARTS.with(|a| a.borrow().get(&t.key()).map(|(_, c)| *c)).unwrap_or(NEUTRAL);
     set_cover_accent(ui, accent);
+    update_next_accent(ui);
     match BLURS.with(|b| b.borrow().get(&t.key()).cloned()) {
         Some(b) => {
             ui.set_now_blur(b);
@@ -1594,6 +1624,15 @@ fn lyric_joiner(style: i32) -> &'static str {
     if style == 0 { "\u{2009} " } else { " " }
 }
 
+/// A9B&9C: Parantezli arka vokal satırı tespiti ("(ooh)", "（yeah）").
+fn is_backing_vocal(s: &str) -> bool {
+    let t = s.trim();
+    if t.chars().count() < 3 {
+        return false;
+    }
+    (t.starts_with('(') && t.ends_with(')')) || (t.starts_with('（') && t.ends_with('）'))
+}
+
 /// Çalan şarkının söz durumunu baştan kur.
 fn render_lyrics(ui: &AppWindow) {
     let key = ui.get_now().key.to_string();
@@ -1630,6 +1669,7 @@ fn render_lyrics(ui: &AppWindow) {
                 t: x.t,
                 state: 1,
                 dist: 9,
+                backing: is_backing_vocal(&x.text),
             }).collect()
         };
         match st.lyrics.get(&key) {
@@ -1711,9 +1751,12 @@ fn update_lyrics(ui: &AppWindow, pos: f32) {
                     let spans = lyrics::word_spans(line);
                     let row_of = measure::wrap(style, &ws, px, word_gap, max);
                     let mut rows: Vec<Vec<LyricWord>> = vec![Vec::new(); row_of.last().map(|r| r + 1).unwrap_or(0)];
+                    let has_word_times = !line.words.is_empty();
                     for (k, w) in ws.iter().enumerate() {
                         let long = spans.get(k).is_some_and(|(a, b)| b - a >= 1.0);
-                        rows[row_of[k]].push(word_at(k, w, long, &pr, true));
+                        // A15B: gerçek kelime zamanı varsa hızlı bölümde (<0.35 sn) mikro nabız
+                        let fast = has_word_times && spans.get(k).is_some_and(|(a, b)| b - a > 0.01 && b - a < 0.35);
+                        rows[row_of[k]].push(word_at(k, w, long, fast, &pr, true));
                     }
                     // Sağdan sola satırda kelimeler satır içinde ters dizilir (yerleşim soldan sağa).
                     let rtl = lyrics::dir(&line.text).unwrap_or_else(|| lyrics::song_rtl(l));
@@ -1771,7 +1814,7 @@ fn update_lyrics(ui: &AppWindow, pos: f32) {
                 for j in 0..m.row_count() {
                     if let Some(w) = m.row_data(j) {
                         let k = w.idx as usize;
-                        let nw = word_at(k, &w.text, w.long, &pr, hold);
+                        let nw = word_at(k, &w.text, w.long, w.fast, &pr, hold);
                         if w.state != nw.state || (w.fill - nw.fill).abs() > 0.001 || w.dur != nw.dur {
                             if std::env::var_os("VYNZ_LYRDBG").is_some() {
                                 eprintln!("LYR {:.3} pos={pos:.3} k={k} '{}' st={} fill={:.3} dur={}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs_f64() % 1000.0, w.text, nw.state, nw.fill, nw.dur);
@@ -1786,7 +1829,7 @@ fn update_lyrics(ui: &AppWindow, pos: f32) {
 }
 
 /// k. kelimenin karaoke durumu: söylendi / şu an (hedef dolum + süre) / sırada.
-fn word_at(k: usize, text: &str, long: bool, pr: &lyrics::Progress, hold: bool) -> LyricWord {
+fn word_at(k: usize, text: &str, long: bool, fast: bool, pr: &lyrics::Progress, hold: bool) -> LyricWord {
     let (state, fill, dur) = if k < pr.spoken {
         (0, 1.0, 0)
     } else if k == pr.spoken {
@@ -1794,7 +1837,7 @@ fn word_at(k: usize, text: &str, long: bool, pr: &lyrics::Progress, hold: bool) 
     } else {
         (2, 0.0, 0)
     };
-    LyricWord { text: text.into(), idx: k as i32, state, fill, dur, long }
+    LyricWord { text: text.into(), idx: k as i32, state, fill, dur, long, fast }
 }
 
 fn play_index(ui: &AppWindow, i: usize) {
@@ -2635,6 +2678,7 @@ fn queue_changed(ui: &AppWindow) {
     });
     ui.set_queue(model_of(&list));
     ui.set_queue_index(idx.map(|i| i as i32).unwrap_or(-1));
+    update_next_accent(ui);
     let skip = with_state(|st| {
         let due = st.skip_seq == Some(st.play_seq) && st.index.is_some_and(|i| i + 1 < st.queue.len());
         if due || st.skip_seq.is_some_and(|q| q != st.play_seq) {
@@ -3905,8 +3949,15 @@ fn show_home(ui: &AppWindow, data: HomeData) {
 }
 
 fn load_home(ui: &AppWindow) {
-    // Önce son hesaplanan ana sayfa: açılış anında dolu bir sayfa.
-    if let Some(cached) = std::fs::read(home_cache()).ok().and_then(|r| serde_json::from_slice::<HomeData>(&r).ok()) {
+    load_home_with(ui, true);
+}
+
+fn load_home_with(ui: &AppWindow, from_cache: bool) {
+    // Önce son hesaplanan ana sayfa: açılış anında dolu bir sayfa (yenilemede atlanır).
+    if let Some(cached) = from_cache
+        .then(|| std::fs::read(home_cache()).ok().and_then(|r| serde_json::from_slice::<HomeData>(&r).ok()))
+        .flatten()
+    {
         show_home(ui, cached);
         ui.set_home_loading(false);
     }
@@ -4087,6 +4138,7 @@ fn load_home(ui: &AppWindow) {
             let empty = data.external.is_empty() && data.explore.is_empty();
             show_home(&ui, data);
             ui.set_home_loading(false);
+            ui.set_home_refreshing(false);
             if let Some(e) = errors.first() {
                 if empty {
                     toast(&ui, &tr!("Öneriler alınamadı: {}", e));
@@ -5828,7 +5880,12 @@ fn play_list(ui: &AppWindow, list: Vec<TrackInfo>, i: usize) {
 
 /// Konuma atla: arayüz hedefi hemen gösterir, mpv'den gelen eski konumlar kısa süre yok sayılır.
 fn seek_to(ui: &AppWindow, secs: f64) {
+    let prev = ui.get_position();
     let secs = secs.max(0.0);
+    // B6C: Uzun sarmada (≥ 8 sn) söz akışı kaymak yerine çapraz geçişle hedefe atlar.
+    if (secs as f32 - prev).abs() >= 8.0 && ui.get_lyrics_open() && ui.get_lyrics_mode() && ui.get_lyric_state() == 2 {
+        ui.set_lyric_seek_seq(ui.get_lyric_seek_seq().wrapping_add(1));
+    }
     ui.set_position(secs as f32);
     with_state(|st| {
         st.seek_guard = Some((secs as f32, std::time::Instant::now()));
@@ -6250,6 +6307,50 @@ fn reload_art(ui: &AppWindow) {
     });
     // Geri kalanlar (raf sonları, kuyruk, arama, açık sayfalar) sıra ile
     refill_model_art(ui);
+}
+
+/// Alıntı kartı önizlemesinin son isteği (eski sonuçlar atılır).
+static QUOTE_GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Alıntı kartı için UI'dan toplanan girdiler; çizim arka iş parçacığında yapılır.
+struct QuoteJob {
+    lines: Vec<String>,
+    title: String,
+    artist: String,
+    cover: Option<(Vec<u8>, u32, u32)>,
+    colors: [(u8, u8, u8); 3],
+}
+
+impl QuoteJob {
+    fn from_ui(ui: &AppWindow, lines: &ModelRc<slint::SharedString>) -> Option<Self> {
+        let lines: Vec<String> = (0..lines.row_count())
+            .filter_map(|i| lines.row_data(i))
+            .map(|s| s.to_string())
+            .filter(|s| !s.trim().is_empty())
+            .collect();
+        if lines.is_empty() {
+            return None;
+        }
+        let now = ui.get_now();
+        let cover = if now.has_art {
+            now.art.to_rgba8().map(|b| (b.as_bytes().to_vec(), b.width(), b.height()))
+        } else {
+            None
+        };
+        let rgb = |c: slint::Color| (c.red(), c.green(), c.blue());
+        Some(Self {
+            lines,
+            title: now.title.to_string(),
+            artist: now.artist.to_string(),
+            cover,
+            colors: [rgb(ui.get_amb1()), rgb(ui.get_amb2()), rgb(ui.get_amb3())],
+        })
+    }
+
+    fn render(&self) -> image::RgbaImage {
+        let cov = self.cover.as_ref().map(|(v, w, h)| (v.as_slice(), *w, *h));
+        quote_card::render(&self.lines, &self.title, &self.artist, cov, self.colors)
+    }
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -6864,8 +6965,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let weak = weak.clone();
         move || {
             if let Some(ui) = weak.upgrade() {
-                toast(&ui, &tr!("Öneriler yenileniyor…"));
-                load_home(&ui);
+                // Önbellekteki eski sayfa yeniden basılmaz (kapaklar bir an yenilenir gibi oluyordu);
+                // raflar yerinde kalır, düğme "Yenileniyor…" der, yeni öneriler tek seferde gelir.
+                ui.set_home_refreshing(true);
+                load_home_with(&ui, false);
             }
         }
     });
@@ -7085,6 +7188,81 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let Some(ui) = weak.upgrade() else { return };
             let off = with_state(|st| st.lyr_offsets.get(&ui.get_now().key.to_string()).copied().unwrap_or(0.0));
             seek_to(&ui, (t - off).max(0.0) as f64);
+        }
+    });
+    // B13A: Söz satırını düz metin kopyala
+    ui.on_lyric_copy_line({
+        let weak = weak.clone();
+        move |text| {
+            let Some(ui) = weak.upgrade() else { return };
+            match share::copy(&text) {
+                Ok(()) => toast(&ui, &tr!("Satır kopyalandı")),
+                Err(e) => toast(&ui, &tr!("Panoya kopyalanamadı: {}", e)),
+            }
+        }
+    });
+    // B13A: Alıntı kartını 1080×1350 görsel olarak panoya kopyala
+    // B13A: Alıntı kartı. Önizleme, kopyalama ve kayıt aynı PNG'yi kullanır (önizleme = çıktı).
+    ui.on_quote_render({
+        let weak = weak.clone();
+        move |lines| {
+            let Some(ui) = weak.upgrade() else { return };
+            let seq = QUOTE_GEN.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+            let Some(job) = QuoteJob::from_ui(&ui, &lines) else { return };
+            let weak2 = weak.clone();
+            thread::spawn(move || {
+                let img = job.render();
+                if QUOTE_GEN.load(std::sync::atomic::Ordering::SeqCst) != seq {
+                    return;
+                }
+                let (w, h) = img.dimensions();
+                let buf = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(img.as_raw(), w, h);
+                let _ = weak2.upgrade_in_event_loop(move |ui| {
+                    if QUOTE_GEN.load(std::sync::atomic::Ordering::SeqCst) == seq {
+                        ui.set_quote_preview(slint::Image::from_rgba8(buf));
+                        ui.set_quote_preview_ok(true);
+                    }
+                });
+            });
+        }
+    });
+    ui.on_quote_copy_image({
+        let weak = weak.clone();
+        move |lines| {
+            let Some(ui) = weak.upgrade() else { return };
+            let Some(job) = QuoteJob::from_ui(&ui, &lines) else { return };
+            let weak2 = weak.clone();
+            thread::spawn(move || {
+                let img = job.render();
+                let (w, h) = img.dimensions();
+                let res = share::copy_image(w as usize, h as usize, img.into_raw());
+                let _ = weak2.upgrade_in_event_loop(move |ui| match res {
+                    Ok(()) => toast(&ui, &tr!("Alıntı kartı panoya kopyalandı")),
+                    Err(e) => toast(&ui, &tr!("Görsel kopyalanamadı: {}", e)),
+                });
+            });
+        }
+    });
+    // B13A: Alıntı kartını 1080×1350 PNG olarak doğrudan Resimler/Vynz'e kaydet
+    ui.on_quote_save_image({
+        let weak = weak.clone();
+        move |lines| {
+            let Some(ui) = weak.upgrade() else { return };
+            let Some(job) = QuoteJob::from_ui(&ui, &lines) else { return };
+            let weak2 = weak.clone();
+            thread::spawn(move || {
+                let dir = quote_card::default_save_dir();
+                let _ = std::fs::create_dir_all(&dir);
+                // Dosya seçici bazı masaüstlerinde klasörü yok sayıp çalışma dizininde açılıyordu;
+                // sormadan kaydedilir, aynı ad varsa " (2)" eklenir.
+                let path = quote_card::unique_path(&dir, &quote_card::default_filename(&job.artist, &job.title));
+                let img = job.render();
+                let res = quote_card::save_png(&img, &path);
+                let _ = weak2.upgrade_in_event_loop(move |ui| match res {
+                    Ok(()) => toast_open_dir(&ui, &tr!("Alıntı kartı kaydedildi"), dir),
+                    Err(e) => toast(&ui, &tr!("Kaydedilemedi: {}", e)),
+                });
+            });
         }
     });
     ui.on_lyrics_style_changed({
