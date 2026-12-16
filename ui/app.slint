@@ -6265,12 +6265,18 @@ export component AppWindow inherits Window {
                 news-flick := Flickable {
                     height: Math.min(news-list.preferred-height, Math.max(120px, root.height * 0.8 - 200px));
                     content-width: self.width;
-                    content-height: news-list.preferred-height;
+                    // preferred-height alt satıra kayan metinleri eksik sayıyor, sona kaydırılamıyordu:
+                    // son satırın gerçek alt kenarı esas alınır.
+                    property <length> list-end: 0px;
+                    content-height: Math.max(news-list.preferred-height, self.list-end);
                     news-list := VerticalLayout {
                         width: news-flick.width;
                         spacing: 10px;
                         alignment: start;
-                        for row in news-rows: VerticalLayout {
+                        for row[ri] in news-rows: VerticalLayout {
+                            property <length> bottom: self.y + self.height;
+                            init => { if (ri == news-rows.length - 1) { news-flick.list-end = self.bottom; } }
+                            changed bottom => { if (ri == news-rows.length - 1) { news-flick.list-end = self.bottom; } }
                             if row.kind == 0: Text {
                                 text: row.text;
                                 font-size: 13.5px; color: Theme.text-secondary;
