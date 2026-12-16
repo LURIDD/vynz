@@ -2900,7 +2900,13 @@ export component AppWindow inherits Window {
         property <float> remain-s: Math.max(0, duration - position - (duration >= self.fade-s * 2 + 5 ? self.fade-s : 0));
         property <bool> up-next-on: LyricFx.up-next-curtain && has-now && lyrics-mode && duration > 15 && self.remain-s > 0.05 && self.remain-s <= 5.0 && queue-index >= 0 && queue-index + 1 < queue.length && repeat-mode != 2 && !self.focus-on && !self.is-compact;
         property <float> up-next-prog: self.up-next-on ? Math.clamp((5.0 - self.remain-s) / 5.0, 0, 1) : 0;
-        property <float> curtain-op: self.up-next-on && self.remain-s < 3.8 ? Math.clamp((3.8 - self.remain-s) / 3.8, 0, 1) * 0.50 : 0;
+        // Renk 5 sn boyunca alttan yükselir; renk kart açılırken alınır, şarkı değişince (next-accent bir
+        // sonrakine geçer) sönerken başka renge sıçramasın.
+        property <float> curtain-op: self.up-next-on ? 0.25 + 0.75 * self.up-next-prog : 0;
+        property <color> curtain-col: Theme.accent;
+        property <color> next-col: next-accent;
+        changed up-next-on => { if (self.up-next-on) { self.curtain-col = next-accent; } }
+        changed next-col => { if (self.up-next-on) { self.curtain-col = next-accent; } }
 
         // B13A: Sağ tık bağlam menüsü ve Alıntı Kartı önizleme durumu
         property <bool> lctx-open: false;
@@ -3035,14 +3041,15 @@ export component AppWindow inherits Window {
                 // Koyu degradelerdeki basamakları dağıtan kumlanma
                 if bg-grain: Image { width: parent.width; height: parent.height; source: fx-grain; horizontal-tiling: repeat; vertical-tiling: repeat; }
 
-                // B14C: Şarkı sonu alttan yeni şarkının rengi sızması (son 3.8 sn)
+                // B14C: Şarkı sonu alttan yeni şarkının rengi yükselir (son 5 sn), geçişte yavaşça yeni zemine karışır
                 Rectangle {
-                    x: 0; y: parent.height * 0.55;
-                    width: parent.width; height: parent.height * 0.45;
-                    background: @linear-gradient(0deg, next-accent.with-alpha(0.55) 0%, transparent 100%);
+                    width: parent.width; height: parent.height * (0.45 + 0.55 * lyr.up-next-prog);
+                    y: parent.height - self.height;
+                    background: @linear-gradient(0deg, lyr.curtain-col.with-alpha(0.50) 0%, lyr.curtain-col.with-alpha(0.22) 45%, lyr.curtain-col.with-alpha(0) 100%);
                     opacity: lyr.curtain-op;
                     visible: self.opacity > 0.005;
-                    animate opacity { duration: LyricFx.d(700ms); easing: ease-in-out; }
+                    animate opacity { duration: LyricFx.d(1200ms); easing: ease-in-out; }
+                    animate height { duration: LyricFx.d(1200ms); easing: ease-in-out; }
                 }
 
                 // B7C: Duraklatmadan devamda merkezden yayılan sıcak parlama dalgası
