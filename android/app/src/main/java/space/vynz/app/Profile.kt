@@ -42,7 +42,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -111,12 +114,13 @@ object AppPrefs {
         prefs?.edit()?.putBoolean("lyric_offset_buttons", on)?.apply()
     }
 
-    /** Çeviri hedefi: ayar ya da sistem dili. */
-    fun translationTarget(): String = translateTo.ifEmpty { Locale.getDefault().language.ifEmpty { "tr" } }
+    /** Çeviri hedefi: ayar ya da etkin uygulama/sistem dili. */
+    fun translationTarget(context: Context): String =
+        translateTo.ifEmpty { AppLocale.effectiveLocale(context).language.ifEmpty { "en" } }
 }
 
-/** Seçilebilir diller: kod → ad. */
-private val LANGS = listOf("" to "Sistem", "tr" to "Türkçe", "en" to "English", "de" to "Deutsch", "fr" to "Français", "es" to "Español", "ja" to "日本語", "ko" to "한국어")
+/** İçerik ve söz çevirisi için seçilebilir diller: kod → kendi adıyla. */
+private val CONTENT_LANGS = listOf("tr" to "Türkçe", "en" to "English", "pt" to "Português", "de" to "Deutsch", "fr" to "Français", "es" to "Español", "ja" to "日本語", "ko" to "한국어")
 
 /** Profil adı: Vynz Hesap adı, yoksa YouTube Music hesap adı. */
 @Composable
@@ -138,7 +142,7 @@ fun Avatar(name: String?, size: Dp, modifier: Modifier = Modifier) {
             .border(1.dp, Color(0x29FFFFFF), CircleShape),
         contentAlignment = Alignment.Center,
     ) {
-        val initial = name?.trim()?.firstOrNull()?.uppercase(Locale.forLanguageTag("tr"))
+        val initial = name?.trim()?.firstOrNull()?.uppercase(LocalLocale.current.platformLocale)
         if (initial != null) {
             Text(initial, fontFamily = VynzFonts.Display, fontWeight = FontWeight.Bold, fontSize = (size.value * 0.42f).sp, color = Color.White)
         } else {
@@ -151,16 +155,18 @@ fun Avatar(name: String?, size: Dp, modifier: Modifier = Modifier) {
 @Composable
 fun HomeTopBar(actions: Actions) {
     val name = profileName()
+    val historyLabel = stringResource(R.string.home_history)
+    val profileLabel = stringResource(R.string.home_profile)
     Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 12.dp, top = 6.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(painterResource(R.drawable.ic_logo), contentDescription = null, tint = VynzColors.Text, modifier = Modifier.size(22.dp))
         Spacer(Modifier.width(8.dp))
         Text("vynz", fontFamily = VynzFonts.Display, fontWeight = FontWeight.Bold, fontSize = 20.sp, letterSpacing = (-0.6).sp)
         Spacer(Modifier.weight(1f))
-        CircleIcon(R.drawable.ic_history, "Geçmiş", size = 40.dp, iconSize = 19.dp, tint = VynzColors.Text) {
-            actions.open(Card("history", "", "Geçmiş", "", ""))
+        CircleIcon(R.drawable.ic_history, historyLabel, size = 40.dp, iconSize = 19.dp, tint = VynzColors.Text) {
+            actions.open(Card("history", "", historyLabel, "", ""))
         }
         Spacer(Modifier.width(8.dp))
-        Box(Modifier.size(44.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = "Profil") { actions.open(Card("profile", "", "Profil", "", "")) }, contentAlignment = Alignment.Center) {
+        Box(Modifier.size(44.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = profileLabel) { actions.open(Card("profile", "", profileLabel, "", "")) }, contentAlignment = Alignment.Center) {
             Avatar(name, 36.dp)
         }
     }
@@ -169,33 +175,37 @@ fun HomeTopBar(actions: Actions) {
 @Composable
 private fun PageHeader(title: String, pad: PaddingValues, onBack: () -> Unit, action: (@Composable () -> Unit)? = null) {
     Row(Modifier.fillMaxWidth().padding(top = pad.calculateTopPadding()).padding(start = 6.dp, end = 8.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        CircleIcon(R.drawable.ic_back, "Geri", size = 40.dp, tint = VynzColors.Text, onClick = onBack)
+        CircleIcon(R.drawable.ic_back, stringResource(R.string.action_back), size = 40.dp, tint = VynzColors.Text, onClick = onBack)
         Spacer(Modifier.width(6.dp))
-        Text(title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
+        Text(title, style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         action?.invoke()
     }
 }
 
-/** Gün başlığı: Bugün, Dün, ya da "7 Aralık Pazartesi". */
-private fun dayLabel(d: LocalDate, today: LocalDate): String = when (d) {
-    today -> "Bugün"
-    today.minusDays(1) -> "Dün"
-    else -> d.format(DateTimeFormatter.ofPattern(if (d.year == today.year) "d MMMM EEEE" else "d MMMM yyyy", Locale.forLanguageTag("tr")))
+/** Gün başlığı: Bugün, Dün, ya da yerel tarih biçimi. */
+private fun dayLabel(context: Context, d: LocalDate, today: LocalDate): String = when (d) {
+    today -> context.getString(R.string.day_today)
+    today.minusDays(1) -> context.getString(R.string.day_yesterday)
+    else -> {
+        val pattern = context.getString(if (d.year == today.year) R.string.date_pattern_same_year else R.string.date_pattern_other_year)
+        d.format(DateTimeFormatter.ofPattern(pattern, AppLocale.effectiveLocale(context)))
+    }
 }
 
 /** Geçmiş: son dinlenenler, günlere göre. */
 @Composable
 fun HistoryScreen(list: LazyListState, actions: Actions, pad: PaddingValues, onBack: () -> Unit) {
+    val context = LocalContext.current
     val plays by History.plays.collectAsState()
     val zone = ZoneId.systemDefault()
     val today = LocalDate.now()
     val days = remember(plays) { plays.groupBy { Instant.ofEpochMilli(it.at).atZone(zone).toLocalDate() }.toList() }
     val time = remember { DateTimeFormatter.ofPattern("HH:mm") }
     LazyColumn(state = list, contentPadding = PaddingValues(bottom = pad.calculateBottomPadding()), modifier = Modifier.fillMaxSize()) {
-        item { PageHeader("Geçmiş", pad, onBack) }
-        if (plays.isEmpty()) item { Hint("Henüz bir şey dinlemedin. En az 30 saniye çalınan şarkılar burada görünür.") }
+        item { PageHeader(stringResource(R.string.home_history), pad, onBack) }
+        if (plays.isEmpty()) item { Hint(stringResource(R.string.history_empty_hint)) }
         days.forEach { (day, ps) ->
-            item(key = "d$day") { SectionTitle(dayLabel(day, today)) }
+            item(key = "d$day") { SectionTitle(dayLabel(context, day, today)) }
             val tracks = ps.map { it.track }
             itemsIndexed(ps, key = { i, p -> "p${p.at}-$i" }) { i, p ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -211,74 +221,76 @@ fun HistoryScreen(list: LazyListState, actions: Actions, pad: PaddingValues, onB
     }
 }
 
-private fun duration(s: Int): String {
+private fun duration(context: Context, s: Int): String {
     val h = s / 3600
     val m = (s % 3600) / 60
     return when {
-        h > 0 -> "$h sa $m dk"
-        else -> "$m dk"
+        h > 0 -> context.getString(R.string.duration_hours_minutes, h, m)
+        else -> context.getString(R.string.duration_minutes, m)
     }
 }
 
 /** Profil: istatistik, bağlantılar, ayarlar, hakkında. */
 @Composable
 fun ProfileScreen(list: LazyListState, actions: Actions, pad: PaddingValues, onYtmLogin: () -> Unit, onBack: () -> Unit) {
+    val context = LocalContext.current
     val name = profileName()
     val plays by History.plays.collectAsState()
     val seconds by History.seconds.collectAsState()
     val monthly by History.monthly.collectAsState()
     val st = remember(plays, seconds, monthly) { stats(plays, seconds, monthly) }
-        LazyColumn(state = list, contentPadding = PaddingValues(bottom = pad.calculateBottomPadding()), modifier = Modifier.fillMaxSize()) {
+    val settingsLabel = stringResource(R.string.settings_title)
+    LazyColumn(state = list, contentPadding = PaddingValues(bottom = pad.calculateBottomPadding()), modifier = Modifier.fillMaxSize()) {
         item {
-            PageHeader("Profil", pad, onBack) {
-                CircleIcon(R.drawable.ic_settings, "Ayarlar", size = 40.dp, tint = VynzColors.Text) { actions.open(Card("settings", "", "Ayarlar", "", "")) }
+            PageHeader(stringResource(R.string.home_profile), pad, onBack) {
+                CircleIcon(R.drawable.ic_settings, settingsLabel, size = 40.dp, tint = VynzColors.Text) { actions.open(Card("settings", "", settingsLabel, "", "")) }
             }
         }
         item {
             Column(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Avatar(name, 88.dp)
                 Spacer(Modifier.height(12.dp))
-                Text(name ?: "Vynz", style = MaterialTheme.typography.headlineSmall)
-                if (name == null) Text("Giriş yapınca adın burada görünür", fontSize = 13.sp, color = VynzColors.TextMuted)
+                Text(name ?: stringResource(R.string.app_name), style = MaterialTheme.typography.headlineSmall)
+                if (name == null) Text(stringResource(R.string.profile_signin_hint), fontSize = 13.sp, color = VynzColors.TextMuted)
             }
         }
-        item { SectionTitle("Dinleme") }
+        item { SectionTitle(stringResource(R.string.profile_listening)) }
         item {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                StatTile("Bu hafta", duration(st.weekSeconds), Modifier.weight(1f))
-                StatTile("Dinleme serisi", "${st.streak} gün", Modifier.weight(1f))
+                StatTile(stringResource(R.string.profile_this_week), duration(context, st.weekSeconds), Modifier.weight(1f))
+                StatTile(stringResource(R.string.profile_streak), pluralStringResource(R.plurals.day_count, st.streak, st.streak), Modifier.weight(1f))
             }
         }
         st.allTimeSeconds?.let { all ->
             item {
                 Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp)) {
-                    StatTile("Tüm cihazlar, toplam", duration(all.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()), Modifier.weight(1f))
+                    StatTile(stringResource(R.string.profile_all_devices), duration(context, all.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()), Modifier.weight(1f))
                 }
             }
         }
         if (st.topTracks.isNotEmpty()) {
-            item { SectionTitle("En çok dinlenen şarkılar") { Text("Son 30 gün", fontSize = 12.sp, color = VynzColors.TextMuted, modifier = Modifier.padding(end = 8.dp)) } }
+            item { SectionTitle(stringResource(R.string.profile_top_tracks)) { Text(stringResource(R.string.profile_last_30_days), fontSize = 12.sp, color = VynzColors.TextMuted, modifier = Modifier.padding(end = 8.dp)) } }
             val tracks = st.topTracks.map { it.first }
             itemsIndexed(st.topTracks, key = { _, (t, _) -> "tt" + t.id }) { i, (t, n) ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.weight(1f)) {
                         TrackRow(t.copy(duration = 0f), playing = t.id == actions.currentId(), index = i + 1, onLongClick = { actions.menu(t, null) }) { actions.play(tracks, i, false) }
                     }
-                    Text("$n kez", fontSize = 12.sp, color = VynzColors.TextMuted, modifier = Modifier.padding(end = 18.dp))
+                    Text(pluralStringResource(R.plurals.times_count, n, n), fontSize = 12.sp, color = VynzColors.TextMuted, modifier = Modifier.padding(end = 18.dp))
                 }
             }
         }
         if (st.topArtists.isNotEmpty()) {
-            item { SectionTitle("En çok dinlenen sanatçılar") }
+            item { SectionTitle(stringResource(R.string.profile_top_artists)) }
             itemsIndexed(st.topArtists, key = { _, (a, _) -> "ta$a" }) { i, (a, n) ->
                 Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("${i + 1}", fontFamily = VynzFonts.Mono, fontSize = 13.sp, color = VynzColors.TextMuted, modifier = Modifier.width(24.dp))
                     Text(a, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                    Text("$n dinleme", fontSize = 12.sp, color = VynzColors.TextMuted)
+                    Text(pluralStringResource(R.plurals.play_count, n, n), fontSize = 12.sp, color = VynzColors.TextMuted)
                 }
             }
         }
-        item { SectionTitle("Bağlantılar") }
+        item { SectionTitle(stringResource(R.string.profile_connections)) }
         item { AccountCard() }
         item { YtmCard(actions, onYtmLogin) }
     }
@@ -290,52 +302,106 @@ fun SettingsScreen(list: LazyListState, actions: Actions, pad: PaddingValues, on
     val context = LocalContext.current
     val disTracks by Dislikes.tracks.collectAsState()
     val disArtists by Dislikes.artists.collectAsState()
+    val appLang by AppLocale.tag.collectAsState()
+    val update by UpdateChecker.available.collectAsState()
     val totalDisliked = disTracks.size + disArtists.size
+    val systemLabel = stringResource(R.string.lang_system)
+    val appLangOptions = remember(systemLabel) { listOf("" to systemLabel) + AppLocale.SUPPORTED }
+    val contentLangOptions = remember(systemLabel) { listOf("" to systemLabel) + CONTENT_LANGS }
+    val dislikesTitle = stringResource(R.string.settings_dislikes)
     LazyColumn(state = list, contentPadding = PaddingValues(bottom = pad.calculateBottomPadding()), modifier = Modifier.fillMaxSize()) {
-        item { PageHeader("Ayarlar", pad, onBack) }
-        item { SectionTitle("Çalma") }
-        item {
-            SettingChoice("Ses kalitesi", listOf(false to "Yüksek", true to "Veri tasarrufu"), AppPrefs.dataSaver) { AppPrefs.updateDataSaver(it) }
-        }
-        item { SectionTitle("Sözler") }
+        item { PageHeader(stringResource(R.string.settings_title), pad, onBack) }
+        item { SectionTitle(stringResource(R.string.settings_playback)) }
         item {
             SettingChoice(
-                "Kaydırma düğmeleri",
-                listOf(true to "Açık", false to "Kapalı"),
+                stringResource(R.string.settings_audio_quality),
+                listOf(false to stringResource(R.string.settings_quality_high), true to stringResource(R.string.settings_quality_data_saver)),
+                AppPrefs.dataSaver,
+            ) { AppPrefs.updateDataSaver(it) }
+        }
+        item { SectionTitle(stringResource(R.string.settings_lyrics)) }
+        item {
+            SettingChoice(
+                stringResource(R.string.settings_offset_buttons),
+                listOf(true to stringResource(R.string.action_on), false to stringResource(R.string.action_off)),
                 AppPrefs.lyricOffsetButtons,
-                note = "Söz ekranında sözleri 0,5 sn ileri/geri kaydıran düğmeleri gösterir. Kayma sıfırdan farklıysa kapalıyken de görünür.",
+                note = stringResource(R.string.settings_offset_buttons_note),
             ) { AppPrefs.updateLyricOffsetButtons(it) }
         }
-        item { SectionTitle("Öneriler") }
+        item { SectionTitle(stringResource(R.string.settings_recommendations)) }
         item {
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .clickable(role = Role.Button) { actions.open(Card("dislikes", "", "Önerilmeyenler", "", "")) }
+                    .clickable(role = Role.Button) { actions.open(Card("dislikes", "", dislikesTitle, "", "")) }
                     .padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(painterResource(R.drawable.ic_ban), contentDescription = null, tint = VynzColors.TextSecondary, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("Önerilmeyenler", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Text(dislikesTitle, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                     Text(
-                        if (totalDisliked == 0) "Önerilmeyen şarkı ya da sanatçı yok"
-                        else "${disTracks.size} şarkı, ${disArtists.size} sanatçı",
+                        if (totalDisliked == 0) stringResource(R.string.settings_dislikes_empty)
+                        else stringResource(
+                            R.string.settings_dislikes_summary,
+                            pluralStringResource(R.plurals.song_count, disTracks.size, disTracks.size),
+                            pluralStringResource(R.plurals.artist_count, disArtists.size, disArtists.size),
+                        ),
                         fontSize = 12.sp,
                         color = VynzColors.TextMuted,
                     )
                 }
             }
         }
-        item { SectionTitle("Depolama") }
+        item { SectionTitle(stringResource(R.string.settings_storage)) }
         item { CacheRow(context) }
-        item { SectionTitle("Dil") }
+        item { SectionTitle(stringResource(R.string.settings_language)) }
         item {
-            SettingChoice("İçerik dili", LANGS, AppPrefs.contentLang, note = "YouTube Music önerileri ve başlıkları; uygulama yeniden açılınca geçerli olur.") { AppPrefs.updateContentLang(it) }
+            SettingChoice(stringResource(R.string.settings_app_language), appLangOptions, appLang) { AppLocale.set(context, it) }
         }
-        item { SettingChoice("Söz çevirisi dili", LANGS, AppPrefs.translateTo) { AppPrefs.updateTranslateTo(it) } }
-        item { SectionTitle("Hakkında") }
+        item {
+            SettingChoice(
+                stringResource(R.string.settings_content_language),
+                contentLangOptions,
+                AppPrefs.contentLang,
+                note = stringResource(R.string.settings_content_language_note),
+            ) { AppPrefs.updateContentLang(it) }
+        }
+        item { SettingChoice(stringResource(R.string.settings_translate_language), contentLangOptions, AppPrefs.translateTo) { AppPrefs.updateTranslateTo(it) } }
+        item { SectionTitle(stringResource(R.string.settings_about)) }
+        if (BuildConfig.UPDATE_CHECK) {
+            update?.let { u ->
+                item {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable(role = Role.Button) { UpdateChecker.openReleasePage(context, u.url) }
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(painterResource(R.drawable.ic_info), contentDescription = null, tint = LocalAccent.current.color, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                stringResource(R.string.update_settings_title, u.version),
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                stringResource(R.string.update_settings_subtitle),
+                                fontSize = 12.sp,
+                                color = VynzColors.TextMuted,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
+        }
         item { About(context) }
     }
 }
@@ -345,13 +411,14 @@ fun SettingsScreen(list: LazyListState, actions: Actions, pad: PaddingValues, on
 fun DislikesScreen(list: LazyListState, pad: PaddingValues, onBack: () -> Unit) {
     val disTracks by Dislikes.tracks.collectAsState()
     val disArtists by Dislikes.artists.collectAsState()
+    val undoLabel = stringResource(R.string.action_undo)
     LazyColumn(state = list, contentPadding = PaddingValues(bottom = pad.calculateBottomPadding()), modifier = Modifier.fillMaxSize()) {
-        item { PageHeader("Önerilmeyenler", pad, onBack) }
+        item { PageHeader(stringResource(R.string.settings_dislikes), pad, onBack) }
         if (disTracks.isEmpty() && disArtists.isEmpty()) {
-            item { Hint("Önerilmeyen şarkı ya da sanatçı yok. Bir şarkının menüsünden \"Bunu önerme\" ya da \"Bu sanatçıyı önerme\" seçebilirsin.") }
+            item { Hint(stringResource(R.string.dislikes_empty_hint)) }
         }
         if (disArtists.isNotEmpty()) {
-            item { SectionTitle("Sanatçılar") }
+            item { SectionTitle(stringResource(R.string.dislikes_artists)) }
             items(disArtists, key = { "da-$it" }) { artist ->
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
@@ -359,12 +426,12 @@ fun DislikesScreen(list: LazyListState, pad: PaddingValues, onBack: () -> Unit) 
                 ) {
                     Text(artist, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                     Spacer(Modifier.width(10.dp))
-                    SmallPill(R.drawable.ic_close, "Geri al") { Dislikes.undislikeArtist(artist) }
+                    SmallPill(R.drawable.ic_close, undoLabel) { Dislikes.undislikeArtist(artist) }
                 }
             }
         }
         if (disTracks.isNotEmpty()) {
-            item { SectionTitle("Şarkılar") }
+            item { SectionTitle(stringResource(R.string.search_songs)) }
             items(disTracks, key = { "dt-${it.id}" }) { t ->
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
@@ -377,7 +444,7 @@ fun DislikesScreen(list: LazyListState, pad: PaddingValues, onBack: () -> Unit) 
                         if (t.artist.isNotEmpty()) Text(t.artist, fontSize = 12.sp, color = VynzColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     Spacer(Modifier.width(10.dp))
-                    SmallPill(R.drawable.ic_close, "Geri al") { Dislikes.undislikeTrack(t.id) }
+                    SmallPill(R.drawable.ic_close, undoLabel) { Dislikes.undislikeTrack(t.id) }
                 }
             }
         }
@@ -429,14 +496,15 @@ private fun CacheRow(context: Context) {
     LaunchedEffect(Unit) { size = withContext(Dispatchers.IO) { SingletonImageLoader.get(context).diskCache?.size ?: 0L } }
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text("Önbellek", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text(stringResource(R.string.settings_cache), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             Text(
-                if (size < 0) "Hesaplanıyor…" else String.format(Locale.getDefault(), "Kapaklar: %.1f MB", size / 1_048_576.0),
+                if (size < 0) stringResource(R.string.settings_cache_calculating)
+                else String.format(AppLocale.effectiveLocale(context), stringResource(R.string.settings_cache_covers), size / 1_048_576.0),
                 fontSize = 12.sp,
                 color = VynzColors.TextMuted,
             )
         }
-        SmallPill(R.drawable.ic_trash, "Temizle") {
+        SmallPill(R.drawable.ic_trash, stringResource(R.string.action_clear)) {
             scope.launch {
                 withContext(Dispatchers.IO) {
                     val loader = SingletonImageLoader.get(context)
@@ -454,11 +522,19 @@ private fun About(context: Context) {
     val version = remember {
         runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull().orEmpty()
     }
+    val licenses = listOf(
+        "Jetpack Compose, Media3, AndroidX" to "Apache 2.0",
+        "Coil" to "Apache 2.0",
+        "UniFFI" to "MPL 2.0",
+        stringResource(R.string.license_lucide) to "ISC",
+        "Plus Jakarta Sans, Manrope, Newsreader, JetBrains Mono" to "OFL 1.1",
+        stringResource(R.string.license_lrclib) to stringResource(R.string.license_community_data),
+    )
     Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 6.dp)) {
-        Text("Vynz $version", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        Text("${stringResource(R.string.app_name)} $version", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(8.dp))
-        Text("Lisanslar", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = VynzColors.TextSecondary)
-        LICENSES.forEach { (what, license) ->
+        Text(stringResource(R.string.settings_licenses), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = VynzColors.TextSecondary)
+        licenses.forEach { (what, license) ->
             Row(Modifier.padding(top = 4.dp)) {
                 Text(what, fontSize = 13.sp, color = VynzColors.TextSecondary, modifier = Modifier.weight(1f))
                 Text(license, fontSize = 12.sp, color = VynzColors.TextMuted)
@@ -466,12 +542,3 @@ private fun About(context: Context) {
         }
     }
 }
-
-private val LICENSES = listOf(
-    "Jetpack Compose, Media3, AndroidX" to "Apache 2.0",
-    "Coil" to "Apache 2.0",
-    "UniFFI" to "MPL 2.0",
-    "Lucide simgeleri" to "ISC",
-    "Plus Jakarta Sans, Manrope, Newsreader, JetBrains Mono" to "OFL 1.1",
-    "Şarkı sözleri: LRCLIB" to "Topluluk verisi",
-)

@@ -1,0 +1,318 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Pestañas y acciones comunes -->
+    <string name="tab_home">Inicio</string>
+    <string name="tab_search">Buscar</string>
+    <string name="tab_library">Biblioteca</string>
+    <string name="action_back">Atrás</string>
+    <string name="action_close">Cerrar</string>
+    <string name="action_cancel">Cancelar</string>
+    <string name="action_delete">Eliminar</string>
+    <string name="action_save">Guardar</string>
+    <string name="action_create">Crear</string>
+    <string name="action_open">Abrir</string>
+    <string name="action_play">Reproducir</string>
+    <string name="action_play_control">Reproducir</string>
+    <string name="action_pause">Pausar</string>
+    <string name="action_previous">Anterior</string>
+    <string name="action_next">Siguiente</string>
+    <string name="action_shuffle">Aleatorio</string>
+    <string name="action_shuffle_off">Desactivar aleatorio</string>
+    <string name="action_repeat">Repetir</string>
+    <string name="action_repeat_one">Repetir esta canción</string>
+    <string name="action_repeat_off">Desactivar repetición</string>
+    <string name="action_like">Me gusta</string>
+    <string name="action_unlike">Quitar Me gusta</string>
+    <string name="action_share">Compartir</string>
+    <string name="action_undo">Deshacer</string>
+    <string name="action_retry">Reintentar</string>
+    <string name="action_clear">Borrar</string>
+    <string name="action_all">Todo</string>
+    <string name="action_on">Activado</string>
+    <string name="action_off">Desactivado</string>
+    <string name="loading">Cargando</string>
+    <string name="lang_system">Sistema</string>
+
+    <!-- Inicio -->
+    <string name="home_history">Historial</string>
+    <string name="home_profile">Perfil</string>
+    <string name="home_quick_picks">Acceso rápido</string>
+    <string name="home_badge_new">nuevo</string>
+    <string name="home_load_error">No se pudo cargar el inicio.</string>
+    <string name="home_page_open_error">No se pudo abrir la página.</string>
+    <string name="stage_now_playing">Reproduciendo</string>
+    <string name="stage_paused">En pausa</string>
+    <string name="stage_pick_up">Retomar</string>
+    <string name="stage_open_now_playing">Abrir reproducción actual</string>
+    <string name="stage_play_pick_up">Continuar donde lo dejaste</string>
+    <string name="stage_open_queue">Abrir cola</string>
+    <string name="stage_queue_count">Cola · %d</string>
+    <string name="stage_up_next_prefix">Siguiente: </string>
+    <string name="mix_kicker_discover">DESCUBRIR</string>
+    <string name="mix_kicker_personal">PERSONAL</string>
+    <string name="mix_open_list">Abrir lista: %s</string>
+    <string name="mix_play">Reproducir: %s</string>
+    <string name="mix_artists_tracks">%1$s · %2$s</string>
+    <string name="shelf_show_all">%s: ver todo</string>
+    <string name="shelf_gone_hint">Esta sección ya no está disponible. Actualiza el inicio y vuelve a abrirla.</string>
+
+    <!-- Títulos de secciones del núcleo -->
+    <string name="shelf_your_mix">Tu mezcla</string>
+    <string name="shelf_todays_mix">Mezcla de hoy</string>
+    <string name="shelf_pick_up">Retoma donde lo dejaste</string>
+    <string name="shelf_new_discoveries">Nuevos descubrimientos</string>
+    <string name="shelf_most_played">Lo más escuchado</string>
+    <string name="shelf_your_likes">Tus Me gusta</string>
+    <string name="shelf_artist_similar">%s y similares</string>
+
+    <!-- Buscar -->
+    <string name="search_placeholder">Buscar canciones, artistas o álbumes</string>
+    <string name="search_clear">Borrar búsqueda</string>
+    <string name="search_error">Error al buscar.</string>
+    <string name="search_top_result">Mejor resultado</string>
+    <string name="search_songs">Canciones</string>
+    <string name="search_cards_title">Artistas, álbumes y listas</string>
+    <string name="search_other_songs">Más canciones</string>
+
+    <!-- Biblioteca y listas -->
+    <string name="library_title">Biblioteca</string>
+    <string name="library_new_playlist">Nueva lista</string>
+    <string name="library_liked_songs">Tus Me gusta</string>
+    <string name="library_list_options">Opciones de la lista</string>
+    <string name="library_pinned">Fijada</string>
+    <string name="library_empty_list_hint">Esta lista está vacía. Usa \"Añadir a lista\" desde el menú de una canción para añadir temas.</string>
+    <string name="library_play_all">Reproducir todo</string>
+    <string name="library_artist_radio">Radio del artista</string>
+    <string name="library_all_songs">Todas las canciones (%d)</string>
+    <string name="library_detail_error">No se pudo cargar la página.</string>
+    <string name="library_list_not_found">Lista no encontrada</string>
+    <string name="library_rename">Cambiar nombre</string>
+    <string name="library_pin">Fijar</string>
+    <string name="library_unpin">Desfijar</string>
+    <string name="library_move_up">Mover adelante</string>
+    <string name="library_move_down">Mover atrás</string>
+    <string name="library_delete_list">Eliminar lista</string>
+    <string name="library_renamed_toast">Nombre de lista actualizado</string>
+    <string name="library_deleted_toast">Lista eliminada</string>
+    <string name="library_delete_confirm_title">¿Eliminar \"%s\"?</string>
+    <string name="library_delete_confirm_body">Al sincronizar con la Cuenta Vynz, esta lista también se eliminará de Vynz en tu ordenador.</string>
+    <string name="library_new_list_label">Nombre de la lista</string>
+    <string name="library_rename_title">Cambiar nombre de la lista</string>
+    <string name="library_rename_label">Nuevo nombre</string>
+    <string name="library_name_empty_error">Escribe un nombre</string>
+    <string name="library_name_exists_error">Ya existe una lista con este nombre</string>
+    <string name="library_add_to_list">Añadir a lista</string>
+    <string name="library_already_in_list">Ya está en la lista</string>
+    <string name="library_added_to_liked">Añadida a Tus Me gusta</string>
+    <string name="library_removed_from_liked">Quitada de Tus Me gusta</string>
+    <string name="library_added_to_list">Añadida a \"%s\"</string>
+    <string name="library_created_toast">\"%s\" creada</string>
+    <string name="library_removed_from_list">Quitada de \"%s\"</string>
+    <string name="library_saved_sub">%1$s · %2$s</string>
+    <string name="library_saved_sub_skipped">%1$s · %2$s · %3$s</string>
+
+    <!-- Reproducción y cola -->
+    <string name="now_playing_header">REPRODUCIENDO</string>
+    <string name="now_playing_track_menu">Menú de la canción</string>
+    <string name="now_playing_radio_from_song">Radio de esta canción</string>
+    <string name="now_playing_radio_toast">Radio: %s</string>
+    <string name="now_playing_lyrics">Letra</string>
+    <string name="now_playing_up_next_label">SIGUIENTE</string>
+    <string name="now_playing_queue_empty">No hay más canciones en la cola</string>
+    <string name="now_playing_scrubber_desc">Posición de la canción</string>
+    <string name="now_playing_open_mini">Abrir canción actual</string>
+    <string name="queue_title">Cola</string>
+
+    <!-- Menú de canción -->
+    <string name="menu_play_now">Reproducir ahora</string>
+    <string name="menu_play_next">Reproducir a continuación</string>
+    <string name="menu_play_next_toast">Siguiente: %s</string>
+    <string name="menu_add_to_queue">Añadir a la cola</string>
+    <string name="menu_added_to_queue">Añadida a la cola: %s</string>
+    <string name="menu_start_radio">Iniciar radio</string>
+    <string name="menu_remove_from_list">Quitar de la lista</string>
+    <string name="menu_search_artist">Buscar artista</string>
+    <string name="menu_dislike_track">No recomendar esto</string>
+    <string name="menu_dislike_artist">No recomendar este artista</string>
+    <string name="menu_disliked_toast">No se recomendará: %s</string>
+    <string name="menu_disliked_empty_toast">No se recomendará: %s · no quedan canciones disponibles en la cola</string>
+    <string name="menu_remove_from_queue">Quitar de la cola</string>
+    <string name="menu_sleep_timer_active">Temporizador · %s</string>
+
+    <!-- Temporizador -->
+    <string name="sleep_timer_title">Temporizador</string>
+    <string name="sleep_end_of_track">Al terminar la canción</string>
+    <string name="sleep_fading">Bajando volumen…</string>
+    <string name="sleep_set_minutes_toast">Temporizador: %s</string>
+    <string name="sleep_set_end_toast">Se pausará al terminar la canción</string>
+    <string name="sleep_cancel_option">Desactivar temporizador</string>
+    <string name="sleep_cancelled_toast">Temporizador desactivado</string>
+
+    <!-- Letra -->
+    <string name="lyrics_style_modern">Moderno</string>
+    <string name="lyrics_style_serif">Editorial</string>
+    <string name="lyrics_style_center">Centrado</string>
+    <string name="lyrics_translate">Traducción</string>
+    <string name="lyrics_style">Estilo</string>
+    <string name="lyrics_font_style">Estilo de fuente</string>
+    <string name="lyrics_already_same_lang">La letra ya está en este idioma</string>
+    <string name="lyrics_translate_error">No se pudo traducir</string>
+    <string name="lyrics_rotate_landscape">Cambiar a horizontal</string>
+    <string name="lyrics_rotate_portrait">Cambiar a vertical</string>
+    <string name="lyrics_close">Cerrar letra</string>
+    <string name="lyrics_offset_back_desc">Retrasar letra 0,5 segundos</string>
+    <string name="lyrics_offset_forward_desc">Adelantar letra 0,5 segundos</string>
+    <string name="lyrics_offset_reset_desc">Restablecer desfase</string>
+    <string name="lyrics_offset_reset_toast">Desfase de letra restablecido</string>
+    <string name="lyrics_source_synced">Letra sincronizada · %s</string>
+    <string name="lyrics_source_plain">Letra · %s</string>
+    <string name="lyrics_no_track">No hay ninguna canción sonando</string>
+    <string name="lyrics_not_found">No se encontró la letra de esta canción</string>
+    <string name="lyrics_seek_line">Ir a esta línea</string>
+
+    <!-- Historial, perfil, ajustes, ocultos -->
+    <string name="history_empty_hint">Aún no has escuchado nada. Las canciones reproducidas al menos 30 segundos aparecerán aquí.</string>
+    <string name="day_today">Hoy</string>
+    <string name="day_yesterday">Ayer</string>
+    <string name="date_pattern_same_year">EEEE, d \'de\' MMMM</string>
+    <string name="date_pattern_other_year">d \'de\' MMMM \'de\' yyyy</string>
+    <string name="duration_hours_minutes">%1$d h %2$d min</string>
+    <string name="duration_minutes">%d min</string>
+    <string name="profile_signin_hint">Inicia sesión para mostrar tu nombre aquí</string>
+    <string name="profile_listening">Escucha</string>
+    <string name="profile_this_week">Esta semana</string>
+    <string name="profile_streak">Racha</string>
+    <string name="profile_all_devices">Todos los dispositivos, total</string>
+    <string name="profile_top_tracks">Canciones más escuchadas</string>
+    <string name="profile_last_30_days">Últimos 30 días</string>
+    <string name="profile_top_artists">Artistas más escuchados</string>
+    <string name="profile_connections">Conexiones</string>
+    <string name="settings_title">Ajustes</string>
+    <string name="settings_playback">Reproducción</string>
+    <string name="settings_audio_quality">Calidad de audio</string>
+    <string name="settings_quality_high">Alta</string>
+    <string name="settings_quality_data_saver">Ahorro de datos</string>
+    <string name="settings_lyrics">Letra</string>
+    <string name="settings_offset_buttons">Botones de desfase</string>
+    <string name="settings_offset_buttons_note">Muestra botones de ±0,5 s en la pantalla de letra. También se muestran si el desfase no es cero.</string>
+    <string name="settings_recommendations">Recomendaciones</string>
+    <string name="settings_dislikes">No recomendados</string>
+    <string name="settings_dislikes_empty">No hay canciones ni artistas ocultos</string>
+    <string name="settings_dislikes_summary">%1$s, %2$s</string>
+    <string name="settings_storage">Almacenamiento</string>
+    <string name="settings_cache">Caché</string>
+    <string name="settings_cache_calculating">Calculando…</string>
+    <string name="settings_cache_covers">Portadas: %.1f MB</string>
+    <string name="settings_language">Idioma</string>
+    <string name="settings_app_language">Idioma de la app</string>
+    <string name="settings_content_language">Idioma del contenido</string>
+    <string name="settings_content_language_note">Recomendaciones y títulos de YouTube Music; se aplica al reiniciar la app.</string>
+    <string name="settings_translate_language">Idioma de traducción</string>
+    <string name="settings_about">Acerca de</string>
+    <string name="settings_licenses">Licencias</string>
+    <string name="license_lucide">Iconos Lucide</string>
+    <string name="license_lrclib">Letras: LRCLIB</string>
+    <string name="license_community_data">Datos de la comunidad</string>
+    <string name="dislikes_empty_hint">No hay canciones ni artistas ocultos. Puedes elegir \"No recomendar esto\" o \"No recomendar este artista\" en el menú de una canción.</string>
+    <string name="dislikes_artists">Artistas</string>
+
+    <!-- Nube y YouTube Music -->
+    <string name="cloud_title">Cuenta Vynz</string>
+    <string name="cloud_connected_toast">Cuenta Vynz conectada, sincronizando</string>
+    <string name="cloud_intro">Sincroniza tus Me gusta y listas con Vynz en tu ordenador.</string>
+    <string name="cloud_syncing_status">%s · sincronizando…</string>
+    <string name="cloud_sync_failed_status">%s · error al sincronizar</string>
+    <string name="cloud_last_sync_status">%1$s · última sincronización %2$s</string>
+    <string name="cloud_sign_in_google">Iniciar con Google</string>
+    <string name="cloud_sign_in_discord">Iniciar con Discord</string>
+    <string name="cloud_syncing">Sincronizando</string>
+    <string name="cloud_sync_now">Sincronizar ahora</string>
+    <string name="cloud_sign_out">Cerrar sesión</string>
+    <string name="cloud_delete_account">Eliminar cuenta</string>
+    <string name="cloud_delete_confirm_title">¿Eliminar Cuenta Vynz?</string>
+    <string name="cloud_delete_confirm_body">Tu copia en la nube y tu cuenta se eliminarán permanentemente. Los datos en tu teléfono y ordenador se conservan.</string>
+    <string name="cloud_delete_failed">No se pudo eliminar la cuenta. Comprueba tu conexión e inténtalo de nuevo.</string>
+    <string name="cloud_deleted">Cuenta eliminada</string>
+    <string name="ytm_title">YouTube Music</string>
+    <string name="ytm_connected">Conectado</string>
+    <string name="ytm_connected_as">Conectado como %s</string>
+    <string name="ytm_intro">Al conectar, el inicio se personaliza y tu historial y Me gusta se guardan en tu cuenta.</string>
+    <string name="ytm_sync_back">Guardar reproducciones y Me gusta en la cuenta</string>
+    <string name="ytm_connect">Conectar YouTube Music</string>
+    <string name="ytm_disconnect">Desconectar</string>
+    <string name="ytm_connected_toast">YouTube Music conectado: %s</string>
+    <string name="ytm_login_close">Cerrar inicio de sesión</string>
+    <string name="ytm_login_title">Iniciar sesión en YouTube Music</string>
+    <string name="ytm_login_subtitle">Tu contraseña solo se introduce en la página de Google.</string>
+    <string name="ytm_login_failed">No se pudo iniciar sesión. Inténtalo de nuevo.</string>
+
+    <!-- Avisos de reproducción -->
+    <string name="playback_this_song">Esta canción</string>
+    <string name="playback_age_restricted">Verificación de edad requerida, omitida: %s</string>
+    <string name="playback_unavailable">Canción no disponible, omitida: %s</string>
+    <string name="playback_failed">No se pudo reproducir: %s</string>
+    <string name="playback_failed_http">No se pudo reproducir (HTTP %1$d): %2$s</string>
+    <string name="playback_network_error">Error de conexión, omitida: %s</string>
+    <string name="playback_consecutive_failures">Varios errores seguidos, reproducción detenida</string>
+    <string name="playback_stalled">La transmisión no responde, omitida: %s</string>
+    <string name="playback_offline">Sin conexión a internet · se reanudará al volver la conexión</string>
+
+    <!-- Aviso de actualización -->
+    <string name="update_banner_title">Nueva versión: v%s</string>
+    <string name="update_banner_action">Ver</string>
+    <string name="update_banner_dismiss">Cerrar aviso de actualización</string>
+    <string name="update_settings_title">Nueva versión disponible: v%s</string>
+    <string name="update_settings_subtitle">Toca para abrir la página de la versión</string>
+
+    <!-- Plurales -->
+    <plurals name="song_count">
+        <item quantity="one">%d canción</item>
+        <item quantity="many">%d canciones</item>
+        <item quantity="other">%d canciones</item>
+    </plurals>
+    <plurals name="track_count">
+        <item quantity="one">%d pista</item>
+        <item quantity="many">%d pistas</item>
+        <item quantity="other">%d pistas</item>
+    </plurals>
+    <plurals name="playlist_count">
+        <item quantity="one">%d lista</item>
+        <item quantity="many">%d listas</item>
+        <item quantity="other">%d listas</item>
+    </plurals>
+    <plurals name="artist_count">
+        <item quantity="one">%d artista</item>
+        <item quantity="many">%d artistas</item>
+        <item quantity="other">%d artistas</item>
+    </plurals>
+    <plurals name="day_count">
+        <item quantity="one">%d día</item>
+        <item quantity="many">%d días</item>
+        <item quantity="other">%d días</item>
+    </plurals>
+    <plurals name="times_count">
+        <item quantity="one">%d vez</item>
+        <item quantity="many">%d veces</item>
+        <item quantity="other">%d veces</item>
+    </plurals>
+    <plurals name="play_count">
+        <item quantity="one">%d reproducción</item>
+        <item quantity="many">%d reproducciones</item>
+        <item quantity="other">%d reproducciones</item>
+    </plurals>
+    <plurals name="minute_count">
+        <item quantity="one">%d minuto</item>
+        <item quantity="many">%d minutos</item>
+        <item quantity="other">%d minutos</item>
+    </plurals>
+    <plurals name="unplayable_song_count">
+        <item quantity="one">%d canción no se puede reproducir en el teléfono</item>
+        <item quantity="many">%d canciones no se pueden reproducir en el teléfono</item>
+        <item quantity="other">%d canciones no se pueden reproducir en el teléfono</item>
+    </plurals>
+    <plurals name="disliked_removed_count">
+        <item quantity="one">No se recomendará: %1$s · %2$d canción quitada de la cola</item>
+        <item quantity="many">No se recomendará: %1$s · %2$d canciones quitadas de la cola</item>
+        <item quantity="other">No se recomendará: %1$s · %2$d canciones quitadas de la cola</item>
+    </plurals>
+</resources>

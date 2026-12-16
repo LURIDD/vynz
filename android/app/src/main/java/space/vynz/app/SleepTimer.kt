@@ -1,5 +1,6 @@
 package space.vynz.app
 
+import android.content.Context
 import android.os.SystemClock
 import android.widget.Toast
 import androidx.compose.foundation.background
@@ -28,7 +29,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -181,11 +185,11 @@ object SleepTimer {
     }
 }
 
-fun formatSleepShort(s: SleepState): String = when (s.mode) {
+fun formatSleepShort(context: Context, s: SleepState): String = when (s.mode) {
     SleepMode.Off -> ""
-    SleepMode.EndOfTrack -> "Şarkı bitince"
+    SleepMode.EndOfTrack -> context.getString(R.string.sleep_end_of_track)
     SleepMode.Countdown -> {
-        if (s.fading) "Kısılıyor…"
+        if (s.fading) context.getString(R.string.sleep_fading)
         else {
             val h = s.remainingSec / 3600
             val m = (s.remainingSec % 3600) / 60
@@ -199,6 +203,7 @@ fun formatSleepShort(s: SleepState): String = when (s.mode) {
 @Composable
 fun SleepTimerSheet(onDismiss: () -> Unit) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val sleep by SleepTimer.state.collectAsState()
     val accent = LocalAccent.current.color
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -210,30 +215,31 @@ fun SleepTimerSheet(onDismiss: () -> Unit) {
             ) {
                 Icon(painterResource(R.drawable.ic_sleep), contentDescription = null, tint = if (sleep.active) accent else VynzColors.TextSecondary, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(12.dp))
-                Text("Uyku zamanlayıcısı", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                Text(stringResource(R.string.sleep_timer_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                 if (sleep.active) {
-                    Text(formatSleepShort(sleep), fontFamily = VynzFonts.Mono, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = accent)
+                    Text(formatSleepShort(context, sleep), fontFamily = VynzFonts.Mono, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = accent)
                 }
             }
             HorizontalDivider(color = VynzColors.Border)
             val presets = listOf(15, 30, 45, 60)
             presets.forEach { mins ->
-                SleepOptionRow("$mins dakika", active = false) {
+                val label = pluralStringResource(R.plurals.minute_count, mins, mins)
+                SleepOptionRow(label, active = false) {
                     SleepTimer.startMinutes(mins)
-                    Toast.makeText(context, "Uyku zamanlayıcısı: $mins dakika", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, resources.getString(R.string.sleep_set_minutes_toast, label), Toast.LENGTH_SHORT).show()
                     onDismiss()
                 }
             }
-            SleepOptionRow("Şarkı bitince", active = sleep.mode == SleepMode.EndOfTrack) {
+            SleepOptionRow(stringResource(R.string.sleep_end_of_track), active = sleep.mode == SleepMode.EndOfTrack) {
                 SleepTimer.startEndOfTrack()
-                Toast.makeText(context, "Şarkı bitince duraklatılacak", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, resources.getString(R.string.sleep_set_end_toast), Toast.LENGTH_SHORT).show()
                 onDismiss()
             }
             if (sleep.active) {
                 HorizontalDivider(color = VynzColors.Border, modifier = Modifier.padding(vertical = 4.dp))
-                SleepOptionRow("Zamanlayıcıyı kapat", active = false, tint = MaterialTheme.colorScheme.error) {
+                SleepOptionRow(stringResource(R.string.sleep_cancel_option), active = false, tint = MaterialTheme.colorScheme.error) {
                     SleepTimer.cancel()
-                    Toast.makeText(context, "Uyku zamanlayıcısı kapatıldı", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, resources.getString(R.string.sleep_cancelled_toast), Toast.LENGTH_SHORT).show()
                     onDismiss()
                 }
             }

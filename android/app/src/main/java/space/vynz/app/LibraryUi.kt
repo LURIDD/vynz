@@ -51,7 +51,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -79,10 +82,10 @@ fun LibraryScreen(list: LazyListState, actions: Actions, pad: PaddingValues, onY
         item {
             Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 16.dp, top = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("Kitaplık", style = MaterialTheme.typography.headlineMedium)
-                    Text("${lists.size} liste", fontSize = 13.sp, color = VynzColors.TextMuted)
+                    Text(stringResource(R.string.library_title), style = MaterialTheme.typography.headlineMedium)
+                    Text(pluralStringResource(R.plurals.playlist_count, lists.size, lists.size), fontSize = 13.sp, color = VynzColors.TextMuted)
                 }
-                SmallPill(R.drawable.ic_plus, "Yeni liste", primary = true) { creating = true }
+                SmallPill(R.drawable.ic_plus, stringResource(R.string.library_new_playlist), primary = true) { creating = true }
             }
         }
         items(cells.chunked(2), key = { row -> row.joinToString("|") { it?.name ?: "\u0000liked" } }) { row ->
@@ -94,7 +97,8 @@ fun LibraryScreen(list: LazyListState, actions: Actions, pad: PaddingValues, onY
                 row.forEach { l ->
                     Box(Modifier.weight(1f).fillMaxHeight()) {
                         if (l == null) {
-                            LikedCard(likes) { actions.open(Card("liked", "likes", "Beğendiklerim", "", "")) }
+                            val likedTitle = stringResource(R.string.library_liked_songs)
+                            LikedCard(likes) { actions.open(Card("liked", "likes", likedTitle, "", "")) }
                         } else {
                             ListCard(l, l.name in pinned, onLong = { menuFor = l }) {
                                 actions.open(Card("saved", l.name, l.name, "", ""))
@@ -117,7 +121,7 @@ fun LibraryScreen(list: LazyListState, actions: Actions, pad: PaddingValues, onY
 @Composable
 private fun SourceTag(text: String) {
     Text(
-        text.uppercase(),
+        text.uppercase(java.util.Locale.ROOT),
         fontSize = 12.sp,
         fontWeight = FontWeight.Bold,
         letterSpacing = 0.6.sp,
@@ -131,13 +135,14 @@ private fun SourceTag(text: String) {
 @Composable
 private fun CardShell(tint: Color, onLong: (() -> Unit)?, onClick: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     val shape = RoundedCornerShape(18.dp)
+    val longLabel = onLong?.let { stringResource(R.string.library_list_options) }
     Column(
         Modifier
             .fillMaxSize()
             .clip(shape)
             .background(Brush.verticalGradient(listOf(tint.copy(alpha = 0.55f), tint.copy(alpha = 0.18f))))
             .border(1.dp, VynzColors.Border, shape)
-            .combinedClickable(onLongClick = onLong, onLongClickLabel = onLong?.let { "Liste seçenekleri" }, onClick = onClick)
+            .combinedClickable(onLongClick = onLong, onLongClickLabel = longLabel, onClick = onClick)
             .padding(10.dp),
     ) { content() }
 }
@@ -164,14 +169,14 @@ private fun ListCard(l: SavedList, pinned: Boolean, onLong: () -> Unit, onClick:
                 Box(
                     Modifier.align(Alignment.TopEnd).padding(6.dp).size(26.dp).clip(CircleShape).background(Color(0xB8090A0D)),
                     contentAlignment = Alignment.Center,
-                ) { Icon(painterResource(R.drawable.ic_pin), contentDescription = "Sabitlendi", tint = VynzColors.Text, modifier = Modifier.size(14.dp)) }
+                ) { Icon(painterResource(R.drawable.ic_pin), contentDescription = stringResource(R.string.library_pinned), tint = VynzColors.Text, modifier = Modifier.size(14.dp)) }
             }
         }
         Spacer(Modifier.height(8.dp))
         Spacer(Modifier.weight(1f))
         SourceTag(l.source)
         Text(l.name, maxLines = 2, overflow = TextOverflow.Ellipsis, fontFamily = VynzFonts.Display, fontSize = 15.sp, fontWeight = FontWeight.Bold, lineHeight = 19.sp, modifier = Modifier.padding(top = 6.dp))
-        Text("${l.tracks.size} şarkı", fontSize = 12.sp, color = VynzColors.TextSecondary, modifier = Modifier.padding(top = 2.dp))
+        Text(pluralStringResource(R.plurals.song_count, l.tracks.size, l.tracks.size), fontSize = 12.sp, color = VynzColors.TextSecondary, modifier = Modifier.padding(top = 2.dp))
     }
 }
 
@@ -182,9 +187,9 @@ private fun LikedCard(likes: List<Track>, onClick: () -> Unit) {
         Cover(LIKED_COVER, Dp.Unspecified, Modifier.fillMaxWidth().aspectRatio(1f), RoundedCornerShape(12.dp))
         Spacer(Modifier.height(8.dp))
         Spacer(Modifier.weight(1f))
-        SourceTag("Vynz")
-        Text("Beğendiklerim", maxLines = 2, fontFamily = VynzFonts.Display, fontSize = 15.sp, fontWeight = FontWeight.Bold, lineHeight = 19.sp, modifier = Modifier.padding(top = 6.dp))
-        Text("${likes.size} şarkı", fontSize = 12.sp, color = VynzColors.TextSecondary, modifier = Modifier.padding(top = 2.dp))
+        SourceTag(stringResource(R.string.app_name))
+        Text(stringResource(R.string.library_liked_songs), maxLines = 2, fontFamily = VynzFonts.Display, fontSize = 15.sp, fontWeight = FontWeight.Bold, lineHeight = 19.sp, modifier = Modifier.padding(top = 6.dp))
+        Text(pluralStringResource(R.plurals.song_count, likes.size, likes.size), fontSize = 12.sp, color = VynzColors.TextSecondary, modifier = Modifier.padding(top = 2.dp))
     }
 }
 
@@ -202,18 +207,19 @@ private fun Mosaic(thumbs: List<String>) {
 
 @Composable
 fun NewListDialog(onDismiss: () -> Unit, onCreate: (String) -> Boolean) {
+    val resources = LocalResources.current
     var name by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = VynzColors.Floating,
-        title = { Text("Yeni liste") },
+        title = { Text(stringResource(R.string.library_new_playlist)) },
         text = {
             OutlinedTextField(
                 value = name,
                 onValueChange = { name = it; error = null },
                 singleLine = true,
-                label = { Text("Liste adı") },
+                label = { Text(stringResource(R.string.library_new_list_label)) },
                 isError = error != null,
                 supportingText = error?.let { e -> { Text(e) } },
                 colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = LocalAccent.current.color, cursorColor = LocalAccent.current.color),
@@ -222,30 +228,31 @@ fun NewListDialog(onDismiss: () -> Unit, onCreate: (String) -> Boolean) {
         confirmButton = {
             TextButton(onClick = {
                 when {
-                    name.isBlank() -> error = "Bir ad yaz"
-                    !onCreate(name) -> error = "Bu adda bir liste zaten var"
+                    name.isBlank() -> error = resources.getString(R.string.library_name_empty_error)
+                    !onCreate(name) -> error = resources.getString(R.string.library_name_exists_error)
                     else -> onDismiss()
                 }
-            }) { Text("Oluştur") }
+            }) { Text(stringResource(R.string.action_create)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Vazgeç") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
     )
 }
 
 @Composable
 fun RenameListDialog(currentName: String, onDismiss: () -> Unit, onRename: (String) -> Boolean) {
+    val resources = LocalResources.current
     var name by remember(currentName) { mutableStateOf(currentName) }
     var error by remember { mutableStateOf<String?>(null) }
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = VynzColors.Floating,
-        title = { Text("Liste adını değiştir") },
+        title = { Text(stringResource(R.string.library_rename_title)) },
         text = {
             OutlinedTextField(
                 value = name,
                 onValueChange = { name = it; error = null },
                 singleLine = true,
-                label = { Text("Yeni ad") },
+                label = { Text(stringResource(R.string.library_rename_label)) },
                 isError = error != null,
                 supportingText = error?.let { e -> { Text(e) } },
                 colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = LocalAccent.current.color, cursorColor = LocalAccent.current.color),
@@ -254,13 +261,13 @@ fun RenameListDialog(currentName: String, onDismiss: () -> Unit, onRename: (Stri
         confirmButton = {
             TextButton(onClick = {
                 when {
-                    name.isBlank() -> error = "Bir ad yaz"
-                    !onRename(name) -> error = "Bu adda bir liste zaten var"
+                    name.isBlank() -> error = resources.getString(R.string.library_name_empty_error)
+                    !onRename(name) -> error = resources.getString(R.string.library_name_exists_error)
                     else -> onDismiss()
                 }
-            }) { Text("Kaydet") }
+            }) { Text(stringResource(R.string.action_save)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Vazgeç") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
     )
 }
 
@@ -269,28 +276,29 @@ fun RenameListDialog(currentName: String, onDismiss: () -> Unit, onRename: (Stri
 @Composable
 private fun ListMenu(l: SavedList, pinned: Boolean, visible: List<String>, onDismiss: () -> Unit) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     var confirm by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = VynzColors.Floating) {
         Column(Modifier.navigationBarsPadding().padding(bottom = 8.dp)) {
             Text(l.name, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
             HorizontalDivider(color = VynzColors.Border)
-            SheetItem(R.drawable.ic_edit, "Adını değiştir") { renaming = true }
-            SheetItem(if (pinned) R.drawable.ic_pin_off else R.drawable.ic_pin, if (pinned) "Sabitlemeyi kaldır" else "Sabitle") {
+            SheetItem(R.drawable.ic_edit, stringResource(R.string.library_rename)) { renaming = true }
+            SheetItem(if (pinned) R.drawable.ic_pin_off else R.drawable.ic_pin, stringResource(if (pinned) R.string.library_unpin else R.string.library_pin)) {
                 Playlists.setPinned(l.name, !pinned)
                 onDismiss()
             }
             val i = visible.indexOf(l.name)
-            if (i > 0) SheetItem(R.drawable.ic_arrow_up, "Öne taşı") { Playlists.move(l.name, -1, visible); onDismiss() }
-            if (i in 0 until visible.lastIndex) SheetItem(R.drawable.ic_arrow_down, "Geriye taşı") { Playlists.move(l.name, 1, visible); onDismiss() }
-            SheetItem(R.drawable.ic_trash, "Listeyi sil") { confirm = true }
+            if (i > 0) SheetItem(R.drawable.ic_arrow_up, stringResource(R.string.library_move_up)) { Playlists.move(l.name, -1, visible); onDismiss() }
+            if (i in 0 until visible.lastIndex) SheetItem(R.drawable.ic_arrow_down, stringResource(R.string.library_move_down)) { Playlists.move(l.name, 1, visible); onDismiss() }
+            SheetItem(R.drawable.ic_trash, stringResource(R.string.library_delete_list)) { confirm = true }
         }
     }
     if (renaming) {
         RenameListDialog(l.name, onDismiss = { renaming = false }) { newName ->
             Playlists.rename(l.name, newName).also { ok ->
                 if (ok) {
-                    Toast.makeText(context, "Liste adı değiştirildi", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, resources.getString(R.string.library_renamed_toast), Toast.LENGTH_SHORT).show()
                     renaming = false
                     onDismiss()
                 }
@@ -301,17 +309,17 @@ private fun ListMenu(l: SavedList, pinned: Boolean, visible: List<String>, onDis
         AlertDialog(
             onDismissRequest = { confirm = false },
             containerColor = VynzColors.Floating,
-            title = { Text("\"${l.name}\" silinsin mi?") },
-            text = { Text("Liste Vynz Hesap ile eşitlendiğinde bilgisayardaki Vynz'den de silinir.") },
+            title = { Text(stringResource(R.string.library_delete_confirm_title, l.name)) },
+            text = { Text(stringResource(R.string.library_delete_confirm_body)) },
             confirmButton = {
                 TextButton(onClick = {
                     Playlists.delete(l.name)
-                    Toast.makeText(context, "Liste silindi", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, resources.getString(R.string.library_deleted_toast), Toast.LENGTH_SHORT).show()
                     confirm = false
                     onDismiss()
-                }) { Text("Sil") }
+                }) { Text(stringResource(R.string.action_delete)) }
             },
-            dismissButton = { TextButton(onClick = { confirm = false }) { Text("Vazgeç") } },
+            dismissButton = { TextButton(onClick = { confirm = false }) { Text(stringResource(R.string.action_cancel)) } },
         )
     }
 }
@@ -321,23 +329,26 @@ private fun ListMenu(l: SavedList, pinned: Boolean, visible: List<String>, onDis
 @Composable
 fun AddToListSheet(t: Track, onDismiss: () -> Unit) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val lists by Playlists.lists.collectAsState()
+    val likes by Library.likes.collectAsState()
     var creating by remember { mutableStateOf(false) }
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = VynzColors.Floating) {
         LazyColumn(Modifier.navigationBarsPadding().padding(bottom = 8.dp)) {
             item {
-                Text("Listeye ekle", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+                Text(stringResource(R.string.library_add_to_list), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
                 HorizontalDivider(color = VynzColors.Border)
-                SheetItem(R.drawable.ic_plus, "Yeni liste") { creating = true }
+                SheetItem(R.drawable.ic_plus, stringResource(R.string.library_new_playlist)) { creating = true }
             }
             item {
-                val liked = Library.isLiked(t.id)
+                val liked = likes.any { it.id == t.id }
+                val likesCount = likes.size
                 Row(
                     Modifier
                         .fillMaxWidth()
                         .clickable(enabled = !liked, role = Role.Button) {
                             Library.toggleLike(t)
-                            Toast.makeText(context, "Beğendiklerine eklendi", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, resources.getString(R.string.library_added_to_liked), Toast.LENGTH_SHORT).show()
                             onDismiss()
                         }
                         .padding(horizontal = 20.dp, vertical = 8.dp),
@@ -346,8 +357,12 @@ fun AddToListSheet(t: Track, onDismiss: () -> Unit) {
                     Cover(LIKED_COVER, 44.dp, shape = RoundedCornerShape(10.dp))
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text("Beğendiklerim", maxLines = 1, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                        Text(if (liked) "Bu şarkı listede" else "${Library.likes.value.size} şarkı", fontSize = 12.sp, color = VynzColors.TextSecondary)
+                        Text(stringResource(R.string.library_liked_songs), maxLines = 1, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            if (liked) stringResource(R.string.library_already_in_list) else pluralStringResource(R.plurals.song_count, likesCount, likesCount),
+                            fontSize = 12.sp,
+                            color = VynzColors.TextSecondary,
+                        )
                     }
                 }
             }
@@ -358,7 +373,7 @@ fun AddToListSheet(t: Track, onDismiss: () -> Unit) {
                         .fillMaxWidth()
                         .clickable(enabled = !has, role = Role.Button) {
                             Playlists.add(l.name, t)
-                            Toast.makeText(context, "\"${l.name}\" listesine eklendi", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, resources.getString(R.string.library_added_to_list, l.name), Toast.LENGTH_SHORT).show()
                             onDismiss()
                         }
                         .padding(horizontal = 20.dp, vertical = 8.dp),
@@ -368,7 +383,11 @@ fun AddToListSheet(t: Track, onDismiss: () -> Unit) {
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(l.name, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                        Text(if (has) "Bu şarkı listede" else "${l.tracks.size} şarkı", fontSize = 12.sp, color = VynzColors.TextSecondary)
+                        Text(
+                            if (has) stringResource(R.string.library_already_in_list) else pluralStringResource(R.plurals.song_count, l.tracks.size, l.tracks.size),
+                            fontSize = 12.sp,
+                            color = VynzColors.TextSecondary,
+                        )
                     }
                 }
             }
@@ -378,7 +397,7 @@ fun AddToListSheet(t: Track, onDismiss: () -> Unit) {
         NewListDialog(onDismiss = { creating = false }) { name ->
             Playlists.create(name, t).also { ok ->
                 if (ok) {
-                    Toast.makeText(context, "\"${name.trim()}\" oluşturuldu", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, resources.getString(R.string.library_created_toast, name.trim()), Toast.LENGTH_SHORT).show()
                     onDismiss()
                 }
             }

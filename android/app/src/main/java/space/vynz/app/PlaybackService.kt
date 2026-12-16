@@ -1,7 +1,9 @@
 package space.vynz.app
 
 import android.app.PendingIntent
+import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.net.Uri
 import android.os.SystemClock
 import android.util.Log
@@ -66,8 +68,22 @@ class PlaybackService : MediaSessionService() {
     private val sessionFile by lazy { File(filesDir, "session.json") }
     private val writer = Executors.newSingleThreadExecutor()
 
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(AppLocale.wrap(newBase))
+    }
+
+    private fun tr(resId: Int, vararg args: Any): String =
+        AppLocale.localizedContext(this).getString(resId, *args)
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        AppLocale.syncFromSystem(this)
+        session?.let { s -> s.setMediaButtonPreferences(likeButtons(s.player)) }
+    }
+
     override fun onCreate() {
         super.onCreate()
+        AppLocale.init(this)
         val ytm = Core.ytm(this)
         Library.init(this)
         Dislikes.init(this)
@@ -143,25 +159,25 @@ class PlaybackService : MediaSessionService() {
                     waitForNetwork(player)
                     return
                 }
-                val title = item.mediaMetadata.title?.toString()?.takeIf { it.isNotBlank() } ?: "Bu şarkı"
+                val title = item.mediaMetadata.title?.toString()?.takeIf { it.isNotBlank() } ?: tr(R.string.playback_this_song)
 
                 val resolveErr = findCause<ResolveIOException>(error)
                 if (resolveErr != null) {
                     when (resolveErr.kind) {
                         ResolveErrorKind.AGE_RESTRICTED -> {
-                            skipAfterFailure(player, "Yaş doğrulaması gerekiyor, atlandı: $title")
+                            skipAfterFailure(player, tr(R.string.playback_age_restricted, title))
                             return
                         }
                         ResolveErrorKind.UNAVAILABLE -> {
-                            skipAfterFailure(player, "Şarkı kullanılamıyor, atlandı: $title")
+                            skipAfterFailure(player, tr(R.string.playback_unavailable, title))
                             return
                         }
                         ResolveErrorKind.TRANSIENT,
                         ResolveErrorKind.LOGIN_REQUIRED,
                         ResolveErrorKind.OTHER,
                         -> {
-                            if (scheduleRetry(player, ytm, item, resolveErr.message ?: "çözümleme hatası")) return
-                            skipAfterFailure(player, "Çalınamadı: $title")
+                            if (scheduleRetry(player, ytm, item, resolveErr.message ?: "resolve error")) return
+                            skipAfterFailure(player, tr(R.string.playback_failed, title))
                             return
                         }
                     }
@@ -172,18 +188,18 @@ class PlaybackService : MediaSessionService() {
                     val code = httpStatus.responseCode
                     val retryable = code == 403 || code == 410 || code == 429 || code in 500..599
                     if (retryable && scheduleRetry(player, ytm, item, "HTTP $code")) return
-                    skipAfterFailure(player, "Çalınamadı (HTTP $code): $title")
+                    skipAfterFailure(player, tr(R.string.playback_failed_http, code, title))
                     return
                 }
 
                 val ioErr = findCause<HttpDataSource.HttpDataSourceException>(error) ?: findCause<IOException>(error)
                 if (ioErr != null) {
-                    if (scheduleRetry(player, ytm, item, "ağ hatası")) return
-                    skipAfterFailure(player, "Bağlantı hatası, atlandı: $title")
+                    if (scheduleRetry(player, ytm, item, "network error")) return
+                    skipAfterFailure(player, tr(R.string.playback_network_error, title))
                     return
                 }
 
-                skipAfterFailure(player, "Çalınamadı: $title")
+                skipAfterFailure(player, tr(R.string.playback_failed, title))
             }
 
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
@@ -347,6 +363,7 @@ class PlaybackService : MediaSessionService() {
             }
         })
         scope.launch { Library.likes.collect { session?.setMediaButtonPreferences(likeButtons(player)) } }
+        scope.launch { AppLocale.tag.collect { session?.setMediaButtonPreferences(likeButtons(player)) } }
     }
 
     /** Beğen düğmesi: kalp dolu/boş; önceki/sonraki düğmeleri sistemde kalır. */
@@ -355,7 +372,7 @@ class PlaybackService : MediaSessionService() {
         val liked = Library.isLiked(id)
         return listOf(
             CommandButton.Builder(if (liked) CommandButton.ICON_HEART_FILLED else CommandButton.ICON_HEART_UNFILLED)
-                .setDisplayName(if (liked) "Beğeniyi kaldır" else "Beğen")
+                .setDisplayName(tr(if (liked) R.string.action_unlike else R.string.action_like))
                 .setSessionCommand(LIKE_COMMAND)
                 .setSlots(CommandButton.SLOT_FORWARD_SECONDARY, CommandButton.SLOT_OVERFLOW)
                 .build(),
@@ -411,7 +428,7 @@ class PlaybackService : MediaSessionService() {
         stallJob = null
         consecutiveFailures++
         if (consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) {
-            notice("Üst üste çalma hatası, oynatma durduruldu")
+            notice(tr(R.string.playback_consecutive_failures))
             player.pause()
             return
         }
@@ -444,9 +461,9 @@ class PlaybackService : MediaSessionService() {
                         waitForNetwork(player)
                         return@launch
                     }
-                    val title = cur.mediaMetadata.title?.toString()?.takeIf { it.isNotBlank() } ?: "Bu şarkı"
-                    if (!scheduleRetry(player, ytm, cur, "akış takıldı (${STALL_TIMEOUT_MS / 1000}sn)")) {
-                        skipAfterFailure(player, "Akış yanıt vermedi, atlandı: $title")
+                    val title = cur.mediaMetadata.title?.toString()?.takeIf { it.isNotBlank() } ?: tr(R.string.playback_this_song)
+                    if (!scheduleRetry(player, ytm, cur, "stream stalled (${STALL_TIMEOUT_MS / 1000}s)")) {
+                        skipAfterFailure(player, tr(R.string.playback_stalled, title))
                     }
                 }
             }
@@ -489,7 +506,7 @@ class PlaybackService : MediaSessionService() {
         val resume = player.playWhenReady
         val idx = player.currentMediaItemIndex
         val pos = player.currentPosition.coerceAtLeast(0L)
-        notice("İnternet bağlantısı yok · bağlantı gelince devam edecek")
+        notice(tr(R.string.playback_offline))
         val cm = getSystemService(android.net.ConnectivityManager::class.java) ?: return
         val cb = object : android.net.ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: android.net.Network) {

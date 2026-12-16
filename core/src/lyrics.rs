@@ -1,13 +1,13 @@
 //! Şarkı sözleri: veri türleri, LRCLIB araması, LRC ayrıştırma, satır/kelime ilerlemesi ve çeviri.
 //! Unison (topluluk sözleri, https://unison.betterlyrics.org) önce sorulur; hece zamanlı TTML
 //! gelirse karaoke dolumu tahmin yerine gerçek zamanlarla yapılır. Lisans gereği "Lyrics from
-//! Unison" ve gönderen kişi bağlantılı gösterilir (bkz. Credit). Masaüstü ayrıca YouTube Music
-//! sözlerini ve altyazıları kullanır (masaüstü src/lyrics.rs).
+//! Unison" ve gönderen kişi bağlantılı gösterilir (bkz. Credit). `fetch` (Android) ayrıca YouTube
+//! Music sözlerini sorar; masaüstü aynı sırayı altyazılarla birlikte kendi kurar (src/lyrics.rs).
 
 use std::path::Path;
 use std::time::Duration;
 
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::model::{Source, TrackInfo};
 
@@ -119,18 +119,104 @@ pub fn first_artist(artist: &str) -> &str {
         .trim()
 }
 
-/// Sözü getir: önce Unison (zamanlıysa doğrudan), sonra LRCLIB; ikisinde de zamanlı yoksa
-/// Unison'un düz metni. `cache_dir`: Unison ETag önbelleği (yoksa önbelleksiz).
+const YTM: &str = "https://music.youtube.com";
+
+/// YouTube Music'in kendi sözleri (hesapsız). Parça kimliğiyle sorulur; adı başka alfabeyle yazılan
+/// şarkılar LRCLIB'de adla bulunamazken burada bulunur. Zaman bilgisini yalnız ANDROID_MUSIC
+/// istemcisi alır, WEB_REMIX düz metin verir.
+pub fn from_youtube(id: &str) -> Result<Lyrics, String> {
+    let next = ytm_post("next", "WEB_REMIX", "1.20261118.01.00", json!({ "videoId": id }))?;
+    let page = lyrics_page(&next).ok_or("YouTube Music: söz yok")?;
+    parse_youtube(&ytm_post("browse", "ANDROID_MUSIC", "7.21.50", json!({ "browseId": page }))?)
+}
+
+fn ytm_post(endpoint: &str, client: &str, version: &str, mut body: Value) -> Result<Value, String> {
+    body["context"] = json!({ "client": { "clientName": client, "clientVersion": version, "hl": "en", "gl": "US" } });
+    let http: ureq::Agent = ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(8))).build().into();
+    let mut resp = http
+        .post(format!("{YTM}/youtubei/v1/{endpoint}?prettyPrint=false"))
+        .header("Content-Type", "application/json")
+        .header("User-Agent", "Mozilla/5.0")
+        .header("Origin", YTM)
+        .send(body.to_string())
+        .map_err(|e| format!("YouTube Music: {e}"))?;
+    let text = resp.body_mut().with_config().limit(8 * 1024 * 1024).read_to_string().map_err(|e| e.to_string())?;
+    serde_json::from_str(&text).map_err(|e| e.to_string())
+}
+
+/// `next` yanıtındaki "Şarkı Sözleri" sekmesinin sayfa kimliği; sözü olmayan şarkıda yoktur.
+fn lyrics_page(next: &Value) -> Option<&str> {
+    next.pointer("/contents/singleColumnMusicWatchNextResultsRenderer/tabbedRenderer/watchNextTabbedResultsRenderer/tabs")?
+        .as_array()?
+        .iter()
+        .filter_map(|t| t.pointer("/tabRenderer/endpoint/browseEndpoint/browseId")?.as_str())
+        .find(|id| id.starts_with("MPLY"))
+}
+
+/// Anahtarın ağaçtaki ilk değeri (yanıtın sarmalayıcıları istemci sürümüyle değişebiliyor).
+fn find_key<'a>(v: &'a Value, key: &str) -> Option<&'a Value> {
+    match v {
+        Value::Object(m) => m.get(key).or_else(|| m.values().find_map(|x| find_key(x, key))),
+        Value::Array(a) => a.iter().find_map(|x| find_key(x, key)),
+        _ => None,
+    }
+}
+
+/// Söz sayfası: satırların hepsinde `cueRange` varsa zamanlı, yoksa düz metin.
+fn parse_youtube(v: &Value) -> Result<Lyrics, String> {
+    let plain = |text: &str| Line { t: 0.0, end: 0.0, text: text.trim().to_string(), words: Vec::new() };
+    let ms = |l: &Value, k: &str| {
+        let x = l.get("cueRange")?.get(k)?;
+        x.as_str().and_then(|s| s.parse::<f32>().ok()).or_else(|| x.as_f64().map(|n| n as f32)).map(|n| n / 1000.0)
+    };
+    let (mut lines, mut synced) = (Vec::new(), false);
+    if let Some(rows) = find_key(v, "timedLyricsData").and_then(Value::as_array) {
+        let rows: Vec<(&str, &Value)> = rows
+            .iter()
+            .filter_map(|l| Some((l.get("lyricLine")?.as_str()?, l)))
+            .filter(|(s, _)| !s.trim().is_empty())
+            .collect();
+        synced = !rows.is_empty() && rows.iter().all(|(_, l)| ms(l, "startTimeMilliseconds").is_some());
+        for (text, l) in rows {
+            let mut line = plain(text);
+            if synced {
+                line.t = ms(l, "startTimeMilliseconds").unwrap_or(0.0);
+                line.end = ms(l, "endTimeMilliseconds").unwrap_or(0.0);
+            }
+            lines.push(line);
+        }
+    } else if let Some(runs) = find_key(v, "musicDescriptionShelfRenderer").and_then(|s| s.pointer("/description/runs")?.as_array()) {
+        let text: String = runs.iter().filter_map(|r| r.get("text")?.as_str()).collect();
+        lines = text.lines().filter(|l| !l.trim().is_empty()).map(plain).collect();
+    }
+    if lines.is_empty() {
+        return Err("YouTube Music: söz yok".into());
+    }
+    if synced {
+        fill_ends(&mut lines);
+    }
+    Ok(Lyrics { synced, source: "YouTube Music".into(), lines, credit: None })
+}
+
+/// Sözü getir: Unison, YouTube Music, LRCLIB sırasıyla ilk zamanlı olan; hiçbirinde zamanlı yoksa
+/// aynı sırayla ilk düz metin. `cache_dir`: Unison ETag önbelleği (yoksa önbelleksiz).
 pub fn fetch(t: &TrackInfo, agent: &str, cache_dir: Option<&Path>) -> Result<Lyrics, String> {
-    let uni = match from_unison(t, agent, cache_dir) {
+    let mut plain = match from_unison(t, agent, cache_dir) {
         Ok(l) if l.synced => return Ok(l),
         Ok(l) => Some(l),
         Err(_) => None,
     };
+    if t.source == Source::Ytm && !t.id.is_empty() {
+        match from_youtube(&t.id) {
+            Ok(l) if l.synced => return Ok(l),
+            Ok(l) => plain = plain.or(Some(l)),
+            Err(_) => {}
+        }
+    }
     match lrclib(t, agent) {
         Ok((l, _)) if l.synced => Ok(l),
-        other => match uni {
-            Some(u) => Ok(u),
+        other => match plain {
+            Some(p) => Ok(p),
             None => other.map(|(l, _)| l),
         },
     }
@@ -594,6 +680,42 @@ mod tests {
         assert_eq!((k, f), (3, 1.0));
     }
 
+
+    #[test]
+    fn youtube_lyrics_page_and_lines() {
+        let next = json!({"contents": {"singleColumnMusicWatchNextResultsRenderer": {"tabbedRenderer": {"watchNextTabbedResultsRenderer": {"tabs": [
+            {"tabRenderer": {"title": "Sıradaki"}},
+            {"tabRenderer": {"endpoint": {"browseEndpoint": {"browseId": "MPLYt_abc-1"}}}},
+            {"tabRenderer": {"endpoint": {"browseEndpoint": {"browseId": "MPTRt_abc-1"}}}}
+        ]}}}}});
+        assert_eq!(lyrics_page(&next), Some("MPLYt_abc-1"));
+        assert_eq!(lyrics_page(&json!({})), None);
+
+        let page = |rows: Value| json!({"contents": {"x": {"lyricsData": {"timedLyricsData": rows}}}});
+        let l = parse_youtube(&page(json!([
+            {"lyricLine": "♪", "cueRange": {"startTimeMilliseconds": "0", "endTimeMilliseconds": "18570"}},
+            {"lyricLine": "زودت الأدرينالين", "cueRange": {"startTimeMilliseconds": "22990", "endTimeMilliseconds": "25680"}}
+        ]))).unwrap();
+        assert!(l.synced && l.lines.len() == 2);
+        assert!((l.lines[1].t - 22.99).abs() < 0.001 && (l.lines[1].end - 25.68).abs() < 0.001);
+
+        let l = parse_youtube(&page(json!([{"lyricLine": "We're no strangers to love"}, {"lyricLine": " "}]))).unwrap();
+        assert!(!l.synced && l.lines.len() == 1);
+        let l = parse_youtube(&json!({"a": [{"musicDescriptionShelfRenderer": {"description": {"runs": [{"text": "bir\r\n\r\niki"}]}}}]})).unwrap();
+        assert_eq!(l.lines.iter().map(|x| x.text.as_str()).collect::<Vec<_>>(), ["bir", "iki"]);
+        assert!(parse_youtube(&json!({})).is_err());
+    }
+
+    /// Ağ ister: `cargo test -p vynz-core youtube_live -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn youtube_live() {
+        for id in ["S3xwhUjfnCs", "Ydadzdo05ww", "8TzCqxwx0f4", "gHYhVQhYEVI", "3NNhrqHZqlI", "xtxjm7ciwmc", "OIHlzvEKncQ", "Qncea8NtFAE", "dQw4w9WgXcQ"] {
+            let l = from_youtube(id).unwrap();
+            println!("{id} zamanlı={} {} satır: {}", l.synced, l.lines.len(), l.lines[1].text);
+        }
+        assert!(from_youtube("S3xwhUjfnCs").unwrap().synced);
+    }
 
     #[test]
     fn first_artist_joiners() {
