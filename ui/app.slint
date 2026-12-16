@@ -2894,8 +2894,11 @@ export component AppWindow inherits Window {
         }
 
         // B14B&14C: Son 5 sn Sıradaki kartı geri sayım + alttan yeni renk sızması
-        property <float> remain-s: Math.max(0, duration - position);
-        property <bool> up-next-on: LyricFx.up-next-curtain && has-now && lyrics-mode && duration > 15 && self.remain-s > 0.05 && self.remain-s <= 5.0 && queue-index >= 0 && queue-index + 1 < queue.length && !self.focus-on && !self.is-compact;
+        // Çapraz geçiş açıksa sıradaki şarkı o kadar erken başlar (CROSSFADE_SECS); kalan süre geçişin
+        // başına göre sayılır. Kısa parçada oynatıcı geçiş yapmaz (player.rs ile aynı koşul).
+        property <float> fade-s: crossfade-index == 1 ? 3 : crossfade-index == 2 ? 5 : crossfade-index == 3 ? 8 : crossfade-index == 4 ? 12 : 0;
+        property <float> remain-s: Math.max(0, duration - position - (duration >= self.fade-s * 2 + 5 ? self.fade-s : 0));
+        property <bool> up-next-on: LyricFx.up-next-curtain && has-now && lyrics-mode && duration > 15 && self.remain-s > 0.05 && self.remain-s <= 5.0 && queue-index >= 0 && queue-index + 1 < queue.length && repeat-mode != 2 && !self.focus-on && !self.is-compact;
         property <float> up-next-prog: self.up-next-on ? Math.clamp((5.0 - self.remain-s) / 5.0, 0, 1) : 0;
         property <float> curtain-op: self.up-next-on && self.remain-s < 3.8 ? Math.clamp((3.8 - self.remain-s) / 3.8, 0, 1) * 0.50 : 0;
 

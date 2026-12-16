@@ -325,3 +325,8 @@ Kaynak: başka bir Claude oturumundaki ölçüm; kod değiştirilmedi. Kullanıc
 - **Bilinmiyor:** 834'lük dalgayı ne başlattı (beğenilenler 605 şarkı, listeler, eşitleme?); heap'in ne kadarı canlı, ne kadarı boş.
 - **Öneri:** (1) kapağı yalnız görünen ve yakın satırlara yükle, uzaklaşınca modelden bırak; (2) bulanık sürümleri yalnız çalan (ve sıradaki) şarkı için hesapla; (3) toplu yükleme bitince `malloc_trim` (Linux/glibc).
 - **Hedef (doğrulanmadı):** anon 120-150 MB. Büyük kütüphaneyle, Windows dahil ölç; hızlı kaydırmada kapak gecikmesine bak.
+
+### Y17. Söz ekranında eksik kalan iki seçim (16 Ara 2026, 0.6.0)
+- **Düet satırları (A10A):** ikinci şarkıcının satırları sağa yaslı. Parantezli arka vokal (A9) var; şarkıcı ayrımı yok. Şarkıcı bilgisi yalnız bazı kaynaklarda bulunur (Unison TTML `ttm:agent`), kapsamı ölçülmedi.
+- **Mini söz penceresi (B15C):** her zaman üstte, küçük kapak + 2-3 satır söz.
+- Sahne açıklamaları ("(slow piano intro)") arka vokal sanılıp sağa yaslanıyor; altyazı kaynaklı sözde ayıklanmalı.

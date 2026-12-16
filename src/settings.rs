@@ -12,6 +12,7 @@ pub const DOWNLOAD_KBPS: [u32; 4] = [256, 512, 1024, 0];
 /// Dinlenmeyen şarkıların önbellekte kalma süresi (gün; 0 = süresiz).
 pub const KEEP_DAYS: [u32; 4] = [14, 30, 90, 0];
 /// Çapraz geçiş süresi (sn; 0 = kapalı).
+/// Değişirse ui/app.slint içindeki `fade-s` de değişmeli (Sıradaki kartının zamanı).
 pub const CROSSFADE_SECS: [u32; 5] = [0, 3, 5, 8, 12];
 /// Ekolayzır hazır ayarları (ad, EQ_BANDS sırasıyla dB). Arayüzdeki sırayla aynı.
 pub const EQ_PRESETS: [(&str, [f32; 10]); 9] = [
