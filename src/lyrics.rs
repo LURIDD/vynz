@@ -281,7 +281,7 @@ fn guess_lang(text: &str) -> Option<&'static str> {
 
 /// Manuel altyazılardan şarkının dilindekini seç (F15: Türkçe şarkıya İngilizce çeviri altyazı geliyordu).
 /// Şarkının dili önce YouTube'un otomatik (asr) izinden, o yoksa başlık/sanatçı harflerinden anlaşılır.
-/// Dil biliniyor ama o dilde manuel iz yoksa çeviri göstermemek için hata döner; bilinmiyorsa ilk iz.
+/// Dil biliniyor ama o dilde manuel iz yoksa çeviri göstermemek için hata döner.
 fn pick_caption<'a>(tracks: &'a [crate::ytfast::CaptionTrack], text: &str) -> Result<&'a crate::ytfast::CaptionTrack, String> {
     let manual: Vec<&crate::ytfast::CaptionTrack> = tracks.iter().filter(|c| !c.is_asr).collect();
     if manual.is_empty() {
@@ -297,7 +297,11 @@ fn pick_caption<'a>(tracks: &'a [crate::ytfast::CaptionTrack], text: &str) -> Re
             .into_iter()
             .find(|c| lang_base(&c.lang) == want)
             .ok_or_else(|| format!("şarkının dilinde ({want}) altyazı yok")),
-        None => Ok(manual[0]),
+        None if manual.len() == 1 => Ok(manual[0]),
+        // Çok dilli çeviri paketi: ilk iz rastgele bir dil (çoğunlukla Arapça). Latin harfli başlıkta
+        // İngilizce iz alınır, o da yoksa altyazı kullanılmaz.
+        None if text.is_ascii() => manual.into_iter().find(|c| lang_base(&c.lang) == "en").ok_or_else(|| "şarkının dili belirsiz".into()),
+        None => Err("şarkının dili belirsiz".into()),
     }
 }
 
@@ -634,7 +638,12 @@ mod tests {
         // asr yok: başlıktaki harflerden tahmin
         let t = [cap("en", false), cap("tr-TR", false)];
         assert_eq!(pick_caption(&t, "Sığamıyorum Bengü").unwrap().lang, "tr-TR");
-        // dil bilinmiyor: eski davranış, ilk manuel iz
+        // dil bilinmiyor: ilk iz (Arapça) değil, Latin harfli başlıkta İngilizce (RWBY "White" Trailer)
+        let t = [cap("ar", false), cap("zh-CN", false), cap("en", false), cap("de", false)];
+        assert_eq!(pick_caption(&t, "RWBY \"White\" Trailer | Rooster Teeth RWBY").unwrap().lang, "en");
+        // belirsiz ve İngilizce yok: altyazı kullanılmaz; tek iz varsa o alınır
+        assert!(pick_caption(&[cap("hi", false), cap("ja", false)], "Shinunoga E Wa").is_err());
+        assert_eq!(pick_caption(&[cap("ja", false)], "Shinunoga E Wa").unwrap().lang, "ja");
         let t = [cap("en", false), cap("de", false)];
         assert_eq!(pick_caption(&t, "Never Gonna Give You Up").unwrap().lang, "en");
         // yalnız asr: hata

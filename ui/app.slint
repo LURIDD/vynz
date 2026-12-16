@@ -47,6 +47,7 @@ component ShelfRow inherits VerticalLayout {
     callback open(int);
     callback hover(int, bool);
     callback menu(int, length, length);
+    callback page-changed(int);
 
     spacing: 16px;
     Text { text: root.shelf.title; font-family: Theme.display; font-size: 21px; font-weight: 700; letter-spacing: -0.5px; color: Theme.text-primary; }
@@ -324,14 +325,14 @@ component ShelfRow inherits VerticalLayout {
             x: -20px;
             y: (car.grid ? car.height : car.cell-w) / 2 - 20px;
             shown: (car.hot || self.hovering || ra.hovering) && car.page > 0;
-            clicked => { car.page = Math.max(0, car.page - 1); }
+            clicked => { car.page = Math.max(0, car.page - 1); root.page-changed(car.page); }
         }
         ra := PagerArrow {
             left: false;
             x: car.width - 20px;
             y: (car.grid ? car.height : car.cell-w) / 2 - 20px;
             shown: (car.hot || self.hovering || la.hovering) && car.page < car.pages - 1;
-            clicked => { car.page = Math.min(car.pages - 1, car.page + 1); }
+            clicked => { car.page = Math.min(car.pages - 1, car.page + 1); root.page-changed(car.page); }
         }
     }
 }
@@ -601,6 +602,25 @@ export component AppWindow inherits Window {
     min-height: 600px;
     background: Theme.canvas;
     default-font-family: Theme.sans;
+
+    // Kapak görünürlük penceresi: kaydırma ve görünüm değişince Rust yalnız yakın satır/kartları doldurur.
+    callback art-viewport-changed();
+    callback shelf-page-changed(int, int, int);
+    out property <length> flick-y: -flick.content-y;
+    out property <length> flick-h: flick.height;
+    out property <length> flick-w: flick.width;
+    out property <length> coll-y: -coll-flick.content-y;
+    out property <length> coll-h: coll-flick.height;
+    out property <length> browse-y: -browse-flick.content-y;
+    out property <length> browse-h: browse-flick.height;
+    out property <length> browse-w: browse-flick.width;
+    out property <length> artist-y: -artist-flick.content-y;
+    out property <length> artist-h: artist-flick.height;
+    out property <length> queue-y: -qflick.content-y;
+    out property <length> queue-h: qflick.height;
+    changed sheet => { root.art-viewport-changed(); }
+    changed drawer-open => { root.art-viewport-changed(); }
+    changed artist-expanded => { root.art-viewport-changed(); }
 
     // Veri (Rust doldurur)
     in property <[Shelf]> shelves;
@@ -928,7 +948,7 @@ export component AppWindow inherits Window {
     changed lyrics-motion => { LyricFx.motion = lyrics-motion; root.amb-check(); }
     changed playing => { root.amb-check(); }
     callback tastes-closed();
-    changed tastes-open => { root.amb-check(); if (!tastes-open) { root.tastes-closed(); } }
+    changed tastes-open => { root.amb-check(); root.art-viewport-changed(); if (!tastes-open) { root.tastes-closed(); } }
     changed tastes-step => { root.amb-check(); }
     changed window-hidden => { root.viz-check(); root.amb-check(); }
     // Palet yoksa vurgu renginden türet
@@ -1084,7 +1104,7 @@ export component AppWindow inherits Window {
         else { flick.content-y = -scroll-request; }
     }
     // Sayfa değişince en üstten başla
-    changed view => { flick.content-y = 0; root.view-changed(view); }
+    changed view => { flick.content-y = 0; root.view-changed(view); root.art-viewport-changed(); }
     callback view-changed(string);
 
     // Profil
@@ -1375,6 +1395,7 @@ export component AppWindow inherits Window {
             content-width: self.width;
             content-height: content.preferred-height;
             interactive: !eq-grab;
+            changed content-y => { root.art-viewport-changed(); }
 
             content := VerticalLayout {
                 width: flick.width;
@@ -1461,6 +1482,7 @@ export component AppWindow inherits Window {
                         open(i) => { root.open-card(si, i); }
                         hover(i, on) => { root.hover-shelf(si, i, on); }
                         menu(i, x, y) => { menu-x = x; menu-y = y; menu-open = true; menu-kind = 0; root.menu-for(0, si, i); }
+                        page-changed(p) => { root.shelf-page-changed(0, si, p); }
                     }
                 }
 
@@ -1716,6 +1738,7 @@ export component AppWindow inherits Window {
                                 width: parent.width;
                                 shelf: sh; now-key: has-now ? now.key : ""; wide: main.width > 1150px;
                                 open(i) => { root.open-search-card(si, i); }
+                                page-changed(p) => { root.shelf-page-changed(1, si, p); }
                             }
                         }
                     }
@@ -2540,6 +2563,7 @@ export component AppWindow inherits Window {
             visible: sheet == "collection";
             content-width: self.width;
             content-height: coll-body.preferred-height;
+            changed content-y => { root.art-viewport-changed(); }
             coll-body := VerticalLayout {
                 width: coll-flick.width;
                 padding-left: page-pad; padding-right: page-pad; padding-top: narrow ? 20px : 12px;
@@ -2606,6 +2630,7 @@ export component AppWindow inherits Window {
             visible: sheet == "browse";
             content-width: self.width;
             content-height: browse-body.preferred-height;
+            changed content-y => { root.art-viewport-changed(); }
             browse-body := VerticalLayout {
                 width: browse-flick.width;
                 padding-left: page-pad; padding-right: page-pad; padding-top: narrow ? 20px : 12px;
@@ -2644,6 +2669,7 @@ export component AppWindow inherits Window {
             visible: sheet == "artist";
             content-width: self.width;
             content-height: artist-body.preferred-height;
+            changed content-y => { root.art-viewport-changed(); }
             artist-body := VerticalLayout {
                 width: artist-flick.width;
                 padding-bottom: Theme.player-clearance + 24px;
@@ -2717,6 +2743,7 @@ export component AppWindow inherits Window {
                     for sh[si] in artist-shelves: ShelfRow {
                         shelf: sh; now-key: has-now ? now.key : ""; wide: artist-flick.width > 1150px;
                         open(i) => { root.open-artist-card(si, i); }
+                        page-changed(p) => { root.shelf-page-changed(2, si, p); }
                     }
                     if artist-desc != "": VerticalLayout {
                         spacing: 10px;
@@ -4334,6 +4361,7 @@ export component AppWindow inherits Window {
                 TouchArea {
                     scroll-event(e) => {
                         qflick.content-y = Math.clamp(Math.clamp(qflick.content-y, -qflick.max-scroll, 0px) + e.delta-y, -qflick.max-scroll, 0px);
+                        root.art-viewport-changed();
                         return accept;
                     }
                 }

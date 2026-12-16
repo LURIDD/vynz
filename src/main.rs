@@ -265,21 +265,45 @@ thread_local! {
     static BLUR2S: RefCell<HashMap<String, Image>> = RefCell::new(HashMap::new());
     /// Kapak anahtarı → ortam zemini renkleri (küçük; kapak temizliğinde silinir)
     static PALETTES: RefCell<HashMap<String, [Color; 3]>> = RefCell::new(HashMap::new());
+    /// Kapak anahtarı → vurgu rengi (küçük; ARTS'tan düşen kapaklar ve sıradaki şarkı için).
+    static ACCENTS: RefCell<HashMap<String, Color>> = RefCell::new(HashMap::new());
     static BLUR_ORDER: RefCell<VecDeque<String>> = RefCell::new(VecDeque::new());
     static BLUR2_ORDER: RefCell<VecDeque<String>> = RefCell::new(VecDeque::new());
-    /// Yalnız çalan şarkı için büyük kapaklar (kahraman, söz çekmecesi).
+    /// Yalnız çalan ve sıradaki şarkı için büyük kapaklar (kahraman, söz çekmecesi).
     static BIGS: RefCell<HashMap<String, Image>> = RefCell::new(HashMap::new());
     /// Listelere özel kapaklar (dosya adı -> görüntü, vurgu); liste sayısı kadar, ~400 KB/adet.
     static PL_COVERS: RefCell<HashMap<String, (Image, Color)>> = RefCell::new(HashMap::new());
     static BIG_ORDER: RefCell<VecDeque<String>> = RefCell::new(VecDeque::new());
+    /// Raf grubu (0=ana sayfa, 1=arama, 2=sanatçı) ve raf sırası → etkin yatay sayfa.
+    static SHELF_PAGES: RefCell<HashMap<(i32, usize), usize>> = RefCell::new(HashMap::new());
+    /// Şu an görünür/yakın pencerede bulunan kapak anahtarları (apply_art yalnız bunları modele yazar).
+    static ACTIVE_ART_KEYS: RefCell<HashSet<String>> = RefCell::new(HashSet::new());
+    /// Kaydırma sırasında görünür kapak penceresini kısa aralıkla yeniler.
+    static ART_SYNC_TIMER: RefCell<Timer> = RefCell::new(Timer::default());
+    /// Toplu kapak yüklemesi/bırakması bitince glibc yığınını sisteme geri verir.
+    static ART_TRIM_TIMER: RefCell<Timer> = RefCell::new(Timer::default());
+    /// Son yığın temizliğinden beri işlenen/bırakılan kapak sayısı.
+    static ART_DIRTY_COUNT: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
-/// Modeller ekrandaki kapakları zaten tutar; bu sınır yalnız ekranda olmayanların ne kadarının
-/// sıcak kalacağını belirler. Düşen kapak, model yeniden kurulunca diskten geri istenir (want_art).
+/// Kapak havuzunda yürüyen istek sayısı (0'a düşünce toplu yükleme bitmiştir).
+static ART_IN_FLIGHT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// Sıcak küçük kapak önbelleği (yalnız ekrandan yeni çıkanların hızlı dönüşü için).
 const MAX_ARTS_RAM: usize = 128;
 const MAX_BANNERS_RAM: usize = 1;
-const MAX_BLURS_RAM: usize = 24;
-const MAX_BIGS_RAM: usize = 12;
+const MAX_BLURS_RAM: usize = 6;
+const MAX_BIGS_RAM: usize = 6;
+
+fn remember_accent(key: String, color: Color) {
+    ACCENTS.with(|m| {
+        let mut m = m.borrow_mut();
+        if m.len() > 512 && !m.contains_key(&key) {
+            m.clear();
+        }
+        m.insert(key, color);
+    });
+}
 
 fn cache_art_lru(key: String, img: Image, color: Color) {
     let is_banner = key.starts_with("W|");
@@ -352,7 +376,7 @@ fn cache_blur2_lru(key: String, img: Image) {
 }
 
 fn cache_big_lru(key: String, img: Image) {
-    BIGS.with(|m| {
+    let evicted = BIGS.with(|m| {
         let mut map = m.borrow_mut();
         let existed = map.insert(key.clone(), img).is_some();
         BIG_ORDER.with(|o| {
@@ -361,13 +385,23 @@ fn cache_big_lru(key: String, img: Image) {
                 q.retain(|k| k != &key);
             }
             q.push_back(key);
+            let mut out = Vec::new();
             while q.len() > MAX_BIGS_RAM {
                 if let Some(old) = q.pop_front() {
                     map.remove(&old);
+                    out.push(old);
                 }
             }
-        });
+            out
+        })
     });
+    if !evicted.is_empty() {
+        with_state(|st| {
+            for k in evicted {
+                st.requested.remove(&format!("B|{k}"));
+            }
+        });
+    }
 }
 
 fn with_state<R>(f: impl FnOnce(&mut State) -> R) -> R {
@@ -395,15 +429,15 @@ fn media_title(t: &TrackInfo) -> String {
     if t.artist.is_empty() { t.title.clone() } else { format!("{} — {}", t.artist, t.title) }
 }
 
+/// Tekil şarkı görünümü (çalan şarkı): varsa önbellekten kapağı koyar, toplu istek başlatmaz.
 fn ui_track(t: &TrackInfo) -> Track {
+    let key = t.key();
+    remember_thumb(&key, &t.thumb);
     let (art, has_art) = ARTS
-        .with(|a| a.borrow().get(&t.key()).map(|(i, _)| (i.clone(), true)))
+        .with(|a| a.borrow().get(&key).map(|(i, _)| (i.clone(), true)))
         .unwrap_or_default();
-    if !has_art {
-        want_art(t.key(), &t.thumb);
-    }
     Track {
-        key: t.key().into(),
+        key: key.into(),
         title: t.title.as_str().into(),
         artist: t.artist.as_str().into(),
         album: t.album.as_str().into(),
@@ -411,6 +445,22 @@ fn ui_track(t: &TrackInfo) -> Track {
         source: t.source.index(),
         art,
         has_art,
+    }
+}
+
+/// Liste satırı: kapaksız kurulur; yalnız görünür/yakın pencereye girince doldurulur.
+fn ui_track_lazy(t: &TrackInfo) -> Track {
+    let key = t.key();
+    remember_thumb(&key, &t.thumb);
+    Track {
+        key: key.into(),
+        title: t.title.as_str().into(),
+        artist: t.artist.as_str().into(),
+        album: t.album.as_str().into(),
+        duration: t.duration,
+        source: t.source.index(),
+        art: Image::default(),
+        has_art: false,
     }
 }
 
@@ -424,87 +474,33 @@ fn card_kind(kind: &str) -> i32 {
     }
 }
 
-fn ui_card(c: &Card) -> CardUi {
+/// Kart satırı: kapaksız kurulur; yalnız görünür/yakın pencereye girince doldurulur.
+fn ui_card_lazy(c: &Card) -> CardUi {
     let key = c.art_key();
-    let (art, has_art) = ARTS.with(|a| a.borrow().get(&key).map(|(i, _)| (i.clone(), true))).unwrap_or_default();
-    if !has_art {
-        want_art(key.clone(), &c.thumb);
-    }
-    CardUi { key: key.into(), kind: card_kind(&c.kind), title: c.title.as_str().into(), sub: c.sub.as_str().into(), art, has_art }
+    remember_thumb(&key, &c.thumb);
+    CardUi { key: key.into(), kind: card_kind(&c.kind), title: c.title.as_str().into(), sub: c.sub.as_str().into(), art: Image::default(), has_art: false }
 }
 
 fn cards_of(cards: &[Card]) -> ModelRc<CardUi> {
-    ModelRc::new(VecModel::from(cards.iter().map(ui_card).collect::<Vec<_>>()))
+    ModelRc::new(VecModel::from(cards.iter().map(ui_card_lazy).collect::<Vec<_>>()))
 }
 
-fn request_card_art(st: &mut State, c: &Card) {
-    if c.thumb.is_empty() {
-        return;
+fn send_art_job(tx: &ArtTx, key: String, url: String) {
+    ART_IN_FLIGHT.fetch_add(1, Ordering::Relaxed);
+    if tx.send((key, url)).is_err() {
+        ART_IN_FLIGHT.fetch_sub(1, Ordering::Relaxed);
     }
-    let key = c.art_key();
-    remember_thumb(&key, &c.thumb);
-    if ARTS.with(|a| a.borrow().contains_key(&key)) || !st.requested.insert(key.clone()) {
-        return;
-    }
-    let _ = st.art_tx.send((key, c.thumb.clone()));
 }
 
 thread_local! {
-    /// Kapak anahtarı → adres: tepsi/mini sonrası modellerden atılan kapakları geri istemek için.
+    /// Kapak anahtarı → adres: görünür pencereye giren satırların kapağını istemek için.
     static THUMBS: RefCell<HashMap<String, String>> = RefCell::new(HashMap::new());
-}
-
-thread_local! {
-    /// Kapaksız kurulan model satırları: olay döngüsünün bir sonraki turunda istenir.
-    /// (ui_track/ui_card durum kilidi tutulurken de çağrılabildiği için hemen istenmez.)
-    static WANT_ART: RefCell<Vec<(String, String)>> = const { RefCell::new(Vec::new()) };
     /// Yüklenemeyen kapaklar: kısa süre yeniden denenmesin (ağ hatasında döngü olmasın).
     static ART_FAILED: RefCell<HashMap<String, std::time::Instant>> = RefCell::new(HashMap::new());
 }
 
-/// Bir model satırı kapaksız kuruldu: önbellekten atılmış ya da hiç istenmemiş olabilir.
-/// Önceden yalnız sayfa açılışında istendiği için, önbellek sınırından düşen kapaklar
-/// model yeniden kurulunca (kuyruk, beğeniler, sayfa dönüşü) bir daha gelmiyordu.
-fn want_art(key: String, url: &str) {
-    if url.is_empty() {
-        return;
-    }
-    let first = WANT_ART.with(|w| {
-        let mut w = w.borrow_mut();
-        w.push((key, url.to_string()));
-        w.len() == 1
-    });
-    if first {
-        Timer::single_shot(Duration::ZERO, flush_want_art);
-    }
-}
-
-fn flush_want_art() {
-    let list = WANT_ART.with(|w| std::mem::take(&mut *w.borrow_mut()));
-    if list.is_empty() {
-        return;
-    }
-    let now = std::time::Instant::now();
-    with_state(|st| {
-        for (key, url) in list {
-            remember_thumb(&key, &url);
-            if ARTS.with(|a| a.borrow().contains_key(&key)) {
-                continue;
-            }
-            let recent_fail = ART_FAILED.with(|f| f.borrow().get(&key).is_some_and(|t| now.duration_since(*t) < Duration::from_secs(60)));
-            if recent_fail {
-                continue;
-            }
-            // `requested` içindeyse yolda: gelince apply_art modelleri günceller
-            if st.requested.insert(key.clone()) {
-                let _ = st.art_tx.send((key, url));
-            }
-        }
-    });
-}
-
 /// Kapak yüklenemedi: istek kaydını sil ki sonra yeniden denenebilsin.
-fn art_failed(key: String) {
+fn art_failed(ui: Option<&AppWindow>, key: String) {
     ART_FAILED.with(|f| {
         let mut f = f.borrow_mut();
         if f.len() > 512 {
@@ -515,6 +511,7 @@ fn art_failed(key: String) {
     with_state(|st| {
         st.requested.remove(&key);
     });
+    art_job_finished(ui);
 }
 
 fn remember_thumb(key: &str, url: &str) {
@@ -526,7 +523,7 @@ fn remember_thumb(key: &str, url: &str) {
 }
 
 fn model_of(tracks: &[TrackInfo]) -> ModelRc<Track> {
-    ModelRc::new(VecModel::from(tracks.iter().map(ui_track).collect::<Vec<_>>()))
+    ModelRc::new(VecModel::from(tracks.iter().map(ui_track_lazy).collect::<Vec<_>>()))
 }
 
 fn request_art(st: &mut State, t: &TrackInfo) {
@@ -535,17 +532,9 @@ fn request_art(st: &mut State, t: &TrackInfo) {
     if t.thumb.is_empty() || ARTS.with(|a| a.borrow().contains_key(&key)) || !st.requested.insert(key.clone()) {
         return;
     }
-    let _ = st.art_tx.send((key, t.thumb.clone()));
+    send_art_job(&st.art_tx, key, t.thumb.clone());
 }
 
-/// Açık sayfadaki kapak: arka plan kuyruğunu beklemeden yüklensin.
-fn request_art_hot(st: &mut State, key: String, url: &str) {
-    if url.is_empty() || ARTS.with(|a| a.borrow().contains_key(&key)) {
-        return;
-    }
-    st.requested.insert(key.clone());
-    let _ = st.art_hot.send((key, url.to_string()));
-}
 
 fn toast(ui: &AppWindow, msg: &str) {
     dbg(&format!("bildirim: {msg}"));
@@ -740,7 +729,7 @@ fn apply_undo(ui: &AppWindow) {
 
 type ArtTx = mpsc::Sender<(String, String)>;
 
-/// Kapak işçileri: önce "sıcak" kuyruk (açık sayfa), sonra arka plan kuyruğu.
+/// Kapak işçileri: önce "sıcak" kuyruk (açık sayfa ve çalan), sonra arka plan kuyruğu.
 fn start_art_pool(weak: Weak<AppWindow>) -> (ArtTx, ArtTx) {
     let (tx, rx) = mpsc::channel::<(String, String)>();
     let (hot_tx, hot_rx) = mpsc::channel::<(String, String)>();
@@ -762,15 +751,14 @@ fn start_art_pool(weak: Weak<AppWindow>) -> (ArtTx, ArtTx) {
                 },
             };
             let Ok((key, url)) = job else { break };
-            // "B|" önekli istek: çalan şarkının büyük kapağı (aynı önbellek dosyası).
+            // "W|" geniş sanatçı afişi; "B|" çalan/sıradaki şarkının büyük kapağı + bulanık zeminleri;
+            // diğerleri yalnız 160 px küçük kapak + vurgu rengi (bulanık hesaplanmaz).
             let res = if let Some(k) = key.strip_prefix("W|") {
                 art::load_wide(k, &url, 1440, 600)
+            } else if let Some(k) = key.strip_prefix("B|") {
+                art::load_with_blur(k, &url, art::BIG)
             } else {
-                let (file_key, size) = match key.strip_prefix("B|") {
-                    Some(k) => (k.to_string(), art::BIG),
-                    None => (key.clone(), art::SMALL),
-                };
-                art::load(&file_key, &url, size)
+                art::load(&key, &url, art::SMALL)
             };
             match res {
                 Ok(a) => {
@@ -778,7 +766,7 @@ fn start_art_pool(weak: Weak<AppWindow>) -> (ArtTx, ArtTx) {
                 }
                 Err(e) => {
                     eprintln!("kapak {key}: {e}");
-                    let _ = weak.upgrade_in_event_loop(move |_| art_failed(key));
+                    let _ = weak.upgrade_in_event_loop(move |ui| art_failed(Some(&ui), key));
                 }
             }
         });
@@ -786,10 +774,509 @@ fn start_art_pool(weak: Weak<AppWindow>) -> (ArtTx, ArtTx) {
     (tx, hot_tx)
 }
 
+/// Toplu kapak yüklemesi ya da modelden bırakma bittiyse Linux/glibc yığınını sisteme geri ver.
+fn maybe_schedule_trim(ui: &AppWindow) {
+    if ART_IN_FLIGHT.load(Ordering::Relaxed) != 0 {
+        return;
+    }
+    if ART_DIRTY_COUNT.get() < 8 {
+        return;
+    }
+    let weak = ui.as_weak();
+    ART_TRIM_TIMER.with(|t| {
+        t.borrow().start(TimerMode::SingleShot, Duration::from_millis(400), move || {
+            if ART_IN_FLIGHT.load(Ordering::Relaxed) != 0 {
+                return;
+            }
+            if ART_DIRTY_COUNT.replace(0) > 0 {
+                if let Some(ui) = weak.upgrade() {
+                    trim_heap(&ui);
+                }
+            }
+        });
+    });
+}
+
+fn art_job_finished(ui: Option<&AppWindow>) {
+    let prev = ART_IN_FLIGHT.fetch_sub(1, Ordering::Relaxed);
+    if prev == 0 {
+        // Savunmacı: havuz dışından çağrılan işlerde (ör. sanatçı afişi) sıfırın altına inmesin.
+        ART_IN_FLIGHT.store(0, Ordering::Relaxed);
+    }
+    ART_DIRTY_COUNT.set(ART_DIRTY_COUNT.get().saturating_add(1));
+    if prev <= 1 {
+        if let Some(ui) = ui {
+            maybe_schedule_trim(ui);
+        }
+    }
+}
+
+/// Dikey listede [scroll_y, scroll_y + view_h] aralığındaki görünür + yakın satır indeksleri.
+fn row_window(scroll_y: f32, view_h: f32, header_h: f32, row_h: f32, len: usize, pad_above: usize, pad_below: usize) -> std::ops::Range<usize> {
+    if len == 0 {
+        return 0..0;
+    }
+    let view_h = view_h.max(600.0);
+    let top = (scroll_y - header_h).max(0.0);
+    let bot = (scroll_y + view_h - header_h).max(0.0);
+    let first = (top / row_h).floor() as usize;
+    let last = ((bot / row_h).ceil() as usize).min(len);
+    let lo = first.saturating_sub(pad_above).min(len);
+    let hi = (last + pad_below).min(len);
+    lo..hi
+}
+
+/// Bir şarkı modelinde yalnız `range` (ve `keep`) satırlarını kapaklı tut; dışındakileri bırak.
+fn apply_row_window(
+    model: &ModelRc<Track>,
+    range: std::ops::Range<usize>,
+    keep: &[usize],
+    active_keys: &mut HashSet<String>,
+    want_keys: &mut Vec<String>,
+    dropped: &mut usize,
+) {
+    let blank = Image::default();
+    let n = model.row_count();
+    for i in 0..n {
+        let Some(mut t) = model.row_data(i) else { continue };
+        let in_win = (i >= range.start && i < range.end) || keep.contains(&i);
+        if in_win {
+            let key = t.key.to_string();
+            if !key.is_empty() {
+                active_keys.insert(key.clone());
+            }
+            if !t.has_art && !key.is_empty() {
+                if let Some(img) = ARTS.with(|a| a.borrow().get(&key).map(|(im, _)| im.clone())) {
+                    t.art = img;
+                    t.has_art = true;
+                    model.set_row_data(i, t);
+                } else {
+                    want_keys.push(key);
+                }
+            }
+        } else if t.has_art {
+            t.art = blank.clone();
+            t.has_art = false;
+            model.set_row_data(i, t);
+            *dropped += 1;
+        }
+    }
+}
+
+/// Bir kart modelinde yalnız `range` (ve `keep`) kartlarını kapaklı tut; dışındakileri bırak.
+fn apply_card_window(
+    model: &ModelRc<CardUi>,
+    range: std::ops::Range<usize>,
+    keep: &[usize],
+    active_keys: &mut HashSet<String>,
+    want_keys: &mut Vec<String>,
+    dropped: &mut usize,
+) {
+    let blank = Image::default();
+    let n = model.row_count();
+    for i in 0..n {
+        let Some(mut c) = model.row_data(i) else { continue };
+        let in_win = (i >= range.start && i < range.end) || keep.contains(&i);
+        if in_win {
+            let key = c.key.to_string();
+            if !key.is_empty() {
+                active_keys.insert(key.clone());
+            }
+            if !c.has_art && !key.is_empty() {
+                if let Some(img) = ARTS.with(|a| a.borrow().get(&key).map(|(im, _)| im.clone())) {
+                    c.art = img;
+                    c.has_art = true;
+                    model.set_row_data(i, c);
+                } else {
+                    want_keys.push(key);
+                }
+            }
+        } else if c.has_art {
+            c.art = blank.clone();
+            c.has_art = false;
+            model.set_row_data(i, c);
+            *dropped += 1;
+        }
+    }
+}
+
+/// ShelfRow biçimine göre yaklaşık raf yüksekliği ve sayfa başına öğe sayısı.
+fn shelf_metrics(style: i32, view_w: f32, n: usize) -> (f32, usize) {
+    let w = (view_w - 72.0).max(520.0);
+    let wide = view_w > 1150.0;
+    match style {
+        5 => (if w >= 760.0 { 196.0 } else { 290.0 }, 2),
+        7 => (304.0, 4),
+        1 => {
+            let cols = if wide { 4 } else { 2 };
+            let rows = n.div_ceil(cols).min(2);
+            (46.0 + rows as f32 * 72.0, cols * 2)
+        }
+        6 => {
+            let cols = if wide { 3 } else { 2 };
+            let rows = n.min(4);
+            (46.0 + rows as f32 * 66.0, cols * 4)
+        }
+        4 => {
+            let cols = if wide { 5 } else { 3 };
+            let rows = n.div_ceil(cols).min(2);
+            (46.0 + rows as f32 * 96.0, cols * 2)
+        }
+        3 => {
+            let cols = (((w + 20.0) / 170.0).floor() as usize).max(3);
+            let cell_w = (w - 20.0 * (cols - 1) as f32) / cols as f32;
+            (46.0 + cell_w + 46.0, cols)
+        }
+        _ => {
+            let cols = (((w + 20.0) / 196.0).floor() as usize).max(3);
+            let cell_w = (w - 20.0 * (cols - 1) as f32) / cols as f32;
+            (46.0 + cell_w + 52.0, cols)
+        }
+    }
+}
+
+/// Raf dizisinde dikey + yatay görünür pencereyi uygula.
+#[allow(clippy::too_many_arguments)]
+fn apply_shelf_windows(
+    shelves: &ModelRc<Shelf>,
+    group: i32,
+    active: bool,
+    scroll_y: f32,
+    view_h: f32,
+    view_w: f32,
+    start_y: f32,
+    hero_item_shelf: Option<usize>,
+    hero_card_shelf: Option<usize>,
+    active_keys: &mut HashSet<String>,
+    want_keys: &mut Vec<String>,
+    dropped: &mut usize,
+) {
+    let view_h = view_h.max(600.0);
+    let win_top = scroll_y - 420.0;
+    let win_bot = scroll_y + view_h + 620.0;
+    let mut y = start_y;
+    for si in 0..shelves.row_count() {
+        let Some(s) = shelves.row_data(si) else { continue };
+        let item_n = s.items.row_count();
+        let card_n = s.cards.row_count();
+        let n = if matches!(s.style, 0 | 1 | 6 | 7) { item_n } else { card_n };
+        let (sh_h, per_page) = shelf_metrics(s.style, view_w, n);
+        let visible = active && (y + sh_h >= win_top && y <= win_bot);
+        y += sh_h + 36.0;
+
+        let keep_i: &[usize] = if active && hero_item_shelf == Some(si) { &[0] } else { &[] };
+        let keep_c: &[usize] = if active && hero_card_shelf == Some(si) { &[0] } else { &[] };
+
+        let (item_range, card_range) = if !visible {
+            (0..0, 0..0)
+        } else if s.style == 5 {
+            (0..0, 0..card_n.min(2))
+        } else if s.style == 7 {
+            (0..item_n.min(4), 0..0)
+        } else {
+            let page = SHELF_PAGES.with(|m| m.borrow().get(&(group, si)).copied().unwrap_or(0));
+            let lo = page.saturating_sub(1) * per_page;
+            let hi = (page + 2) * per_page;
+            if matches!(s.style, 0 | 1 | 6) {
+                (lo.min(item_n)..hi.min(item_n), 0..0)
+            } else {
+                (0..0, lo.min(card_n)..hi.min(card_n))
+            }
+        };
+        apply_row_window(&s.items, item_range, keep_i, active_keys, want_keys, dropped);
+        apply_card_window(&s.cards, card_range, keep_c, active_keys, want_keys, dropped);
+    }
+}
+
+/// Yalnız görünür ve yakın satır/kartların kapaklarını modelde tut; uzaklaşanları bırak, eksikleri iste.
+fn sync_visible_art(ui: &AppWindow) {
+    if ui.get_window_hidden() {
+        return;
+    }
+    let view = ui.get_view();
+    let sheet = ui.get_sheet();
+    let drawer = ui.get_drawer_open();
+    let tastes = ui.get_tastes_open();
+    let main_visible = sheet.is_empty();
+
+    let fy = ui.get_flick_y();
+    let fh = ui.get_flick_h().max(600.0);
+    let fw = ui.get_flick_w().max(800.0);
+
+    let mut active_keys: HashSet<String> = HashSet::new();
+    let mut want_keys: Vec<String> = Vec::new();
+    let mut dropped: usize = 0;
+
+    // 1. Ana sayfa rafları (hero ilk öğesi her zaman korunur)
+    let home_active = main_visible && view == "home";
+    let hero_item = (ui.get_mix_shelf() >= 0).then(|| ui.get_mix_shelf() as usize);
+    let hero_card = (ui.get_mix_card_shelf() >= 0).then(|| ui.get_mix_card_shelf() as usize);
+    apply_shelf_windows(
+        &ui.get_shelves(),
+        0,
+        home_active,
+        fy,
+        fh,
+        fw,
+        260.0,
+        hero_item,
+        hero_card,
+        &mut active_keys,
+        &mut want_keys,
+        &mut dropped,
+    );
+
+    // 2. Arama (sonuç satırları + arama rafları + en iyi sonuç)
+    let search_active = main_visible && view == "search";
+    let res = ui.get_results();
+    let res_range = if search_active { row_window(fy, fh, 220.0, 56.0, res.row_count(), 10, 18) } else { 0..0 };
+    apply_row_window(&res, res_range, &[], &mut active_keys, &mut want_keys, &mut dropped);
+    apply_shelf_windows(
+        &ui.get_search_shelves(),
+        1,
+        search_active,
+        fy,
+        fh,
+        fw,
+        220.0,
+        None,
+        None,
+        &mut active_keys,
+        &mut want_keys,
+        &mut dropped,
+    );
+    if ui.get_has_top() {
+        let top_k = with_state(|st| st.top.as_ref().map(top_key));
+        let mut top_ui_v = ui.get_search_top();
+        if search_active {
+            if let Some(k) = top_k {
+                active_keys.insert(k.clone());
+                if !top_ui_v.has_art {
+                    if let Some(img) = ARTS.with(|a| a.borrow().get(&k).map(|(im, _)| im.clone())) {
+                        top_ui_v.art = img;
+                        top_ui_v.has_art = true;
+                        ui.set_search_top(top_ui_v);
+                    } else {
+                        want_keys.push(k);
+                    }
+                }
+            }
+        } else if top_ui_v.has_art {
+            top_ui_v.art = Image::default();
+            top_ui_v.has_art = false;
+            ui.set_search_top(top_ui_v);
+            dropped += 1;
+        }
+    }
+
+    // 3. Beğenilenler
+    let liked = ui.get_liked_tracks();
+    let liked_range = if main_visible && view == "liked" {
+        row_window(fy, fh, 240.0, 56.0, liked.row_count(), 10, 18)
+    } else {
+        0..0
+    };
+    apply_row_window(&liked, liked_range, &[], &mut active_keys, &mut want_keys, &mut dropped);
+
+    // 4. Çalma listesi
+    let pl = ui.get_playlist_tracks();
+    let pl_range = if main_visible && view == "playlist" {
+        row_window(fy, fh, 260.0, 56.0, pl.row_count(), 10, 18)
+    } else {
+        0..0
+    };
+    apply_row_window(&pl, pl_range, &[], &mut active_keys, &mut want_keys, &mut dropped);
+
+    // 5. İndirilenler
+    let dl = ui.get_dl_tracks();
+    let dl_range = if main_visible && view == "downloads" {
+        row_window(fy, fh, 200.0, 56.0, dl.row_count(), 10, 18)
+    } else {
+        0..0
+    };
+    apply_row_window(&dl, dl_range, &[], &mut active_keys, &mut want_keys, &mut dropped);
+
+    // 6. Geçmiş (gün grupları)
+    let hist_active = main_visible && view == "history";
+    let hd = ui.get_history_days();
+    let mut hy = 120.0f32;
+    for i in 0..hd.row_count() {
+        let Some(d) = hd.row_data(i) else { continue };
+        let n = d.tracks.row_count();
+        let group_top = hy + 30.0;
+        let range = if hist_active {
+            row_window(fy, fh, group_top, 56.0, n, 10, 18)
+        } else {
+            0..0
+        };
+        apply_row_window(&d.tracks, range, &[], &mut active_keys, &mut want_keys, &mut dropped);
+        hy = group_top + n as f32 * 56.0 + 20.0;
+    }
+
+    // 7. Profil en çok dinlenenler
+    let prof = ui.get_prof_top_tracks();
+    let prof_range = if main_visible && view == "profile" {
+        row_window(fy, fh, 300.0, 56.0, prof.row_count(), 8, 12)
+    } else {
+        0..0
+    };
+    apply_row_window(&prof, prof_range, &[], &mut active_keys, &mut want_keys, &mut dropped);
+
+    // 8. İçe aktarma satırları
+    let imp = ui.get_import_rows();
+    let imp_active = main_visible && view == "import";
+    let imp_range = if imp_active { row_window(fy, fh, 240.0, 56.0, imp.row_count(), 10, 18) } else { 0..0 };
+    let blank = Image::default();
+    for i in 0..imp.row_count() {
+        let Some(mut r) = imp.row_data(i) else { continue };
+        let in_win = i >= imp_range.start && i < imp_range.end;
+        if in_win {
+            let key = r.key.to_string();
+            if !key.is_empty() {
+                active_keys.insert(key.clone());
+                if !r.has_art {
+                    if let Some(img) = ARTS.with(|a| a.borrow().get(&key).map(|(im, _)| im.clone())) {
+                        r.art = img;
+                        r.has_art = true;
+                        imp.set_row_data(i, r);
+                    } else {
+                        want_keys.push(key);
+                    }
+                }
+            }
+        } else if r.has_art {
+            r.art = blank.clone();
+            r.has_art = false;
+            imp.set_row_data(i, r);
+            dropped += 1;
+        }
+    }
+
+    // 9. Kuyruk (çekmece açıksa görünür pencere; kapalıyken bile çalan ve sıradaki korunur)
+    let q = ui.get_queue();
+    let qn = q.row_count();
+    let qi = ui.get_queue_index();
+    let mut keep_q = Vec::with_capacity(2);
+    if qi >= 0 {
+        let u = qi as usize;
+        if u < qn {
+            keep_q.push(u);
+        }
+        if u + 1 < qn {
+            keep_q.push(u + 1);
+        }
+    }
+    let q_range = if drawer {
+        row_window(ui.get_queue_y(), ui.get_queue_h(), 0.0, 62.0, qn, 8, 14)
+    } else {
+        0..0
+    };
+    apply_row_window(&q, q_range, &keep_q, &mut active_keys, &mut want_keys, &mut dropped);
+
+    // 10. Üst sayfalar (koleksiyon, ruh hâli/gözat, sanatçı)
+    let coll = ui.get_coll_tracks();
+    let coll_range = if sheet == "collection" {
+        row_window(ui.get_coll_y(), ui.get_coll_h(), 180.0, 56.0, coll.row_count(), 10, 18)
+    } else {
+        0..0
+    };
+    apply_row_window(&coll, coll_range, &[], &mut active_keys, &mut want_keys, &mut dropped);
+
+    let browse = ui.get_browse_cards();
+    let browse_range = if sheet == "browse" {
+        let bw = (ui.get_browse_w().max(600.0) - 72.0).max(520.0);
+        let cols = (((bw + 20.0) / 196.0).floor() as usize).max(3);
+        let cell_w = (bw - 20.0 * (cols - 1) as f32) / cols as f32;
+        let row_h = cell_w + 72.0;
+        let rows = browse.row_count().div_ceil(cols);
+        let rr = row_window(ui.get_browse_y(), ui.get_browse_h(), 150.0, row_h, rows, 2, 3);
+        (rr.start * cols).min(browse.row_count())..(rr.end * cols).min(browse.row_count())
+    } else {
+        0..0
+    };
+    apply_card_window(&browse, browse_range, &[], &mut active_keys, &mut want_keys, &mut dropped);
+
+    let art_active = sheet == "artist";
+    let at = ui.get_artist_tracks();
+    let at_shown = if ui.get_artist_expanded() { at.row_count().min(50) } else { at.row_count().min(5) };
+    let at_range = if art_active {
+        row_window(ui.get_artist_y(), ui.get_artist_h(), 420.0, 56.0, at_shown, 8, 12)
+    } else {
+        0..0
+    };
+    apply_row_window(&at, at_range, &[], &mut active_keys, &mut want_keys, &mut dropped);
+    apply_shelf_windows(
+        &ui.get_artist_shelves(),
+        2,
+        art_active,
+        ui.get_artist_y(),
+        ui.get_artist_h(),
+        fw,
+        460.0 + at_shown as f32 * 56.0,
+        None,
+        None,
+        &mut active_keys,
+        &mut want_keys,
+        &mut dropped,
+    );
+
+    // 11. Zevk seçimi örnekleri
+    let ts = ui.get_taste_samples();
+    let ts_range = if tastes { 0..ts.row_count() } else { 0..0 };
+    apply_row_window(&ts, ts_range, &[], &mut active_keys, &mut want_keys, &mut dropped);
+
+    ACTIVE_ART_KEYS.with(|k| *k.borrow_mut() = active_keys);
+
+    // Eksik kapakları sıcak kuyruktan iste (tekrarlı ve yakın zamanda başarısız olanları atla)
+    if !want_keys.is_empty() {
+        let now = std::time::Instant::now();
+        let mut seen: HashSet<String> = HashSet::new();
+        with_state(|st| {
+            for key in want_keys {
+                if !seen.insert(key.clone()) {
+                    continue;
+                }
+                if ARTS.with(|a| a.borrow().contains_key(&key)) {
+                    continue;
+                }
+                let recent_fail = ART_FAILED.with(|f| f.borrow().get(&key).is_some_and(|t| now.duration_since(*t) < Duration::from_secs(60)));
+                if recent_fail {
+                    continue;
+                }
+                let Some(url) = THUMBS.with(|m| m.borrow().get(&key).cloned()) else { continue };
+                if st.requested.insert(key.clone()) {
+                    send_art_job(&st.art_hot, key, url);
+                }
+            }
+        });
+    }
+
+    if dropped > 0 {
+        ART_DIRTY_COUNT.set(ART_DIRTY_COUNT.get().saturating_add(dropped));
+        maybe_schedule_trim(ui);
+    }
+}
+
+/// Görünür kapak penceresini kısa bir gecikmeyle (kaydırmada sık çağrıyı birleştirerek) güncelle.
+/// Bekleyen güncelleme varsa ertelenmez: kesintisiz kaydırırken de kapaklar gelmeye devam eder.
+fn schedule_visible_art(ui: &AppWindow) {
+    let weak = ui.as_weak();
+    ART_SYNC_TIMER.with(|t| {
+        if t.borrow().running() {
+            return;
+        }
+        t.borrow().start(TimerMode::SingleShot, Duration::from_millis(35), move || {
+            if let Some(ui) = weak.upgrade() {
+                sync_visible_art(&ui);
+            }
+        });
+    });
+}
+
 fn update_rows(model: &ModelRc<Track>, key: &str, img: &Image) {
     for i in 0..model.row_count() {
         if let Some(mut t) = model.row_data(i) {
-            if t.key == key {
+            if t.key == key && !t.has_art {
                 t.art = img.clone();
                 t.has_art = true;
                 model.set_row_data(i, t);
@@ -801,7 +1288,7 @@ fn update_rows(model: &ModelRc<Track>, key: &str, img: &Image) {
 fn update_cards(model: &ModelRc<CardUi>, key: &str, img: &Image) {
     for i in 0..model.row_count() {
         if let Some(mut c) = model.row_data(i) {
-            if c.key == key {
+            if c.key == key && !c.has_art {
                 c.art = img.clone();
                 c.has_art = true;
                 model.set_row_data(i, c);
@@ -810,8 +1297,7 @@ fn update_cards(model: &ModelRc<CardUi>, key: &str, img: &Image) {
     }
 }
 
-/// Kapak taşıyan tüm modeller; kapak gelince güncelleme, gizlenince boşaltma ve geri
-/// dönüşte yeniden doldurma aynı kümeyi kullanır. Kapanışlar model başına çağrılır.
+/// Kapak taşıyan tüm modeller (yalnız gizlenirken tümünü boşaltmak için).
 fn for_art_models(ui: &AppWindow, mut rows: impl FnMut(&ModelRc<Track>), mut cards: impl FnMut(&ModelRc<CardUi>)) {
     let shelves = ui.get_shelves();
     for i in 0..shelves.row_count() {
@@ -851,6 +1337,95 @@ fn for_art_models(ui: &AppWindow, mut rows: impl FnMut(&ModelRc<Track>), mut car
         if let Some(d) = hd.row_data(i) {
             rows(&d.tracks);
         }
+    }
+}
+
+/// Yalnız o an ekranda açık olan sayfanın/çekmecenin modellerinde gelen kapağı uygula.
+fn update_active_art_models(ui: &AppWindow, key: &str, img: &Image) {
+    let view = ui.get_view();
+    let sheet = ui.get_sheet();
+    if sheet.is_empty() {
+        match view.as_str() {
+            "home" => {
+                let shelves = ui.get_shelves();
+                for i in 0..shelves.row_count() {
+                    if let Some(s) = shelves.row_data(i) {
+                        update_rows(&s.items, key, img);
+                        update_cards(&s.cards, key, img);
+                    }
+                }
+            }
+            "search" => {
+                update_rows(&ui.get_results(), key, img);
+                let ss = ui.get_search_shelves();
+                for i in 0..ss.row_count() {
+                    if let Some(s) = ss.row_data(i) {
+                        update_cards(&s.cards, key, img);
+                    }
+                }
+            }
+            "liked" => update_rows(&ui.get_liked_tracks(), key, img),
+            "playlist" => update_rows(&ui.get_playlist_tracks(), key, img),
+            "downloads" => update_rows(&ui.get_dl_tracks(), key, img),
+            "history" => {
+                let hd = ui.get_history_days();
+                for i in 0..hd.row_count() {
+                    if let Some(d) = hd.row_data(i) {
+                        update_rows(&d.tracks, key, img);
+                    }
+                }
+            }
+            "profile" => update_rows(&ui.get_prof_top_tracks(), key, img),
+            "import" => {
+                let rows = ui.get_import_rows();
+                for i in 0..rows.row_count() {
+                    if let Some(mut r) = rows.row_data(i) {
+                        if r.key == key && !r.has_art {
+                            r.art = img.clone();
+                            r.has_art = true;
+                            rows.set_row_data(i, r);
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+    } else {
+        match sheet.as_str() {
+            "collection" => update_rows(&ui.get_coll_tracks(), key, img),
+            "browse" => update_cards(&ui.get_browse_cards(), key, img),
+            "artist" => {
+                update_rows(&ui.get_artist_tracks(), key, img);
+                let ash = ui.get_artist_shelves();
+                for i in 0..ash.row_count() {
+                    if let Some(s) = ash.row_data(i) {
+                        update_cards(&s.cards, key, img);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    if ui.get_drawer_open() {
+        update_rows(&ui.get_queue(), key, img);
+    } else {
+        // Kuyruk kapalıyken bile çalan ve sıradaki (söz ekranı "sıradaki" önizlemesi) güncellensin.
+        let q = ui.get_queue();
+        let qi = ui.get_queue_index();
+        if qi >= 0 {
+            for idx in [qi as usize, qi as usize + 1] {
+                if let Some(mut t) = q.row_data(idx) {
+                    if t.key == key && !t.has_art {
+                        t.art = img.clone();
+                        t.has_art = true;
+                        q.set_row_data(idx, t);
+                    }
+                }
+            }
+        }
+    }
+    if ui.get_tastes_open() {
+        update_rows(&ui.get_taste_samples(), key, img);
     }
 }
 
@@ -901,50 +1476,11 @@ fn strip_model_art(ui: &AppWindow, keep: Option<&str>) {
     }
     ui.set_artist_banner(blank);
     ui.set_has_banner(false);
-}
-
-/// Kapağı boş kalan model satırları için kapakları yeniden iste (disk önbelleğinden hızlı gelir).
-fn refill_model_art(ui: &AppWindow) {
-    // İki kapanış aynı listeye yazar (sıra korunur, tekrarlar atlanır)
-    let want: RefCell<(Vec<String>, std::collections::HashSet<String>)> = RefCell::default();
-    let add = |key: &str| {
-        let mut w = want.borrow_mut();
-        if w.1.insert(key.to_string()) {
-            w.0.push(key.to_string());
-        }
-    };
-    for_art_models(
-        ui,
-        |m| {
-            for i in 0..m.row_count() {
-                if let Some(t) = m.row_data(i).filter(|t| !t.has_art) {
-                    add(&t.key);
-                }
-            }
-        },
-        |m| {
-            for i in 0..m.row_count() {
-                if let Some(c) = m.row_data(i).filter(|c| !c.has_art) {
-                    add(&c.key);
-                }
-            }
-        },
-    );
-    let want = want.into_inner().0;
-    with_state(|st| {
-        for key in want {
-            if ARTS.with(|a| a.borrow().contains_key(&key)) {
-                continue;
-            }
-            let Some(url) = THUMBS.with(|m| m.borrow().get(&key).cloned()) else { continue };
-            if st.requested.insert(key.clone()) {
-                let _ = st.art_tx.send((key, url));
-            }
-        }
-    });
+    ACTIVE_ART_KEYS.with(|k| k.borrow_mut().clear());
 }
 
 fn apply_art(ui: &AppWindow, key: String, a: art::Art) {
+    art_job_finished(Some(ui));
     if let Some(k) = key.strip_prefix("W|") {
         if with_state(|st| st.banner_key == k) {
             let img = Image::from_rgba8(SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(&a.rgba, a.width, a.height));
@@ -955,47 +1491,68 @@ fn apply_art(ui: &AppWindow, key: String, a: art::Art) {
     }
     if let Some(k) = key.strip_prefix("B|") {
         let img = Image::from_rgba8(SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(&a.rgba, a.width, a.height));
+        let color = Color::from_rgb_u8(a.accent.0, a.accent.1, a.accent.2);
         cache_big_lru(k.to_string(), img.clone());
+        remember_accent(k.to_string(), color);
+        let blur = (!a.blur.is_empty()).then(|| {
+            let b = Image::from_rgba8(SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(&a.blur, art::BLUR, art::BLUR));
+            cache_blur_lru(k.to_string(), b.clone());
+            b
+        });
+        let blur2 = (!a.blur2.is_empty()).then(|| {
+            let b = Image::from_rgba8(SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(&a.blur2, art::BLUR, art::BLUR));
+            cache_blur2_lru(k.to_string(), b.clone());
+            b
+        });
+        let pal = a.palette.map(|(r, g, b)| Color::from_rgb_u8(r, g, b));
+        if blur.is_some() {
+            PALETTES.with(|m| m.borrow_mut().insert(k.to_string(), pal));
+        }
         let mut now = ui.get_now();
         if ui.get_has_now() && now.key == k {
             now.art = img;
             now.has_art = true;
             ui.set_now(now);
+            set_cover_accent(ui, color);
+            if let Some(b) = blur {
+                ui.set_now_blur(b);
+                ui.set_has_blur(true);
+            }
+            if let Some(b2) = blur2 {
+                ui.set_now_blur2(b2);
+                ui.set_has_blur2(true);
+            }
+            if a.blur.is_empty() {
+                set_ambience(ui, None);
+            } else {
+                set_ambience(ui, Some(pal));
+            }
         }
+        update_next_accent(ui);
         return;
     }
     let buf = SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(&a.rgba, a.width, a.height);
     let img = Image::from_rgba8(buf);
     let color = Color::from_rgb_u8(a.accent.0, a.accent.1, a.accent.2);
     cache_art_lru(key.clone(), img.clone(), color);
+    remember_accent(key.clone(), color);
 
-    for_art_models(ui, |m| update_rows(m, &key, &img), |m| update_cards(m, &key, &img));
-    if ui.get_has_top() && with_state(|st| st.top.as_ref().map(top_key)) == Some(key.clone()) {
-        let mut t = ui.get_search_top();
-        t.art = img.clone();
-        t.has_art = true;
-        ui.set_search_top(t);
-    }
-    if with_state(|st| st.playlists.iter().any(|p| p.tracks.iter().take(12).any(|t| t.key() == key))) {
-        refresh_playlists_ui_only(ui);
-    }
-    let rows = ui.get_import_rows();
-    for i in 0..rows.row_count() {
-        if let Some(mut r) = rows.row_data(i) {
-            if r.key == key {
-                r.art = img.clone();
-                r.has_art = true;
-                rows.set_row_data(i, r);
-            }
+    if ACTIVE_ART_KEYS.with(|s| s.borrow().contains(&key)) {
+        update_active_art_models(ui, &key, &img);
+        if ui.get_has_top()
+            && ui.get_sheet().is_empty()
+            && ui.get_view() == "search"
+            && with_state(|st| st.top.as_ref().map(top_key)) == Some(key.clone())
+        {
+            let mut t = ui.get_search_top();
+            t.art = img.clone();
+            t.has_art = true;
+            ui.set_search_top(t);
         }
     }
-
-    let blur = Image::from_rgba8(SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(&a.blur, art::BLUR, art::BLUR));
-    cache_blur_lru(key.clone(), blur.clone());
-    let blur2 = Image::from_rgba8(SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(&a.blur2, art::BLUR, art::BLUR));
-    cache_blur2_lru(key.clone(), blur2.clone());
-    let pal = a.palette.map(|(r, g, b)| Color::from_rgb_u8(r, g, b));
-    PALETTES.with(|m| m.borrow_mut().insert(key.clone(), pal));
+    if with_state(|st| st.playlists.iter().any(|p| p.image.is_empty() && p.tracks.iter().take(12).any(|t| t.key() == key))) {
+        refresh_playlists_ui_only(ui);
+    }
 
     let mut now = ui.get_now();
     if ui.get_has_now() && now.key == key {
@@ -1005,21 +1562,20 @@ fn apply_art(ui: &AppWindow, key: String, a: art::Art) {
             now.has_art = true;
             ui.set_now(now);
         }
-        set_cover_accent(&ui, color);
-        ui.set_now_blur(blur);
-        ui.set_has_blur(true);
-        ui.set_now_blur2(blur2);
-        ui.set_has_blur2(true);
-        set_ambience(&ui, Some(pal));
+        set_cover_accent(ui, color);
     }
-    update_next_accent(&ui);
+    update_next_accent(ui);
 }
 
 /// B14C: Sıradaki şarkının kapak vurgu rengi (son 5 sn alttan renk sızması).
 fn update_next_accent(ui: &AppWindow) {
     let next_key = with_state(|st| st.index.and_then(|i| st.queue.get(i + 1)).map(|t| t.key()));
     let col = next_key
-        .and_then(|k| ARTS.with(|a| a.borrow().get(&k).map(|(_, c)| *c)))
+        .and_then(|k| {
+            ACCENTS
+                .with(|a| a.borrow().get(&k).copied())
+                .or_else(|| ARTS.with(|a| a.borrow().get(&k).map(|(_, c)| *c)))
+        })
         .unwrap_or_else(|| ui.global::<Theme>().get_accent());
     ui.set_next_accent(col);
 }
@@ -1428,13 +1984,23 @@ fn start_listen(t: Option<&TrackInfo>) {
     });
 }
 
-/// Çalan şarkının büyük kapağını iste.
+/// Çalan ve sıradaki şarkının büyük kapağı + bulanık zemin/hale sürümlerini iste.
 fn request_big(st: &mut State, t: &TrackInfo) {
-    let key = format!("B|{}", t.key());
-    if t.thumb.is_empty() || BIGS.with(|b| b.borrow().contains_key(&t.key())) {
+    let k = t.key();
+    remember_thumb(&k, &t.thumb);
+    if t.thumb.is_empty() {
         return;
     }
-    let _ = st.art_tx.send((key, t.thumb.clone()));
+    let ready = BIGS.with(|b| b.borrow().contains_key(&k))
+        && BLURS.with(|b| b.borrow().contains_key(&k))
+        && BLUR2S.with(|b| b.borrow().contains_key(&k));
+    if ready {
+        return;
+    }
+    let key = format!("B|{k}");
+    if st.requested.insert(key.clone()) {
+        send_art_job(&st.art_hot, key, t.thumb.clone());
+    }
 }
 
 fn set_now_ui(ui: &AppWindow, t: &TrackInfo, i: usize) {
@@ -1468,7 +2034,14 @@ fn set_now_ui(ui: &AppWindow, t: &TrackInfo, i: usize) {
         st.mpris.send(mpris::Msg::Playing(true));
     });
     mpris_caps();
-    with_state(|st| request_big(st, t));
+    with_state(|st| {
+        request_big(st, t);
+        // Sıradaki şarkı için bulanık zemin ve küçük kapak önceden hazır olsun.
+        if let Some(next) = st.queue.get(i + 1).cloned() {
+            request_big(st, &next);
+            request_art(st, &next);
+        }
+    });
     ui.set_liked(with_state(|st| st.history.is_liked(&t.key())));
     ui.set_has_now(true);
     let mut nt = ui_track(t);
@@ -1481,7 +2054,10 @@ fn set_now_ui(ui: &AppWindow, t: &TrackInfo, i: usize) {
     ui.set_position(with_state(|st| st.pending_start) as f32);
     ui.set_duration(t.duration);
     ui.set_playing(true);
-    let accent = ARTS.with(|a| a.borrow().get(&t.key()).map(|(_, c)| *c)).unwrap_or(NEUTRAL);
+    let accent = ACCENTS
+        .with(|a| a.borrow().get(&t.key()).copied())
+        .or_else(|| ARTS.with(|a| a.borrow().get(&t.key()).map(|(_, c)| *c)))
+        .unwrap_or(NEUTRAL);
     set_cover_accent(ui, accent);
     update_next_accent(ui);
     match BLURS.with(|b| b.borrow().get(&t.key()).cloned()) {
@@ -1499,14 +2075,8 @@ fn set_now_ui(ui: &AppWindow, t: &TrackInfo, i: usize) {
         }
         None => ui.set_has_blur2(false),
     }
-    // Kapak çok önce (listede) yüklendiyse bulanık sürümleri LRU'dan düşmüş olabilir:
-    // yeniden işlet (disk önbelleğinden), on_art çalan şarkı için hale ve zemini kurar.
-    if (blur2.is_none() || !BLURS.with(|b| b.borrow().contains_key(&t.key()))) && !t.thumb.is_empty() {
-        with_state(|st| {
-            let _ = st.art_tx.send((t.key(), t.thumb.clone()));
-        });
-    }
     set_ambience(ui, PALETTES.with(|m| m.borrow().get(&t.key()).copied()));
+    schedule_visible_art(ui);
     request_lyrics(ui, t);
     render_lyrics(ui);
     save_session(ui);
@@ -2671,14 +3241,17 @@ fn queue_changed(ui: &AppWindow) {
             st.player.send(Cmd::ClearNext);
             st.appended = None;
         }
-        for t in st.queue.clone().iter().take(40) {
-            request_art(st, t);
+        // Sıradaki şarkı değiştiyse bulanık zemin ve küçük kapağını önceden hazırla.
+        if let Some(next) = st.index.and_then(|i| st.queue.get(i + 1)).cloned() {
+            request_big(st, &next);
+            request_art(st, &next);
         }
         (st.queue.clone(), st.index)
     });
     ui.set_queue(model_of(&list));
     ui.set_queue_index(idx.map(|i| i as i32).unwrap_or(-1));
     update_next_accent(ui);
+    schedule_visible_art(ui);
     let skip = with_state(|st| {
         let due = st.skip_seq == Some(st.play_seq) && st.index.is_some_and(|i| i + 1 < st.queue.len());
         if due || st.skip_seq.is_some_and(|q| q != st.play_seq) {
@@ -2852,16 +3425,11 @@ fn cycle_repeat(ui: &AppWindow) {
 }
 
 fn refresh_liked(ui: &AppWindow) {
-    let likes = with_state(|st| {
-        let list = st.history.likes.clone();
-        for t in list.iter().take(40) {
-            request_art(st, t);
-        }
-        list
-    });
+    let likes = with_state(|st| st.history.likes.clone());
     ui.set_liked_count(likes.len() as i32);
     ui.set_liked_duration(format_total_duration(&likes).into());
     ui.set_liked_tracks(model_of(&likes));
+    schedule_visible_art(ui);
 }
 
 // ---------- Geçmiş (Y12) ----------
@@ -2906,13 +3474,7 @@ fn history_bucket(ts: u64, now: u64, off: i64) -> usize {
 }
 
 fn refresh_history(ui: &AppWindow) {
-    let rows = with_state(|st| {
-        let rows = history_rows(st);
-        for (_, t) in rows.iter().take(40) {
-            request_art(st, t);
-        }
-        rows
-    });
+    let rows = with_state(|st| history_rows(st));
     let titles = [tr!("Bugün"), tr!("Dün"), tr!("Bu hafta"), tr!("Bu ay"), tr!("Daha eski")];
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
     let off = stats::utc_offset();
@@ -2936,20 +3498,16 @@ fn refresh_history(ui: &AppWindow) {
     HISTORY_LIST.with(|h| *h.borrow_mut() = rows.iter().map(|(_, t)| t.clone()).collect());
     ui.set_history_count(rows.len() as i32);
     ui.set_history_days(ModelRc::new(VecModel::from(days)));
+    schedule_visible_art(ui);
 }
 
 // ---------- İndirilenler ----------
 
 fn refresh_downloads(ui: &AppWindow) {
-    let (list, pending) = with_state(|st| {
-        let list = st.dl_list.clone();
-        for t in list.iter().take(40) {
-            request_art(st, t);
-        }
-        (list, st.dl_pending.clone())
-    });
+    let (list, pending) = with_state(|st| (st.dl_list.clone(), st.dl_pending.clone()));
     ui.set_dl_count(list.len() as i32);
     ui.set_dl_tracks(model_of(&list));
+    schedule_visible_art(ui);
     let active: Vec<DlItem> = pending
         .iter()
         .map(|(t, p)| DlItem { title: format!("{} — {}", t.artist, t.title).into(), progress: *p })
@@ -3910,14 +4468,6 @@ fn show_home(ui: &AppWindow, data: HomeData) {
         st.discover = data.personal.iter().find(|s| s.title == "Yeni keşifler").map(|s| s.items.clone()).unwrap_or_default();
         let all = compose(st, &data);
         st.home = data;
-        for s in &all {
-            for t in s.items.iter().take(if s.style == 1 || s.style == 6 { 12 } else { 8 }) {
-                request_art(st, t);
-            }
-            for c in s.cards.iter().take(10) {
-                request_card_art(st, c);
-            }
-        }
         if let Some(first) = all.first() {
             for t in first.items.iter().take(3) {
                 speculate(st, t);
@@ -3943,9 +4493,11 @@ fn show_home(ui: &AppWindow, data: HomeData) {
         .map(|i| i as i32)
         .unwrap_or(-1);
     ui.set_mix_card_shelf(mix_card_shelf);
+    SHELF_PAGES.with(|m| m.borrow_mut().retain(|&(g, _), _| g != 0));
     ui.set_shelves(ModelRc::new(VecModel::from(shelves)));
     ui.set_has_mix(with_state(|st| !st.mix.is_empty()));
     ui.set_greeting(greeting().into());
+    schedule_visible_art(ui);
 }
 
 fn load_home(ui: &AppWindow) {
@@ -4249,16 +4801,8 @@ fn open_artist(ui: &AppWindow, c: Card) {
             ui.set_artist_desc(text("desc").into());
             let banner = text("banner");
             with_state(|st| {
-                for t in tracks.iter().take(12) {
-                    request_art_hot(st, t.key(), &t.thumb);
-                }
                 for t in tracks.iter().take(2) {
                     speculate(st, t);
-                }
-                for s in &shelves {
-                    for c in s.cards.iter().take(8) {
-                        request_art_hot(st, c.art_key(), &c.thumb);
-                    }
                 }
                 st.artist = Some((c, tracks.clone(), shelves.clone()));
             });
@@ -4266,15 +4810,23 @@ fn open_artist(ui: &AppWindow, c: Card) {
             if !banner.is_empty() {
                 let key = format!("W|{}", with_state(|st| st.banner_key.clone()));
                 let weak = ui.as_weak();
+                ART_IN_FLIGHT.fetch_add(1, Ordering::Relaxed);
                 thread::spawn(move || {
-                    if let Ok(a) = art::load_wide(&key[2..], &banner, 1200, 500) {
-                        let _ = weak.upgrade_in_event_loop(move |ui| apply_art(&ui, key, a));
+                    match art::load_wide(&key[2..], &banner, 1200, 500) {
+                        Ok(a) => {
+                            let _ = weak.upgrade_in_event_loop(move |ui| apply_art(&ui, key, a));
+                        }
+                        Err(_) => {
+                            let _ = weak.upgrade_in_event_loop(move |ui| art_failed(Some(&ui), key));
+                        }
                     }
                 });
             }
+            SHELF_PAGES.with(|m| m.borrow_mut().retain(|&(g, _), _| g != 2));
             ui.set_artist_tracks(model_of(&tracks));
             let sh: Vec<Shelf> = shelves.iter().map(|s| Shelf { title: shelf_title(&s.title).into(), items: model_of(&s.items), cards: cards_of(&s.cards), style: s.style, fresh: ModelRc::new(VecModel::from(s.fresh.clone())) }).collect();
             ui.set_artist_shelves(ModelRc::new(VecModel::from(sh)));
+            schedule_visible_art(&ui);
             // Test kancası: sanal masaüstünde tekerlek Slint'e ulaşmıyor.
             if let Some(px) = std::env::var("VYNZ_SHEET_SCROLL").ok().and_then(|v| v.parse::<f32>().ok()) {
                 ui.set_scroll_request(px);
@@ -4397,27 +4949,23 @@ fn open_card(ui: &AppWindow, c: Card) {
             if mood {
                 let cards = cards_from_json(d.get("cards"));
                 with_state(|st| {
-                    for c in cards.iter().take(40) {
-                        request_art_hot(st, c.art_key(), &c.thumb);
-                    }
                     st.browse = cards.clone();
                 });
                 ui.set_browse_cards(cards_of(&cards));
+                schedule_visible_art(&ui);
             } else {
                 let tracks: Vec<TrackInfo> = d.get("tracks").and_then(|x| x.as_array()).map(|a| a.iter().filter_map(track_from_json).collect()).unwrap_or_default();
                 if let Some(t) = d.get("title").and_then(|x| x.as_str()).filter(|t| !t.is_empty()) {
                     ui.set_coll_title(t.into());
                 }
                 with_state(|st| {
-                    for t in tracks.iter().take(40) {
-                        request_art_hot(st, t.key(), &t.thumb);
-                    }
                     for t in tracks.iter().take(2) {
                         speculate(st, t);
                     }
                     st.coll = Some((c, tracks.clone()));
                 });
                 ui.set_coll_tracks(model_of(&tracks));
+                schedule_visible_art(&ui);
             }
         });
     }));
@@ -4502,20 +5050,12 @@ fn search(ui: &AppWindow, query: String) {
                 }
             });
             with_state(|st| {
-                for t in songs.iter().take(20) {
-                    request_art(st, t);
-                }
-                for s in &shelves {
-                    for c in s.cards.iter().take(10) {
-                        request_card_art(st, c);
-                    }
-                }
                 match &top {
                     Some(Top::Song(t)) => {
-                        request_art(st, t);
+                        remember_thumb(&t.key(), &t.thumb);
                         speculate(st, t);
                     }
-                    Some(Top::Card(c)) => request_card_art(st, c),
+                    Some(Top::Card(c)) => remember_thumb(&c.art_key(), &c.thumb),
                     None => {}
                 }
                 for t in songs.iter().take(2) {
@@ -4525,6 +5065,7 @@ fn search(ui: &AppWindow, query: String) {
                 st.search_shelves = shelves.clone();
                 st.top = top.clone();
             });
+            SHELF_PAGES.with(|m| m.borrow_mut().retain(|&(g, _), _| g != 1));
             ui.set_results(model_of(&songs));
             ui.set_has_top(top.is_some());
             if let Some(t) = &top {
@@ -4532,6 +5073,7 @@ fn search(ui: &AppWindow, query: String) {
             }
             let sh: Vec<Shelf> = shelves.iter().map(|s| Shelf { title: shelf_title(&s.title).into(), items: model_of(&s.items), cards: cards_of(&s.cards), style: s.style, fresh: ModelRc::new(VecModel::from(s.fresh.clone())) }).collect();
             ui.set_search_shelves(ModelRc::new(VecModel::from(sh)));
+            schedule_visible_art(&ui);
         });
     }));
     // SoundCloud arkadan (yavaş, ~3-5 sn): gelince listeye eklenir.
@@ -4546,13 +5088,11 @@ fn search(ui: &AppWindow, query: String) {
                 ui.set_sc_searching(false);
                 if let Ok(found) = r {
                     let all = with_state(|st| {
-                        for t in &found {
-                            request_art(st, t);
-                        }
                         st.results.extend(found);
                         st.results.clone()
                     });
                     ui.set_results(model_of(&all));
+                    schedule_visible_art(&ui);
                 }
             });
         });
@@ -4586,7 +5126,9 @@ fn search_edited(ui: &AppWindow, text: String) {
 fn import_row_ui(r: &import::Row) -> ImportRow {
     let pick = r.pick();
     let key = pick.map(|t| t.key()).unwrap_or_default();
-    let (art, has_art) = ARTS.with(|a| a.borrow().get(&key).map(|(i, _)| (i.clone(), true))).unwrap_or_default();
+    if let Some(t) = pick {
+        remember_thumb(&key, &t.thumb);
+    }
     ImportRow {
         key: key.into(),
         want_title: r.wanted.title.as_str().into(),
@@ -4599,8 +5141,8 @@ fn import_row_ui(r: &import::Row) -> ImportRow {
         status: r.status as i32,
         score: (r.score() * 100.0).round() as i32,
         alts: r.candidates.len() as i32,
-        art,
-        has_art,
+        art: Image::default(),
+        has_art: false,
     }
 }
 
@@ -4619,17 +5161,14 @@ fn refresh_import(ui: &AppWindow) {
             note.push_str(&tr!(" · {} şarkı kaynakta artık yok, atlandı", f.unavailable));
         }
         let rows: Vec<ImportRow> = f.rows.iter().map(import_row_ui).collect();
-        let picks: Vec<TrackInfo> = f.rows.iter().filter_map(|r| r.pick().cloned()).collect();
         let name = f.name.clone();
-        for t in picks.iter().take(60) {
-            request_art(st, t);
-        }
         (rows, counts, name, note)
     });
     ui.set_import_rows(ModelRc::new(VecModel::from(rows)));
     ui.set_import_counts(ModelRc::new(VecModel::from(counts)));
     ui.set_import_name(name.into());
     ui.set_import_note(note.into());
+    schedule_visible_art(ui);
 }
 
 fn looks_like_file(s: &str) -> bool {
@@ -4924,11 +5463,25 @@ fn format_total_duration(tracks: &[TrackInfo]) -> String {
 
 fn build_playlist_infos(st: &mut State) -> Vec<PlaylistInfo> {
     let mut out = Vec::with_capacity(st.playlists.len());
-    let sample_tracks: Vec<TrackInfo> = st
-        .playlists
-        .iter()
-        .flat_map(|p| p.tracks.iter().take(8).cloned())
-        .collect();
+    // Mozaik için yalnız özel kapağı olmayan listelerde en çok 4 benzersiz kapak iste.
+    let mut sample_tracks: Vec<TrackInfo> = Vec::new();
+    for p in &st.playlists {
+        if !p.image.is_empty() {
+            continue;
+        }
+        let mut seen_thumbs: HashSet<&str> = HashSet::new();
+        let mut count = 0;
+        for t in &p.tracks {
+            if t.thumb.is_empty() || !seen_thumbs.insert(t.thumb.as_str()) {
+                continue;
+            }
+            sample_tracks.push(t.clone());
+            count += 1;
+            if count >= 4 {
+                break;
+            }
+        }
+    }
     for t in &sample_tracks {
         request_art(st, t);
     }
@@ -5194,9 +5747,6 @@ fn sync_taste_genres_ui(ui: &AppWindow) {
 fn sync_taste_samples_ui(ui: &AppWindow) {
     let (samples, picked) = with_state(|st| {
         let samples = st.taste_samples.clone();
-        for t in &samples {
-            request_art(st, t);
-        }
         let picked: Vec<bool> = samples
             .iter()
             .map(|t| st.taste_draft_tracks.iter().any(|x| x.key() == t.key()))
@@ -5205,6 +5755,7 @@ fn sync_taste_samples_ui(ui: &AppWindow) {
     });
     ui.set_taste_samples(model_of(&samples));
     ui.set_taste_picked(ModelRc::new(VecModel::from(picked)));
+    schedule_visible_art(ui);
 }
 
 fn load_genre_samples(ui: &AppWindow, gid: String, show_in_ui: bool) {
@@ -5399,6 +5950,7 @@ fn sync_playlist_view(ui: &AppWindow) {
         out
     });
     ui.set_playlist_tracks(model_of(&tracks));
+    schedule_visible_art(ui);
 }
 
 fn open_playlist(ui: &AppWindow, i: usize) {
@@ -5406,9 +5958,6 @@ fn open_playlist(ui: &AppWindow, i: usize) {
         let p = st.playlists.get(i)?.tracks.clone();
         st.current_pl = Some(i);
         st.pl_filter.clear();
-        for t in p.iter().take(40) {
-            request_art(st, t);
-        }
         for t in p.iter().take(2) {
             speculate(st, t);
         }
@@ -5552,9 +6101,6 @@ fn refresh_profile(ui: &AppWindow) {
     let (s, tracks) = with_state(|st| {
         let s = stats::compute(&st.history);
         let tracks: Vec<TrackInfo> = s.top_tracks.iter().map(|t| t.0.clone()).collect();
-        for t in &tracks {
-            request_art(st, t);
-        }
         st.prof_tracks = tracks.clone();
         (s, tracks)
     });
@@ -5571,6 +6117,7 @@ fn refresh_profile(ui: &AppWindow) {
         .collect();
     ui.set_prof_top_artists(ModelRc::new(VecModel::from(artists)));
     ui.set_prof_top_tracks(model_of(&tracks));
+    schedule_visible_art(ui);
     let max_h = s.hours.iter().cloned().fold(0.0f32, f32::max).max(1.0);
     ui.set_prof_hours(ModelRc::new(VecModel::from(s.hours.iter().map(|h| h / max_h).collect::<Vec<f32>>())));
     let peak = s.hours.iter().enumerate().max_by(|a, b| a.1.total_cmp(b.1)).map(|(h, _)| h).unwrap_or(0);
@@ -5869,9 +6416,6 @@ fn apply_settings(ui: &AppWindow) {
 fn play_list(ui: &AppWindow, list: Vec<TrackInfo>, i: usize) {
     let model = model_of(&list);
     with_state(|st| {
-        for t in &list {
-            request_art(st, t);
-        }
         st.queue = list;
     });
     ui.set_queue(model);
@@ -5993,9 +6537,6 @@ fn restore_session(ui: &AppWindow) {
     let Some(t) = s.queue.get(s.index).cloned() else { return };
     let model = model_of(&s.queue);
     with_state(|st| {
-        for x in s.queue.iter().take(30) {
-            request_art(st, x);
-        }
         st.queue = s.queue.clone();
         st.index = Some(s.index);
         st.loaded = false;
@@ -6281,32 +6822,25 @@ fn show_from_tray(ui: &AppWindow) {
     reload_art(ui);
 }
 
-/// Bellekten atılan kapakları disk önbelleğinden yeniden iste (ana sayfa rafları + çalan).
+/// Bellekten atılan kapakları disk önbelleğinden yeniden iste (yalnız çalan, sıradaki ve görünür pencere).
 fn reload_art(ui: &AppWindow) {
     if ui.get_has_now() {
         let key = ui.get_now().key.to_string();
         with_state(|st| {
-            if let Some(t) = st.index.and_then(|i| st.queue.get(i)).filter(|t| t.key() == key).cloned() {
-                // küçük kapak bulanık zemin + paleti getirir; büyük kapak geri gelince küçüğün yerini alır
-                st.requested.remove(&key);
-                request_art(st, &t);
-                request_big(st, &t);
+            if let Some(idx) = st.index {
+                if let Some(t) = st.queue.get(idx).filter(|t| t.key() == key).cloned() {
+                    st.requested.remove(&format!("B|{key}"));
+                    request_big(st, &t);
+                }
+                if let Some(next) = st.queue.get(idx + 1).cloned() {
+                    st.requested.remove(&format!("B|{}", next.key()));
+                    request_big(st, &next);
+                    request_art(st, &next);
+                }
             }
         });
     }
-    with_state(|st| {
-        let shelves = st.shelves.clone();
-        for s in &shelves {
-            for t in s.items.iter().take(if s.style == 1 || s.style == 6 { 12 } else { 8 }) {
-                request_art(st, t);
-            }
-            for c in s.cards.iter().take(10) {
-                request_card_art(st, c);
-            }
-        }
-    });
-    // Geri kalanlar (raf sonları, kuyruk, arama, açık sayfalar) sıra ile
-    refill_model_art(ui);
+    sync_visible_art(ui);
 }
 
 /// Alıntı kartı önizlemesinin son isteği (eski sonuçlar atılır).
@@ -6589,6 +7123,25 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         });
     }
 
+    ui.on_art_viewport_changed({
+        let weak = weak.clone();
+        move || {
+            if let Some(ui) = weak.upgrade() {
+                schedule_visible_art(&ui);
+            }
+        }
+    });
+    ui.on_shelf_page_changed({
+        let weak = weak.clone();
+        move |group, si, page| {
+            SHELF_PAGES.with(|m| {
+                m.borrow_mut().insert((group, si.max(0) as usize), page.max(0) as usize);
+            });
+            if let Some(ui) = weak.upgrade() {
+                schedule_visible_art(&ui);
+            }
+        }
+    });
     ui.on_play_shelf({
         let weak = weak.clone();
         move |si, i| {
@@ -8858,5 +9411,25 @@ mod history_page_tests {
         assert_eq!(history_bucket(now - 10 * 86400, now, off), 3);
         assert_eq!(history_bucket(now - 40 * 86400, now, off), 4);
         assert_eq!(history_bucket(now + 30, now, off), 0); // saat kayması
+    }
+}
+
+#[cfg(test)]
+mod art_window_tests {
+    use super::row_window;
+
+    #[test]
+    fn window_bounds_and_scroll() {
+        assert_eq!(row_window(0.0, 800.0, 240.0, 56.0, 0, 10, 18), 0..0);
+        // Başlangıç: 0..10 görünür + 18 alt tampon = 0..28 (1000 şarkıda yalnız ~28 satır)
+        let w0 = row_window(0.0, 800.0, 240.0, 56.0, 1000, 10, 18);
+        assert_eq!(w0.start, 0);
+        assert!(w0.end <= 32 && w0.end >= 25);
+        // Ortaya kaydırınca üstteki eski satırlar pencereden çıkar
+        let w1 = row_window(5600.0, 800.0, 240.0, 56.0, 1000, 10, 18);
+        assert!(w1.start > 70 && w1.end < 140);
+        // Sona kaydırınca len'i aşmaz
+        let w2 = row_window(99999.0, 800.0, 240.0, 56.0, 100, 10, 18);
+        assert_eq!(w2, 100..100);
     }
 }

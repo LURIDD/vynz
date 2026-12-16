@@ -26,8 +26,17 @@ fn cache_dir() -> PathBuf {
 pub const SMALL: u32 = 160;
 pub const BIG: u32 = 320;
 
-/// `key` önbellek dosya adı, `size` çözülecek kare boyutu.
+/// `key` önbellek dosya adı, `size` çözülecek kare boyutu (bulanık sürümler hesaplanmaz).
 pub fn load(key: &str, url: &str, size: u32) -> Result<Art, String> {
+    load_inner(key, url, size, false)
+}
+
+/// Çalan ve sıradaki şarkı için kapak + bulanık zemin/hale sürümleri ve ortam paleti.
+pub fn load_with_blur(key: &str, url: &str, size: u32) -> Result<Art, String> {
+    load_inner(key, url, size, true)
+}
+
+fn load_inner(key: &str, url: &str, size: u32, with_blur: bool) -> Result<Art, String> {
     if url.is_empty() {
         return Err("kapak yok".into());
     }
@@ -38,6 +47,10 @@ pub fn load(key: &str, url: &str, size: u32) -> Result<Art, String> {
     let img = image::DynamicImage::ImageRgba8(image::imageops::crop_imm(&img, x, y, w, h).to_image());
     let img = img.resize_to_fill(size, size, image::imageops::FilterType::Triangle).to_rgba8();
     let accent = accent_of(&img);
+    let (width, height) = img.dimensions();
+    if !with_blur {
+        return Ok(Art { rgba: img.into_raw(), width, height, accent, blur: Vec::new(), blur2: Vec::new(), palette: [(0, 0, 0); 3] });
+    }
     // Bulanık kapaklar: 128x128 küçült, doygunluğu artır, açıklığı 0.18–0.72'ye sıkıştır, bulanıklaştır + titreşim.
     let mut small = image::imageops::resize(&img, BLUR, BLUR, image::imageops::FilterType::Triangle);
     let palette = crate::ambience::palette(&small, accent);
@@ -69,7 +82,6 @@ pub fn load(key: &str, url: &str, size: u32) -> Result<Art, String> {
     // sahte doygunluğu ışıkta gökkuşağı lekeleri yapıyordu.
     let raw = image::imageops::blur(&image::imageops::resize(&img, BLUR, BLUR, image::imageops::FilterType::Triangle), 10.0);
     let blur2 = halo_layer(&raw, vivid, &mut rng);
-    let (width, height) = img.dimensions();
     Ok(Art { rgba: img.into_raw(), width, height, accent, blur, blur2, palette })
 }
 
