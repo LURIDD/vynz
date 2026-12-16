@@ -47,7 +47,7 @@
     <string name="stage_play_pick_up">Continuar donde lo dejaste</string>
     <string name="stage_open_queue">Abrir cola</string>
     <string name="stage_queue_count">Cola · %d</string>
-    <string name="stage_up_next_prefix">Siguiente: </string>
+    <string name="stage_up_next_prefix">Siguiente:</string>
     <string name="mix_kicker_discover">DESCUBRIR</string>
     <string name="mix_kicker_personal">PERSONAL</string>
     <string name="mix_open_list">Abrir lista: %s</string>
