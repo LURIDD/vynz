@@ -1,0 +1,308 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Tabs und allgemeine Aktionen -->
+    <string name="tab_home">Start</string>
+    <string name="tab_search">Suche</string>
+    <string name="tab_library">Mediathek</string>
+    <string name="action_back">Zurück</string>
+    <string name="action_close">Schließen</string>
+    <string name="action_cancel">Abbrechen</string>
+    <string name="action_delete">Löschen</string>
+    <string name="action_save">Speichern</string>
+    <string name="action_create">Erstellen</string>
+    <string name="action_open">Öffnen</string>
+    <string name="action_play">Abspielen</string>
+    <string name="action_play_control">Abspielen</string>
+    <string name="action_pause">Pause</string>
+    <string name="action_previous">Zurück</string>
+    <string name="action_next">Weiter</string>
+    <string name="action_shuffle">Zufall</string>
+    <string name="action_shuffle_off">Zufallswiedergabe aus</string>
+    <string name="action_repeat">Wiederholen</string>
+    <string name="action_repeat_one">Titel wiederholen</string>
+    <string name="action_repeat_off">Wiederholen aus</string>
+    <string name="action_like">Gefällt mir</string>
+    <string name="action_unlike">Gefällt mir entfernen</string>
+    <string name="action_share">Teilen</string>
+    <string name="action_undo">Rückgängig</string>
+    <string name="action_retry">Erneut versuchen</string>
+    <string name="action_clear">Leeren</string>
+    <string name="action_all">Alle</string>
+    <string name="action_on">An</string>
+    <string name="action_off">Aus</string>
+    <string name="loading">Wird geladen</string>
+    <string name="lang_system">System</string>
+
+    <!-- Startseite -->
+    <string name="home_history">Verlauf</string>
+    <string name="home_profile">Profil</string>
+    <string name="home_quick_picks">Schnellzugriff</string>
+    <string name="home_badge_new">neu</string>
+    <string name="home_load_error">Startseite konnte nicht geladen werden.</string>
+    <string name="home_page_open_error">Seite konnte nicht geöffnet werden.</string>
+    <string name="stage_now_playing">Läuft gerade</string>
+    <string name="stage_paused">Pausiert</string>
+    <string name="stage_pick_up">Weitermachen</string>
+    <string name="stage_open_now_playing">Aktuelle Wiedergabe öffnen</string>
+    <string name="stage_play_pick_up">Dort weitermachen</string>
+    <string name="stage_open_queue">Warteschlange öffnen</string>
+    <string name="stage_queue_count">Warteschlange · %d</string>
+    <string name="stage_up_next_prefix">Als Nächstes: </string>
+    <string name="mix_kicker_discover">ENTDECKEN</string>
+    <string name="mix_kicker_personal">FÜR DICH</string>
+    <string name="mix_open_list">Playlist öffnen: %s</string>
+    <string name="mix_play">Abspielen: %s</string>
+    <string name="mix_artists_tracks">%1$s · %2$s</string>
+    <string name="shelf_show_all">%s: alle anzeigen</string>
+    <string name="shelf_gone_hint">Dieser Bereich ist nicht mehr verfügbar. Lade die Startseite neu und öffne ihn erneut.</string>
+
+    <!-- Kern-Abschnittstitel -->
+    <string name="shelf_your_mix">Dein Mix</string>
+    <string name="shelf_todays_mix">Mix für heute</string>
+    <string name="shelf_pick_up">Weiterhören</string>
+    <string name="shelf_new_discoveries">Neu entdeckt</string>
+    <string name="shelf_most_played">Meistgehört</string>
+    <string name="shelf_your_likes">Deine Favoriten</string>
+    <string name="shelf_artist_similar">%s und ähnliche</string>
+
+    <!-- Suche -->
+    <string name="search_placeholder">Titel, Künstler oder Alben suchen</string>
+    <string name="search_clear">Suche leeren</string>
+    <string name="search_error">Suche fehlgeschlagen.</string>
+    <string name="search_top_result">Top-Ergebnis</string>
+    <string name="search_songs">Titel</string>
+    <string name="search_cards_title">Künstler, Alben &amp; Playlists</string>
+    <string name="search_other_songs">Weitere Titel</string>
+
+    <!-- Mediathek und Playlists -->
+    <string name="library_title">Mediathek</string>
+    <string name="library_new_playlist">Neue Playlist</string>
+    <string name="library_liked_songs">Lieblingstitel</string>
+    <string name="library_list_options">Playlist-Optionen</string>
+    <string name="library_pinned">Angeheftet</string>
+    <string name="library_empty_list_hint">Diese Playlist ist leer. Nutze „Zur Playlist hinzufügen“ im Titelmenü, um Titel hinzuzufügen.</string>
+    <string name="library_play_all">Alle abspielen</string>
+    <string name="library_artist_radio">Künstlerradio</string>
+    <string name="library_all_songs">Alle Titel (%d)</string>
+    <string name="library_detail_error">Seite konnte nicht geladen werden.</string>
+    <string name="library_list_not_found">Playlist nicht gefunden</string>
+    <string name="library_rename">Umbenennen</string>
+    <string name="library_pin">Anheften</string>
+    <string name="library_unpin">Loslösen</string>
+    <string name="library_move_up">Nach vorn</string>
+    <string name="library_move_down">Nach hinten</string>
+    <string name="library_delete_list">Playlist löschen</string>
+    <string name="library_renamed_toast">Playlist umbenannt</string>
+    <string name="library_deleted_toast">Playlist gelöscht</string>
+    <string name="library_delete_confirm_title">„%s“ löschen?</string>
+    <string name="library_delete_confirm_body">Bei der Synchronisierung mit dem Vynz-Konto wird diese Playlist auch auf dem Computer gelöscht.</string>
+    <string name="library_new_list_label">Playlist-Name</string>
+    <string name="library_rename_title">Playlist umbenennen</string>
+    <string name="library_rename_label">Neuer Name</string>
+    <string name="library_name_empty_error">Gib einen Namen ein</string>
+    <string name="library_name_exists_error">Eine Playlist mit diesem Namen existiert bereits</string>
+    <string name="library_add_to_list">Zur Playlist hinzufügen</string>
+    <string name="library_already_in_list">Bereits in der Playlist</string>
+    <string name="library_added_to_liked">Zu Lieblingstiteln hinzugefügt</string>
+    <string name="library_removed_from_liked">Aus Lieblingstiteln entfernt</string>
+    <string name="library_added_to_list">Zu „%s“ hinzugefügt</string>
+    <string name="library_created_toast">„%s“ erstellt</string>
+    <string name="library_removed_from_list">Aus „%s“ entfernt</string>
+    <string name="library_saved_sub">%1$s · %2$s</string>
+    <string name="library_saved_sub_skipped">%1$s · %2$s · %3$s</string>
+
+    <!-- Aktuelle Wiedergabe und Warteschlange -->
+    <string name="now_playing_header">LÄUFT GERADE</string>
+    <string name="now_playing_track_menu">Titelmenü</string>
+    <string name="now_playing_radio_from_song">Radio zu diesem Titel</string>
+    <string name="now_playing_radio_toast">Radio: %s</string>
+    <string name="now_playing_lyrics">Songtext</string>
+    <string name="now_playing_up_next_label">ALS NÄCHSTES</string>
+    <string name="now_playing_queue_empty">Keine weiteren Titel in der Warteschlange</string>
+    <string name="now_playing_scrubber_desc">Wiedergabeposition</string>
+    <string name="now_playing_open_mini">Aktuellen Titel öffnen</string>
+    <string name="queue_title">Warteschlange</string>
+
+    <!-- Titelmenü -->
+    <string name="menu_play_now">Jetzt abspielen</string>
+    <string name="menu_play_next">Als Nächstes</string>
+    <string name="menu_play_next_toast">Als Nächstes: %s</string>
+    <string name="menu_add_to_queue">In die Warteschlange</string>
+    <string name="menu_added_to_queue">Zur Warteschlange hinzugefügt: %s</string>
+    <string name="menu_start_radio">Radio starten</string>
+    <string name="menu_remove_from_list">Aus Playlist entfernen</string>
+    <string name="menu_search_artist">Künstler suchen</string>
+    <string name="menu_dislike_track">Nicht empfehlen</string>
+    <string name="menu_dislike_artist">Künstler nicht empfehlen</string>
+    <string name="menu_disliked_toast">Wird nicht empfohlen: %s</string>
+    <string name="menu_disliked_empty_toast">Wird nicht empfohlen: %s · keine passenden Titel mehr in der Warteschlange</string>
+    <string name="menu_remove_from_queue">Aus Warteschlange entfernen</string>
+    <string name="menu_sleep_timer_active">Sleep-Timer · %s</string>
+
+    <!-- Sleep-Timer -->
+    <string name="sleep_timer_title">Sleep-Timer</string>
+    <string name="sleep_end_of_track">Titelende</string>
+    <string name="sleep_fading">Wird ausgeblendet…</string>
+    <string name="sleep_set_minutes_toast">Sleep-Timer: %s</string>
+    <string name="sleep_set_end_toast">Wird am Titelende pausiert</string>
+    <string name="sleep_cancel_option">Timer ausschalten</string>
+    <string name="sleep_cancelled_toast">Sleep-Timer ausgeschaltet</string>
+
+    <!-- Songtext -->
+    <string name="lyrics_style_modern">Modern</string>
+    <string name="lyrics_style_serif">Editorial</string>
+    <string name="lyrics_style_center">Zentriert</string>
+    <string name="lyrics_translate">Übersetzen</string>
+    <string name="lyrics_style">Stil</string>
+    <string name="lyrics_font_style">Schriftstil</string>
+    <string name="lyrics_already_same_lang">Songtext ist bereits in dieser Sprache</string>
+    <string name="lyrics_translate_error">Übersetzung fehlgeschlagen</string>
+    <string name="lyrics_rotate_landscape">Ins Querformat drehen</string>
+    <string name="lyrics_rotate_portrait">Ins Hochformat drehen</string>
+    <string name="lyrics_close">Songtext schließen</string>
+    <string name="lyrics_offset_back_desc">Songtext 0,5 Sekunden zurück</string>
+    <string name="lyrics_offset_forward_desc">Songtext 0,5 Sekunden vor</string>
+    <string name="lyrics_offset_reset_desc">Versatz zurücksetzen</string>
+    <string name="lyrics_offset_reset_toast">Songtext-Versatz zurückgesetzt</string>
+    <string name="lyrics_source_synced">Synchroner Text · %s</string>
+    <string name="lyrics_source_plain">Songtext · %s</string>
+    <string name="lyrics_no_track">Kein Titel wird abgespielt</string>
+    <string name="lyrics_not_found">Kein Songtext für diesen Titel gefunden</string>
+    <string name="lyrics_seek_line">Zu dieser Zeile springen</string>
+
+    <!-- Verlauf, Profil, Einstellungen, Ausgeblendet -->
+    <string name="history_empty_hint">Du hast noch nichts gehört. Titel, die mindestens 30 Sekunden laufen, erscheinen hier.</string>
+    <string name="day_today">Heute</string>
+    <string name="day_yesterday">Gestern</string>
+    <string name="date_pattern_same_year">EEEE, d. MMMM</string>
+    <string name="date_pattern_other_year">d. MMMM yyyy</string>
+    <string name="duration_hours_minutes">%1$d Std. %2$d Min.</string>
+    <string name="duration_minutes">%d Min.</string>
+    <string name="profile_signin_hint">Melde dich an, damit dein Name hier erscheint</string>
+    <string name="profile_listening">Hörzeit</string>
+    <string name="profile_this_week">Diese Woche</string>
+    <string name="profile_streak">Hörserie</string>
+    <string name="profile_all_devices">Alle Geräte, gesamt</string>
+    <string name="profile_top_tracks">Meistgehörte Titel</string>
+    <string name="profile_last_30_days">Letzte 30 Tage</string>
+    <string name="profile_top_artists">Meistgehörte Künstler</string>
+    <string name="profile_connections">Verbindungen</string>
+    <string name="settings_title">Einstellungen</string>
+    <string name="settings_playback">Wiedergabe</string>
+    <string name="settings_audio_quality">Audioqualität</string>
+    <string name="settings_quality_high">Hoch</string>
+    <string name="settings_quality_data_saver">Datensparmodus</string>
+    <string name="settings_lyrics">Songtext</string>
+    <string name="settings_offset_buttons">Versatz-Tasten</string>
+    <string name="settings_offset_buttons_note">Zeigt ±0,5-s-Tasten auf dem Songtext-Bildschirm. Bei aktivem Versatz auch ausgeschaltet sichtbar.</string>
+    <string name="settings_recommendations">Empfehlungen</string>
+    <string name="settings_dislikes">Ausgeblendet</string>
+    <string name="settings_dislikes_empty">Keine ausgeblendeten Titel oder Künstler</string>
+    <string name="settings_dislikes_summary">%1$s, %2$s</string>
+    <string name="settings_storage">Speicher</string>
+    <string name="settings_cache">Cache</string>
+    <string name="settings_cache_calculating">Wird berechnet…</string>
+    <string name="settings_cache_covers">Cover: %.1f MB</string>
+    <string name="settings_language">Sprache</string>
+    <string name="settings_app_language">App-Sprache</string>
+    <string name="settings_content_language">Inhaltssprache</string>
+    <string name="settings_content_language_note">YouTube-Music-Empfehlungen und Titel; wird nach Neustart der App wirksam.</string>
+    <string name="settings_translate_language">Übersetzungssprache</string>
+    <string name="settings_about">Über</string>
+    <string name="settings_licenses">Lizenzen</string>
+    <string name="license_lucide">Lucide-Symbole</string>
+    <string name="license_lrclib">Songtexte: LRCLIB</string>
+    <string name="license_community_data">Community-Daten</string>
+    <string name="dislikes_empty_hint">Keine ausgeblendeten Titel oder Künstler. Wähle „Nicht empfehlen“ oder „Künstler nicht empfehlen“ im Titelmenü.</string>
+    <string name="dislikes_artists">Künstler</string>
+
+    <!-- Cloud und YouTube Music -->
+    <string name="cloud_title">Vynz-Konto</string>
+    <string name="cloud_connected_toast">Vynz-Konto verbunden, synchronisiere</string>
+    <string name="cloud_intro">Synchronisiere deine Favoriten und Playlists mit Vynz auf deinem Computer.</string>
+    <string name="cloud_syncing_status">%s · synchronisiert…</string>
+    <string name="cloud_sync_failed_status">%s · Synchronisierung fehlgeschlagen</string>
+    <string name="cloud_last_sync_status">%1$s · letzte Synchronisierung %2$s</string>
+    <string name="cloud_sign_in_google">Mit Google anmelden</string>
+    <string name="cloud_sign_in_discord">Mit Discord anmelden</string>
+    <string name="cloud_syncing">Synchronisiert</string>
+    <string name="cloud_sync_now">Jetzt synchronisieren</string>
+    <string name="cloud_sign_out">Abmelden</string>
+    <string name="cloud_delete_account">Konto löschen</string>
+    <string name="cloud_delete_confirm_title">Vynz-Konto löschen?</string>
+    <string name="cloud_delete_confirm_body">Dein Cloud-Backup und dein Konto werden dauerhaft gelöscht. Lokale Daten auf Smartphone und Computer bleiben erhalten.</string>
+    <string name="cloud_delete_failed">Konto konnte nicht gelöscht werden. Prüfe deine Verbindung und versuche es erneut.</string>
+    <string name="cloud_deleted">Konto gelöscht</string>
+    <string name="ytm_title">YouTube Music</string>
+    <string name="ytm_connected">Verbunden</string>
+    <string name="ytm_connected_as">Verbunden als %s</string>
+    <string name="ytm_intro">Verbinde dein Konto für eine persönliche Startseite sowie Verlauf und Favoriten.</string>
+    <string name="ytm_sync_back">Wiedergaben und Favoriten im Konto speichern</string>
+    <string name="ytm_connect">Mit YouTube Music verbinden</string>
+    <string name="ytm_disconnect">Trennen</string>
+    <string name="ytm_connected_toast">YouTube Music verbunden: %s</string>
+    <string name="ytm_login_close">Anmeldung schließen</string>
+    <string name="ytm_login_title">Bei YouTube Music anmelden</string>
+    <string name="ytm_login_subtitle">Dein Passwort wird nur auf der Google-Seite eingegeben.</string>
+    <string name="ytm_login_failed">Anmeldung fehlgeschlagen. Erneut versuchen.</string>
+
+    <!-- Wiedergabehinweise -->
+    <string name="playback_this_song">Dieser Titel</string>
+    <string name="playback_age_restricted">Altersprüfung erforderlich, übersprungen: %s</string>
+    <string name="playback_unavailable">Titel nicht verfügbar, übersprungen: %s</string>
+    <string name="playback_failed">Wiedergabe fehlgeschlagen: %s</string>
+    <string name="playback_failed_http">Wiedergabe fehlgeschlagen (HTTP %1$d): %2$s</string>
+    <string name="playback_network_error">Verbindungsfehler, übersprungen: %s</string>
+    <string name="playback_consecutive_failures">Wiederholte Wiedergabefehler, Wiedergabe gestoppt</string>
+    <string name="playback_stalled">Stream reagiert nicht, übersprungen: %s</string>
+    <string name="playback_offline">Keine Internetverbindung · wird fortgesetzt, sobald wieder online</string>
+
+    <!-- Update-Hinweis -->
+    <string name="update_banner_title">Neue Version: v%s</string>
+    <string name="update_banner_action">Ansehen</string>
+    <string name="update_banner_dismiss">Update-Hinweis schließen</string>
+    <string name="update_settings_title">Neue Version verfügbar: v%s</string>
+    <string name="update_settings_subtitle">Tippen, um die Release-Seite zu öffnen</string>
+
+    <!-- Pluralformen -->
+    <plurals name="song_count">
+        <item quantity="one">%d Titel</item>
+        <item quantity="other">%d Titel</item>
+    </plurals>
+    <plurals name="track_count">
+        <item quantity="one">%d Titel</item>
+        <item quantity="other">%d Titel</item>
+    </plurals>
+    <plurals name="playlist_count">
+        <item quantity="one">%d Playlist</item>
+        <item quantity="other">%d Playlists</item>
+    </plurals>
+    <plurals name="artist_count">
+        <item quantity="one">%d Künstler</item>
+        <item quantity="other">%d Künstler</item>
+    </plurals>
+    <plurals name="day_count">
+        <item quantity="one">%d Tag</item>
+        <item quantity="other">%d Tage</item>
+    </plurals>
+    <plurals name="times_count">
+        <item quantity="one">%d-mal</item>
+        <item quantity="other">%d-mal</item>
+    </plurals>
+    <plurals name="play_count">
+        <item quantity="one">%d Wiedergabe</item>
+        <item quantity="other">%d Wiedergaben</item>
+    </plurals>
+    <plurals name="minute_count">
+        <item quantity="one">%d Minute</item>
+        <item quantity="other">%d Minuten</item>
+    </plurals>
+    <plurals name="unplayable_song_count">
+        <item quantity="one">%d Titel auf dem Smartphone nicht abspielbar</item>
+        <item quantity="other">%d Titel auf dem Smartphone nicht abspielbar</item>
+    </plurals>
+    <plurals name="disliked_removed_count">
+        <item quantity="one">Wird nicht empfohlen: %1$s · %2$d Titel aus der Warteschlange entfernt</item>
+        <item quantity="other">Wird nicht empfohlen: %1$s · %2$d Titel aus der Warteschlange entfernt</item>
+    </plurals>
+</resources>

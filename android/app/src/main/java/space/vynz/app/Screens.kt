@@ -64,14 +64,18 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.activity.compose.LocalActivity
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.unit.coerceAtMost
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
@@ -252,7 +256,7 @@ fun HomeScreen(
 ) {
     LaunchedEffect(Unit) { if (model.shelves.isEmpty()) model.load() }
     // Açılış ölçümü: raflar ilk kez ekrandayken sisteme "tam çizildi" bildirilir (logcat: Fully drawn).
-    val activity = androidx.compose.ui.platform.LocalContext.current as? android.app.Activity
+    val activity = LocalActivity.current
     LaunchedEffect(model.shelves.isNotEmpty()) { if (model.shelves.isNotEmpty()) activity?.reportFullyDrawn() }
     // Sona iki raf kala devamını iste.
     LaunchedEffect(list) {
@@ -265,6 +269,8 @@ fun HomeScreen(
     val plays by History.plays.collectAsState()
     val disTracks by Dislikes.tracks.collectAsState()
     val disArtists by Dislikes.artists.collectAsState()
+    val update by UpdateChecker.available.collectAsState()
+    val dismissedUpdate by UpdateChecker.dismissed.collectAsState()
     val fallbackTrack = remember(recents, plays) {
         recents.firstOrNull() ?: plays.firstOrNull()?.track
     }
@@ -303,6 +309,12 @@ fun HomeScreen(
     }
     LazyColumn(state = list, contentPadding = pad, modifier = Modifier.fillMaxSize()) {
         item(key = "top_bar") { HomeTopBar(actions) }
+        val activeUpdate = if (BuildConfig.UPDATE_CHECK) update?.takeIf { it.version != dismissedUpdate } else null
+        if (activeUpdate != null) {
+            item(key = "update_banner") {
+                UpdateBanner(activeUpdate)
+            }
+        }
         if (hasStage) {
             item(key = "stage") {
                 StageCard(
@@ -342,7 +354,7 @@ fun HomeScreen(
             when {
                 model.loading && model.shelves.isEmpty() -> SkeletonShelves()
                 model.loading && !model.stale -> Loading()
-                model.error != null -> ErrorBox("Ana sayfa yüklenemedi.") { model.load() }
+                model.error != null -> ErrorBox(stringResource(R.string.home_load_error)) { model.load() }
             }
         }
     }
@@ -352,16 +364,17 @@ fun HomeScreen(
 /** Hızlı erişim (Yön B: .art-grid-3): kapak odaklı 3×2 ızgara, 6'dan fazla varsa en fazla 3 sayfa yatay kayar. */
 @Composable
 private fun QuickPicks(tracks: List<QuickPickItem>, isPlayingNow: Boolean, actions: Actions) {
-    SectionTitle("Hızlı erişim") {
+    val historyLabel = stringResource(R.string.home_history)
+    SectionTitle(stringResource(R.string.home_quick_picks)) {
         Text(
-            "Geçmiş",
+            historyLabel,
             fontSize = 12.sp,
             fontWeight = FontWeight.Medium,
             color = VynzColors.TextMuted,
             modifier = Modifier
                 .clip(CircleShape)
-                .clickable(role = Role.Button, onClickLabel = "Geçmiş") {
-                    actions.open(Card("history", "", "Geçmiş", "", ""))
+                .clickable(role = Role.Button, onClickLabel = historyLabel) {
+                    actions.open(Card("history", "", historyLabel, "", ""))
                 }
                 .padding(horizontal = 10.dp, vertical = 6.dp),
         )
@@ -478,7 +491,7 @@ private fun QuickPickCell(
             if (fresh) {
                 // Keşif kutusu: tanıdık kapakların arasında neden durduğunu söyleyen sakin rozet.
                 Text(
-                    "yeni",
+                    stringResource(R.string.home_badge_new),
                     fontSize = 9.5.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = LocalAccent.current.color,
@@ -511,6 +524,59 @@ private fun QuickPickCell(
 }
 
 private const val QUICK_PICKS = 16
+
+@Composable
+private fun UpdateBanner(info: UpdateInfo) {
+    val context = LocalContext.current
+    val accent = LocalAccent.current.color
+    val shape = RoundedCornerShape(14.dp)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 6.dp)
+            .clip(shape)
+            .background(accent.copy(alpha = 0.14f))
+            .border(1.dp, accent.copy(alpha = 0.32f), shape)
+            .clickable(role = Role.Button) { UpdateChecker.openReleasePage(context, info.url) }
+            .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(painterResource(R.drawable.ic_info), contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(
+            stringResource(R.string.update_banner_title, info.version),
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = VynzColors.Text,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(
+            stringResource(R.string.update_banner_action),
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
+            color = accent,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Box(
+            Modifier
+                .size(36.dp)
+                .clip(CircleShape)
+                .clickable(role = Role.Button) { UpdateChecker.dismissBanner(context, info.version) },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painterResource(R.drawable.ic_close),
+                contentDescription = stringResource(R.string.update_banner_dismiss),
+                tint = VynzColors.TextSecondary,
+                modifier = Modifier.size(15.dp),
+            )
+        }
+    }
+}
 
 @Composable
 fun ScreenTitle(text: String) {
@@ -596,7 +662,7 @@ fun SearchScreen(model: SearchModel, list: LazyListState, actions: Actions, pad:
         item {
             when {
                 model.busy -> Loading()
-                model.error != null -> ErrorBox("Arama yapılamadı.") { model.search(force = true) }
+                model.error != null -> ErrorBox(stringResource(R.string.search_error)) { model.search(force = true) }
             }
         }
         if (!model.busy) {
@@ -604,19 +670,19 @@ fun SearchScreen(model: SearchModel, list: LazyListState, actions: Actions, pad:
             val head = model.results.take(SEARCH_HEAD)
             val rest = model.results.drop(SEARCH_HEAD)
             model.top?.let { t ->
-                item { SectionTitle("En iyi sonuç") }
+                item { SectionTitle(stringResource(R.string.search_top_result)) }
                 item { TopResultCard(t, actions, hideKeyboard) }
             }
-            if (head.isNotEmpty()) item { SectionTitle("Şarkılar") }
+            if (head.isNotEmpty()) item { SectionTitle(stringResource(R.string.search_songs)) }
             songs(head, actions, hideKeyboard)
             if (model.cards.isNotEmpty()) {
                 item {
                     ShelfRow(
-                        Shelf(title = "Sanatçılar, albümler ve listeler", tracks = emptyList(), cards = model.cards, rows = 0u, ranked = false),
+                        Shelf(title = stringResource(R.string.search_cards_title), tracks = emptyList(), cards = model.cards, rows = 0u, ranked = false),
                         Actions(actions.play, actions.playOne, actions.menu, { hideKeyboard(); actions.open(it) }, actions.playCard, actions.currentId),
                     )
                 }
-                if (rest.isNotEmpty()) item { SectionTitle("Diğer şarkılar") }
+                if (rest.isNotEmpty()) item { SectionTitle(stringResource(R.string.search_other_songs)) }
             }
             songs(rest, actions, hideKeyboard)
         }
@@ -664,7 +730,7 @@ private fun TopResultCard(t: space.vynz.ffi.SearchTop, actions: Actions, hideKey
                 .size(42.dp)
                 .clip(CircleShape)
                 .background(accent)
-                .clickable(role = Role.Button, onClickLabel = "Çal") {
+                .clickable(role = Role.Button, onClickLabel = stringResource(R.string.action_play)) {
                     hideKeyboard()
                     when {
                         track != null -> actions.playOne(track)
@@ -674,7 +740,7 @@ private fun TopResultCard(t: space.vynz.ffi.SearchTop, actions: Actions, hideKey
                 },
             contentAlignment = Alignment.Center,
         ) {
-            Icon(painterResource(R.drawable.ic_play), contentDescription = "Çal: $title", tint = VynzColors.OnPrimary, modifier = Modifier.size(17.dp))
+            Icon(painterResource(R.drawable.ic_play), contentDescription = stringResource(R.string.mix_play, title), tint = VynzColors.OnPrimary, modifier = Modifier.size(17.dp))
         }
     }
 }
@@ -705,7 +771,7 @@ private fun SearchBox(model: SearchModel, hideKeyboard: () -> Unit) {
         Icon(painterResource(R.drawable.ic_search), contentDescription = null, tint = VynzColors.TextSecondary, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(10.dp))
         Box(Modifier.weight(1f).padding(vertical = 14.dp)) {
-            if (model.query.isEmpty()) Text("Şarkı, sanatçı ya da albüm ara", fontSize = 15.sp, color = VynzColors.TextMuted, maxLines = 1)
+            if (model.query.isEmpty()) Text(stringResource(R.string.search_placeholder), fontSize = 15.sp, color = VynzColors.TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             BasicTextField(
                 value = model.query,
                 onValueChange = { model.updateQuery(it) },
@@ -722,7 +788,7 @@ private fun SearchBox(model: SearchModel, hideKeyboard: () -> Unit) {
                 Modifier.size(44.dp).clip(CircleShape).clickable(role = Role.Button) { model.updateQuery("") },
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(painterResource(R.drawable.ic_close), contentDescription = "Aramayı temizle", tint = VynzColors.TextMuted, modifier = Modifier.size(16.dp))
+                Icon(painterResource(R.drawable.ic_close), contentDescription = stringResource(R.string.search_clear), tint = VynzColors.TextMuted, modifier = Modifier.size(16.dp))
             }
         } else {
             Spacer(Modifier.width(10.dp))
@@ -736,6 +802,7 @@ private fun SearchBox(model: SearchModel, hideKeyboard: () -> Unit) {
 @Composable
 fun AccountCard() {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val account by Cloud.account.collectAsState()
     val busy by Cloud.busy.collectAsState()
     val status by Cloud.status.collectAsState()
@@ -755,13 +822,13 @@ fun AccountCard() {
             Icon(painterResource(R.drawable.ic_cloud), contentDescription = null, tint = LocalAccent.current.color, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
-                Text("Vynz Hesap", fontFamily = VynzFonts.Display, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.cloud_title), fontFamily = VynzFonts.Display, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 val a = account
                 val line = when {
-                    a == null -> "Beğenilerini ve listelerini bilgisayarındaki Vynz ile eşitle."
-                    busy -> "${a.label} · eşitleniyor…"
-                    status != null -> "${a.label} · eşitlenemedi: $status"
-                    last > 0 -> "${a.label} · son eşitleme ${android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date(last))}"
+                    a == null -> stringResource(R.string.cloud_intro)
+                    busy -> stringResource(R.string.cloud_syncing_status, a.label)
+                    status != null -> stringResource(R.string.cloud_sync_failed_status, a.label)
+                    last > 0 -> stringResource(R.string.cloud_last_sync_status, a.label, android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date(last)))
                     else -> a.label
                 }
                 Text(line, fontSize = 13.sp, color = VynzColors.TextSecondary, modifier = Modifier.padding(top = 2.dp))
@@ -770,16 +837,16 @@ fun AccountCard() {
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (account == null) {
-                SmallPill(R.drawable.ic_cloud, "Google ile giriş", primary = true) { Cloud.login(context, "google") }
-                SmallPill(R.drawable.ic_cloud, "Discord ile giriş") { Cloud.login(context, "discord") }
+                SmallPill(R.drawable.ic_cloud, stringResource(R.string.cloud_sign_in_google), primary = true) { Cloud.login(context, "google") }
+                SmallPill(R.drawable.ic_cloud, stringResource(R.string.cloud_sign_in_discord)) { Cloud.login(context, "discord") }
             } else {
-                SmallPill(R.drawable.ic_sync, if (busy) "Eşitleniyor" else "Şimdi eşitle", primary = true) { if (!busy) Cloud.sync() }
-                SmallPill(R.drawable.ic_close, "Çıkış yap") { Cloud.logout() }
+                SmallPill(R.drawable.ic_sync, stringResource(if (busy) R.string.cloud_syncing else R.string.cloud_sync_now), primary = true) { if (!busy) Cloud.sync() }
+                SmallPill(R.drawable.ic_close, stringResource(R.string.cloud_sign_out)) { Cloud.logout() }
             }
         }
         if (account != null) {
             Text(
-                "Hesabı sil",
+                stringResource(R.string.cloud_delete_account),
                 fontSize = 12.sp,
                 color = VynzColors.TextMuted,
                 modifier = Modifier
@@ -793,17 +860,21 @@ fun AccountCard() {
     if (confirmDelete) {
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { confirmDelete = false },
-            title = { Text("Vynz Hesap silinsin mi?") },
-            text = { Text("Buluttaki yedeğin ve hesabın kalıcı olarak silinir. Telefondaki ve bilgisayardaki veriler kalır.") },
+            title = { Text(stringResource(R.string.cloud_delete_confirm_title)) },
+            text = { Text(stringResource(R.string.cloud_delete_confirm_body)) },
             confirmButton = {
                 androidx.compose.material3.TextButton(onClick = {
                     confirmDelete = false
                     Cloud.deleteAccount { err ->
-                        android.widget.Toast.makeText(context, if (err != null) "Hesap silinemedi. Bağlantını denetleyip yeniden dene." else "Hesap silindi", android.widget.Toast.LENGTH_SHORT).show()
+                        android.widget.Toast.makeText(
+                            context,
+                            resources.getString(if (err != null) R.string.cloud_delete_failed else R.string.cloud_deleted),
+                            android.widget.Toast.LENGTH_SHORT,
+                        ).show()
                     }
-                }) { Text("Sil") }
+                }) { Text(stringResource(R.string.action_delete)) }
             },
-            dismissButton = { androidx.compose.material3.TextButton(onClick = { confirmDelete = false }) { Text("Vazgeç") } },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.action_cancel)) } },
         )
     }
 }
@@ -828,10 +899,10 @@ fun YtmCard(actions: Actions, onLogin: () -> Unit) {
             Icon(painterResource(R.drawable.ic_radio), contentDescription = null, tint = LocalAccent.current.color, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
-                Text("YouTube Music", fontFamily = VynzFonts.Display, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.ytm_title), fontFamily = VynzFonts.Display, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 Text(
-                    name?.let { n -> if (n.isEmpty()) "Bağlı" else "$n olarak bağlı" }
-                        ?: "Bağlanırsan ana sayfa sana özel olur; dinlediklerin ve beğenilerin hesabına yazılır.",
+                    name?.let { n -> if (n.isEmpty()) stringResource(R.string.ytm_connected) else stringResource(R.string.ytm_connected_as, n) }
+                        ?: stringResource(R.string.ytm_intro),
                     fontSize = 13.sp,
                     color = VynzColors.TextSecondary,
                     modifier = Modifier.padding(top = 2.dp),
@@ -848,16 +919,16 @@ fun YtmCard(actions: Actions, onLogin: () -> Unit) {
                     .padding(vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("Dinlemeleri ve beğenileri hesaba yaz", fontSize = 13.sp, modifier = Modifier.weight(1f))
+                Text(stringResource(R.string.ytm_sync_back), fontSize = 13.sp, modifier = Modifier.weight(1f))
                 androidx.compose.material3.Switch(checked = syncBack, onCheckedChange = { YtmAccount.setSyncBack(it) })
             }
         }
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (name == null) {
-                SmallPill(R.drawable.ic_radio, "YouTube Music'e bağlan", primary = true, onClick = onLogin)
+                SmallPill(R.drawable.ic_radio, stringResource(R.string.ytm_connect), primary = true, onClick = onLogin)
             } else {
-                SmallPill(R.drawable.ic_close, "Bağlantıyı kes") { YtmAccount.disconnect(context) }
+                SmallPill(R.drawable.ic_close, stringResource(R.string.ytm_disconnect)) { YtmAccount.disconnect(context) }
             }
         }
     }
@@ -934,16 +1005,17 @@ fun DetailScreen(
     val lists by Playlists.lists.collectAsState()
     val pinned by Playlists.pinned.collectAsState()
     val likes by Library.likes.collectAsState()
+    val context = LocalContext.current
+    val resources = LocalResources.current
     val savedList = if (card.kind == "saved") lists.firstOrNull { it.name == card.key } else null
     val page = when (card.kind) {
-        "saved" -> savedList?.let(::savedPage)
-        "liked" -> likedPage(likes)
+        "saved" -> savedList?.let { savedPage(context, it) }
+        "liked" -> likedPage(context, likes)
         else -> cache.pages[id]
     }
-    val error = if (local) page?.let { null } ?: "Liste bulunamadı" else cache.errors[id]
+    val error = if (local) page?.let { null } ?: stringResource(R.string.library_list_not_found) else cache.errors[id]
     val artist = card.kind == "artist"
     val album = card.kind == "album"
-    val context = androidx.compose.ui.platform.LocalContext.current
     var expanded by rememberSaveable { mutableStateOf(false) }
     var listMenuOpen by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
@@ -959,7 +1031,7 @@ fun DetailScreen(
             }
             when {
                 page != null -> {
-                    if (page.tracks.isEmpty() && local) item { Hint("Bu liste boş. Bir şarkının menüsünden \"Listeye ekle\" ile şarkı ekleyebilirsin.") }
+                    if (page.tracks.isEmpty() && local) item { Hint(stringResource(R.string.library_empty_list_hint)) }
                     if (page.tracks.isNotEmpty()) {
                         item {
                             Row(
@@ -967,20 +1039,20 @@ fun DetailScreen(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                BigPill(R.drawable.ic_play, "Tümünü çal", primary = true, modifier = Modifier.weight(1f)) { actions.play(page.tracks, 0, false) }
-                                BigPill(R.drawable.ic_shuffle, "Karıştır", modifier = Modifier.weight(1f)) { actions.play(page.tracks, 0, true) }
+                                BigPill(R.drawable.ic_play, stringResource(R.string.library_play_all), primary = true, modifier = Modifier.weight(1f)) { actions.play(page.tracks, 0, false) }
+                                BigPill(R.drawable.ic_shuffle, stringResource(R.string.action_shuffle), modifier = Modifier.weight(1f)) { actions.play(page.tracks, 0, true) }
                                 if (artist) {
                                     // Masaüstündeki "Radyo": sanatçının ilk şarkısından radyo.
-                                    CircleIcon(R.drawable.ic_radio, "Sanatçı radyosu", size = 44.dp, iconSize = 19.dp, tint = VynzColors.Text) { actions.playOne(page.tracks.first()) }
+                                    CircleIcon(R.drawable.ic_radio, stringResource(R.string.library_artist_radio), size = 44.dp, iconSize = 19.dp, tint = VynzColors.Text) { actions.playOne(page.tracks.first()) }
                                 } else {
                                     ShareLinks.collection(card.kind, card.key)?.let { link ->
-                                        CircleIcon(R.drawable.ic_share, "Paylaş", size = 44.dp, iconSize = 18.dp, tint = VynzColors.Text) { context.shareText(link) }
+                                        CircleIcon(R.drawable.ic_share, stringResource(R.string.action_share), size = 44.dp, iconSize = 18.dp, tint = VynzColors.Text) { context.shareText(link) }
                                     }
                                 }
                             }
                         }
                     }
-                    if (artist && page.tracks.isNotEmpty()) item { SectionTitle("Şarkılar") }
+                    if (artist && page.tracks.isNotEmpty()) item { SectionTitle(stringResource(R.string.search_songs)) }
                     // Sanatçı sayfasında 50 şarkı albümleri çok aşağı iter: önce ilk 10 gösterilir.
                     val shown = if (artist && !expanded) page.tracks.take(ARTIST_PREVIEW) else page.tracks
                     itemsIndexed(shown, key = { i, t -> "$i-${t.id}" }) { i, t ->
@@ -994,19 +1066,19 @@ fun DetailScreen(
                     if (shown.size < page.tracks.size) {
                         item {
                             Box(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
-                                SmallPill(R.drawable.ic_queue, "Tüm şarkılar (${page.tracks.size})") { expanded = true }
+                                SmallPill(R.drawable.ic_queue, stringResource(R.string.library_all_songs, page.tracks.size)) { expanded = true }
                             }
                         }
                     }
                     itemsIndexed(page.shelves, key = { i, s -> "s$i-${s.title}" }, contentType = { _, _ -> "shelf" }) { _, s -> ShelfRow(s, actions) }
                 }
-                error != null -> item { ErrorBox("Sayfa yüklenemedi.") { cache.load(card) } }
+                error != null -> item { ErrorBox(if (local) error else stringResource(R.string.library_detail_error)) { cache.load(card) } }
                 else -> item { Loading() }
             }
         }
         CircleIcon(
             R.drawable.ic_back,
-            "Geri",
+            stringResource(R.string.action_back),
             Modifier.statusBarsPadding().padding(start = 6.dp, top = 2.dp),
             size = 36.dp,
             tint = VynzColors.Text,
@@ -1016,7 +1088,7 @@ fun DetailScreen(
         if (savedList != null) {
             CircleIcon(
                 R.drawable.ic_more,
-                "Liste seçenekleri",
+                stringResource(R.string.library_list_options),
                 Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(end = 6.dp, top = 2.dp),
                 size = 36.dp,
                 tint = VynzColors.Text,
@@ -1031,15 +1103,15 @@ fun DetailScreen(
             Column(Modifier.navigationBarsPadding().padding(bottom = 8.dp)) {
                 Text(savedList.name, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
                 HorizontalDivider(color = VynzColors.Border)
-                SheetItem(R.drawable.ic_edit, "Adını değiştir") {
+                SheetItem(R.drawable.ic_edit, stringResource(R.string.library_rename)) {
                     listMenuOpen = false
                     renaming = true
                 }
-                SheetItem(if (isPinned) R.drawable.ic_pin_off else R.drawable.ic_pin, if (isPinned) "Sabitlemeyi kaldır" else "Sabitle") {
+                SheetItem(if (isPinned) R.drawable.ic_pin_off else R.drawable.ic_pin, stringResource(if (isPinned) R.string.library_unpin else R.string.library_pin)) {
                     Playlists.setPinned(savedList.name, !isPinned)
                     listMenuOpen = false
                 }
-                SheetItem(R.drawable.ic_trash, "Listeyi sil") {
+                SheetItem(R.drawable.ic_trash, stringResource(R.string.library_delete_list)) {
                     listMenuOpen = false
                     confirmDelete = true
                 }
@@ -1051,7 +1123,7 @@ fun DetailScreen(
             val trimmed = newName.trim()
             Playlists.rename(savedList.name, trimmed).also { ok ->
                 if (ok) {
-                    android.widget.Toast.makeText(context, "Liste adı değiştirildi", android.widget.Toast.LENGTH_SHORT).show()
+                    android.widget.Toast.makeText(context, resources.getString(R.string.library_renamed_toast), android.widget.Toast.LENGTH_SHORT).show()
                     renaming = false
                     onRename(trimmed)
                 }
@@ -1062,17 +1134,17 @@ fun DetailScreen(
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
             containerColor = VynzColors.Floating,
-            title = { Text("\"${savedList.name}\" silinsin mi?") },
-            text = { Text("Liste Vynz Hesap ile eşitlendiğinde bilgisayardaki Vynz'den de silinir.") },
+            title = { Text(stringResource(R.string.library_delete_confirm_title, savedList.name)) },
+            text = { Text(stringResource(R.string.library_delete_confirm_body)) },
             confirmButton = {
                 TextButton(onClick = {
                     Playlists.delete(savedList.name)
-                    android.widget.Toast.makeText(context, "Liste silindi", android.widget.Toast.LENGTH_SHORT).show()
+                    android.widget.Toast.makeText(context, resources.getString(R.string.library_deleted_toast), android.widget.Toast.LENGTH_SHORT).show()
                     confirmDelete = false
                     onBack()
-                }) { Text("Sil") }
+                }) { Text(stringResource(R.string.action_delete)) }
             },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Vazgeç") } },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.action_cancel)) } },
         )
     }
 }
@@ -1095,7 +1167,7 @@ private fun BigPill(icon: Int, label: String, modifier: Modifier = Modifier, pri
         val c = if (primary) VynzColors.OnPrimary else VynzColors.Text
         Icon(painterResource(icon), contentDescription = null, tint = c, modifier = Modifier.size(16.dp))
         Spacer(Modifier.width(7.dp))
-        Text(label, fontFamily = VynzFonts.Display, fontSize = 14.sp, fontWeight = if (primary) FontWeight.Bold else FontWeight.SemiBold, color = c)
+        Text(label, fontFamily = VynzFonts.Display, fontSize = 14.sp, fontWeight = if (primary) FontWeight.Bold else FontWeight.SemiBold, color = c, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -1148,14 +1220,28 @@ private fun ArtistHeader(thumb: String, title: String, sub: String) {
 }
 
 /** Kayıtlı listenin sayfası (telefondaki kayıttan). */
-fun savedPage(l: SavedList): Page {
-    val extra = if (l.skipped > 0) " · ${l.skipped} şarkı telefonda çalınamaz" else ""
+fun savedPage(context: android.content.Context, l: SavedList): Page {
+    val count = context.resources.getQuantityString(R.plurals.song_count, l.tracks.size, l.tracks.size)
+    val sub = if (l.skipped > 0) {
+        val skipped = context.resources.getQuantityString(R.plurals.unplayable_song_count, l.skipped, l.skipped)
+        context.getString(R.string.library_saved_sub_skipped, l.source, count, skipped)
+    } else {
+        context.getString(R.string.library_saved_sub, l.source, count)
+    }
     val thumb = Playlists.cover(l.image)?.absolutePath ?: l.tracks.firstOrNull()?.thumb.orEmpty()
-    return Page(l.name, "${l.source} · ${l.tracks.size} şarkı$extra", thumb, l.tracks, emptyList())
+    return Page(l.name, sub, thumb, l.tracks, emptyList())
 }
 
-fun likedPage(likes: List<Track>): Page =
-    Page("Beğendiklerim", "Vynz · ${likes.size} şarkı", LIKED_COVER, likes, emptyList())
+fun likedPage(context: android.content.Context, likes: List<Track>): Page {
+    val count = context.resources.getQuantityString(R.plurals.song_count, likes.size, likes.size)
+    return Page(
+        context.getString(R.string.library_liked_songs),
+        context.getString(R.string.library_saved_sub, context.getString(R.string.app_name), count),
+        LIKED_COVER,
+        likes,
+        emptyList(),
+    )
+}
 
 @Composable
 fun SmallPill(icon: Int, label: String, primary: Boolean = false, active: Color? = null, onClick: () -> Unit) {
@@ -1187,6 +1273,6 @@ fun SmallPill(icon: Int, label: String, primary: Boolean = false, active: Color?
         val c = if (primary) VynzColors.OnPrimary else VynzColors.Text
         Icon(painterResource(icon), contentDescription = null, tint = c, modifier = Modifier.size(15.dp))
         Spacer(Modifier.width(6.dp))
-        Text(label, fontFamily = VynzFonts.Display, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = c)
+        Text(label, fontFamily = VynzFonts.Display, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = c, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }

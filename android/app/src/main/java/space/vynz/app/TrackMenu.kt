@@ -25,7 +25,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.media3.session.MediaController
@@ -52,6 +54,7 @@ fun TrackMenu(
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val t = target.track
     fun done(msg: String? = null) {
         msg?.let { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
@@ -75,30 +78,30 @@ fun TrackMenu(
             }
             HorizontalDivider(color = VynzColors.Border)
             if (c != null) {
-                Item(R.drawable.ic_play, "Şimdi çal") { c.playTracks(listOf(t)); done() }
-                Item(R.drawable.ic_skip_next, "Sonra çal") { c.playNext(t); done("Sıradaki: ${t.title}") }
-                Item(R.drawable.ic_library, "Sıraya ekle") { c.addToQueue(t); done("Sıraya eklendi: ${t.title}") }
-                Item(R.drawable.ic_radio, "Radyo başlat") { c.startRadio(t); done("Radyo: ${t.title}") }
+                Item(R.drawable.ic_play, stringResource(R.string.menu_play_now)) { c.playTracks(listOf(t)); done() }
+                Item(R.drawable.ic_skip_next, stringResource(R.string.menu_play_next)) { c.playNext(t); done(resources.getString(R.string.menu_play_next_toast, t.title)) }
+                Item(R.drawable.ic_library, stringResource(R.string.menu_add_to_queue)) { c.addToQueue(t); done(resources.getString(R.string.menu_added_to_queue, t.title)) }
+                Item(R.drawable.ic_radio, stringResource(R.string.menu_start_radio)) { c.startRadio(t); done(resources.getString(R.string.now_playing_radio_toast, t.title)) }
             }
             val liked = Library.isLiked(t.id)
-            Item(if (liked) R.drawable.ic_heart_filled else R.drawable.ic_heart, if (liked) "Beğeniyi kaldır" else "Beğen") {
+            Item(if (liked) R.drawable.ic_heart_filled else R.drawable.ic_heart, stringResource(if (liked) R.string.action_unlike else R.string.action_like)) {
                 Library.toggleLike(t)
-                done(if (liked) "Beğendiklerinden çıkarıldı" else "Beğendiklerine eklendi")
+                done(resources.getString(if (liked) R.string.library_removed_from_liked else R.string.library_added_to_liked))
             }
-            Item(R.drawable.ic_list_plus, "Listeye ekle") { onDismiss(); onAddToList(t) }
+            Item(R.drawable.ic_list_plus, stringResource(R.string.library_add_to_list)) { onDismiss(); onAddToList(t) }
             target.playlist?.let { name ->
-                Item(R.drawable.ic_close, "Listeden çıkar") { Playlists.remove(name, t.id); done("\"$name\" listesinden çıkarıldı") }
+                Item(R.drawable.ic_close, stringResource(R.string.menu_remove_from_list)) { Playlists.remove(name, t.id); done(resources.getString(R.string.library_removed_from_list, name)) }
             }
             val artist = t.artist.split(",", " & ", " ve ").first().trim()
-            if (artist.isNotEmpty()) Item(R.drawable.ic_search, "Sanatçıyı ara") { onSearchArtist(artist); done() }
-            Item(R.drawable.ic_ban, "Bunu önerme") {
+            if (artist.isNotEmpty()) Item(R.drawable.ic_search, stringResource(R.string.menu_search_artist)) { onSearchArtist(artist); done() }
+            Item(R.drawable.ic_ban, stringResource(R.string.menu_dislike_track)) {
                 val wasLiked = Library.isLiked(t.id)
                 Dislikes.dislikeTrack(t)
                 val res = c?.purgeDisliked()
                 val msg = if (res?.pausedEmpty == true) {
-                    "Önerilmeyecek: ${t.title} · sırada uygun şarkı kalmadı"
+                    resources.getString(R.string.menu_disliked_empty_toast, t.title)
                 } else {
-                    "Önerilmeyecek: ${t.title}"
+                    resources.getString(R.string.menu_disliked_toast, t.title)
                 }
                 val undo = {
                     Dislikes.undislikeTrack(t.id)
@@ -113,13 +116,13 @@ fun TrackMenu(
             }
             val primary = Dislikes.primaryArtist(t.artist)
             if (primary.isNotEmpty()) {
-                Item(R.drawable.ic_ban, "Bu sanatçıyı önerme") {
+                Item(R.drawable.ic_ban, stringResource(R.string.menu_dislike_artist)) {
                     Dislikes.dislikeArtist(primary)
                     val res = c?.purgeDisliked()
                     val msg = when {
-                        res?.pausedEmpty == true -> "Önerilmeyecek: $primary · sırada uygun şarkı kalmadı"
-                        res != null && res.removed > 0 -> "Önerilmeyecek: $primary · sıradan ${res.removed} şarkı çıkarıldı"
-                        else -> "Önerilmeyecek: $primary"
+                        res?.pausedEmpty == true -> resources.getString(R.string.menu_disliked_empty_toast, primary)
+                        res != null && res.removed > 0 -> resources.getQuantityString(R.plurals.disliked_removed_count, res.removed, primary, res.removed)
+                        else -> resources.getString(R.string.menu_disliked_toast, primary)
                     }
                     val undo = { Dislikes.undislikeArtist(primary) }
                     if (onUndo != null) {
@@ -130,10 +133,10 @@ fun TrackMenu(
                     }
                 }
             }
-            Item(R.drawable.ic_share, "Paylaş") { context.shareText(ShareLinks.track(t.id)); done() }
+            Item(R.drawable.ic_share, stringResource(R.string.action_share)) { context.shareText(ShareLinks.track(t.id)); done() }
             if (target.fromNowPlaying && onSleepTimer != null) {
                 val sleep by SleepTimer.state.collectAsState()
-                val label = if (sleep.active) "Uyku zamanlayıcısı · ${formatSleepShort(sleep)}" else "Uyku zamanlayıcısı"
+                val label = if (sleep.active) stringResource(R.string.menu_sleep_timer_active, formatSleepShort(context, sleep)) else stringResource(R.string.sleep_timer_title)
                 Item(R.drawable.ic_sleep, label) {
                     onDismiss()
                     onSleepTimer()
@@ -141,7 +144,7 @@ fun TrackMenu(
             }
             val qi = target.queueIndex
             if (c != null && qi != null && qi != c.currentMediaItemIndex) {
-                Item(R.drawable.ic_close, "Sıradan çıkar") { c.removeMediaItem(qi); done() }
+                Item(R.drawable.ic_close, stringResource(R.string.menu_remove_from_queue)) { c.removeMediaItem(qi); done() }
             }
         }
     }

@@ -3,6 +3,7 @@ package space.vynz.app
 import android.Manifest
 import android.app.Activity
 import android.content.ComponentName
+import android.content.Context
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
@@ -72,6 +73,8 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalResources
+import androidx.core.content.ContextCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -101,6 +104,10 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(AppLocale.wrap(newBase))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Tema hep koyu: sistem çubuğu simgeleri açık renk.
@@ -126,8 +133,10 @@ class MainActivity : ComponentActivity() {
         History.init(this); t("history")
         UiPrefs.init(this); t("uiprefs")
         AppPrefs.init(this); t("appprefs")
+        AppLocale.init(this); t("locale")
         Cloud.init(this); t("cloud")
         YtmAccount.init(this); t("ytm")
+        UpdateChecker.init(this); t("update")
         Cloud.handle(intent?.data)
         handleOpenNowPlaying(intent)
         t.done()
@@ -139,12 +148,17 @@ class MainActivity : ComponentActivity() {
         setContent { VynzTheme { App(controller, openNowPlayingTick) } }
     }
 
+    override fun onResume() {
+        super.onResume()
+        AppLocale.syncFromSystem(this)
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         handleOpenNowPlaying(intent)
         if (Cloud.handle(intent.data)) {
-            Toast.makeText(this, "Vynz Hesap bağlandı, eşitleniyor", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, getString(R.string.cloud_connected_toast), Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -152,7 +166,7 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         val token = SessionToken(this, ComponentName(this, PlaybackService::class.java))
         val future = MediaController.Builder(this, token).buildAsync()
-        future.addListener({ controller = future.get() }, mainExecutor)
+        future.addListener({ controller = future.get() }, ContextCompat.getMainExecutor(this))
     }
 
     override fun onStop() {
@@ -162,10 +176,10 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-enum class Tab(val label: String, val icon: Int) {
-    Home("Ana sayfa", R.drawable.ic_home),
-    Search("Ara", R.drawable.ic_search),
-    Library("Kitaplık", R.drawable.ic_library),
+enum class Tab(val labelRes: Int, val icon: Int) {
+    Home(R.string.tab_home, R.drawable.ic_home),
+    Search(R.string.tab_search, R.drawable.ic_search),
+    Library(R.string.tab_library, R.drawable.ic_library),
 }
 
 /**
@@ -184,6 +198,7 @@ private fun Activity.orient(lyrics: Boolean, forced: Int?) {
 @Composable
 fun App(controller: MediaController?, openNowPlayingTick: Int = 0) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val ytm = remember { Core.ytm(context) }
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
@@ -223,7 +238,7 @@ fun App(controller: MediaController?, openNowPlayingTick: Int = 0) {
             snackbar.currentSnackbarData?.dismiss()
             val res = snackbar.showSnackbar(
                 message = msg,
-                actionLabel = "Geri al",
+                actionLabel = resources.getString(R.string.action_undo),
                 duration = SnackbarDuration.Short,
             )
             if (res == SnackbarResult.ActionPerformed) undo()
@@ -298,7 +313,7 @@ fun App(controller: MediaController?, openNowPlayingTick: Int = 0) {
         menuIn = { t, name -> menu = MenuTarget(t, null, name) },
         open = { card -> stacks[tab] = stacks[tab].orEmpty() + card },
         playCard = { card ->
-            pages.withPage(card, onError = { Toast.makeText(context, "Sayfa açılamadı.", Toast.LENGTH_SHORT).show() }) { page ->
+            pages.withPage(card, onError = { Toast.makeText(context, resources.getString(R.string.home_page_open_error), Toast.LENGTH_SHORT).show() }) { page ->
                 controller?.playTracks(page.tracks, 0, false)
             }
         },
@@ -492,7 +507,7 @@ fun App(controller: MediaController?, openNowPlayingTick: Int = 0) {
                 YtmLoginScreen { name ->
                     ytmLogin = false
                     if (name != null) {
-                        android.widget.Toast.makeText(context, "YouTube Music bağlandı: $name", android.widget.Toast.LENGTH_SHORT).show()
+                        android.widget.Toast.makeText(context, resources.getString(R.string.ytm_connected_toast, name), android.widget.Toast.LENGTH_SHORT).show()
                     }
                 }
             }

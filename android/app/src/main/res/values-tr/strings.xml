@@ -1,0 +1,308 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Sekmeler ve ortak eylemler -->
+    <string name="tab_home">Ana sayfa</string>
+    <string name="tab_search">Ara</string>
+    <string name="tab_library">Kitaplık</string>
+    <string name="action_back">Geri</string>
+    <string name="action_close">Kapat</string>
+    <string name="action_cancel">Vazgeç</string>
+    <string name="action_delete">Sil</string>
+    <string name="action_save">Kaydet</string>
+    <string name="action_create">Oluştur</string>
+    <string name="action_open">Aç</string>
+    <string name="action_play">Çal</string>
+    <string name="action_play_control">Oynat</string>
+    <string name="action_pause">Duraklat</string>
+    <string name="action_previous">Önceki</string>
+    <string name="action_next">Sonraki</string>
+    <string name="action_shuffle">Karıştır</string>
+    <string name="action_shuffle_off">Karıştırmayı kapat</string>
+    <string name="action_repeat">Tekrarla</string>
+    <string name="action_repeat_one">Bu şarkıyı tekrarla</string>
+    <string name="action_repeat_off">Tekrarı kapat</string>
+    <string name="action_like">Beğen</string>
+    <string name="action_unlike">Beğeniyi kaldır</string>
+    <string name="action_share">Paylaş</string>
+    <string name="action_undo">Geri al</string>
+    <string name="action_retry">Yeniden dene</string>
+    <string name="action_clear">Temizle</string>
+    <string name="action_all">Tümü</string>
+    <string name="action_on">Açık</string>
+    <string name="action_off">Kapalı</string>
+    <string name="loading">Yükleniyor</string>
+    <string name="lang_system">Sistem</string>
+
+    <!-- Ana sayfa -->
+    <string name="home_history">Geçmiş</string>
+    <string name="home_profile">Profil</string>
+    <string name="home_quick_picks">Hızlı erişim</string>
+    <string name="home_badge_new">yeni</string>
+    <string name="home_load_error">Ana sayfa yüklenemedi.</string>
+    <string name="home_page_open_error">Sayfa açılamadı.</string>
+    <string name="stage_now_playing">Şimdi çalıyor</string>
+    <string name="stage_paused">Duraklatıldı</string>
+    <string name="stage_pick_up">Kaldığın yer</string>
+    <string name="stage_open_now_playing">Şimdi çalıyor ekranını aç</string>
+    <string name="stage_play_pick_up">Kaldığın yerden çal</string>
+    <string name="stage_open_queue">Sırayı aç</string>
+    <string name="stage_queue_count">Sıra · %d</string>
+    <string name="stage_up_next_prefix">Sıradaki: </string>
+    <string name="mix_kicker_discover">KEŞİF</string>
+    <string name="mix_kicker_personal">KİŞİSEL</string>
+    <string name="mix_open_list">Listeyi aç: %s</string>
+    <string name="mix_play">Çal: %s</string>
+    <string name="mix_artists_tracks">%1$s · %2$s</string>
+    <string name="shelf_show_all">%s: tümünü göster</string>
+    <string name="shelf_gone_hint">Bu raf artık yok. Ana sayfayı yenileyip yeniden aç.</string>
+
+    <!-- Çekirdek raf başlıkları -->
+    <string name="shelf_your_mix">Senin için karışım</string>
+    <string name="shelf_todays_mix">Bugün için karışım</string>
+    <string name="shelf_pick_up">Kaldığın yerden</string>
+    <string name="shelf_new_discoveries">Yeni keşifler</string>
+    <string name="shelf_most_played">En çok dinlediklerin</string>
+    <string name="shelf_your_likes">Beğendiklerin</string>
+    <string name="shelf_artist_similar">%s ve benzerleri</string>
+
+    <!-- Arama -->
+    <string name="search_placeholder">Şarkı, sanatçı ya da albüm ara</string>
+    <string name="search_clear">Aramayı temizle</string>
+    <string name="search_error">Arama yapılamadı.</string>
+    <string name="search_top_result">En iyi sonuç</string>
+    <string name="search_songs">Şarkılar</string>
+    <string name="search_cards_title">Sanatçılar, albümler ve listeler</string>
+    <string name="search_other_songs">Diğer şarkılar</string>
+
+    <!-- Kitaplık ve listeler -->
+    <string name="library_title">Kitaplık</string>
+    <string name="library_new_playlist">Yeni liste</string>
+    <string name="library_liked_songs">Beğendiklerim</string>
+    <string name="library_list_options">Liste seçenekleri</string>
+    <string name="library_pinned">Sabitlendi</string>
+    <string name="library_empty_list_hint">Bu liste boş. Bir şarkının menüsünden \"Listeye ekle\" ile şarkı ekleyebilirsin.</string>
+    <string name="library_play_all">Tümünü çal</string>
+    <string name="library_artist_radio">Sanatçı radyosu</string>
+    <string name="library_all_songs">Tüm şarkılar (%d)</string>
+    <string name="library_detail_error">Sayfa yüklenemedi.</string>
+    <string name="library_list_not_found">Liste bulunamadı</string>
+    <string name="library_rename">Adını değiştir</string>
+    <string name="library_pin">Sabitle</string>
+    <string name="library_unpin">Sabitlemeyi kaldır</string>
+    <string name="library_move_up">Öne taşı</string>
+    <string name="library_move_down">Geriye taşı</string>
+    <string name="library_delete_list">Listeyi sil</string>
+    <string name="library_renamed_toast">Liste adı değiştirildi</string>
+    <string name="library_deleted_toast">Liste silindi</string>
+    <string name="library_delete_confirm_title">\"%s\" silinsin mi?</string>
+    <string name="library_delete_confirm_body">Liste Vynz Hesap ile eşitlendiğinde bilgisayardaki Vynz\'den de silinir.</string>
+    <string name="library_new_list_label">Liste adı</string>
+    <string name="library_rename_title">Liste adını değiştir</string>
+    <string name="library_rename_label">Yeni ad</string>
+    <string name="library_name_empty_error">Bir ad yaz</string>
+    <string name="library_name_exists_error">Bu adda bir liste zaten var</string>
+    <string name="library_add_to_list">Listeye ekle</string>
+    <string name="library_already_in_list">Bu şarkı listede</string>
+    <string name="library_added_to_liked">Beğendiklerine eklendi</string>
+    <string name="library_removed_from_liked">Beğendiklerinden çıkarıldı</string>
+    <string name="library_added_to_list">\"%s\" listesine eklendi</string>
+    <string name="library_created_toast">\"%s\" oluşturuldu</string>
+    <string name="library_removed_from_list">\"%s\" listesinden çıkarıldı</string>
+    <string name="library_saved_sub">%1$s · %2$s</string>
+    <string name="library_saved_sub_skipped">%1$s · %2$s · %3$s</string>
+
+    <!-- Şimdi çalıyor ve sıra -->
+    <string name="now_playing_header">ŞİMDİ ÇALIYOR</string>
+    <string name="now_playing_track_menu">Şarkı menüsü</string>
+    <string name="now_playing_radio_from_song">Bu şarkıdan radyo</string>
+    <string name="now_playing_radio_toast">Radyo: %s</string>
+    <string name="now_playing_lyrics">Sözler</string>
+    <string name="now_playing_up_next_label">SIRADAKİ</string>
+    <string name="now_playing_queue_empty">Sırada başka şarkı yok</string>
+    <string name="now_playing_scrubber_desc">Şarkı konumu</string>
+    <string name="now_playing_open_mini">Çalan şarkıyı aç</string>
+    <string name="queue_title">Sıra</string>
+
+    <!-- Şarkı menüsü -->
+    <string name="menu_play_now">Şimdi çal</string>
+    <string name="menu_play_next">Sonra çal</string>
+    <string name="menu_play_next_toast">Sıradaki: %s</string>
+    <string name="menu_add_to_queue">Sıraya ekle</string>
+    <string name="menu_added_to_queue">Sıraya eklendi: %s</string>
+    <string name="menu_start_radio">Radyo başlat</string>
+    <string name="menu_remove_from_list">Listeden çıkar</string>
+    <string name="menu_search_artist">Sanatçıyı ara</string>
+    <string name="menu_dislike_track">Bunu önerme</string>
+    <string name="menu_dislike_artist">Bu sanatçıyı önerme</string>
+    <string name="menu_disliked_toast">Önerilmeyecek: %s</string>
+    <string name="menu_disliked_empty_toast">Önerilmeyecek: %s · sırada uygun şarkı kalmadı</string>
+    <string name="menu_remove_from_queue">Sıradan çıkar</string>
+    <string name="menu_sleep_timer_active">Uyku zamanlayıcısı · %s</string>
+
+    <!-- Uyku zamanlayıcısı -->
+    <string name="sleep_timer_title">Uyku zamanlayıcısı</string>
+    <string name="sleep_end_of_track">Şarkı bitince</string>
+    <string name="sleep_fading">Kısılıyor…</string>
+    <string name="sleep_set_minutes_toast">Uyku zamanlayıcısı: %s</string>
+    <string name="sleep_set_end_toast">Şarkı bitince duraklatılacak</string>
+    <string name="sleep_cancel_option">Zamanlayıcıyı kapat</string>
+    <string name="sleep_cancelled_toast">Uyku zamanlayıcısı kapatıldı</string>
+
+    <!-- Sözler -->
+    <string name="lyrics_style_modern">Modern</string>
+    <string name="lyrics_style_serif">Editoryal</string>
+    <string name="lyrics_style_center">Ortalı odak</string>
+    <string name="lyrics_translate">Çeviri</string>
+    <string name="lyrics_style">Stil</string>
+    <string name="lyrics_font_style">Yazı stili</string>
+    <string name="lyrics_already_same_lang">Sözler zaten bu dilde</string>
+    <string name="lyrics_translate_error">Çeviri alınamadı</string>
+    <string name="lyrics_rotate_landscape">Yatay görünüme döndür</string>
+    <string name="lyrics_rotate_portrait">Dikey görünüme döndür</string>
+    <string name="lyrics_close">Sözleri kapat</string>
+    <string name="lyrics_offset_back_desc">Sözleri 0,5 saniye geri al</string>
+    <string name="lyrics_offset_forward_desc">Sözleri 0,5 saniye ileri al</string>
+    <string name="lyrics_offset_reset_desc">Söz kaymasını sıfırla</string>
+    <string name="lyrics_offset_reset_toast">Söz kayması sıfırlandı</string>
+    <string name="lyrics_source_synced">Senkron sözler · %s</string>
+    <string name="lyrics_source_plain">Sözler · %s</string>
+    <string name="lyrics_no_track">Çalan şarkı yok</string>
+    <string name="lyrics_not_found">Bu şarkının sözleri bulunamadı</string>
+    <string name="lyrics_seek_line">Bu satıra git</string>
+
+    <!-- Geçmiş, profil, ayarlar, önerilmeyenler -->
+    <string name="history_empty_hint">Henüz bir şey dinlemedin. En az 30 saniye çalınan şarkılar burada görünür.</string>
+    <string name="day_today">Bugün</string>
+    <string name="day_yesterday">Dün</string>
+    <string name="date_pattern_same_year">d MMMM EEEE</string>
+    <string name="date_pattern_other_year">d MMMM yyyy</string>
+    <string name="duration_hours_minutes">%1$d sa %2$d dk</string>
+    <string name="duration_minutes">%d dk</string>
+    <string name="profile_signin_hint">Giriş yapınca adın burada görünür</string>
+    <string name="profile_listening">Dinleme</string>
+    <string name="profile_this_week">Bu hafta</string>
+    <string name="profile_streak">Dinleme serisi</string>
+    <string name="profile_all_devices">Tüm cihazlar, toplam</string>
+    <string name="profile_top_tracks">En çok dinlenen şarkılar</string>
+    <string name="profile_last_30_days">Son 30 gün</string>
+    <string name="profile_top_artists">En çok dinlenen sanatçılar</string>
+    <string name="profile_connections">Bağlantılar</string>
+    <string name="settings_title">Ayarlar</string>
+    <string name="settings_playback">Çalma</string>
+    <string name="settings_audio_quality">Ses kalitesi</string>
+    <string name="settings_quality_high">Yüksek</string>
+    <string name="settings_quality_data_saver">Veri tasarrufu</string>
+    <string name="settings_lyrics">Sözler</string>
+    <string name="settings_offset_buttons">Kaydırma düğmeleri</string>
+    <string name="settings_offset_buttons_note">Söz ekranında sözleri 0,5 sn ileri/geri kaydıran düğmeleri gösterir. Kayma sıfırdan farklıysa kapalıyken de görünür.</string>
+    <string name="settings_recommendations">Öneriler</string>
+    <string name="settings_dislikes">Önerilmeyenler</string>
+    <string name="settings_dislikes_empty">Önerilmeyen şarkı ya da sanatçı yok</string>
+    <string name="settings_dislikes_summary">%1$s, %2$s</string>
+    <string name="settings_storage">Depolama</string>
+    <string name="settings_cache">Önbellek</string>
+    <string name="settings_cache_calculating">Hesaplanıyor…</string>
+    <string name="settings_cache_covers">Kapaklar: %.1f MB</string>
+    <string name="settings_language">Dil</string>
+    <string name="settings_app_language">Uygulama dili</string>
+    <string name="settings_content_language">İçerik dili</string>
+    <string name="settings_content_language_note">YouTube Music önerileri ve başlıkları; uygulama yeniden açılınca geçerli olur.</string>
+    <string name="settings_translate_language">Söz çevirisi dili</string>
+    <string name="settings_about">Hakkında</string>
+    <string name="settings_licenses">Lisanslar</string>
+    <string name="license_lucide">Lucide simgeleri</string>
+    <string name="license_lrclib">Şarkı sözleri: LRCLIB</string>
+    <string name="license_community_data">Topluluk verisi</string>
+    <string name="dislikes_empty_hint">Önerilmeyen şarkı ya da sanatçı yok. Bir şarkının menüsünden \"Bunu önerme\" ya da \"Bu sanatçıyı önerme\" seçebilirsin.</string>
+    <string name="dislikes_artists">Sanatçılar</string>
+
+    <!-- Bulut ve YouTube Music -->
+    <string name="cloud_title">Vynz Hesap</string>
+    <string name="cloud_connected_toast">Vynz Hesap bağlandı, eşitleniyor</string>
+    <string name="cloud_intro">Beğenilerini ve listelerini bilgisayarındaki Vynz ile eşitle.</string>
+    <string name="cloud_syncing_status">%s · eşitleniyor…</string>
+    <string name="cloud_sync_failed_status">%s · eşitlenemedi</string>
+    <string name="cloud_last_sync_status">%1$s · son eşitleme %2$s</string>
+    <string name="cloud_sign_in_google">Google ile giriş</string>
+    <string name="cloud_sign_in_discord">Discord ile giriş</string>
+    <string name="cloud_syncing">Eşitleniyor</string>
+    <string name="cloud_sync_now">Şimdi eşitle</string>
+    <string name="cloud_sign_out">Çıkış yap</string>
+    <string name="cloud_delete_account">Hesabı sil</string>
+    <string name="cloud_delete_confirm_title">Vynz Hesap silinsin mi?</string>
+    <string name="cloud_delete_confirm_body">Buluttaki yedeğin ve hesabın kalıcı olarak silinir. Telefondaki ve bilgisayardaki veriler kalır.</string>
+    <string name="cloud_delete_failed">Hesap silinemedi. Bağlantını denetleyip yeniden dene.</string>
+    <string name="cloud_deleted">Hesap silindi</string>
+    <string name="ytm_title">YouTube Music</string>
+    <string name="ytm_connected">Bağlı</string>
+    <string name="ytm_connected_as">%s olarak bağlı</string>
+    <string name="ytm_intro">Bağlanırsan ana sayfa sana özel olur; dinlediklerin ve beğenilerin hesabına yazılır.</string>
+    <string name="ytm_sync_back">Dinlemeleri ve beğenileri hesaba yaz</string>
+    <string name="ytm_connect">YouTube Music\'e bağlan</string>
+    <string name="ytm_disconnect">Bağlantıyı kes</string>
+    <string name="ytm_connected_toast">YouTube Music bağlandı: %s</string>
+    <string name="ytm_login_close">Girişi kapat</string>
+    <string name="ytm_login_title">YouTube Music\'e giriş</string>
+    <string name="ytm_login_subtitle">Şifren yalnız Google sayfasına girilir.</string>
+    <string name="ytm_login_failed">Oturum alınamadı. Yeniden dene.</string>
+
+    <!-- Çalma hizmeti bildirimleri -->
+    <string name="playback_this_song">Bu şarkı</string>
+    <string name="playback_age_restricted">Yaş doğrulaması gerekiyor, atlandı: %s</string>
+    <string name="playback_unavailable">Şarkı kullanılamıyor, atlandı: %s</string>
+    <string name="playback_failed">Çalınamadı: %s</string>
+    <string name="playback_failed_http">Çalınamadı (HTTP %1$d): %2$s</string>
+    <string name="playback_network_error">Bağlantı hatası, atlandı: %s</string>
+    <string name="playback_consecutive_failures">Üst üste çalma hatası, oynatma durduruldu</string>
+    <string name="playback_stalled">Akış yanıt vermedi, atlandı: %s</string>
+    <string name="playback_offline">İnternet bağlantısı yok · bağlantı gelince devam edecek</string>
+
+    <!-- Yeni sürüm bildirimi -->
+    <string name="update_banner_title">Yeni sürüm: v%s</string>
+    <string name="update_banner_action">İncele</string>
+    <string name="update_banner_dismiss">Sürüm bildirimini kapat</string>
+    <string name="update_settings_title">Yeni sürüm var: v%s</string>
+    <string name="update_settings_subtitle">Sürüm sayfasını açmak için dokun</string>
+
+    <!-- Çoğul metinler -->
+    <plurals name="song_count">
+        <item quantity="one">%d şarkı</item>
+        <item quantity="other">%d şarkı</item>
+    </plurals>
+    <plurals name="track_count">
+        <item quantity="one">%d parça</item>
+        <item quantity="other">%d parça</item>
+    </plurals>
+    <plurals name="playlist_count">
+        <item quantity="one">%d liste</item>
+        <item quantity="other">%d liste</item>
+    </plurals>
+    <plurals name="artist_count">
+        <item quantity="one">%d sanatçı</item>
+        <item quantity="other">%d sanatçı</item>
+    </plurals>
+    <plurals name="day_count">
+        <item quantity="one">%d gün</item>
+        <item quantity="other">%d gün</item>
+    </plurals>
+    <plurals name="times_count">
+        <item quantity="one">%d kez</item>
+        <item quantity="other">%d kez</item>
+    </plurals>
+    <plurals name="play_count">
+        <item quantity="one">%d dinleme</item>
+        <item quantity="other">%d dinleme</item>
+    </plurals>
+    <plurals name="minute_count">
+        <item quantity="one">%d dakika</item>
+        <item quantity="other">%d dakika</item>
+    </plurals>
+    <plurals name="unplayable_song_count">
+        <item quantity="one">%d şarkı telefonda çalınamaz</item>
+        <item quantity="other">%d şarkı telefonda çalınamaz</item>
+    </plurals>
+    <plurals name="disliked_removed_count">
+        <item quantity="one">Önerilmeyecek: %1$s · sıradan %2$d şarkı çıkarıldı</item>
+        <item quantity="other">Önerilmeyecek: %1$s · sıradan %2$d şarkı çıkarıldı</item>
+    </plurals>
+</resources>

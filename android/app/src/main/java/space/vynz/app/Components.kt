@@ -42,7 +42,9 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -222,7 +224,8 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier, action: (@Composab
 @Composable
 fun ShelfRow(shelf: Shelf, actions: Actions) {
     if (shelf.rows >= 2u) return ColumnShelf(shelf, actions)
-    SectionTitle(shelf.title) { ShelfAllLink(shelf, actions) }
+    val context = LocalContext.current
+    SectionTitle(localizeShelfTitle(context, shelf.title)) { ShelfAllLink(shelf, actions) }
     LazyRow(Modifier.keepHorizontal(), contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         itemsIndexed(shelf.cards, key = { _, c -> "c" + c.key }) { _, c ->
             CardTile(c, onPlay = if (c.kind == "artist") null else ({ actions.playCard(c) })) { actions.open(c) }
@@ -276,7 +279,7 @@ private fun Tile(
                         Modifier.size(32.dp).clip(CircleShape).background(Color(0xB8090A0D)).border(1.dp, Color(0x29FFFFFF), CircleShape),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(painterResource(R.drawable.ic_play), contentDescription = "Çal: $title", tint = VynzColors.Text, modifier = Modifier.size(14.dp))
+                        Icon(painterResource(R.drawable.ic_play), contentDescription = stringResource(R.string.mix_play, title), tint = VynzColors.Text, modifier = Modifier.size(14.dp))
                     }
                 }
             }
@@ -303,7 +306,7 @@ fun HeartButton(t: Track?, modifier: Modifier = Modifier, circle: Boolean = fals
     val likes by Library.likes.collectAsState()
     val liked = t != null && likes.any { it.id == t.id }
     val accent = LocalAccent.current.color
-    val desc = if (liked) "Beğeniyi kaldır" else "Beğen"
+    val desc = stringResource(if (liked) R.string.action_unlike else R.string.action_like)
     val icon = if (liked) R.drawable.ic_heart_filled else R.drawable.ic_heart
     if (circle) {
         CircleIcon(
@@ -338,7 +341,7 @@ fun Loading(modifier: Modifier = Modifier) {
 fun ErrorBox(message: String, onRetry: () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Text(message, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
-        TextButton(onClick = onRetry) { Text("Yeniden dene", color = VynzColors.Text) }
+        TextButton(onClick = onRetry) { Text(stringResource(R.string.action_retry), color = VynzColors.Text) }
     }
 }
 
@@ -357,7 +360,7 @@ fun MiniPlayer(p: PlayerUi, sheet: PlayerSheet, onOpen: () -> Unit) {
             .background(accent.color.copy(alpha = 0.06f))
             .border(1.dp, Color(0x1CFFFFFF), shape)
             .sheetDrag(sheet)
-            .clickable(onClickLabel = "Çalan şarkıyı aç", onClick = onOpen),
+            .clickable(onClickLabel = stringResource(R.string.now_playing_open_mini), onClick = onOpen),
     ) {
         Row(Modifier.padding(start = 8.dp, end = 6.dp, top = 8.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             SwipeTrack(p, sheet, Modifier.weight(1f))
@@ -417,14 +420,16 @@ private fun SwipeTrack(p: PlayerUi, sheet: PlayerSheet, modifier: Modifier) {
             offset.snapTo(0f)
         }
     }
+    val nextLabel = stringResource(R.string.action_next)
+    val prevLabel = stringResource(R.string.action_previous)
     Box(
         modifier
             .onSizeChanged { width = it.width.coerceAtLeast(1) }
             .clipToBounds()
             .semantics {
                 customActions = buildList {
-                    if (next != null) add(CustomAccessibilityAction("Sonraki") { c.seekToNextMediaItem(); true })
-                    if (prev != null) add(CustomAccessibilityAction("Önceki") { c.seekToPreviousMediaItem(); true })
+                    if (next != null) add(CustomAccessibilityAction(nextLabel) { c.seekToNextMediaItem(); true })
+                    if (prev != null) add(CustomAccessibilityAction(prevLabel) { c.seekToPreviousMediaItem(); true })
                 }
             }
             .draggable(
@@ -541,7 +546,14 @@ fun NavPill(current: Tab, position: () -> Float, onSelect: (Tab) -> Unit) {
                     verticalArrangement = Arrangement.spacedBy(3.dp),
                 ) {
                     Icon(painterResource(t.icon), contentDescription = null, tint = if (on) VynzColors.Text else VynzColors.TextMuted, modifier = Modifier.size(19.dp))
-                    Text(t.label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = if (on) VynzColors.Text else VynzColors.TextMuted)
+                    Text(
+                        stringResource(t.labelRes),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (on) VynzColors.Text else VynzColors.TextMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
         }
@@ -563,8 +575,8 @@ private object KeepHorizontal : NestedScrollConnection {
 fun PlayPauseIcon(p: PlayerUi, size: Dp, tint: Color = MaterialTheme.colorScheme.onSurface) {
     when {
         p.buffering -> CircularProgressIndicator(Modifier.size(size * 0.9f), strokeWidth = 2.dp, color = tint)
-        p.playing -> Icon(painterResource(R.drawable.ic_pause), contentDescription = "Duraklat", tint = tint, modifier = Modifier.size(size))
-        else -> Icon(painterResource(R.drawable.ic_play), contentDescription = "Oynat", tint = tint, modifier = Modifier.size(size))
+        p.playing -> Icon(painterResource(R.drawable.ic_pause), contentDescription = stringResource(R.string.action_pause), tint = tint, modifier = Modifier.size(size))
+        else -> Icon(painterResource(R.drawable.ic_play), contentDescription = stringResource(R.string.action_play_control), tint = tint, modifier = Modifier.size(size))
     }
 }
 

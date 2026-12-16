@@ -30,6 +30,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -176,11 +177,11 @@ fun YtmLoginScreen(onDone: (String?) -> Unit) {
     BackHandler { onDone(null) }
     Column(Modifier.fillMaxSize().background(VynzColors.Canvas).windowInsetsPadding(WindowInsets.safeDrawing)) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            CircleIcon(R.drawable.ic_close, "Girişi kapat", size = 44.dp, tint = VynzColors.Text) { onDone(null) }
+            CircleIcon(R.drawable.ic_close, stringResource(R.string.ytm_login_close), size = 44.dp, tint = VynzColors.Text) { onDone(null) }
             Spacer(Modifier.width(8.dp))
             Column(Modifier.weight(1f)) {
-                Text("YouTube Music'e giriş", fontFamily = VynzFonts.Display, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                Text("Şifren yalnız Google sayfasına girilir.", fontSize = 12.sp, color = VynzColors.TextSecondary)
+                Text(stringResource(R.string.ytm_login_title), fontFamily = VynzFonts.Display, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.ytm_login_subtitle), fontSize = 12.sp, color = VynzColors.TextSecondary)
             }
             if (busy) CircularProgressIndicator(Modifier.padding(end = 8.dp).width(22.dp), strokeWidth = 2.dp, color = VynzColors.Text)
         }
@@ -211,7 +212,7 @@ fun YtmLoginScreen(onDone: (String?) -> Unit) {
                                     r.onSuccess { onDone(it) }.onFailure {
                                         taken = false
                                         Log.w("VynzYtm", "çerez kabul edilmedi", it)
-                                        android.widget.Toast.makeText(ctx, "Oturum alınamadı. Yeniden dene.", android.widget.Toast.LENGTH_LONG).show()
+                                        android.widget.Toast.makeText(ctx, ctx.getString(R.string.ytm_login_failed), android.widget.Toast.LENGTH_LONG).show()
                                     }
                                 }
                             }
