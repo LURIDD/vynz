@@ -343,3 +343,9 @@ Kaynak: başka bir Claude oturumundaki ölçüm; kod değiştirilmedi. Kullanıc
 - **Öneri:** Yalnız çalan şarkının adında (söz ekranı, oynatıcı, mini oynatıcı), listelerde değil. Yalnız sığmayınca; başta ~2,5 sn bekle, yavaşça kay, araya boşluk koyup başa dön. Kenarlar yumuşak silinsin.
 - Duraklatınca, pencere gizliyken ve "hareket" kapalıyken durur ("..." kalır). Sağdan sola yazılarda yön ters.
 - Android: Compose `basicMarquee` hazır; masaüstünde Slint bileşeni yazılacak.
+
+### F17. Sözsüz şarkıya başka şarkının sözü (16 Ara 2026, 0.6.0 söz aramasıyla)
+- **Örnek:** Alan Walker "Force" (240 sn, sözsüz) için LRCLIB, aynı sanatçının "Lovesick" (129 sn) sözlerini veriyor. Ad, sanatçı ve süre birebir tuttuğu için eşleşme denetimi yakalayamaz; yanlışlık LRCLIB verisinde (en az 9 kayıt yanlış, yalnız biri "enstrümantal" işaretli: 9133212).
+- **Öneri:** Ad, sanatçı ve süresi tutan bir kayıt enstrümantal işaretliyse, vokal kayıtların hepsi zamansızsa ve YouTube Music de söz vermiyorsa "sözsüz" say.
+- Yedek denetim: zamansız LRCLIB sözü aynı sanatçının başka adlı, zamanlı bir kaydıyla aynıysa reddet (fazladan istek; yalnız şüphede).
+- Teste eklenecek: Force → sözsüz, Lovesick → söz bulunur.
