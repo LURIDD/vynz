@@ -1,6 +1,6 @@
 // Kapak indirme, önbellek ve kapaktan vurgu rengi.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 pub struct Art {
     pub rgba: Vec<u8>,
@@ -383,8 +383,18 @@ pub fn import_playlist_cover_url(url: &str) -> Result<String, String> {
 }
 
 /// Kaydedilmiş liste kapağını çöz (vurgu rengiyle).
+/// Eşitleme kapağın adını `.jpg` yapar; yerel dosya eski uzantısıyla (`.png`, `.webp`) kalmış olabilir.
+fn playlist_cover_path(dir: &Path, name: &str) -> Option<PathBuf> {
+    let p = dir.join(name);
+    if p.exists() {
+        return Some(p);
+    }
+    ["png", "webp", "jpeg", "jpg"].iter().map(|e| p.with_extension(e)).find(|p| p.exists())
+}
+
 pub fn load_playlist_cover(name: &str) -> Result<Art, String> {
-    let img = image::ImageReader::open(playlist_cover_dir().join(name))
+    let path = playlist_cover_path(&playlist_cover_dir(), name).ok_or("kapak dosyası yok")?;
+    let img = image::ImageReader::open(path)
         .map_err(|e| e.to_string())?
         .with_guessed_format()
         .map_err(|e| e.to_string())?
@@ -429,6 +439,16 @@ pub fn prune(days: u64, limit: u64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cover_found_under_old_extension() {
+        let dir = std::env::temp_dir().join(format!("vynz-kapak-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("pl-1.png"), b"x").unwrap();
+        assert_eq!(playlist_cover_path(&dir, "pl-1.jpg"), Some(dir.join("pl-1.png")));
+        assert_eq!(playlist_cover_path(&dir, "pl-2.jpg"), None);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     fn hue_d(a: f64, b: f64) -> f64 {
         let d = (a - b).abs().rem_euclid(1.0);

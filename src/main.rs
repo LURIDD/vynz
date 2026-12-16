@@ -5463,23 +5463,17 @@ fn format_total_duration(tracks: &[TrackInfo]) -> String {
 
 fn build_playlist_infos(st: &mut State) -> Vec<PlaylistInfo> {
     let mut out = Vec::with_capacity(st.playlists.len());
-    // Mozaik için yalnız özel kapağı olmayan listelerde en çok 4 benzersiz kapak iste.
+    // Mozaik için yalnız özel kapağı yüklenemeyen listelerde ilk 4 farklı kapağı iste; hazır mozaik varsa isteme.
     let mut sample_tracks: Vec<TrackInfo> = Vec::new();
     for p in &st.playlists {
-        if !p.image.is_empty() {
+        if playlist_cover(&p.image).is_some() {
             continue;
         }
         let mut seen_thumbs: HashSet<&str> = HashSet::new();
-        let mut count = 0;
-        for t in &p.tracks {
-            if t.thumb.is_empty() || !seen_thumbs.insert(t.thumb.as_str()) {
-                continue;
-            }
-            sample_tracks.push(t.clone());
-            count += 1;
-            if count >= 4 {
-                break;
-            }
+        let tiles: Vec<&TrackInfo> = p.tracks.iter().filter(|t| !t.thumb.is_empty() && seen_thumbs.insert(t.thumb.as_str())).take(4).collect();
+        let ready = MOSAICS.with(|m| m.borrow().get(&p.name).is_some_and(|(keys, _)| keys.iter().eq(tiles.iter().map(|t| t.key()).collect::<Vec<_>>().iter())));
+        if !ready {
+            sample_tracks.extend(tiles.into_iter().cloned());
         }
     }
     for t in &sample_tracks {
