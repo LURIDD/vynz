@@ -349,3 +349,17 @@ Kaynak: başka bir Claude oturumundaki ölçüm; kod değiştirilmedi. Kullanıc
 - **Öneri:** Ad, sanatçı ve süresi tutan bir kayıt enstrümantal işaretliyse, vokal kayıtların hepsi zamansızsa ve YouTube Music de söz vermiyorsa "sözsüz" say.
 - Yedek denetim: zamansız LRCLIB sözü aynı sanatçının başka adlı, zamanlı bir kaydıyla aynıysa reddet (fazladan istek; yalnız şüphede).
 - Teste eklenecek: Force → sözsüz, Lovesick → söz bulunur.
+
+### Y20. Linux kurulumu (17 Ara 2026, kullanıcı onayladı, sırası gelince)
+- **Sorun:** Linux'ta yalnız tar.gz var; kullanıcı arşivi kendi açıyor, `libmpv`'yi kendi kuruyor, Vynz uygulama menüsünde görünmüyor.
+- **1. Kurulum betiği (0.6.0):** `curl … | sh`. Son sürümü indirir, `SHA256SUMS` ile doğrular, yönetici izni olmadan kullanıcı klasörüne kurar (ikili yazılabilir yerde kalsın: güncelleyici dosyayı yerinde değiştiriyor), `vynz` komutunu, `.desktop` girdisini ve simgeyi ekler. `vynz-login` yanına kurulur. Eksik `libmpv` / `webkit2gtk-4.1` için dağıtıma uygun komutu yalnız gösterir. Yeniden çalıştırınca üstüne kurar. `--uninstall` kaldırır, kullanıcı verisini silmeden önce sorar. Betiğin adresi henüz seçilmedi.
+- **Dikkat:** Var olan `.desktop` ve `vynz://` kaydı ezilmesin; arşiv tümüyle inmeden betik iş yapmasın; README'ye betiksiz yol da yazılsın. CI `ubuntu-latest`'te derliyor: eski dağıtımlarda glibc ve `libmpv.so.2` uyumu denenmeli.
+- **2. AUR `vynz-bin` (hemen ardından):** Uygulama içi güncelleyici bu kurulumda kapanmalı, güncellemeyi pacman yapar.
+- **3. AppImage (Python kaldırıldıktan sonra):** Güncelleyici AppImage dosyasının kendisini değiştirecek şekilde uyarlanmalı.
+- **Yapılmayacak:** Pencereli kurulum sihirbazı. Flatpak şimdilik yok (tarayıcıdan oturum okuma ve Discord durumu ek izin ister).
+
+### F18. Linux'ta Vynz içi girişte şifre sayfası simsiyah (17 Ara 2026, AÇIK)
+- **Bildirim:** Wayfire + RTX 4050; e-postadan sonra şifre sayfası siyah. Geçici yol: Zen/Firefox'tan oturum okuma.
+- **Deneme:** webkit2gtk 2.54.4 + NVIDIA 620.85.02'de yerel WebGL sayfasıyla üretilemedi; gerçek şifre sayfası denenmedi.
+- **Bekleyen:** Bildirenin `WEBKIT_DISABLE_DMABUF_RENDERER=1 vynz` sonucu ve sürümleri. Düzelirse ayar NVIDIA'lı Linux'ta yardımcıya eklenir; düzelmezse yardımcının hata çıktısı kaydedilir (şu an atılıyor).
+- **Ayrıca:** Windows'ta şifre adımı hiç denenmedi.
