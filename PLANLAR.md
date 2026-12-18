@@ -368,6 +368,12 @@ Kaynak: başka bir Claude oturumundaki ölçüm; kod değiştirilmedi. Kullanıc
 - **Çözüm:** Sayfa ve önbellek korunur; öneriler 10-60 sn, kapaklar 5-60 sn aralıkla en çok 8 kez yeniden istenir; bağlantı hataları kısa metne çevrilir.
 - **Deneme:** Linux'ta yalnız test kopyasının bağlantısı kesilip açılarak doğrulandı. Windows hata metinleri (os error 11001/10051) denenmedi.
 
+### F20. Söz ekranı: okunabilirlik, çubuktan sözsüz açılış, Esc, Arapça dikişler (18 Ara 2026, yapıldı)
+- **Okunabilirlik:** Kapağın altındaki yazıların kontrastı 2,0-2,1 idi; yazı rengi ve kapağın parlaklığına göre karartma (`now-blur-peak`, `lyr.dim`) ile kırmızıda 6,6+, sarı-beyazda 4,7+.
+- **Çubuk:** Boş yere tıklamak `lyrics-hidden` ile söz ekranını sözsüz açar. Eski Kapak görünümüne yalnız sözler açıkken mikrofon düğmesiyle gidilir; kalıp kalmayacağı kullanıcı kararı.
+- **Esc:** Tam ekrandan çıkarmaz; ana sayfada yalnız tam ekranda görünen çıkış düğmesi var.
+- **Arapça:** Bitişik harfler bindiği yerde saydam renk iki kez boyanıyordu. Harfler opak, saydamlık katmanda. Slint tek çocuklu kapsayıcıda katman açmadığı için boş ikinci `Text` gerekiyor. Uygulamanın öbür yerlerindeki küçük yarı saydam yazılar düzeltilmedi.
+
 ### F18. Linux'ta Vynz içi girişte şifre sayfası simsiyah (17 Ara 2026, AÇIK)
 - **Bildirim:** Wayfire + RTX 4050; e-postadan sonra şifre sayfası siyah. Geçici yol: Zen/Firefox'tan oturum okuma.
 - **Deneme:** webkit2gtk 2.54.4 + NVIDIA 620.85.02'de yerel WebGL sayfasıyla üretilemedi; gerçek şifre sayfası denenmedi.

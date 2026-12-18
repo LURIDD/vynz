@@ -314,11 +314,18 @@ export component KaraokeWord inherits Rectangle {
     property <length> solid-x: root.solid * root.width;
     property <length> step: (root.clear - root.solid) * root.width / 4;
     // dolan kısmın sol kenarı: soldan sağa 0, sağdan sola width - solid-x
-    t := Text {
-        x: 0; y: root.lift;
-        text: root.word.text; font-family: root.family; font-weight: root.weight; font-size: root.size;
-        letter-spacing: root.spacing; font-italic: root.italic;
-        color: #ffffff4d;
+    // Sağdan sola yazıda harfler bitişik: saydam renk bindikleri yerde iki kat parlar, bu yüzden
+    // harfler opak çizilip saydamlık kapsayıcıya verilir (kapsayıcı ayrı katmanda çizilir).
+    Rectangle {
+        opacity: root.rtl ? 0.302 : 1.0;
+        t := Text {
+            x: 0; y: root.lift;
+            text: root.word.text; font-family: root.family; font-weight: root.weight; font-size: root.size;
+            letter-spacing: root.spacing; font-italic: root.italic;
+            color: root.rtl ? #ffffff : #ffffff4d;
+        }
+        // Slint tek çocuklu kapsayıcıda katman açmaz, saydamlığı harf harf uygular; ikinci öğe katmanı zorlar
+        Text { text: ""; }
     }
     // Dolan kısım
     Rectangle {
@@ -336,13 +343,15 @@ export component KaraokeWord inherits Rectangle {
         x: root.rtl ? root.width - root.solid-x - (i + 1) * root.step - 0.5px : root.solid-x + i * root.step;
         y: 0; width: root.step + 0.5px; height: root.height;
         clip: true;
+        opacity: root.rtl ? 0.78 - i * 0.2 : 1.0;
         Text {
             x: -parent.x; y: root.lift;
             text: root.word.text; font-family: root.family; font-weight: root.weight; font-size: root.size;
             letter-spacing: root.spacing; font-italic: root.italic;
             color: #ffffff;
-            opacity: 0.78 - i * 0.2;
+            opacity: root.rtl ? 1.0 : 0.78 - i * 0.2;
         }
+        Text { text: ""; }
     }
     states [
         lit when root.current: {
@@ -1487,14 +1496,20 @@ export component SoftText inherits Rectangle {
     in property <color> text-color: #ffffff;
     // 0: net, 1: tam bulanık
     in property <float> blur: 0;
+    // bitişik yazı (Arapça vb.): saydam renk harflerin bindiği yerde parlamasın
+    in property <bool> joined: false;
     property <length> r: root.size * 0.06 * root.blur;
     height: main.preferred-height;
-    main := Text {
-        width: parent.width;
-        text: root.text; wrap: word-wrap; horizontal-alignment: root.halign;
-        font-family: root.family; font-weight: root.weight; font-size: root.size;
-        letter-spacing: root.spacing; font-italic: root.italic;
-        color: root.text-color.transparentize(0.7 * root.blur);
+    Rectangle {
+        opacity: root.joined ? 1.0 - 0.7 * root.blur : 1.0;
+        main := Text {
+            width: root.width;
+            text: root.text; wrap: word-wrap; horizontal-alignment: root.halign;
+            font-family: root.family; font-weight: root.weight; font-size: root.size;
+            letter-spacing: root.spacing; font-italic: root.italic;
+            color: root.joined ? root.text-color : root.text-color.transparentize(0.7 * root.blur);
+        }
+        Text { text: ""; }
     }
     if root.blur > 0.01: Rectangle {
         width: parent.width; height: parent.height;

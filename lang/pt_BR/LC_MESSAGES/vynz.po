@@ -40,6 +40,9 @@ msgstr "Esc"
 msgid "Ctrl K"
 msgstr "Ctrl K"
 
+msgid "Tam ekrandan çık · F11"
+msgstr "Sair da tela cheia · F11"
+
 msgid "Kuyruk"
 msgstr "Fila"
 
@@ -528,9 +531,6 @@ msgstr "Sair do modo foco · F"
 
 msgid "Odak modu · F"
 msgstr "Modo foco · F"
-
-msgid "Tam ekrandan çık · F11"
-msgstr "Sair da tela cheia · F11"
 
 msgid "Tam ekran · F11"
 msgstr "Tela cheia · F11"

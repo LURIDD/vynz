@@ -1587,7 +1587,7 @@ fn apply_art(ui: &AppWindow, key: String, a: art::Art) {
             ui.set_now(now);
             set_cover_accent(ui, color);
             if let Some(b) = blur {
-                ui.set_now_blur(b);
+                set_now_blur(ui, b);
                 ui.set_has_blur(true);
             }
             if let Some(b2) = blur2 {
@@ -1669,6 +1669,29 @@ fn refresh_waves(ui: &AppWindow, col: Color) {
     };
     ui.set_next_wave_a(img(0, 0.0));
     ui.set_next_wave_b(img(1, 22.0));
+}
+
+/// Bulanık kapağı zemine ver; söz ekranı karartması için parlak bölgelerin parlaklığını da ölç.
+fn set_now_blur(ui: &AppWindow, b: Image) {
+    ui.set_now_blur_peak(b.to_rgba8().map_or(0.0, |px| blur_peak(px.as_bytes())));
+    ui.set_now_blur(b);
+}
+
+/// Görüntünün %95'lik dilimdeki ışıklılığı, eş parlaklıktaki gri tonu olarak (0..1).
+fn blur_peak(rgba: &[u8]) -> f32 {
+    let mut lum: Vec<f32> = rgba
+        .chunks_exact(4)
+        .map(|p| {
+            let l = |v: u8| (v as f32 / 255.0).powf(2.2);
+            0.2126 * l(p[0]) + 0.7152 * l(p[1]) + 0.0722 * l(p[2])
+        })
+        .collect();
+    if lum.is_empty() {
+        return 0.0;
+    }
+    let k = (lum.len() - 1) * 95 / 100;
+    let (_, v, _) = lum.select_nth_unstable_by(k, f32::total_cmp);
+    v.powf(1.0 / 2.2)
 }
 
 /// Ortam zemini renkleri: kapak paleti; yoksa vurgu renginden türetilir (Slint tarafı).
@@ -2153,7 +2176,7 @@ fn set_now_ui(ui: &AppWindow, t: &TrackInfo, i: usize) {
     update_next_accent(ui);
     match BLURS.with(|b| b.borrow().get(&t.key()).cloned()) {
         Some(b) => {
-            ui.set_now_blur(b);
+            set_now_blur(ui, b);
             ui.set_has_blur(true);
         }
         None => ui.set_has_blur(false),
@@ -9990,5 +10013,24 @@ mod net_error_tests {
         assert_eq!(friendly_error("Network is unreachable", "bağlantı yok"), "bağlantı yok");
         // Bağlantıyla ilgisi olmayan bildirimler aynen kalır
         assert_eq!(friendly_error("Çalınamadı: video özel", "bağlantı yok"), "Çalınamadı: video özel");
+    }
+}
+
+#[cfg(test)]
+mod blur_peak_tests {
+    use super::blur_peak;
+
+    #[test]
+    fn follows_perceived_brightness() {
+        let flat = |c: [u8; 3]| [c[0], c[1], c[2], 255].repeat(400);
+        assert_eq!(blur_peak(&[]), 0.0);
+        assert!((blur_peak(&flat([128, 128, 128])) - 0.502).abs() < 0.01);
+        // Aynı kanal değerinde sarı kırmızıdan çok daha parlak
+        assert!(blur_peak(&flat([230, 210, 40])) > 0.75);
+        assert!(blur_peak(&flat([200, 0, 20])) < 0.45);
+        // Tek tük parlak nokta bütün zemini karartmaz
+        let mut dark = flat([20, 20, 20]);
+        dark[..40].fill(255);
+        assert!(blur_peak(&dark) < 0.1);
     }
 }

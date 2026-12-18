@@ -40,6 +40,9 @@ msgstr "Esc"
 msgid "Ctrl K"
 msgstr "Ctrl K"
 
+msgid "Tam ekrandan çık · F11"
+msgstr "Exit fullscreen · F11"
+
 msgid "Kuyruk"
 msgstr "Queue"
 
@@ -528,9 +531,6 @@ msgstr "Exit focus mode · F"
 
 msgid "Odak modu · F"
 msgstr "Focus mode · F"
-
-msgid "Tam ekrandan çık · F11"
-msgstr "Exit fullscreen · F11"
 
 msgid "Tam ekran · F11"
 msgstr "Fullscreen · F11"
