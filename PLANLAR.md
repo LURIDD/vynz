@@ -327,13 +327,13 @@ Kaynak: başka bir Claude oturumundaki ölçüm; kod değiştirilmedi. Kullanıc
 - **Hedef (doğrulanmadı):** anon 120-150 MB. Büyük kütüphaneyle, Windows dahil ölç; hızlı kaydırmada kapak gecikmesine bak.
 
 ### Y17. Söz ekranında eksik kalan iki seçim (16 Ara 2026, 0.6.0)
-- **Durum (18 Ara):** Sahne açıklamaları ayıklanıyor (dal `surum-060`). Mini söz penceresi ve düet satırları `y17-060` dalında sürüyor.
+- **Durum (18 Ara):** Sahne açıklamaları ayıklanıyor (dal `surum-060`). Mini söz (mini oynatıcıda mikrofon düğmesi, 96 ↔ 168 px) ve düet satırları yapıldı, Linux sanal masaüstünde denendi; Windows açık. Düet kapsamı dar: 53 parçanın 6'sı Unison'da, 2'sinde ikinci şarkıcı var.
 - **Düet satırları (A10A):** ikinci şarkıcının satırları sağa yaslı. Parantezli arka vokal (A9) var; şarkıcı ayrımı yok. Şarkıcı bilgisi yalnız bazı kaynaklarda bulunur (Unison TTML `ttm:agent`), kapsamı ölçülmedi.
 - **Mini söz penceresi (B15C):** her zaman üstte, küçük kapak + 2-3 satır söz.
 - Sahne açıklamaları ("(slow piano intro)") arka vokal sanılıp sağa yaslanıyor; altyazı kaynaklı sözde ayıklanmalı.
 
 ### Y18. Süzülen renkler: söz ekranında akan zemin (16 Ara 2026, 0.6.0, kullanıcı onayladı)
-- **Durum (18 Ara, dal `surum-060`):** Yapıldı (`src/flow.rs`), yalnız söz ekranında ve "Sıvı kapak" zemininde. GPU shader yerine 160x90 kare işlemcide bükülüyor, ekran kartı büyütüyor (çizici ve sürücüden bağımsız). İşlemci yükü release derlemede ölçülecek; Android ayrı.
+- **Durum (18 Ara, dal `surum-060`):** Yapıldı (`src/flow.rs`), yalnız söz ekranında ve "Sıvı kapak" zemininde. GPU shader yerine 96x54 kare işlemcide bükülüyor, ekran kartı büyütüyor (çizici ve sürücüden bağımsız). Release ölçümü (söz ekranı, 1600x900, 15 sn, ikişer tur): işlemci %13 → %16 (tek çekirdek), GPU %6 → %4,6. Android ayrı.
 - **İstek:** Tam ekran söz görünümünde kapak renkleri ağır çekimde süzülsün (Apple Music söz ekranı benzeri).
 - **Bugün:** "Sıvı kapak" zemini (`bg-style` 3, `CoverBg`) kayıyor ve dönüyor ama hareket fark edilmeyecek kadar yavaş.
 - **Öneri:** Bulanık kapağı büken ve döndüren küçük bir GPU shader'ı (Slint çizim öncesi kancası). Önce deneme: Slint'in kullandığı çizici ve Windows uyumu bilinmiyor. Olmazsa yedek: mevcut katmanların hızını ve genliğini artırmak.

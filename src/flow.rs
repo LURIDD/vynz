@@ -2,8 +2,8 @@
 //! pencere boyutuna yumuşatarak büyütür. Görüntü zaten bulanık olduğu için küçük kare yeterli;
 //! GPU shader'ı gerekmediğinden her çizicide ve sürücüde aynı çalışır.
 
-pub const W: usize = 160;
-pub const H: usize = 90;
+pub const W: usize = 96;
+pub const H: usize = 54;
 const SRC: usize = 32;
 /// Şarkı değişince eski renklerden yeniye geçiş süresi (sn).
 const FADE: f32 = 1.2;
@@ -65,18 +65,22 @@ impl Flow {
         // İki katman zıt yönde, yaklaşık 40 ve 60 sn'de bir tur döner
         let (s1, c1) = (t * 0.157).sin_cos();
         let (s2, c2) = (-t * 0.105 + 1.9).sin_cos();
+        let cols: [(f32, f32); W] = std::array::from_fn(|x| {
+            let px = ((x as f32 + 0.5) / W as f32 - 0.5) * (W as f32 / H as f32);
+            (px, 0.20 * (px * 2.7 - t * 0.27).sin())
+        });
         for y in 0..H {
             let py = (y as f32 + 0.5) / H as f32 - 0.5;
-            for x in 0..W {
-                let px = ((x as f32 + 0.5) / W as f32 - 0.5) * (W as f32 / H as f32);
+            let row = 0.20 * (py * 3.1 + t * 0.31).sin();
+            for (x, &(px, col)) in cols.iter().enumerate() {
                 // Alan bükme: koordinat iki kez yumuşak dalgayla kaydırılır
-                let ax = px + 0.20 * (py * 3.1 + t * 0.31).sin();
-                let ay = py + 0.20 * (px * 2.7 - t * 0.27).sin();
-                let bx = ax + 0.13 * (ay * 4.3 - t * 0.37).sin();
-                let by = ay + 0.13 * (ax * 3.9 + t * 0.33).sin();
+                let ax = px + row;
+                let ay = py + col;
+                let bx = ax + 0.13 * fast_sin(ay * 4.3 - t * 0.37);
+                let by = ay + 0.13 * fast_sin(ax * 3.9 + t * 0.33);
                 let (u1, v1) = (bx * c1 - by * s1, bx * s1 + by * c1);
                 let (u2, v2) = (by * s2 + ax * c2, by * c2 - ax * s2);
-                let m = 0.5 + 0.42 * (bx * 2.3 + by * 1.9 + t * 0.23).sin();
+                let m = 0.5 + 0.42 * fast_sin(bx * 2.3 + by * 1.9 + t * 0.23);
                 let at = |map: &Map| -> [f32; 3] {
                     let a = sample(map, u1 * 0.55 + 0.5, v1 * 0.55 + 0.5);
                     let b = sample(map, u2 * 0.42 + 0.46, v2 * 0.42 + 0.56);
@@ -98,11 +102,19 @@ impl Flow {
     }
 }
 
-/// Kenarlarda aynalanan çift doğrusal örnekleme (dikiş görünmez).
+/// Parabolle yaklaşık sinüs (hata < 0,002): piksel başına üç kez çağrılır, libm burada pahalı.
+fn fast_sin(x: f32) -> f32 {
+    let r = x * std::f32::consts::FRAC_1_PI * 0.5;
+    let r = r - (r + if r < 0.0 { -0.5 } else { 0.5 }) as i32 as f32;
+    let y = r * (8.0 - 16.0 * r.abs());
+    y + 0.225 * (y * y.abs() - y)
+}
+
+/// Kenarlarda aynalanan çift doğrusal örnekleme (dikiş görünmez). Koordinat -1..2 aralığındadır.
 fn sample(map: &Map, u: f32, v: f32) -> [f32; 3] {
     let wrap = |x: f32| {
-        let m = x.rem_euclid(2.0);
-        (if m > 1.0 { 2.0 - m } else { m }) * (SRC - 1) as f32
+        let m = x.abs();
+        (if m > 1.0 { 2.0 - m } else { m }).clamp(0.0, 1.0) * (SRC - 1) as f32
     };
     let (x, y) = (wrap(u), wrap(v));
     let (x0, y0) = (x as usize, y as usize);
@@ -154,6 +166,14 @@ mod tests {
         f.render(3.0, &mut c);
         assert!(diff(&a, &b) < 1.5, "kare arası sıçrama: {}", diff(&a, &b));
         assert!(diff(&a, &c) > 8.0, "3 sn'de hareket görünmüyor: {}", diff(&a, &c));
+    }
+
+    #[test]
+    fn fast_sin_is_close() {
+        for i in -20_000..20_000 {
+            let x = i as f32 * 0.01;
+            assert!((fast_sin(x) - x.sin()).abs() < 0.002, "{x}");
+        }
     }
 
     /// Elle: `cargo test --release flow::tests::cost -- --ignored --nocapture`
