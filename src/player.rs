@@ -128,6 +128,12 @@ struct Inst {
     duration: f64,
 }
 
+/// Ses akışımızın sistemdeki adı; spektrum da yalnız bu adı dinler (viz.rs).
+/// Teşhis: VYNZ_AUDIO_NAME ile ikinci bir kopya ayrı ad alır.
+pub fn audio_name() -> String {
+    std::env::var("VYNZ_AUDIO_NAME").unwrap_or_else(|_| "vynz".into())
+}
+
 fn make(readahead: u32, ao: &Option<String>, name: &str) -> Result<Inst, String> {
     let mpv = Mpv::with_initializer(|i| {
         i.set_property("vo", "null")?;
@@ -136,7 +142,7 @@ fn make(readahead: u32, ao: &Option<String>, name: &str) -> Result<Inst, String>
         i.set_property("ytdl-format", "bestaudio/best")?;
         // Yedek yolda kullanıcının yt-dlp ayar dosyası (indirme ayarları) okunmasın.
         i.set_property("ytdl-raw-options", "ignore-config=")?;
-        i.set_property("audio-client-name", "vynz")?;
+        i.set_property("audio-client-name", audio_name().as_str())?;
         i.set_property("cache", "yes")?;
         i.set_property("cache-secs", readahead_value(readahead))?;
         i.set_property("demuxer-max-bytes", "64MiB")?;

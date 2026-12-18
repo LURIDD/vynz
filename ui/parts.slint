@@ -1261,7 +1261,7 @@ export component Ambience inherits Rectangle {
     in property <float> beat: 0;
     in property <bool> show-grain: true;
     property <float> pulse: root.beat;
-    animate pulse { duration: 110ms; easing: ease-out; }
+    animate pulse { duration: 34ms; }
     clip: true;
 
     // Her leke kendi küçük açısal hızı (derece/sn) ve genliğiyle kesintisiz dolanır
@@ -1317,7 +1317,7 @@ export component CoverBg inherits Rectangle {
     in property <float> level: 0.6;
     in property <float> beat: 0;
     property <float> pulse: root.beat;
-    animate pulse { duration: 110ms; easing: ease-out; }
+    animate pulse { duration: 34ms; }
     property <float> eff-level: Math.min(1, root.level + root.pulse * 0.15);
     property <color> veil: Theme.canvas.mix(root.c1, 0.85);
     clip: true;
@@ -1423,6 +1423,8 @@ export component HaloGlow inherits Rectangle {
     in property <float> t: 0;
     in property <float> level: 0.75;
     in property <float> beat: 0;
+    // vuruşun parlaklığa katkısı
+    in property <float> gain: 0.15;
     // kapağa göre hale büyüklüğü
     in property <float> spread: 2.6;
     // Vurgu rengi kipi: kapak görüntüsü yerine tek renkli yumuşak ışık
@@ -1436,7 +1438,7 @@ export component HaloGlow inherits Rectangle {
         Math.clamp(root.tint-v, root.tint-s < 0.08 ? 0.55 : 0.6, 0.85));
     animate glow { duration: 700ms; easing: ease-in-out; }
     property <float> pulse: root.beat;
-    animate pulse { duration: 110ms; easing: ease-out; }
+    animate pulse { duration: 34ms; }
     property <float> breath: 1.0 + 0.03 * (1 - Math.cos((root.t * 45.0) * 1deg));
 
     halo-box := Rectangle {
@@ -1447,7 +1449,7 @@ export component HaloGlow inherits Rectangle {
         transform-scale: root.breath;
         // Opaklık kapsayıcıda değil çocuklarda: kapsayıcı opaklığı Slint'te her değişimde
         // ayrı bir doku (katman) ayırtıyor, boyutlandırmada ve nabızda pahalıydı.
-        property <float> alpha: Math.min(1, root.level + root.pulse * 0.15);
+        property <float> alpha: Math.min(1, root.level + root.pulse * root.gain);
 
         // Gauss'a yakın sönüm: tek basamaklı geçiş halka gibi kenar bırakıyordu.
         if root.use-tint: Rectangle {

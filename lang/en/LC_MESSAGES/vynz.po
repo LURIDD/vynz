@@ -517,6 +517,12 @@ msgstr "Lines that fill word by word, with a translation if you like."
 msgid "Menü"
 msgstr "Menu"
 
+msgid "Müziğe tepkiyi kapat"
+msgstr "Stop reacting to music"
+
+msgid "Müziğe tepkiyi aç"
+msgstr "React to music"
+
 msgid "Odak modundan çık · F"
 msgstr "Exit focus mode · F"
 
@@ -1835,6 +1841,9 @@ msgstr "You listen most around {}."
 
 msgid "Dinledikçe burası dolacak."
 msgstr "This fills up as you listen."
+
+msgid "Müziğe tepki için cava kurulu olmalı"
+msgstr "Reacting to music needs cava installed"
 
 msgid "Dil değişti; bazı bölümler yeniden açılınca tamamen güncellenir"
 msgstr "Language changed; some parts fully update after a restart"

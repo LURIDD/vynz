@@ -2168,6 +2168,7 @@ fn set_now_ui(ui: &AppWindow, t: &TrackInfo, i: usize) {
     ui.set_position(with_state(|st| st.pending_start) as f32);
     ui.set_duration(t.duration);
     ui.set_playing(true);
+    update_viz(ui);
     let accent = ACCENTS
         .with(|a| a.borrow().get(&t.key()).copied())
         .or_else(|| ARTS.with(|a| a.borrow().get(&t.key()).map(|(_, c)| *c)))
@@ -6637,13 +6638,15 @@ fn refresh_profile(ui: &AppWindow) {
     });
 }
 
-/// Spektrumu yalnız gerekince çalıştır: profil ekranı açıkken ya da "müziğe tepki" açık ve
-/// zemin görünürken (ana sayfa / söz ekranı; Sade stilde kapalı), her ikisinde de yalnız çalarken.
+/// Spektrumu yalnız gerekince çalıştır: profil ekranı açıkken ya da "müziğe tepki" açık ve zemin
+/// görünürken (ana sayfa / söz ekranı). Tepki; Sade stilde, hareket kapalıyken ve pilde çalışmaz.
 fn update_viz(ui: &AppWindow) {
     let zemin = ui.get_bg_reactive()
         && ui.get_bg_style() != 2
+        && ui.get_bg_motion()
         && !ui.get_window_hidden()
-        && (ui.get_lyrics_open() || ui.get_view() == "home");
+        && !with_state(|st| st.on_battery.load(Ordering::Relaxed))
+        && if ui.get_lyrics_open() { ui.get_lyrics_motion() } else { ui.get_view() == "home" };
     let want = ui.get_playing() && (ui.get_view() == "profile" || zemin);
     let running = with_state(|st| st.viz.is_some());
     if want == running {
@@ -6653,45 +6656,35 @@ fn update_viz(ui: &AppWindow) {
         with_state(|st| st.viz = None); // Drop cava'yı kapatır
         ui.set_viz_on(false);
         ui.set_beat(0.0);
+        ui.set_mid(0.0);
         ui.set_spectrum(ModelRc::new(VecModel::from(vec![0.0f32; viz::BARS])));
         return;
     }
     ui.set_spectrum(ModelRc::new(VecModel::from(vec![0.0f32; viz::BARS])));
     let weak = ui.as_weak();
-    struct BeatState {
-        m: f32,
-        v: f32,
-        beat: f32,
-    }
-    let beat_st = Mutex::new(BeatState { m: 0.0, v: 0.0, beat: 0.0 });
+    let pulse = Mutex::new(viz::Pulse::default());
     match viz::Viz::start(move |frame| {
-        // Uyarlamalı vuruş: 0..3 bas (1.0) + 4..7 vuruş/trampet (0.6), ~2 sn kayan ortalama/sapma
-        let mut sum = 0.0f32;
-        let mut wsum = 0.0f32;
-        for (i, &x) in frame.iter().take(8).enumerate() {
-            let w = if i < 4 { 1.0 } else { 0.6 };
-            sum += x * w;
-            wsum += w;
-        }
-        let e = if wsum > 0.0 { sum / wsum } else { 0.0 };
-        let beat = {
-            let mut st = beat_st.lock().unwrap();
-            const ALPHA: f32 = 0.03;
-            let diff = e - st.m;
-            let onset = (diff / (2.0 * st.v.sqrt() + 0.02)).clamp(0.0, 1.0);
-            st.m += ALPHA * diff;
-            st.v = ((1.0 - ALPHA) * st.v + ALPHA * diff * diff).max(0.0);
-            st.beat = if onset > st.beat { onset } else { st.beat * 0.85 };
-            st.beat
+        let (beat, mid) = {
+            let mut p = pulse.lock().unwrap();
+            p.feed(&frame);
+            (p.bass, p.mid)
         };
         let _ = weak.upgrade_in_event_loop(move |ui| {
             if (beat - ui.get_beat()).abs() > 0.01 {
                 ui.set_beat(beat);
+            } else if beat == 0.0 && ui.get_beat() != 0.0 {
+                ui.set_beat(0.0);
+            }
+            ui.set_mid(mid);
+            // Fişten çekilince tepki durur
+            if ui.get_view() != "profile" && with_state(|st| st.on_battery.load(Ordering::Relaxed)) {
+                update_viz(&ui);
             }
             if ui.get_view() == "profile" {
                 let m = ui.get_spectrum();
                 for (i, v) in frame.into_iter().enumerate() {
-                    m.set_row_data(i, v);
+                    // Hızlı yükselir, yumuşak iner
+                    m.set_row_data(i, v.max(m.row_data(i).unwrap_or(0.0) * 0.82));
                 }
             }
         });
@@ -6700,7 +6693,14 @@ fn update_viz(ui: &AppWindow) {
             with_state(|st| st.viz = Some(v));
             ui.set_viz_on(true);
         }
-        Err(e) => eprintln!("spektrum: {e}"),
+        Err(e) => {
+            eprintln!("spektrum: {e}");
+            // Düğmeye basılıp hiçbir şey olmaması kafa karıştırır; oturumda bir kez söyle
+            static TOLD: AtomicBool = AtomicBool::new(false);
+            if cfg!(target_os = "linux") && !TOLD.swap(true, Ordering::Relaxed) {
+                toast(ui, &tr!("Müziğe tepki için cava kurulu olmalı"));
+            }
+        }
     }
 }
 
@@ -6729,7 +6729,9 @@ fn flow_tick(ui: &AppWindow) {
             }
         }
         let mut buf = SharedPixelBuffer::<Rgba8Pixel>::new(flow::W as u32, flow::H as u32);
-        if flow.render(0.033, buf.make_mut_bytes()) {
+        // Müziğe tepki: orta bant akışı hızlandırır, bas zemini hafifçe büker
+        let k = ui.get_react_k();
+        if flow.render(0.033 * (1.0 + 1.5 * k * ui.get_mid()), k * ui.get_beat(), buf.make_mut_bytes()) {
             ui.set_flow_img(Image::from_rgba8(buf));
             ui.set_has_flow(true);
         }

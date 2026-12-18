@@ -16,6 +16,8 @@ pub struct Flow {
     prev: Map,
     fade: f32,
     t: f32,
+    /// Basın yumuşatılmış hâli: ani sıçrama zemini titretir.
+    kick: f32,
 }
 
 impl Flow {
@@ -49,11 +51,13 @@ impl Flow {
     }
 
     /// Zamanı `dt` sn ilerletip kareyi RGBA olarak yazar; kaynak yoksa false.
-    pub fn render(&mut self, dt: f32, out: &mut [u8]) -> bool {
+    pub fn render(&mut self, dt: f32, bass: f32, out: &mut [u8]) -> bool {
         if self.cur.is_empty() || out.len() != W * H * 4 {
             return false;
         }
         self.t += dt;
+        self.kick += (bass - self.kick) * if bass > self.kick { 0.5 } else { 0.15 };
+        let bend = 0.13 + 0.035 * self.kick;
         if self.fade < 1.0 {
             self.fade = (self.fade + dt / FADE).min(1.0);
             if self.fade >= 1.0 {
@@ -76,8 +80,8 @@ impl Flow {
                 // Alan bükme: koordinat iki kez yumuşak dalgayla kaydırılır
                 let ax = px + row;
                 let ay = py + col;
-                let bx = ax + 0.13 * fast_sin(ay * 4.3 - t * 0.37);
-                let by = ay + 0.13 * fast_sin(ax * 3.9 + t * 0.33);
+                let bx = ax + bend * fast_sin(ay * 4.3 - t * 0.37);
+                let by = ay + bend * fast_sin(ax * 3.9 + t * 0.33);
                 let (u1, v1) = (bx * c1 - by * s1, bx * s1 + by * c1);
                 let (u2, v2) = (by * s2 + ax * c2, by * c2 - ax * s2);
                 let m = 0.5 + 0.42 * fast_sin(bx * 2.3 + by * 1.9 + t * 0.23);
@@ -144,15 +148,15 @@ mod tests {
     fn flat_color_stays_flat_and_fades() {
         let mut f = Flow::default();
         let mut out = vec![0; W * H * 4];
-        assert!(!f.render(0.033, &mut out));
+        assert!(!f.render(0.033, 0.0, &mut out));
         f.set_source(&img(|_, _| [90, 90, 90]), 64, 64);
-        assert!(f.render(0.033, &mut out));
+        assert!(f.render(0.033, 0.0, &mut out));
         assert!(out.chunks(4).all(|p| p == [90, 90, 90, 255]));
         // Yeni kapak ani değil, yumuşak gelir
         f.set_source(&img(|_, _| [200, 200, 200]), 64, 64);
-        f.render(0.033, &mut out);
+        f.render(0.033, 0.0, &mut out);
         assert!(out[0] < 95, "{}", out[0]);
-        f.render(FADE, &mut out);
+        f.render(FADE, 0.0, &mut out);
         assert_eq!(out[0], 200);
     }
 
@@ -161,9 +165,9 @@ mod tests {
         let mut f = Flow::default();
         f.set_source(&img(|x, y| [(x * 4) as u8, (y * 4) as u8, 255 - (x * 4) as u8]), 64, 64);
         let (mut a, mut b, mut c) = (vec![0; W * H * 4], vec![0; W * H * 4], vec![0; W * H * 4]);
-        f.render(0.033, &mut a);
-        f.render(0.033, &mut b);
-        f.render(3.0, &mut c);
+        f.render(0.033, 0.0, &mut a);
+        f.render(0.033, 0.0, &mut b);
+        f.render(3.0, 0.0, &mut c);
         assert!(diff(&a, &b) < 1.5, "kare arası sıçrama: {}", diff(&a, &b));
         assert!(diff(&a, &c) > 8.0, "3 sn'de hareket görünmüyor: {}", diff(&a, &c));
     }
@@ -185,7 +189,7 @@ mod tests {
         let mut out = vec![0; W * H * 4];
         let s = std::time::Instant::now();
         for _ in 0..300 {
-            f.render(0.033, &mut out);
+            f.render(0.033, 0.0, &mut out);
         }
         println!("kare başına {:?}", s.elapsed() / 300);
     }

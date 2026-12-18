@@ -926,6 +926,10 @@ export component AppWindow inherits Window {
     in property <color> amb-c2;
     in property <color> amb-c3;
     in property <float> beat: 0;
+    // Orta bant enerjisi (0..1): akan zeminin hızı
+    in property <float> mid: 0;
+    // Söz ekranında tepkinin şiddeti: sözsüz 1, söz okunurken yarım, odak modunda 0
+    out property <float> react-k: !bg-reactive || lyr.focus-on ? 0 : lyr.center-layout ? 1 : 0.5;
     // 0 kapak, 1 renk lekeleri, 2 sade, 3 sıvı kapak, 4 hale
     in-out property <int> bg-style: 0;
     // 0 sade, 1 orta, 2 canlı
@@ -948,8 +952,8 @@ export component AppWindow inherits Window {
     }
     changed bg-reactive => { root.viz-check(); }
     changed bg-style => { root.viz-check(); root.amb-check(); }
-    changed bg-motion => { root.amb-check(); }
-    changed lyrics-motion => { LyricFx.motion = lyrics-motion; root.amb-check(); }
+    changed bg-motion => { root.viz-check(); root.amb-check(); }
+    changed lyrics-motion => { LyricFx.motion = lyrics-motion; root.viz-check(); root.amb-check(); }
     changed lyrics-duet => { LyricFx.duet-lines = lyrics-duet; }
     changed playing => { root.amb-check(); }
     callback tastes-closed();
@@ -3032,7 +3036,7 @@ export component AppWindow inherits Window {
                     c1: amb1; c2: amb2; c3: amb3;
                     t: bg-motion && lyrics-motion ? amb-t : 0;
                     level: [0.70, 0.85, 1.0][bg-level];
-                    beat: bg-reactive ? beat : 0;
+                    beat: beat * react-k;
                 }
 
                 // 1: Renk lekeleri (+ altta t ile kesintisiz dönen bulanık kapak)
@@ -3053,7 +3057,7 @@ export component AppWindow inherits Window {
                     c1: amb1; c2: amb2; c3: amb3; d1: amb-d1; d2: amb-d2; d3: amb-d3;
                     level: [0.35, 0.5, 0.7][bg-level];
                     t: bg-motion && lyrics-motion ? amb-t : 0;
-                    beat: bg-reactive ? beat : 0;
+                    beat: beat * react-k;
                 }
 
                 // 2: Sade (hareketsiz, c1'den üstten aşağı tek koyu degrade)
@@ -3185,9 +3189,18 @@ export component AppWindow inherits Window {
                                     has-a: blur2-has-a; has-b: blur2-has-b; slot-b: blur2-slot-b;
                                     t: bg-motion && lyrics-motion ? amb-t : 0;
                                     level: [0.60, 0.75, 0.90][bg-level];
-                                    beat: bg-reactive ? beat : 0;
+                                    beat: beat * react-k;
                                     spread: 2.6 * halo-spread;
                                     use-tint: halo-color == 1; tint: Theme.accent;
+                                    gain: lyr.center-layout ? 0.35 : 0.15;
+                                }
+                                // Müziğe tepki: sözsüz ekranda kapağın arkasında basla parlayan ışık
+                                if bg-reactive && viz-on && lyr.center-layout && (bg-style == 0 || bg-style == 1 || bg-style == 3) && has-now && has-blur2: HaloGlow {
+                                    blur2-a: blur2-a; blur2-b: blur2-b;
+                                    has-a: blur2-has-a; has-b: blur2-has-b; slot-b: blur2-slot-b;
+                                    level: 0.12; gain: 0.5;
+                                    beat: beat;
+                                    spread: 1.9;
                                 }
                                 cov-frame := Rectangle {
                                     // Ölçek transform-scale yerine boyutla: transform kapağı ara katmana
@@ -3196,7 +3209,9 @@ export component AppWindow inherits Window {
                                         ? 0.945
                                         : (cov-box.hov ? 1.015 : cov-box.breathe);
                                     animate sc { duration: LyricFx.d(450ms); easing: cubic-bezier(0.22, 1, 0.36, 1); }
-                                    width: parent.width * self.sc; height: parent.height * self.sc;
+                                    // Basla en çok %2 büyür (yalnız sözsüz ekranda; söz okurken yanda oynayan kapak dikkat dağıtır)
+                                    property <float> bump: lyr.center-layout && !cov-box.hov ? beat * react-k * 0.02 : 0;
+                                    width: parent.width * (self.sc + self.bump); height: parent.height * (self.sc + self.bump);
                                     x: (parent.width - self.width) / 2 + (cov-box.hov ? cov-box.nx * 10px : 0px);
                                     y: (parent.height - self.height) / 2 + (cov-box.hov ? cov-box.ny * 10px : 0px);
                                     border-radius: Theme.r-lg;
@@ -3887,6 +3902,13 @@ export component AppWindow inherits Window {
                     x: parent.width - self.preferred-width - lyr.right-pad; y: lyr.top-y; spacing: 6px;
                     opacity: lyr.chrome-op;
                     animate opacity { duration: LyricFx.d(500ms); easing: ease; }
+                    if lyr.center-layout && can-react && bg-style != 2 && bg-motion && lyrics-motion: IconButton {
+                        micro: true;
+                        tip: bg-reactive ? @tr("Müziğe tepkiyi kapat") : @tr("Müziğe tepkiyi aç");
+                        icon: Icons.audio-lines;
+                        tint: bg-reactive ? Theme.accent : Theme.text-secondary;
+                        clicked => { lyr.wake(); bg-reactive = !bg-reactive; root.settings-changed(); }
+                    }
                     if !lyrics-hidden && LyricFx.focus-mode-enabled && !lyr.is-compact && !lyr.is-empty: IconButton {
                         micro: true;
                         tip: lyrics-focus ? @tr("Odak modundan çık · F") : @tr("Odak modu · F");

@@ -374,14 +374,14 @@ Kaynak: başka bir Claude oturumundaki ölçüm; kod değiştirilmedi. Kullanıc
 - **Esc:** Tam ekrandan çıkarmaz; ana sayfada yalnız tam ekranda görünen çıkış düğmesi var.
 - **Arapça:** Bitişik harfler bindiği yerde saydam renk iki kez boyanıyordu. Harfler opak, saydamlık katmanda. Slint tek çocuklu kapsayıcıda katman açmadığı için boş ikinci `Text` gerekiyor. Uygulamanın öbür yerlerindeki küçük yarı saydam yazılar düzeltilmedi.
 
-### Y21. Söz ekranında müziğe tepki (18 Ara 2026, öneri; kullanıcı onayı bekliyor)
-- **Ortak görüş (Claude + Gemini, ayrı ayrı):** Zorunlu değil, değeri sözsüz ekranda. Çubuk/halka/tiz titreşimi yok.
-- **Sözsüz ekran:** Basla kapak boyutu en çok ~%2 (transform-scale değil), kapak arkasında kapak renginde hale; orta bantla `flow.rs` akış hızı. Yükselme ~40 ms, sönme ~240-350 ms, yumuşatma yalnız Rust'ta.
-- **Söz açıkken:** Kapak sabit, zemin yarı şiddet; odak modunda kapalı.
-- **Koşullar:** Çalarken, pencere görünürken, hareket açıkken, pilde değilken. Tek ayar: mevcut "Müziğe tepki", varsayılan kapalı; sözsüz ekrana aç/kapa düğmesi (Claude önerisi).
-- **Ses kaynağı:** Bugün sistemin bütün sesi. Linux'ta cava 1.0 `source` alanına düğüm adı (`vynz`) alabiliyor, denenmedi. mpv filtresi çapraz geçişi riske atar.
-- **Önce ölç:** Kapak boyutu 30 kare/sn değişirken titreme ve yük; ses-görüntü gecikmesi (<60 ms).
-- **Düzeltildi:** Ayar Windows'ta her açılışta kapanıyordu (`load_settings_ui`), Windows'ta denenmedi.
+### Y21. Söz ekranında müziğe tepki (19 Ara 2026, Linux'ta yapıldı; kullanıcı gözle onaylayacak)
+- **Sözsüz ekran:** Basla kapak en çok %2 büyür, arkasındaki ışık parlar (Kapak, Renk lekeleri, Sıvı kapak ve Hale stilleri); orta bant `flow.rs` akışını hızlandırır. Üst şeritte aç/kapa düğmesi.
+- **Söz açıkken:** Kapak sabit, zemin yarı şiddet; odak modunda kapalı (`react-k`).
+- **Koşullar:** Duraklatınca, pencere gizliyken, hareket kapalıyken, pilde ve Sade stilde cava çalışmaz. Varsayılan kapalı. Pil durumu 60 sn'de bir okunur; denenmedi.
+- **Ses kaynağı:** Linux'ta yalnız Vynz'in akışı (`player::audio_name`). `node.dont-fallback` + `node.linger` şart: yoksa PipeWire cava'yı mikrofona bağlıyor. Windows'ta hâlâ bütün sistem sesi.
+- **Düzeltilen eski hata:** cava stereo çıktısı aynalı, bas ortada; eski vuruş hesabı ilk bantları (tiz) okuyordu. Artık `viz::Pulse`, testli.
+- **Ölçüm (tek çekirdek, release):** sözsüz ekran %7,4 → %10 + cava %1,8; GPU %5,4 → %9,3. Sözlüde fark ~%0,5 + cava. cava gecikmesi ortanca 86-95 → 64 ms (hedef 60'tı). Soluk yazı karşıtlığı en düşük 5,2.
+- **Açık:** Kapak büyürken titreme gözle bakılacak; Windows ve çapraz geçiş denenmedi.
 
 ### F18. Linux'ta Vynz içi girişte şifre sayfası simsiyah (17 Ara 2026, AÇIK)
 - **Bildirim:** Wayfire + RTX 4050; e-postadan sonra şifre sayfası siyah. Geçici yol: Zen/Firefox'tan oturum okuma.

@@ -517,6 +517,12 @@ msgstr "Linhas que se preenchem palavra por palavra, com tradução se quiser."
 msgid "Menü"
 msgstr "Menu"
 
+msgid "Müziğe tepkiyi kapat"
+msgstr "Desativar reação à música"
+
+msgid "Müziğe tepkiyi aç"
+msgstr "Ativar reação à música"
+
 msgid "Odak modundan çık · F"
 msgstr "Sair do modo foco · F"
 
@@ -1835,6 +1841,9 @@ msgstr "Você ouve mais por volta das {}."
 
 msgid "Dinledikçe burası dolacak."
 msgstr "Isto vai se preenchendo conforme você ouve."
+
+msgid "Müziğe tepki için cava kurulu olmalı"
+msgstr "A reação à música precisa do cava instalado"
 
 msgid "Dil değişti; bazı bölümler yeniden açılınca tamamen güncellenir"
 msgstr "Idioma alterado; algumas partes só atualizam por completo depois de reiniciar"

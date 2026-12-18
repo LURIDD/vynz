@@ -4,6 +4,48 @@
 
 pub const BARS: usize = 32;
 
+/// Kareyi pesten tize 32 banda çevirir. cava stereo çıktısı aynalıdır: sol yarı tizden pese,
+/// sağ yarı pesten tize gider; yani bas ortadadır.
+fn low_to_high(frame: &[f32], mirrored: bool) -> [f32; BARS] {
+    std::array::from_fn(|i| {
+        let at = |k: usize| frame.get(k).copied().unwrap_or(0.0);
+        if mirrored {
+            let h = BARS / 2;
+            at(h - 1 - i / 2).max(at(h + i / 2))
+        } else {
+            at(i)
+        }
+    })
+}
+
+/// Spektrumdan iki yumuşak sinyal: bas vuruşu ve orta bant enerjisi (0..1).
+/// Bütün yumuşatma burada; arayüz ek gecikme eklemez.
+#[derive(Default)]
+pub struct Pulse {
+    mean: f32,
+    var: f32,
+    pub bass: f32,
+    pub mid: f32,
+}
+
+impl Pulse {
+    pub fn feed(&mut self, frame: &[f32]) {
+        let b = low_to_high(frame, cfg!(target_os = "linux"));
+        let avg = |r: std::ops::Range<usize>| b[r.clone()].iter().sum::<f32>() / r.len() as f32;
+        // Uyarlamalı vuruş: ~2 sn'lik ortalamanın üstüne çıkış. Yükselme anında, sönme ~0,35 sn.
+        let diff = avg(0..6) - self.mean;
+        let onset = (diff / (2.0 * self.var.sqrt() + 0.04)).clamp(0.0, 1.0);
+        self.mean += 0.03 * diff;
+        self.var = (0.97 * self.var + 0.03 * diff * diff).max(0.0);
+        self.bass = if onset > self.bass { onset } else { self.bass * 0.82 };
+        if self.bass < 0.01 {
+            self.bass = 0.0;
+        }
+        let m = avg(8..20);
+        self.mid += (m - self.mid) * if m > self.mid { 0.25 } else { 0.08 };
+    }
+}
+
 #[cfg(target_os = "linux")]
 mod imp {
     use std::io::{BufRead, BufReader};
@@ -22,19 +64,27 @@ mod imp {
             let dir = crate::cache::dir().parent().map(|p| p.to_path_buf()).ok_or("önbellek yok")?;
             let _ = std::fs::create_dir_all(&dir);
             let conf = dir.join("cava.conf");
+            // Kaynak yalnız bizim akışımız (player.rs `audio-client-name`); Discord vb. karışmaz.
+            let src = crate::player::audio_name();
             let text = format!(
-                "[general]\nbars = {BARS}\nframerate = 30\n\n[input]\nmethod = pipewire\nsource = auto\n\n[output]\nmethod = raw\nraw_target = /dev/stdout\ndata_format = ascii\nascii_max_range = 100\nbar_delimiter = 59\nframe_delimiter = 10\n\n[smoothing]\nnoise_reduction = 70\n"
+                "[general]\nbars = {BARS}\nframerate = 60\n\n[input]\nmethod = pipewire\nsource = {src}\n\n[output]\nmethod = raw\nraw_target = /dev/stdout\ndata_format = ascii\nascii_max_range = 100\nbar_delimiter = 59\nframe_delimiter = 10\n\n[smoothing]\nnoise_reduction = 40\n"
             );
             std::fs::write(&conf, text).map_err(|e| e.to_string())?;
             let mut child = Command::new("cava")
                 .arg("-p")
                 .arg(&conf)
+                // Akışımız yokken (duraklatma, parça arası) hiçbir şeye bağlanma: PipeWire yoksa
+                // varsayılan girişe, yani mikrofona bağlıyor. linger: akış dönünce kendisi bağlanır.
+                .env("PIPEWIRE_PROPS", "{ node.dont-fallback = true node.linger = true }")
+                .env_remove("PIPEWIRE_NODE")
                 .stdout(Stdio::piped())
                 .stderr(Stdio::null())
                 .spawn()
                 .map_err(|e| format!("cava başlatılamadı: {e}"))?;
             let out = child.stdout.take().ok_or("cava çıktısı yok")?;
             thread::spawn(move || {
+                // 60 kare okunur, ikisinin büyüğü 30 kare/sn iletilir: gecikme azalır, arayüz yorulmaz.
+                let mut held: Option<Vec<f32>> = None;
                 for line in BufReader::new(out).lines() {
                     let Ok(line) = line else { break };
                     let v: Vec<f32> = line
@@ -43,8 +93,12 @@ mod imp {
                         .filter_map(|x| x.trim().parse::<f32>().ok())
                         .map(|x| (x / 100.0).clamp(0.0, 1.0))
                         .collect();
-                    if v.len() == BARS {
-                        on_frame(v);
+                    if v.len() != BARS {
+                        continue;
+                    }
+                    match held.take() {
+                        Some(p) => on_frame(v.iter().zip(p).map(|(a, b)| a.max(b)).collect()),
+                        None => held = Some(v),
                     }
                 }
             });
@@ -288,6 +342,59 @@ fn fft(re: &mut [f32], im: &mut [f32]) {
             }
         }
         len <<= 1;
+    }
+}
+
+#[cfg(test)]
+mod pulse_tests {
+    use super::*;
+
+    #[test]
+    fn mirrored_frame_puts_bass_first() {
+        // Gerçek cava çıktısı: 80 Hz → 14. ve 17. çubuk, 5 kHz → 1. ve 30. çubuk
+        let mut f = [0.0; BARS];
+        f[14] = 0.87;
+        f[17] = 0.87;
+        let b = low_to_high(&f, true);
+        assert_eq!((b[2], b[3], b[28]), (0.87, 0.87, 0.0));
+        let mut f = [0.0; BARS];
+        f[1] = 0.85;
+        f[30] = 0.85;
+        let b = low_to_high(&f, true);
+        assert_eq!((b[28], b[29], b[2]), (0.85, 0.85, 0.0));
+    }
+
+    /// `mono` pesten tize kareyi bu platformun düzenine çevirir.
+    fn native(mono: impl Fn(usize) -> f32) -> Vec<f32> {
+        if cfg!(target_os = "linux") {
+            (0..BARS).map(|i| if i < 16 { mono((15 - i) * 2) } else { mono((i - 16) * 2) }).collect()
+        } else {
+            (0..BARS).map(mono).collect()
+        }
+    }
+
+    #[test]
+    fn kick_hits_and_fades_treble_does_not() {
+        let quiet = native(|_| 0.2);
+        let kick = native(|i| if i < 6 { 0.9 } else { 0.2 });
+        let hat = native(|i| if i > 22 { 0.9 } else { 0.2 });
+        let mut p = Pulse::default();
+        (0..120).for_each(|_| p.feed(&quiet));
+        assert!(p.bass < 0.05);
+        p.feed(&hat);
+        assert!(p.bass < 0.05, "tiz basa sızdı: {}", p.bass);
+        p.feed(&kick);
+        assert!(p.bass > 0.8);
+        (0..12).for_each(|_| p.feed(&quiet));
+        assert!(p.bass < 0.12, "0,4 sn'de sönmeli: {}", p.bass);
+    }
+
+    #[test]
+    fn steady_bass_does_not_stay_lit() {
+        let drone = native(|i| if i < 6 { 0.8 } else { 0.1 });
+        let mut p = Pulse::default();
+        (0..300).for_each(|_| p.feed(&drone));
+        assert!(p.bass < 0.1, "{}", p.bass);
     }
 }
 
