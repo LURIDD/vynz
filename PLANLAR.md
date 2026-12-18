@@ -363,6 +363,11 @@ Kaynak: başka bir Claude oturumundaki ölçüm; kod değiştirilmedi. Kullanıc
 - **3. AppImage (Python kaldırıldıktan sonra):** Güncelleyici AppImage dosyasının kendisini değiştirecek şekilde uyarlanmalı.
 - **Yapılmayacak:** Pencereli kurulum sihirbazı. Flatpak şimdilik yok (tarayıcıdan oturum okuma ve Discord durumu ek izin ister).
 
+### F19. Bağlantı kesikken ana sayfa ve kapaklar (18 Ara 2026, dal `surum-060` ile yapıldı)
+- **Sorun:** İnternetsiz yenilemede boş sonuç, önbellekten gelen dolu ana sayfanın yerine geçiyor ve eksik veri önbelleğe yazılabiliyordu; kapaklar bağlantı dönünce gelmiyordu; bildirimde ham Python hatası görünüyordu.
+- **Çözüm:** Sayfa ve önbellek korunur; öneriler 10-60 sn, kapaklar 5-60 sn aralıkla en çok 8 kez yeniden istenir; bağlantı hataları kısa metne çevrilir.
+- **Deneme:** Linux'ta yalnız test kopyasının bağlantısı kesilip açılarak doğrulandı. Windows hata metinleri (os error 11001/10051) denenmedi.
+
 ### F18. Linux'ta Vynz içi girişte şifre sayfası simsiyah (17 Ara 2026, AÇIK)
 - **Bildirim:** Wayfire + RTX 4050; e-postadan sonra şifre sayfası siyah. Geçici yol: Zen/Firefox'tan oturum okuma.
 - **Deneme:** webkit2gtk 2.54.4 + NVIDIA 620.85.02'de yerel WebGL sayfasıyla üretilemedi; gerçek şifre sayfası denenmedi.
