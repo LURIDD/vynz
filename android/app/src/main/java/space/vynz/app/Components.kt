@@ -6,6 +6,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -464,6 +465,7 @@ private fun SwipeTrack(p: PlayerUi, sheet: PlayerSheet, modifier: Modifier) {
                 translationX = o
                 alpha = if (hasTarget) (1f - progress * 1.35f).coerceIn(0f, 1f) else 1f
             },
+            moving = p.playing,
         ) {
             // Çekmece açılırken bu kapak büyük kapağa uçar (FlyingCover); burada gizlenir.
             Modifier
@@ -495,13 +497,17 @@ private fun SwipeTrack(p: PlayerUi, sheet: PlayerSheet, modifier: Modifier) {
     }
 }
 
+/** Sığmayan çalan şarkı adını yavaşça kaydırır; duraklatınca durur. Sistemde animasyon kapalıysa kaymaz. */
+fun Modifier.titleMarquee(active: Boolean): Modifier =
+    if (active) basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 2400, repeatDelayMillis = 2400) else this
+
 @Composable
-private fun TrackInfo(m: androidx.media3.common.MediaMetadata, modifier: Modifier, cover: () -> Modifier = { Modifier }) {
+private fun TrackInfo(m: androidx.media3.common.MediaMetadata, modifier: Modifier, moving: Boolean = false, cover: () -> Modifier = { Modifier }) {
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Cover(m.artworkUri, 40.dp, cover(), shape = RoundedCornerShape(10.dp))
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
-            Text(m.titleText, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Text(m.titleText, Modifier.titleMarquee(moving), maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             Text(m.artistText, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 12.sp, color = VynzColors.TextSecondary)
         }
     }

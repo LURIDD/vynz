@@ -618,7 +618,7 @@ private fun MiniTrack(p: PlayerUi, modifier: Modifier, onClose: () -> Unit) {
         Cover(p.meta.artworkUri, 36.dp, modifier = Modifier.border(1.dp, Color(0x1AFFFFFF), RoundedCornerShape(10.dp)), shape = RoundedCornerShape(10.dp))
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
-            Text(p.meta.titleText, fontFamily = VynzFonts.Display, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, lineHeight = 17.sp)
+            Text(p.meta.titleText, Modifier.titleMarquee(p.playing), fontFamily = VynzFonts.Display, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, lineHeight = 17.sp)
             Text(p.meta.artistText, fontSize = 12.sp, color = VynzColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }

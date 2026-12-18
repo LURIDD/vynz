@@ -341,7 +341,7 @@ Kaynak: başka bir Claude oturumundaki ölçüm; kod değiştirilmedi. Kullanıc
 - Aynı çalışma Android'e de taşınabilir (AGSL, Android 13+); eski sürümler için yedek gerekir.
 
 ### Y19. Uzun şarkı adı kayan yazı (16 Ara 2026, 0.6.0, masaüstü + Android)
-- **Durum (18 Ara, dal `surum-060`):** Masaüstü yapıldı (`MarqueeText`), Latin ve Arapça denendi; mini oynatıcıda ekran denemesi ve Android açık.
+- **Durum (18 Ara, dal `surum-060`):** Masaüstü yapıldı (`MarqueeText`), Latin ve Arapça denendi; mini oynatıcı da denendi. Android: mini çubuk ve söz başlığına `titleMarquee` eklendi, derleniyor, cihazda denenmedi (büyük oynatıcıda ad iki satır, kaymaz).
 - **İstek:** Ad sığmıyorsa "..." yerine döngü hâlinde kaysın.
 - **Öneri:** Yalnız çalan şarkının adında (söz ekranı, oynatıcı, mini oynatıcı), listelerde değil. Yalnız sığmayınca; başta ~2,5 sn bekle, yavaşça kay, araya boşluk koyup başa dön. Kenarlar yumuşak silinsin.
 - Duraklatınca, pencere gizliyken ve "hareket" kapalıyken durur ("..." kalır). Sağdan sola yazılarda yön ters.
