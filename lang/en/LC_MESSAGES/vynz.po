@@ -514,15 +514,6 @@ msgstr "When a song plays, its lyrics flow here."
 msgid "Kelime kelime dolan satırlar, istersen çevirisiyle."
 msgstr "Lines that fill word by word, with a translation if you like."
 
-msgid "Beğenildi"
-msgstr "Liked"
-
-msgid "Sözleri göster"
-msgstr "Show lyrics"
-
-msgid "Sözler hazır, görmek için tıkla"
-msgstr "Lyrics are ready, click to view"
-
 msgid "Menü"
 msgstr "Menu"
 
@@ -535,8 +526,11 @@ msgstr "Focus mode · F"
 msgid "Tam ekran · F11"
 msgstr "Fullscreen · F11"
 
-msgid "Kapak"
-msgstr "Cover"
+msgid "Sözleri göster"
+msgstr "Show lyrics"
+
+msgid "Sözleri gizle"
+msgstr "Hide lyrics"
 
 msgid "Söz görünümü"
 msgstr "Lyrics style"
@@ -1029,6 +1023,9 @@ msgstr "A soft light drawn from the current song's cover colors, on the home pag
 msgid "Stil"
 msgstr "Style"
 
+msgid "Kapak"
+msgstr "Cover"
+
 msgid "Sıvı kapak"
 msgstr "Liquid cover"
 
@@ -1103,12 +1100,6 @@ msgstr "Lyrics backdrop"
 
 msgid "Söz ekranında kapak arka planının hareketi."
 msgstr "Motion of the cover backdrop on the lyrics screen."
-
-msgid "Kapakta söz satırı"
-msgstr "Lyric line on cover"
-
-msgid "Sözler kapalıyken kapağın altında o anki söz satırını gösterir; tıklayınca söz ekranı açılır."
-msgstr "Shows the current lyric line under the cover while lyrics are closed; click it to open the lyrics."
 
 msgid "Düet satırları"
 msgstr "Duet lines"
@@ -1409,9 +1400,6 @@ msgstr "Nothing is playing"
 
 msgid "Ana pencereyi aç"
 msgstr "Open main window"
-
-msgid "Sözleri gizle"
-msgstr "Hide lyrics"
 
 msgid "Senkrona dön"
 msgstr "Back to sync"

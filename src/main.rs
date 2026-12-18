@@ -6798,7 +6798,6 @@ fn load_settings_ui(ui: &AppWindow, s: &Settings) {
     ui.set_lyrics_spacing(s.lyrics_spacing.clamp(0, 2));
     ui.set_lyrics_motion(s.lyrics_motion);
     ui.set_lyrics_offset_buttons(s.lyrics_offset_buttons);
-    ui.set_cover_lyric_line(s.cover_lyric_line);
     ui.set_lyrics_duet(s.lyrics_duet);
     ui.global::<LyricFx>().set_duet_lines(s.lyrics_duet);
     ui.set_eq_button(s.eq_button);
@@ -6819,7 +6818,7 @@ fn load_settings_ui(ui: &AppWindow, s: &Settings) {
     ui.set_bg_style(s.bg_style.clamp(0, 4));
     ui.set_bg_level(s.bg_level.clamp(0, 2));
     ui.set_bg_motion(s.bg_motion);
-    ui.set_bg_reactive(s.bg_reactive && cfg!(target_os = "linux"));
+    ui.set_bg_reactive(s.bg_reactive);
     ui.set_bg_grain(s.bg_grain);
     ui.set_yt_sync_back(s.yt_sync_back);
     ui.set_anon_ping(s.anon_ping);
@@ -6894,7 +6893,6 @@ fn apply_settings(ui: &AppWindow) {
         lyrics_spacing: ui.get_lyrics_spacing(),
         lyrics_motion: ui.get_lyrics_motion(),
         lyrics_offset_buttons: ui.get_lyrics_offset_buttons(),
-        cover_lyric_line: ui.get_cover_lyric_line(),
         lyrics_duet: ui.get_lyrics_duet(),
         eq_button: ui.get_eq_button(),
         lyrics_translate: ui.get_lyrics_translate(),
@@ -6972,7 +6970,7 @@ fn seek_to(ui: &AppWindow, secs: f64) {
     let prev = ui.get_position();
     let secs = secs.max(0.0);
     // B6C: Uzun sarmada (≥ 8 sn) söz akışı kaymak yerine çapraz geçişle hedefe atlar.
-    if (secs as f32 - prev).abs() >= 8.0 && ui.get_lyrics_open() && ui.get_lyrics_mode() && ui.get_lyric_state() == 2 {
+    if (secs as f32 - prev).abs() >= 8.0 && ui.get_lyrics_open() && ui.get_lyric_state() == 2 {
         ui.set_lyric_seek_seq(ui.get_lyric_seek_seq().wrapping_add(1));
     }
     ui.set_position(secs as f32);

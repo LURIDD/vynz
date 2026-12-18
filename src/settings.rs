@@ -60,8 +60,6 @@ pub struct Settings {
     pub lyrics_motion: bool,
     /// Gelişmiş: söz ekranında ±0.5 sn senkron düğmeleri
     pub lyrics_offset_buttons: bool,
-    /// Kapak görünümünde düğmelerin altındaki canlı söz satırı
-    pub cover_lyric_line: bool,
     /// Düet sözlerinde ikinci şarkıcının satırlarını karşı tarafa yasla
     pub lyrics_duet: bool,
     /// Mini oynatıcıda söz kipi açık mı (varsayılan kapalı)
@@ -161,7 +159,6 @@ impl Default for Settings {
             lyrics_spacing: 1,
             lyrics_motion: true,
             lyrics_offset_buttons: false,
-            cover_lyric_line: true,
             lyrics_duet: true,
             mini_lyrics: false,
             eq_button: false,

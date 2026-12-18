@@ -370,9 +370,18 @@ Kaynak: başka bir Claude oturumundaki ölçüm; kod değiştirilmedi. Kullanıc
 
 ### F20. Söz ekranı: okunabilirlik, çubuktan sözsüz açılış, Esc, Arapça dikişler (18 Ara 2026, yapıldı)
 - **Okunabilirlik:** Kapağın altındaki yazıların kontrastı 2,0-2,1 idi; yazı rengi ve kapağın parlaklığına göre karartma (`now-blur-peak`, `lyr.dim`) ile kırmızıda 6,6+, sarı-beyazda 4,7+.
-- **Çubuk:** Boş yere tıklamak `lyrics-hidden` ile söz ekranını sözsüz açar. Eski Kapak görünümüne yalnız sözler açıkken mikrofon düğmesiyle gidilir; kalıp kalmayacağı kullanıcı kararı.
+- **Çubuk:** Boş yere tıklamak `lyrics-hidden` ile söz ekranını sözsüz açar. Eski Kapak görünümü ve "Kapakta söz satırı" ayarı kaldırıldı (kullanıcı kararı); mikrofon yalnız sözleri açıp kapatır.
 - **Esc:** Tam ekrandan çıkarmaz; ana sayfada yalnız tam ekranda görünen çıkış düğmesi var.
 - **Arapça:** Bitişik harfler bindiği yerde saydam renk iki kez boyanıyordu. Harfler opak, saydamlık katmanda. Slint tek çocuklu kapsayıcıda katman açmadığı için boş ikinci `Text` gerekiyor. Uygulamanın öbür yerlerindeki küçük yarı saydam yazılar düzeltilmedi.
+
+### Y21. Söz ekranında müziğe tepki (18 Ara 2026, öneri; kullanıcı onayı bekliyor)
+- **Ortak görüş (Claude + Gemini, ayrı ayrı):** Zorunlu değil, değeri sözsüz ekranda. Çubuk/halka/tiz titreşimi yok.
+- **Sözsüz ekran:** Basla kapak boyutu en çok ~%2 (transform-scale değil), kapak arkasında kapak renginde hale; orta bantla `flow.rs` akış hızı. Yükselme ~40 ms, sönme ~240-350 ms, yumuşatma yalnız Rust'ta.
+- **Söz açıkken:** Kapak sabit, zemin yarı şiddet; odak modunda kapalı.
+- **Koşullar:** Çalarken, pencere görünürken, hareket açıkken, pilde değilken. Tek ayar: mevcut "Müziğe tepki", varsayılan kapalı; sözsüz ekrana aç/kapa düğmesi (Claude önerisi).
+- **Ses kaynağı:** Bugün sistemin bütün sesi. Linux'ta cava 1.0 `source` alanına düğüm adı (`vynz`) alabiliyor, denenmedi. mpv filtresi çapraz geçişi riske atar.
+- **Önce ölç:** Kapak boyutu 30 kare/sn değişirken titreme ve yük; ses-görüntü gecikmesi (<60 ms).
+- **Düzeltildi:** Ayar Windows'ta her açılışta kapanıyordu (`load_settings_ui`), Windows'ta denenmedi.
 
 ### F18. Linux'ta Vynz içi girişte şifre sayfası simsiyah (17 Ara 2026, AÇIK)
 - **Bildirim:** Wayfire + RTX 4050; e-postadan sonra şifre sayfası siyah. Geçici yol: Zen/Firefox'tan oturum okuma.

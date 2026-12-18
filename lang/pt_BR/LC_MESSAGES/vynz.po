@@ -514,15 +514,6 @@ msgstr "Quando uma música tocar, a letra aparece aqui."
 msgid "Kelime kelime dolan satırlar, istersen çevirisiyle."
 msgstr "Linhas que se preenchem palavra por palavra, com tradução se quiser."
 
-msgid "Beğenildi"
-msgstr "Curtida"
-
-msgid "Sözleri göster"
-msgstr "Mostrar letra"
-
-msgid "Sözler hazır, görmek için tıkla"
-msgstr "A letra está pronta, clique para ver"
-
 msgid "Menü"
 msgstr "Menu"
 
@@ -535,8 +526,11 @@ msgstr "Modo foco · F"
 msgid "Tam ekran · F11"
 msgstr "Tela cheia · F11"
 
-msgid "Kapak"
-msgstr "Capa"
+msgid "Sözleri göster"
+msgstr "Mostrar letra"
+
+msgid "Sözleri gizle"
+msgstr "Ocultar letra"
 
 msgid "Söz görünümü"
 msgstr "Estilo da letra"
@@ -1029,6 +1023,9 @@ msgstr "Uma luz suave tirada das cores da capa da música atual, na página inic
 msgid "Stil"
 msgstr "Estilo"
 
+msgid "Kapak"
+msgstr "Capa"
+
 msgid "Sıvı kapak"
 msgstr "Capa líquida"
 
@@ -1103,12 +1100,6 @@ msgstr "Fundo das letras"
 
 msgid "Söz ekranında kapak arka planının hareketi."
 msgstr "Movimento do fundo da capa na tela de letras."
-
-msgid "Kapakta söz satırı"
-msgstr "Linha da letra na capa"
-
-msgid "Sözler kapalıyken kapağın altında o anki söz satırını gösterir; tıklayınca söz ekranı açılır."
-msgstr "Mostra a linha atual da letra abaixo da capa enquanto a letra está fechada; clique nela para abrir a letra."
 
 msgid "Düet satırları"
 msgstr "Linhas de dueto"
@@ -1409,9 +1400,6 @@ msgstr "Nada está tocando"
 
 msgid "Ana pencereyi aç"
 msgstr "Abrir janela principal"
-
-msgid "Sözleri gizle"
-msgstr "Ocultar letra"
 
 msgid "Senkrona dön"
 msgstr "Voltar à sincronia"
