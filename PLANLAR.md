@@ -315,7 +315,7 @@ Kullanıcı kararı: şimdilik bekliyor, kendiliğinden başlama.
 - **Açık kararlar:** kendiliğinden yayın mı her düzeltme onaylı mı; ilk sürüm pasif+düğme, altyazı hizalaması sonra (önerilen).
 - **Tahmin:** Worker+D1 1 oturum, masaüstü 1, Android 0,5; altyazı hizalaması ayrı ≥1 oturum.
 
-### F16. Açılışta toplu kapak yüklemesi belleği şişiriyor (16 Ara 2026, AÇIK)
+### F16. Açılışta toplu kapak yüklemesi belleği şişiriyor (16 Ara 2026, 0.5.7 ile yapıldı: kapaklar yalnız görünen ve yakın satırlara yüklenir)
 Kaynak: başka bir Claude oturumundaki ölçüm; kod değiştirilmedi. Kullanıcı bu tarafa iletilmesini istedi.
 - **Ölçüm (release, 12 Ara derlemesi, Linux, gerçek profil):** RSS ~400, Pss ~305, anon ~248 MB; iki dakikada sabit (sızıntı görünmüyor). 27 Kas'ta anon 108-119 MB idi (test kopyası, kütüphane boyutu farklı olabilir). `[heap]` 148 MB. Python yardımcısı ayrıca Pss ~89 MB (önceden ~72).
 - **Bulgu:** açılıştan sonraki ~20 sn içinde ~1010 kapak işlendi (`covers/*.img` mtime), 834'ü 15-20. sn aralığında. 160x160 RGBA ≈ 100 KB, hepsi tutulursa ~100 MB.
@@ -327,11 +327,13 @@ Kaynak: başka bir Claude oturumundaki ölçüm; kod değiştirilmedi. Kullanıc
 - **Hedef (doğrulanmadı):** anon 120-150 MB. Büyük kütüphaneyle, Windows dahil ölç; hızlı kaydırmada kapak gecikmesine bak.
 
 ### Y17. Söz ekranında eksik kalan iki seçim (16 Ara 2026, 0.6.0)
+- **Durum (18 Ara):** Sahne açıklamaları ayıklanıyor (dal `surum-060`). Mini söz penceresi ve düet satırları `y17-060` dalında sürüyor.
 - **Düet satırları (A10A):** ikinci şarkıcının satırları sağa yaslı. Parantezli arka vokal (A9) var; şarkıcı ayrımı yok. Şarkıcı bilgisi yalnız bazı kaynaklarda bulunur (Unison TTML `ttm:agent`), kapsamı ölçülmedi.
 - **Mini söz penceresi (B15C):** her zaman üstte, küçük kapak + 2-3 satır söz.
 - Sahne açıklamaları ("(slow piano intro)") arka vokal sanılıp sağa yaslanıyor; altyazı kaynaklı sözde ayıklanmalı.
 
 ### Y18. Süzülen renkler: söz ekranında akan zemin (16 Ara 2026, 0.6.0, kullanıcı onayladı)
+- **Durum (18 Ara, dal `surum-060`):** Yapıldı (`src/flow.rs`), yalnız söz ekranında ve "Sıvı kapak" zemininde. GPU shader yerine 160x90 kare işlemcide bükülüyor, ekran kartı büyütüyor (çizici ve sürücüden bağımsız). İşlemci yükü release derlemede ölçülecek; Android ayrı.
 - **İstek:** Tam ekran söz görünümünde kapak renkleri ağır çekimde süzülsün (Apple Music söz ekranı benzeri).
 - **Bugün:** "Sıvı kapak" zemini (`bg-style` 3, `CoverBg`) kayıyor ve dönüyor ama hareket fark edilmeyecek kadar yavaş.
 - **Öneri:** Bulanık kapağı büken ve döndüren küçük bir GPU shader'ı (Slint çizim öncesi kancası). Önce deneme: Slint'in kullandığı çizici ve Windows uyumu bilinmiyor. Olmazsa yedek: mevcut katmanların hızını ve genliğini artırmak.
@@ -339,18 +341,21 @@ Kaynak: başka bir Claude oturumundaki ölçüm; kod değiştirilmedi. Kullanıc
 - Aynı çalışma Android'e de taşınabilir (AGSL, Android 13+); eski sürümler için yedek gerekir.
 
 ### Y19. Uzun şarkı adı kayan yazı (16 Ara 2026, 0.6.0, masaüstü + Android)
+- **Durum (18 Ara, dal `surum-060`):** Masaüstü yapıldı (`MarqueeText`), Latin ve Arapça denendi; mini oynatıcıda ekran denemesi ve Android açık.
 - **İstek:** Ad sığmıyorsa "..." yerine döngü hâlinde kaysın.
 - **Öneri:** Yalnız çalan şarkının adında (söz ekranı, oynatıcı, mini oynatıcı), listelerde değil. Yalnız sığmayınca; başta ~2,5 sn bekle, yavaşça kay, araya boşluk koyup başa dön. Kenarlar yumuşak silinsin.
 - Duraklatınca, pencere gizliyken ve "hareket" kapalıyken durur ("..." kalır). Sağdan sola yazılarda yön ters.
 - Android: Compose `basicMarquee` hazır; masaüstünde Slint bileşeni yazılacak.
 
 ### F17. Sözsüz şarkıya başka şarkının sözü (16 Ara 2026, 0.6.0 söz aramasıyla)
+- **Durum (18 Ara, dal `surum-060`):** Yapıldı. Aynı sürede "enstrümantal" işaretli kayıt varsa ve hiçbir kayıt zamanlı değilse LRCLIB sözü reddedilir; LRCLIB düz metni doğrulanmadan ekrana gelmez. Canlı deneme: Force sözsüz, Lovesick bulundu. Yedek denetim (metin karşılaştırma) yapılmadı.
 - **Örnek:** Alan Walker "Force" (240 sn, sözsüz) için LRCLIB, aynı sanatçının "Lovesick" (129 sn) sözlerini veriyor. Ad, sanatçı ve süre birebir tuttuğu için eşleşme denetimi yakalayamaz; yanlışlık LRCLIB verisinde (en az 9 kayıt yanlış, yalnız biri "enstrümantal" işaretli: 9133212).
 - **Öneri:** Ad, sanatçı ve süresi tutan bir kayıt enstrümantal işaretliyse, vokal kayıtların hepsi zamansızsa ve YouTube Music de söz vermiyorsa "sözsüz" say.
 - Yedek denetim: zamansız LRCLIB sözü aynı sanatçının başka adlı, zamanlı bir kaydıyla aynıysa reddet (fazladan istek; yalnız şüphede).
 - Teste eklenecek: Force → sözsüz, Lovesick → söz bulunur.
 
 ### Y20. Linux kurulumu (17 Ara 2026, kullanıcı onayladı, sırası gelince)
+- **Durum (18 Ara, dal `surum-060`):** 1. madde yapıldı (`packaging/linux/install.sh`, `test-install.sh` 17/17, yalnız CachyOS). Adres kararı, dash/busybox ve başka dağıtım denemesi açık.
 - **Sorun:** Linux'ta yalnız tar.gz var; kullanıcı arşivi kendi açıyor, `libmpv`'yi kendi kuruyor, Vynz uygulama menüsünde görünmüyor.
 - **1. Kurulum betiği (0.6.0):** `curl … | sh`. Son sürümü indirir, `SHA256SUMS` ile doğrular, yönetici izni olmadan kullanıcı klasörüne kurar (ikili yazılabilir yerde kalsın: güncelleyici dosyayı yerinde değiştiriyor), `vynz` komutunu, `.desktop` girdisini ve simgeyi ekler. `vynz-login` yanına kurulur. Eksik `libmpv` / `webkit2gtk-4.1` için dağıtıma uygun komutu yalnız gösterir. Yeniden çalıştırınca üstüne kurar. `--uninstall` kaldırır, kullanıcı verisini silmeden önce sorar. Betiğin adresi henüz seçilmedi.
 - **Dikkat:** Var olan `.desktop` ve `vynz://` kaydı ezilmesin; arşiv tümüyle inmeden betik iş yapmasın; README'ye betiksiz yol da yazılsın. CI `ubuntu-latest`'te derliyor: eski dağıtımlarda glibc ve `libmpv.so.2` uyumu denenmeli.
