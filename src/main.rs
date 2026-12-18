@@ -4941,6 +4941,28 @@ fn show_home(ui: &AppWindow, data: HomeData) {
     schedule_visible_art(ui);
 }
 
+thread_local! {
+    static HOME_RETRY: (Timer, std::cell::Cell<u32>) = (Timer::default(), std::cell::Cell::new(0));
+}
+
+/// Öneriler bağlantı yüzünden gelmediyse 10 sn'den 60 sn'ye uzayan aralıkla, en çok 8 kez yeniden dene.
+/// Bu zaten bir yeniden denemeyse true döner.
+fn schedule_home_retry(ui: &AppWindow) -> bool {
+    HOME_RETRY.with(|(timer, tries)| {
+        let n = tries.get();
+        if n < 8 {
+            tries.set(n + 1);
+            let weak = ui.as_weak();
+            timer.start(TimerMode::SingleShot, Duration::from_secs((10u64 << n.min(3)).min(60)), move || {
+                if let Some(ui) = weak.upgrade() {
+                    load_home_with(&ui, false);
+                }
+            });
+        }
+        n > 0
+    })
+}
+
 fn load_home(ui: &AppWindow) {
     load_home_with(ui, true);
 }
@@ -5124,16 +5146,23 @@ fn load_home_with(ui: &AppWindow, from_cache: bool) {
             }
         }
         let data = HomeData { personal, external, explore };
-        if !data.personal.is_empty() || !data.external.is_empty() {
+        // Bağlantı yokken eldeki dolu sayfa (ve önbelleği) eksik sonuçla ezilmez.
+        let offline = data.external.is_empty() && data.explore.is_empty() && errors.iter().any(|e| is_net_error(e));
+        let keep = offline && home_cache().exists();
+        if !offline && (!data.personal.is_empty() || !data.external.is_empty()) {
             let _ = std::fs::write(home_cache(), serde_json::to_vec(&data).unwrap_or_default());
         }
         let _ = weak.upgrade_in_event_loop(move |ui| {
             let empty = data.external.is_empty() && data.explore.is_empty();
-            show_home(&ui, data);
+            if !keep {
+                show_home(&ui, data);
+            }
             ui.set_home_loading(false);
             ui.set_home_refreshing(false);
+            let retrying = if offline { schedule_home_retry(&ui) } else { HOME_RETRY.with(|(_, n)| n.replace(0)) > 0 };
             if let Some(e) = errors.first() {
-                if empty {
+                // Kendiliğinden denemeler aynı bildirimi yinelemez
+                if empty && !retrying {
                     toast(&ui, &tr!("Öneriler alınamadı: {}", e));
                 }
             }
