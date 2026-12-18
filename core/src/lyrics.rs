@@ -738,6 +738,9 @@ fn is_transient_status(code: u16) -> bool {
 pub enum LrcResult {
     Lyrics(Lyrics, Option<f32>),
     Instrumental,
+    /// Söz var ama şüpheli: aynı şarkı "enstrümantal" da işaretlenmiş ve hiçbir kayıt zamanlı değil.
+    /// Başka kaynak da söz vermiyorsa şarkı sözsüz sayılır (F17: Alan Walker "Force").
+    Doubtful,
 }
 
 fn parse_lrclib_item(item: &Value, cls: &TrackClass, dur_diff: Option<f32>) -> Option<Lyrics> {
@@ -898,6 +901,17 @@ pub fn select_lrclib_candidate(
         return Some(LrcResult::Instrumental);
     }
 
+    // F17: sözsüz şarkıya aynı sanatçının başka şarkısının sözü girilmiş olabilir. Ad, sanatçı ve süre
+    // tuttuğu için puan bunu yakalayamaz; enstrümantal işaretli eş kayıt + hiç zamanlı söz olmaması ele verir.
+    let twin = |x: &&Scored<'_>| x.t_sim >= 0.9 && x.a_sim >= 0.9 && x.dur_diff.is_some_and(|d| d <= 3.0);
+    let flagged = valid.iter().filter(twin).any(|x| x.instrumental);
+    let any_timed = valid
+        .iter()
+        .any(|x| x.item.get("syncedLyrics").and_then(Value::as_str).is_some_and(|l| !l.trim().is_empty()));
+    if flagged && !any_timed {
+        return Some(LrcResult::Doubtful);
+    }
+
     // Vokal adayları ayrıştır
     struct VocalCand {
         ly: Lyrics,
@@ -1039,7 +1053,7 @@ pub fn lrclib(t: &TrackInfo, agent: &str) -> Result<(Lyrics, f32), String> {
     }
     match lrclib_search_scored(t, &cls, None, agent, timeout) {
         Ok(Some(LrcResult::Lyrics(ly, d))) => Ok((ly, d.unwrap_or(0.0))),
-        Ok(Some(LrcResult::Instrumental)) => Err("enstrümantal".into()),
+        Ok(Some(LrcResult::Instrumental | LrcResult::Doubtful)) => Err("enstrümantal".into()),
         Ok(None) => Err("söz bulunamadı".into()),
         Err(e) => Err(e.to_string()),
     }
@@ -1167,6 +1181,29 @@ const CAPTION_TAGS: &[&str] = &[
     "موسیقی", "musica strumentale", "音楽", "拍手", "음악", "박수",
 ];
 
+/// "(slow piano intro)", "[upbeat music playing]" gibi sahne açıklaması mı? Ses adı ve olay birlikte
+/// aranır: tek başına "music" geçen parantez gerçek arka vokal olabilir. Köşeli parantezde biri yeter.
+fn is_scene_note(inner: &str, square: bool) -> bool {
+    const SOUNDS: &[&str] = &[
+        "music", "piano", "guitar", "guitars", "drum", "drums", "bass", "strings", "synth", "beat", "orchestra",
+        "orchestral", "violin", "cello", "trumpet", "saxophone", "organ", "melody", "instrumental", "crowd",
+        "audience", "müzik", "müziği", "piyano", "gitar", "davul", "keman", "bağlama", "orkestra", "seyirci", "seyirciler",
+    ];
+    const EVENTS: &[&str] = &[
+        "intro", "outro", "interlude", "solo", "playing", "plays", "continues", "fades", "fading", "stops", "starts",
+        "begins", "resumes", "cheers", "cheering", "applauds", "applauding", "clapping", "giriş", "girişi", "solosu",
+        "çalıyor", "çalar", "başlar", "başlıyor", "biter", "alkışlıyor",
+    ];
+    let low = inner.to_lowercase();
+    let words: Vec<&str> = low.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect();
+    if words.is_empty() || words.len() > 7 {
+        return false;
+    }
+    let sound = words.iter().any(|w| SOUNDS.contains(w));
+    let event = words.iter().any(|w| EVENTS.contains(w));
+    if square { sound || event } else { sound && event }
+}
+
 fn is_tag_word(inner: &str) -> bool {
     let w: String = inner
         .chars()
@@ -1184,7 +1221,7 @@ pub fn strip_caption_tags(s: &str) -> String {
     while let Some(i) = rest.find(['[', '(']) {
         let close = if rest[i..].starts_with('[') { ']' } else { ')' };
         match rest[i + 1..].find(close) {
-            Some(j) if is_tag_word(&rest[i + 1..i + 1 + j]) => {
+            Some(j) if is_tag_word(&rest[i + 1..i + 1 + j]) || is_scene_note(&rest[i + 1..i + 1 + j], close == ']') => {
                 out.push_str(&rest[..i]);
                 rest = &rest[i + 1 + j + 1..];
             }
@@ -1806,6 +1843,11 @@ fn pick_better_lrc(
     }
 }
 
+/// Kaynaklardan biri hata verdiğinde yalnız zamanlı söz kalıcı sayılır.
+fn cacheable_despite_error(o: &FetchOutcome) -> bool {
+    matches!(o, FetchOutcome::Found(l) if l.synced)
+}
+
 /// Nihai seçim: öncelik sırası (Karar 3) ve bağlantı hatası ≠ söz yok ayrımı (Karar 7).
 fn choose_final_outcome(
     is_video_or_live: bool,
@@ -1986,7 +2028,7 @@ pub fn resolve(
                     match r {
                         Ok(Some(LrcResult::Lyrics(l, d))) => lrc_get_hit = Some((l, d)),
                         Ok(Some(LrcResult::Instrumental)) => lrc_instrumental = true,
-                        Ok(None) => {}
+                        Ok(Some(LrcResult::Doubtful) | None) => {}
                         Err(FetchError::Transient(e)) => {
                             if transient_err.is_none() {
                                 transient_err = Some(e);
@@ -2120,13 +2162,9 @@ pub fn resolve(
     }
 
     // Aşamalı iyileştirme: Faz 1'de düz metin varsa hemen bildir, Faz 2 zamanlı aramaya devam etsin.
+    // LRCLIB'in düz metni bildirilmez: başka şarkının sözü olabilir, Faz 2 araması doğrular (F17).
     if let Some(cb) = on_progress {
-        if let Some(plain) = uni_hit
-            .as_ref()
-            .map(|h| &h.lyrics)
-            .or(ytm_hit.as_ref())
-            .or_else(|| lrc_get_hit.as_ref().map(|(l, _)| l))
-        {
+        if let Some(plain) = uni_hit.as_ref().map(|h| &h.lyrics).or(ytm_hit.as_ref()) {
             cb(plain.clone());
         }
     }
@@ -2174,6 +2212,10 @@ pub fn resolve(
                 match r {
                     Ok(Some(LrcResult::Lyrics(l, d))) => lrc_search_hit = Some((l, d)),
                     Ok(Some(LrcResult::Instrumental)) => lrc_instrumental = true,
+                    Ok(Some(LrcResult::Doubtful)) => {
+                        lrc_instrumental = true;
+                        lrc_get_hit = lrc_get_hit.take().filter(|(l, _)| l.synced);
+                    }
                     Ok(None) => {}
                     Err(FetchError::Transient(e)) => {
                         if transient_err.is_none() {
@@ -2213,6 +2255,7 @@ pub fn resolve(
     // -------------------------------- Nihai Seçim (Karar 3 & 7)
     let best_lrc = pick_better_lrc(lrc_get_hit, lrc_search_hit, expected_non_latin);
     let uni_meta = uni_hit.as_ref().map(|h| (h.etag.clone(), h.query.clone()));
+    let had_error = transient_err.is_some();
     let outcome = choose_final_outcome(
         is_video_or_live,
         uni_hit.map(|h| h.lyrics),
@@ -2223,6 +2266,9 @@ pub fn resolve(
         transient_err,
     );
     match &outcome {
+        // Bir kaynağa ulaşılamadıysa düz metin ya da "sözsüz" sonucu kesin değil: bu oturumda gösterilir,
+        // diske yazılmaz ki zamanlı söz sonra yeniden aransın.
+        o if had_error && !cacheable_despite_error(o) => {}
         FetchOutcome::Found(ly) => {
             if let Some(dir) = opts.cache_dir {
                 let (etag, query) = if ly.source == "Unison" {
@@ -2670,6 +2716,11 @@ mod tests {
         assert_eq!(strip_caption_tags("[Music] hold on (yeah)"), "hold on (yeah)");
         assert_eq!(strip_caption_tags("broken [bracket"), "broken [bracket");
         assert!(!is_caption_noise("(Ooh)"));
+        assert!(is_caption_noise("(slow piano intro)"));
+        assert!(is_caption_noise("[upbeat music]"));
+        assert!(is_caption_noise("(hareketli müzik çalıyor)"));
+        assert!(!is_caption_noise("(play that music)"));
+        assert!(!is_caption_noise("(feel the beat)"));
 
         let body = r#"{
             "events": [
@@ -2762,6 +2813,50 @@ mod tests {
             LrcResult::Lyrics(l, _) => assert!(!l.synced, "sped up düz metne düşmeli"),
             _ => panic!("söz bekleniyordu"),
         }
+    }
+
+    #[test]
+    fn lrclib_instrumental_with_foreign_lyrics() {
+        // F17: "Force" sözsüz; LRCLIB'de aynı sanatçının "Lovesick" sözü girilmiş, biri enstrümantal işaretli.
+        let t = mk_track("f1", "Force", "Alan Walker", 240.0);
+        let cls = classify_track(&t);
+        let item = |dur: f64, inst: bool, plain: &str, synced: &str| {
+            json!({"trackName": "Force", "artistName": "Alan Walker", "duration": dur, "instrumental": inst, "plainLyrics": plain, "syncedLyrics": synced})
+        };
+        let pick = |items: &[Value]| select_lrclib_candidate(items, &cls, 240.0, "Force Alan Walker", None);
+        let wrong = item(240.0, false, "başka şarkı", "");
+        let flagged = item(240.0, true, "", "");
+        assert!(matches!(pick(&[wrong.clone(), flagged.clone()]), Some(LrcResult::Doubtful)));
+        // Enstrümantal işareti yoksa düz söz geçerli
+        assert!(matches!(pick(&[wrong.clone()]), Some(LrcResult::Lyrics(..))));
+        // Zamanlı kayıt varsa şarkı sözlüdür
+        let timed = item(240.0, false, "söz", "[00:10.00] söz");
+        assert!(matches!(pick(&[timed, flagged]), Some(LrcResult::Lyrics(l, _)) if l.synced));
+        // Süresi tutmayan enstrümantal sürüm (karaoke, uzun mix) sözü düşürmez
+        assert!(matches!(pick(&[wrong, item(300.0, true, "", "")]), Some(LrcResult::Lyrics(..))));
+    }
+
+    #[test]
+    fn errors_keep_weak_results_out_of_disk_cache() {
+        let ly = |synced| Lyrics { synced, source: "LRCLIB".into(), lines: Vec::new(), credit: None };
+        assert!(cacheable_despite_error(&FetchOutcome::Found(ly(true))));
+        assert!(!cacheable_despite_error(&FetchOutcome::Found(ly(false))));
+        assert!(!cacheable_despite_error(&FetchOutcome::Instrumental));
+    }
+
+    #[test]
+    #[ignore]
+    fn live_force_is_instrumental() {
+        let opts = FetchOptions::new("Vynz-test (https://github.com/LURIDD/vynz)", None);
+        let mut force = mk_track("", "Force", "Alan Walker", 240.0);
+        force.source = Source::Spotify;
+        let shown = std::sync::Mutex::new(0);
+        let r = resolve(&force, &opts, Some(&|_| *shown.lock().unwrap() += 1));
+        assert!(matches!(r, FetchOutcome::Instrumental), "{r:?}");
+        assert_eq!(*shown.lock().unwrap(), 0, "yanlış söz ara sonuç olarak gösterilmemeli");
+        let mut love = mk_track("", "Lovesick", "Alan Walker", 129.0);
+        love.source = Source::Spotify;
+        assert!(matches!(resolve(&love, &opts, None), FetchOutcome::Found(l) if l.synced));
     }
 
     #[test]

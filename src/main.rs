@@ -2153,6 +2153,7 @@ fn request_lyrics(ui: &AppWindow, t: &TrackInfo) {
                     };
                     if allow {
                         st.lyrics.insert(k.clone(), LyricsEntry::Found(partial));
+                        st.translations.retain(|(tk, _), _| *tk != k);
                     }
                     allow
                 });
@@ -2181,6 +2182,8 @@ fn request_lyrics(ui: &AppWindow, t: &TrackInfo) {
                         };
                         if replace {
                             st.lyrics.insert(key.clone(), LyricsEntry::Found(ly));
+                            // Çeviri satır sırasına bağlı: söz değişince eskisi yanlış satıra düşer.
+                            st.translations.retain(|(tk, _), _| *tk != key);
                         }
                     }
                     lyrics::FetchOutcome::Instrumental => {
@@ -2331,7 +2334,15 @@ fn request_translation(ui: &AppWindow) {
         let _ = weak.upgrade_in_event_loop(move |ui| {
             with_state(|st| {
                 st.tr_pending.remove(&(key.clone(), mode));
-                st.translations.insert((key.clone(), mode), res);
+                // Çeviri sürerken söz zamanlı sürüme yükseldiyse sonuç eski satırlara ait: at, çizim yeniden ister.
+                let current = st
+                    .lyrics
+                    .get(&key)
+                    .and_then(LyricsEntry::as_lyrics)
+                    .is_some_and(|l| l.lines.iter().map(|x| &x.text).eq(lines.iter()));
+                if current {
+                    st.translations.insert((key.clone(), mode), res);
+                }
             });
             if ui.get_now().key == key.as_str() {
                 render_lyrics(&ui);
