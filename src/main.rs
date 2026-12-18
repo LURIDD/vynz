@@ -517,6 +517,70 @@ fn art_failed(ui: Option<&AppWindow>, key: String) {
         st.requested.remove(&key);
     });
     art_job_finished(ui);
+    if let Some(ui) = ui {
+        schedule_art_retry(ui);
+    }
+}
+
+thread_local! {
+    static ART_RETRY: (Timer, std::cell::Cell<u32>) = (Timer::default(), std::cell::Cell::new(0));
+}
+
+/// Bağlantı kesikken yüklenemeyen çalan/sıradaki şarkı kapakları ile görünür kapakları yeniden iste.
+/// Aralık 5 sn'den 60 sn'ye uzar; adresi kalıcı olarak bozuk kapak için en çok 8 deneme yapılır.
+fn schedule_art_retry(ui: &AppWindow) {
+    ART_RETRY.with(|(timer, tries)| {
+        if timer.running() || tries.get() >= 8 {
+            return;
+        }
+        let secs = (5u64 << tries.get().min(4)).min(60);
+        tries.set(tries.get() + 1);
+        let weak = ui.as_weak();
+        timer.start(TimerMode::SingleShot, Duration::from_secs(secs), move || {
+            let Some(ui) = weak.upgrade() else { return };
+            if ui.get_window_hidden() {
+                return;
+            }
+            ART_FAILED.with(|f| f.borrow_mut().clear());
+            with_state(|st| {
+                let Some(i) = st.index else { return };
+                let near: Vec<TrackInfo> = st.queue.iter().skip(i).take(2).cloned().collect();
+                for t in &near {
+                    request_art(st, t);
+                    request_big(st, t);
+                }
+            });
+            ui.invoke_art_viewport_changed();
+        });
+    });
+}
+
+/// Bağlantı yokken gelen ham hata metni (Python ya da Rust) mi?
+fn is_net_error(msg: &str) -> bool {
+    const MARKS: [&str; 10] = [
+        "Max retries exceeded",
+        "NewConnectionError",
+        "NameResolutionError",
+        "Network is unreachable",
+        "No route to host",
+        "failed to lookup address",
+        "getaddrinfo failed",
+        "name resolution",
+        "(os error 11001)",
+        "(os error 10051)",
+    ];
+    MARKS.iter().any(|m| msg.contains(m))
+}
+
+/// Ham bağlantı hatasını okunur hale getirir: "Öneriler alınamadı: <uzun metin>" → kısa açıklama.
+fn friendly_error<'a>(msg: &'a str, offline: &str) -> std::borrow::Cow<'a, str> {
+    if !is_net_error(msg) {
+        return msg.into();
+    }
+    match msg.split_once(": ") {
+        Some((head, _)) if !is_net_error(head) => format!("{head}: {offline}").into(),
+        _ => offline.to_string().into(),
+    }
 }
 
 fn remember_thumb(key: &str, url: &str) {
@@ -543,7 +607,7 @@ fn request_art(st: &mut State, t: &TrackInfo) {
 
 fn toast(ui: &AppWindow, msg: &str) {
     dbg(&format!("bildirim: {msg}"));
-    show_toast(ui, msg, None);
+    show_toast(ui, &friendly_error(msg, &tr!("internet bağlantısı kurulamadı")), None);
 }
 
 /// Bildirim + "Geri al": yıkıcı işlemden sonra 8 sn boyunca geri alınabilir.
@@ -767,7 +831,10 @@ fn start_art_pool(weak: Weak<AppWindow>) -> (ArtTx, ArtTx) {
             };
             match res {
                 Ok(a) => {
-                    let _ = weak.upgrade_in_event_loop(move |ui| apply_art(&ui, key, a));
+                    let _ = weak.upgrade_in_event_loop(move |ui| {
+                        ART_RETRY.with(|(_, tries)| tries.set(0));
+                        apply_art(&ui, key, a)
+                    });
                 }
                 Err(e) => {
                     eprintln!("kapak {key}: {e}");
@@ -2969,7 +3036,9 @@ fn sync_mini_lyrics(u: &AppWindow, m: &MiniWindow, prev: &RefCell<MiniLyrSnap>) 
     m.set_lyric_next2_rtl(snap.next2_rtl);
     m.set_lyric_status(snap.status.as_str().into());
     m.set_lyric_unison(snap.unison);
-    m.set_lyric_short(snap.active.chars().count() < 36);
+    // Tek satıra sığıyor mu (Çince, Japonca, Korece karakterler iki kat geniş)
+    let width: usize = snap.active.chars().map(|c| if c >= '\u{1100}' { 2 } else { 1 }).sum();
+    m.set_lyric_short(width <= 50);
     if line_changed {
         m.set_lyric_seq(m.get_lyric_seq().wrapping_add(1));
     }
@@ -9877,5 +9946,20 @@ mod art_window_tests {
         // Sona kaydırınca len'i aşmaz
         let w2 = row_window(99999.0, 800.0, 240.0, 56.0, 100, 10, 18);
         assert_eq!(w2, 100..100);
+    }
+}
+
+#[cfg(test)]
+mod net_error_tests {
+    use super::friendly_error;
+
+    #[test]
+    fn raw_connection_errors_become_short() {
+        let py = "Öneriler alınamadı: YouTube Music: HTTPSConnectionPool(host='music.youtube.com', port=443): Max retries exceeded with url: / (Caused by NewConnectionError)";
+        assert_eq!(friendly_error(py, "bağlantı yok"), "Öneriler alınamadı: bağlantı yok");
+        assert_eq!(friendly_error("io: Network is unreachable (os error 101)", "bağlantı yok"), "io: bağlantı yok");
+        assert_eq!(friendly_error("Network is unreachable", "bağlantı yok"), "bağlantı yok");
+        // Bağlantıyla ilgisi olmayan bildirimler aynen kalır
+        assert_eq!(friendly_error("Çalınamadı: video özel", "bağlantı yok"), "Çalınamadı: video özel");
     }
 }

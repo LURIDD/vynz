@@ -1479,6 +1479,9 @@ msgstr "The CSV is empty"
 msgid "CSV'de şarkı adı sütunu bulunamadı"
 msgstr "No song title column found in the CSV"
 
+msgid "internet bağlantısı kurulamadı"
+msgstr "couldn't connect to the internet"
+
 msgid "Kitaplığa git"
 msgstr "Go to Library"
 
