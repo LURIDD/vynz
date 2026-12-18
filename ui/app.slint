@@ -912,6 +912,7 @@ export component AppWindow inherits Window {
     in-out property <bool> lyrics-motion: true;
     in-out property <bool> lyrics-offset-buttons: false;
     in-out property <bool> cover-lyric-line: true;
+    in-out property <bool> lyrics-duet: true;
     in-out property <bool> eq-button: false;
     in property <int> yt-seed-count;
     // Ortam zemini (ana sayfa + söz ekranı): kapak paleti, hareket, müziğe tepki
@@ -947,6 +948,7 @@ export component AppWindow inherits Window {
     changed bg-style => { root.viz-check(); root.amb-check(); }
     changed bg-motion => { root.amb-check(); }
     changed lyrics-motion => { LyricFx.motion = lyrics-motion; root.amb-check(); }
+    changed lyrics-duet => { LyricFx.duet-lines = lyrics-duet; }
     changed playing => { root.amb-check(); }
     callback tastes-closed();
     changed tastes-open => { root.amb-check(); root.art-viewport-changed(); if (!tastes-open) { root.tastes-closed(); } }
@@ -3523,6 +3525,9 @@ export component AppWindow inherits Window {
                                     property <bool> past: l.state < 0;
                                     property <bool> is-bg: l.backing && LyricFx.backing-vocal;
                                     property <bool> bg-right: self.is-bg && LyricFx.backing-style == 1;
+                                    property <bool> is-duet: l.duet && LyricFx.duet-lines;
+                                    // Karşı yana yaslama: sağa yaslı arka vokal ya da düet satırı (RTL'de ters)
+                                    property <bool> align-right: (self.bg-right || self.is-duet) ? !l.rtl : l.rtl;
                                     property <bool> paused-dim: !playing && has-now && LyricFx.pause-fx;
                                     // A2A (geçilen satır) & A3A (gelecek satır) & B7C (duraklatma) & B12A (odak) opaklık hesabı
                                     property <float> base-op: active
@@ -3561,7 +3566,7 @@ export component AppWindow inherits Window {
                                         opacity: parent.base-op * (parent.is-bg ? 0.84 : 1.0) * parent.fade;
                                         transform-scale: parent.base-scale;
                                         transform-origin: {
-                                            x: lyr.centered ? self.width / 2 : (l.rtl || parent.bg-right) ? self.width : 0px,
+                                            x: lyr.centered ? self.width / 2 : parent.align-right ? self.width : 0px,
                                             y: self.height / 2
                                         };
                                         animate opacity { duration: LyricFx.d(420ms); easing: ease; }
@@ -3618,7 +3623,7 @@ export component AppWindow inherits Window {
                                             padding-right: (row-item.is-bg && (LyricFx.backing-style == 1 || l.rtl)) ? 18px : 8px;
                                             if !row-item.active: SoftText {
                                                 text: l.text;
-                                                halign: lyr.centered ? center : (row-item.bg-right ? (l.rtl ? left : right) : (l.rtl ? right : left));
+                                                halign: lyr.centered ? center : (row-item.align-right ? right : left);
                                                 family: lyr.fam;
                                                 weight: row-item.is-bg ? 600 : lyr.wgt;
                                                 size: row-item.is-bg ? lyr.fsz * 0.72 : lyr.fsz;
@@ -3633,7 +3638,7 @@ export component AppWindow inherits Window {
                                             if row-item.active: VerticalLayout {
                                                 spacing: lyr.fsz * 0.12;
                                                 for r in lyric-rows: HorizontalLayout {
-                                                    alignment: lyr.centered ? center : (row-item.bg-right ? (r.rtl ? start : end) : (r.rtl ? end : start));
+                                                    alignment: lyr.centered ? center : (row-item.align-right ? end : start);
                                                     spacing: lyric-word-gap;
                                                     for w in r.words: KaraokeWord {
                                                         word: w; family: lyr.fam;
@@ -3648,14 +3653,14 @@ export component AppWindow inherits Window {
                                             // A4A: Çeviri satırı etkin satırla birlikte yumuşakça parlaklaşır
                                             if l.tr != "": Text {
                                                 text: l.tr; wrap: word-wrap;
-                                                horizontal-alignment: lyr.centered ? center : (row-item.bg-right ? (l.rtl ? left : right) : (l.rtl ? right : left));
+                                                horizontal-alignment: lyr.centered ? center : (row-item.align-right ? right : left);
                                                 font-family: Theme.sans; font-weight: 500; font-size: lyr.fsz * 0.46; font-italic: true;
                                                 color: row-item.active ? Theme.accent.with-alpha(0.95) : #FFFFFF66;
                                                 animate color { duration: LyricFx.d(380ms); easing: ease; }
                                             }
                                             // A7B: Enstrümantal arada 3 nokta geri sayım
                                             if row-item.active && lyric-gap >= 0 && LyricFx.gap-dots: HorizontalLayout {
-                                                alignment: lyr.centered ? center : l.rtl ? end : start;
+                                                alignment: lyr.centered ? center : (row-item.align-right ? end : start);
                                                 padding-top: lyr.fsz * 0.4;
                                                 GapDots { progress: lyric-gap; size: lyr.fsz * 0.38; rtl: l.rtl; }
                                             }
@@ -3709,15 +3714,16 @@ export component AppWindow inherits Window {
                                         }
                                     }
                                     pb := VerticalLayout {
+                                        property <bool> align-right: (l.duet && LyricFx.duet-lines) ? !l.rtl : l.rtl;
                                         spacing: 2px;
                                         Text {
                                             text: l.text; wrap: word-wrap;
-                                            horizontal-alignment: lyr.centered ? center : l.rtl ? right : left;
+                                            horizontal-alignment: lyr.centered ? center : pb.align-right ? right : left;
                                             font-family: lyr.fam; font-weight: lyr.wgt; font-size: lyr.fsz * 0.62; color: Theme.text-secondary;
                                         }
                                         if l.tr != "": Text {
                                             text: l.tr; wrap: word-wrap;
-                                            horizontal-alignment: lyr.centered ? center : l.rtl ? right : left;
+                                            horizontal-alignment: lyr.centered ? center : pb.align-right ? right : left;
                                             font-size: lyr.fsz * 0.36; font-italic: true; color: Theme.accent.with-alpha(0.9);
                                         }
                                     }
@@ -5636,6 +5642,12 @@ export component AppWindow inherits Window {
                                     PillButton { pill-height: 30px; text: @tr("Açık"); active: cover-lyric-line; clicked => { cover-lyric-line = true; root.settings-changed(); } }
                                     PillButton { pill-height: 30px; text: @tr("Kapalı"); active: !cover-lyric-line; clicked => { cover-lyric-line = false; root.settings-changed(); } }
                                 }
+                                SettingRow {
+                                    title: @tr("Düet satırları");
+                                    note: @tr("Birden fazla şarkıcılı sözlerde ikinci şarkıcının satırlarını karşı tarafa yaslar.");
+                                    PillButton { pill-height: 30px; text: @tr("Açık"); active: lyrics-duet; clicked => { lyrics-duet = true; root.settings-changed(); } }
+                                    PillButton { pill-height: 30px; text: @tr("Kapalı"); active: !lyrics-duet; clicked => { lyrics-duet = false; root.settings-changed(); } }
+                                }
                             }
 
                             // 6: Önbellek & Ağ
@@ -6579,8 +6591,10 @@ export component MiniWindow inherits Window {
     no-frame: true;
     always-on-top: true;
     background: Theme.floating;
+    in-out property <bool> lyrics-open: false;
+    property <length> target-h: lyrics-open ? 168px : 96px;
     width: 392px;
-    height: 96px;
+    height: target-h;
 
     in property <string> track-title;
     in property <string> track-artist;
@@ -6592,6 +6606,43 @@ export component MiniWindow inherits Window {
     in property <bool> liked;
     in property <float> position;
     in property <float> duration;
+    // Mini söz kipi verileri
+    in property <string> lyric-active;
+    in property <string> lyric-tr;
+    in property <string> lyric-next;
+    in property <string> lyric-next2;
+    in property <bool> lyric-rtl;
+    in property <bool> lyric-next-rtl;
+    in property <bool> lyric-next2-rtl;
+    in property <string> lyric-status;
+    in property <bool> lyric-unison;
+    in property <bool> lyric-short;
+    in property <int> lyric-seq;
+
+    // Satır değişiminde yumuşak geçiş (hareket kapalı / oyun modunda anında)
+    property <float> lyr-op: 1.0;
+    property <length> lyr-dy: 0px;
+    changed lyric-seq => {
+        if (root.motion) {
+            root.lyr-op = 0.25;
+            root.lyr-dy = 4px;
+            lyr-fade-tmr.running = true;
+            lyr-fade-tmr.restart();
+        } else {
+            root.lyr-op = 1.0;
+            root.lyr-dy = 0px;
+        }
+    }
+    lyr-fade-tmr := Timer {
+        interval: 16ms;
+        running: false;
+        triggered => {
+            self.running = false;
+            root.lyr-op = 1.0;
+            root.lyr-dy = 0px;
+        }
+    }
+
     callback toggle();
     callback next();
     callback prev();
@@ -6599,6 +6650,8 @@ export component MiniWindow inherits Window {
     callback seek(float);
     callback expand();
     callback drag();
+    callback toggle-lyrics();
+    callback open-unison();
 
     Rectangle {
         x: 0px; y: 0px; width: parent.width; height: parent.height;
@@ -6618,7 +6671,9 @@ export component MiniWindow inherits Window {
             background: @radial-gradient(circle, Theme.accent.with-alpha(0.22) 0%, transparent 62%);
         }
 
+        // Üst oynatıcı satırı (sabit 93px; söz kipi açılınca konumu kaymaz)
         HorizontalLayout {
+            x: 0px; y: 0px; width: parent.width; height: 93px;
             padding: 10px; padding-right: 12px; spacing: 12px;
             Cover {
                 width: 76px; height: 76px; radius: 12px;
@@ -6640,6 +6695,110 @@ export component MiniWindow inherits Window {
             VerticalLayout {
                 alignment: start; spacing: 2px;
                 IconButton { tip: @tr("Ana pencereyi aç"); icon: Icons.expand; clicked => { root.expand(); } }
+                IconButton {
+                    tip: root.lyrics-open ? @tr("Sözleri gizle") : @tr("Sözleri göster");
+                    icon: Icons.mic;
+                    tint: root.lyrics-open ? Theme.accent : Theme.text-secondary;
+                    clicked => { root.toggle-lyrics(); }
+                }
+            }
+        }
+
+        // Söz kipi alanı (altta ~72px; 2-3 satır söz veya tek satır durum metni)
+        if root.lyrics-open: Rectangle {
+            x: 0px; y: 93px; width: parent.width; height: Math.max(0px, parent.height - 96px);
+            clip: true;
+
+            Rectangle {
+                x: 12px; y: 0px; width: parent.width - 24px; height: 1px;
+                background: Theme.border;
+            }
+
+            if root.lyric-status != "": Text {
+                x: 12px;
+                y: 2px;
+                width: parent.width - 24px;
+                height: parent.height - (root.lyric-unison ? 16px : 4px);
+                text: root.lyric-status;
+                font-size: 11.5px;
+                color: Theme.text-muted;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+
+            if root.lyric-status == "": Rectangle {
+                x: 12px;
+                y: 4px + root.lyr-dy;
+                width: parent.width - 24px;
+                height: Math.max(0px, parent.height - (root.lyric-unison ? 18px : 8px));
+                clip: true;
+                opacity: root.lyr-op;
+                animate opacity { duration: root.motion ? 220ms : 0ms; easing: ease-out; }
+                animate y { duration: root.motion ? 220ms : 0ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+
+                VerticalLayout {
+                    spacing: 2px;
+                    alignment: start;
+
+                    if root.lyric-active != "": Rectangle {
+                        height: Math.min(act-txt.preferred-height, 33px);
+                        clip: true;
+                        act-txt := Text {
+                            width: parent.width;
+                            text: root.lyric-active;
+                            font-size: 12.5px;
+                            font-weight: 700;
+                            color: #FFFFFF;
+                            wrap: word-wrap;
+                            overflow: elide;
+                            horizontal-alignment: root.lyric-rtl ? right : left;
+                        }
+                    }
+
+                    if root.lyric-tr != "": Text {
+                        text: root.lyric-tr;
+                        font-size: 10.5px;
+                        font-italic: true;
+                        color: Theme.accent.with-alpha(0.92);
+                        overflow: elide;
+                        horizontal-alignment: root.lyric-rtl ? right : left;
+                    }
+
+                    if root.lyric-next != "" && (root.lyric-tr == "" || (!root.lyric-unison && root.lyric-short)): Text {
+                        text: root.lyric-next;
+                        font-size: 11.5px;
+                        color: #FFFFFF88;
+                        overflow: elide;
+                        horizontal-alignment: root.lyric-next-rtl ? right : left;
+                    }
+
+                    if root.lyric-next2 != "" && root.lyric-tr == "" && !root.lyric-unison && root.lyric-short: Text {
+                        text: root.lyric-next2;
+                        font-size: 11px;
+                        color: #FFFFFF55;
+                        overflow: elide;
+                        horizontal-alignment: root.lyric-next2-rtl ? right : left;
+                    }
+                }
+            }
+
+            // Unison kaynağında zorunlu atıf (çevrilmez)
+            if root.lyric-unison: Rectangle {
+                x: 12px; y: parent.height - 14px;
+                width: parent.width - 24px; height: 13px;
+                Text {
+                    x: 0; width: parent.width;
+                    text: "Lyrics from Unison";
+                    font-size: 9.5px;
+                    color: uni-ta.has-hover ? Theme.text-secondary : Theme.text-muted;
+                    horizontal-alignment: right;
+                    overflow: elide;
+                }
+                uni-ta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.open-unison(); }
+                }
             }
         }
 

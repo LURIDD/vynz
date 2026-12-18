@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 use crate::model::TrackInfo;
 pub use vynz_core::lyrics::{
-    dir, gap, progress, song_rtl, translate, word_spans, FetchOptions, FetchOutcome, Lyrics, Progress,
+    dir, gap, mini_select, progress, song_rtl, translate, word_spans, FetchOptions, FetchOutcome, Lyrics, Progress,
 };
 
 /// Uygulamanın kimliği (Unison ve LRCLIB istekleri için).

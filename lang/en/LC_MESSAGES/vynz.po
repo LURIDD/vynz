@@ -16,6 +16,15 @@ msgstr "DISCOVER"
 msgid "Tümünü çal"
 msgstr "Play all"
 
+msgid "En çok dinlediğin sanatçılar"
+msgstr "Your top artists"
+
+msgid "Henüz yok."
+msgstr "Nothing yet."
+
+msgid "Günün saatlerine göre"
+msgstr "By time of day"
+
 msgid "Henüz seçilmedi"
 msgstr "Not chosen yet"
 
@@ -72,6 +81,9 @@ msgstr "Preparing radio…"
 
 msgid "Bu şarkıdan radyo"
 msgstr "Radio from this song"
+
+msgid "Yenileniyor…"
+msgstr "Refreshing…"
 
 msgid "Önerileri yenile"
 msgstr "Refresh recommendations"
@@ -156,15 +168,6 @@ msgstr "Frequencies of what's playing, in the cover's colors"
 
 msgid "Müzik çalınca burada canlanır"
 msgstr "Comes alive when music plays"
-
-msgid "En çok dinlediğin sanatçılar"
-msgstr "Your top artists"
-
-msgid "Henüz yok."
-msgstr "Nothing yet."
-
-msgid "Günün saatlerine göre"
-msgstr "By time of day"
 
 msgid "En çok dinlediğin şarkılar"
 msgstr "Your top songs"
@@ -424,6 +427,15 @@ msgstr "About"
 msgid "Çalan yok"
 msgstr "Nothing playing"
 
+msgid "Önceki"
+msgstr "Previous"
+
+msgid "Duraklat"
+msgstr "Pause"
+
+msgid "Sonraki"
+msgstr "Next"
+
 msgid "Beğenmekten vazgeç"
 msgstr "Unlike"
 
@@ -442,20 +454,17 @@ msgstr "Repeat: all"
 msgid "Tekrar: bu şarkı"
 msgstr "Repeat: this song"
 
-msgid "Önceki"
-msgstr "Previous"
-
-msgid "Duraklat"
-msgstr "Pause"
-
-msgid "Sonraki"
-msgstr "Next"
-
 msgid "Sesi aç"
 msgstr "Unmute"
 
 msgid "Sesi kapat"
 msgstr "Mute"
+
+msgid "Sıradaki · {} sn"
+msgstr "Up next · {} s"
+
+msgid "Söz yok"
+msgstr "No lyrics"
 
 msgid "−0.5 sn"
 msgstr "−0.5 s"
@@ -472,17 +481,17 @@ msgstr "Source: {}"
 msgid " · satıra tıkla, oraya atla"
 msgstr " · click a line to jump to it"
 
-msgid "Kaldığı yere dön"
-msgstr "Back to current line"
-
 msgid "Bu şarkının sözleri zamanlı değil."
 msgstr "The lyrics for this song aren't synced."
 
-msgid "Bu şarkının sözleri bulunamadı"
-msgstr "No lyrics found for this song"
+msgid "Bu parça için söz bulunamadı"
+msgstr "No lyrics found for this track"
 
-msgid "Enstrümantal olabilir ya da söz kaynaklarında henüz yok. Arkana yaslan, müziğin tadını çıkar."
-msgstr "It may be an instrumental, or the lyrics sources don't have it yet. Sit back and enjoy the music."
+msgid "Enstrümantal olabilir ya da söz kaynaklarında henüz yok."
+msgstr "It may be instrumental or not in lyrics sources yet."
+
+msgid "Yeniden dene"
+msgstr "Try again"
 
 msgid "Sözleri web'de ara"
 msgstr "Search lyrics on the web"
@@ -490,8 +499,11 @@ msgstr "Search lyrics on the web"
 msgid "Sıradakine geç"
 msgstr "Skip to next"
 
-msgid "Sırada"
-msgstr "Up next"
+msgid "Bağlantı kurulamadı"
+msgstr "Couldn't connect"
+
+msgid "İnternet bağlantını kontrol et; kendiliğinden yeniden denenecek."
+msgstr "Check your internet connection; it will retry automatically."
 
 msgid "Bir şarkı çaldığında sözleri burada akar."
 msgstr "When a song plays, its lyrics flow here."
@@ -511,11 +523,17 @@ msgstr "Lyrics are ready, click to view"
 msgid "Menü"
 msgstr "Menu"
 
-msgid "Tam ekrandan çık"
-msgstr "Exit full screen"
+msgid "Odak modundan çık · F"
+msgstr "Exit focus mode · F"
 
-msgid "Tam ekran"
-msgstr "Full screen"
+msgid "Odak modu · F"
+msgstr "Focus mode · F"
+
+msgid "Tam ekrandan çık · F11"
+msgstr "Exit fullscreen · F11"
+
+msgid "Tam ekran · F11"
+msgstr "Fullscreen · F11"
 
 msgid "Kapak"
 msgstr "Cover"
@@ -523,8 +541,23 @@ msgstr "Cover"
 msgid "Söz görünümü"
 msgstr "Lyrics style"
 
+msgid "Kapat · Esc"
+msgstr "Close · Esc"
+
+msgid "Satırı kopyala"
+msgstr "Copy line"
+
+msgid "Alıntı kartı"
+msgstr "Quote card"
+
+msgid "{} satır"
+msgstr "{} lines"
+
 msgid "Kapat"
 msgstr "Close"
+
+msgid "Görseli kopyala"
+msgstr "Copy image"
 
 msgid "Yazı stili"
 msgstr "Font style"
@@ -650,6 +683,18 @@ msgstr "Equalizer"
 
 msgid "Uyku zamanlayıcısı"
 msgstr "Sleep timer"
+
+msgid "Diğer araçlar"
+msgstr "More tools"
+
+msgid "Kuyruğu kapat"
+msgstr "Close queue"
+
+msgid "Ekolayzır (açık)"
+msgstr "Equalizer (on)"
+
+msgid "Uyku zamanlayıcısı (açık)"
+msgstr "Sleep timer (on)"
 
 msgid "Sürgüyü sürükle, çift tıkla sıfırla."
 msgstr "Drag a slider, double-click to reset."
@@ -1059,6 +1104,18 @@ msgstr "Lyrics backdrop"
 msgid "Söz ekranında kapak arka planının hareketi."
 msgstr "Motion of the cover backdrop on the lyrics screen."
 
+msgid "Kapakta söz satırı"
+msgstr "Lyric line on cover"
+
+msgid "Sözler kapalıyken kapağın altında o anki söz satırını gösterir; tıklayınca söz ekranı açılır."
+msgstr "Shows the current lyric line under the cover while lyrics are closed; click it to open the lyrics."
+
+msgid "Düet satırları"
+msgstr "Duet lines"
+
+msgid "Birden fazla şarkıcılı sözlerde ikinci şarkıcının satırlarını karşı tarafa yaslar."
+msgstr "Aligns the second singer's lines to the opposite side in duet lyrics."
+
 msgid "Ses önbelleği ({})"
 msgstr "Audio cache ({})"
 
@@ -1299,9 +1356,6 @@ msgstr "Skip this version"
 msgid "GitHub'da aç"
 msgstr "Open on GitHub"
 
-msgid "Yeniden dene"
-msgstr "Try again"
-
 msgid "Şimdi değil"
 msgstr "Not now"
 
@@ -1356,6 +1410,12 @@ msgstr "Nothing is playing"
 msgid "Ana pencereyi aç"
 msgstr "Open main window"
 
+msgid "Sözleri gizle"
+msgstr "Hide lyrics"
+
+msgid "Senkrona dön"
+msgstr "Back to sync"
+
 msgid "Eşleşti"
 msgstr "Matched"
 
@@ -1373,6 +1433,9 @@ msgstr "No match found"
 
 msgid "Değiştir"
 msgstr "Change"
+
+msgid "yeni"
+msgstr "new"
 
 msgid "Vynz'de dinle"
 msgstr "Listen on Vynz"
@@ -1418,6 +1481,9 @@ msgstr "No song title column found in the CSV"
 
 msgid "Kitaplığa git"
 msgstr "Go to Library"
+
+msgid "Klasörü aç"
+msgstr "Open folder"
 
 msgid "Geri alındı"
 msgstr "Undone"
@@ -1484,6 +1550,12 @@ msgstr "Age verification required, skipped: {}. Your linked account may not be a
 
 msgid "Yaş doğrulaması gerekiyor, atlandı: {}. Ayarlar → Bağlantılar'dan YTM çerezini bağlarsan açılabilir"
 msgstr "Age verification required, skipped: {}. Link a YTM cookie in Settings → Connections to play it"
+
+msgid "Sözler aranıyor…"
+msgstr "Searching for lyrics…"
+
+msgid "Enstrümantal"
+msgstr "Instrumental"
 
 msgid "akış ilerlemedi"
 msgstr "the stream stalled"
@@ -1794,14 +1866,26 @@ msgstr "Setting up the resolver environment in the background…"
 msgid "Önbellek temizlendi"
 msgstr "Cache cleared"
 
-msgid "Öneriler yenileniyor…"
-msgstr "Refreshing recommendations…"
-
 msgid "Bu sürüm atlanacak; Ayarlar'dan yine kurabilirsin"
 msgstr "This version will be skipped; you can still install it from Settings"
 
 msgid "{} {} şarkı sözleri"
 msgstr "{} {} lyrics"
+
+msgid "Satır kopyalandı"
+msgstr "Line copied"
+
+msgid "Alıntı kartı panoya kopyalandı"
+msgstr "Quote card copied to clipboard"
+
+msgid "Görsel kopyalanamadı: {}"
+msgstr "Could not copy image: {}"
+
+msgid "Alıntı kartı kaydedildi"
+msgstr "Quote card saved"
+
+msgid "Kaydedilemedi: {}"
+msgstr "Could not save: {}"
 
 msgid "YTM geçmişi çerezi sistem kasasında bulunamadı; Ayarlar'dan yeniden bağla"
 msgstr "The YTM history cookie wasn't found in the system keyring; connect it again in Settings"
@@ -1956,48 +2040,6 @@ msgstr "Package not listed in SHA256SUMS"
 msgid "indirilen dosya doğrulanamadı (SHA-256 tutmuyor)"
 msgstr "couldn't verify the download (SHA-256 mismatch)"
 
-msgid "Türkçe Rock"
-msgstr "Turkish Rock"
-
-msgid "Türkçe Pop"
-msgstr "Turkish Pop"
-
-msgid "Türkçe Rap"
-msgstr "Turkish Rap"
-
-msgid "Indie & Alternatif"
-msgstr "Indie & Alternative"
-
-msgid "Lo-Fi & Chill"
-msgstr "Lo-Fi & Chill"
-
-msgid "Elektronik & Synthwave"
-msgstr "Electronic & Synthwave"
-
-msgid "Metal & Hard Rock"
-msgstr "Metal & Hard Rock"
-
-msgid "Hip-Hop & R&B"
-msgstr "Hip-Hop & R&B"
-
-msgid "Caz & Blues"
-msgstr "Jazz & Blues"
-
-msgid "Klasik & Piyano"
-msgstr "Classical & Piano"
-
-msgid "Arabesk & Fantazi"
-msgstr "Arabesque & Fantasy"
-
-msgid "Phonk & Drift"
-msgstr "Phonk & Drift"
-
-msgid "Anime & Oyun"
-msgstr "Anime & Games"
-
-msgid "80'ler & 90'lar"
-msgstr "80s & 90s"
-
 msgid "Bugün için karışım"
 msgstr "Today's mix"
 
@@ -2047,95 +2089,3 @@ msgid "Sıradaki {n} şarkı karıştırıldı"
 msgid_plural "Sıradaki {n} şarkı karıştırıldı"
 msgstr[0] "Shuffled {n} upcoming song"
 msgstr[1] "Shuffled {n} upcoming songs"
-
-msgid "Kuyruğu kapat"
-msgstr "Close queue"
-
-msgid "Ekolayzır (açık)"
-msgstr "Equalizer (on)"
-
-msgid "Diğer araçlar"
-msgstr "More tools"
-
-msgid "Uyku zamanlayıcısı (açık)"
-msgstr "Sleep timer (on)"
-
-msgid "Kapakta söz satırı"
-msgstr "Lyric line on cover"
-
-msgid "Sözler kapalıyken kapağın altında o anki söz satırını gösterir; tıklayınca söz ekranı açılır."
-msgstr "Shows the current lyric line under the cover while lyrics are closed; click it to open the lyrics."
-
-msgid "yeni"
-msgstr "new"
-
-
-msgid "Senkrona dön"
-msgstr "Back to sync"
-
-msgid "Sıradaki · {} sn"
-msgstr "Up next · {} s"
-
-msgid "Söz yok"
-msgstr "No lyrics"
-
-msgid "Bu parça için söz bulunamadı"
-msgstr "No lyrics found for this track"
-
-msgid "Enstrümantal olabilir ya da söz kaynaklarında henüz yok."
-msgstr "It may be instrumental or not in lyrics sources yet."
-
-msgid "Bağlantı kurulamadı"
-msgstr "Couldn't connect"
-
-msgid "İnternet bağlantını kontrol et; kendiliğinden yeniden denenecek."
-msgstr "Check your internet connection; it will retry automatically."
-
-msgid "Odak modu · F"
-msgstr "Focus mode · F"
-
-msgid "Odak modundan çık · F"
-msgstr "Exit focus mode · F"
-
-msgid "Tam ekran · F11"
-msgstr "Fullscreen · F11"
-
-msgid "Tam ekrandan çık · F11"
-msgstr "Exit fullscreen · F11"
-
-msgid "Kapat · Esc"
-msgstr "Close · Esc"
-
-msgid "Satırı kopyala"
-msgstr "Copy line"
-
-msgid "Alıntı kartı"
-msgstr "Quote card"
-
-msgid "{} satır"
-msgstr "{} lines"
-
-
-msgid "Görseli kopyala"
-msgstr "Copy image"
-
-msgid "Klasörü aç"
-msgstr "Open folder"
-
-msgid "Satır kopyalandı"
-msgstr "Line copied"
-
-msgid "Alıntı kartı panoya kopyalandı"
-msgstr "Quote card copied to clipboard"
-
-msgid "Görsel kopyalanamadı: {}"
-msgstr "Could not copy image: {}"
-
-msgid "Alıntı kartı kaydedildi"
-msgstr "Quote card saved"
-
-msgid "Kaydedilemedi: {}"
-msgstr "Could not save: {}"
-
-msgid "Yenileniyor…"
-msgstr "Refreshing…"

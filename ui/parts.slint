@@ -86,6 +86,7 @@ export global LyricFx {
     in-out property <bool> backing-vocal: true;      // A9B&9C parantezli arka vokal
     // 0: 9B girintili yankı, 1: 9C sağa yaslı fısıltı
     in-out property <int> backing-style: 1;
+    in-out property <bool> duet-lines: true;         // A10A ikinci şarkıcı satırları karşı yana
     in-out property <bool> fast-word-pulse: true;    // A15B hızlı bölümde kelime nabzı
     in-out property <bool> click-ripple: true;       // A16A satıra tıklama vurgu dalgası
     in-out property <bool> sync-pill: true;          // A16C & B5A&5C "Senkrona dön" hapı + 4 sn geri sayım
@@ -147,6 +148,8 @@ export struct LyricLine {
     dist: int,
     // A9B&9C: parantezli arka vokal satırı
     backing: bool,
+    // A10A: ikinci şarkıcı (düet) satırı
+    duet: bool,
 }
 
 // Söz stili: 0 Modern, 1 Klasik (serif), 2 Sade
