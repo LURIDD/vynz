@@ -46,9 +46,41 @@ paylaşılır:
 - **Windows (x86_64), taşınabilir:** `vynz-windows-x86_64.zip` arşivini bir klasöre açıp
   `vynz.exe`'yi çalıştırın (`libmpv-2.dll` pakete dahildir). İlk açılışta
   çözücü ortamı `%LOCALAPPDATA%\vynz\runtime` klasörüne kendiliğinden kurulur.
-- **Linux (x86_64):** `vynz-linux-x86_64.tar.gz` arşivini açıp `vynz` ikilisini
-  çalıştırın. Sistemde `libmpv` kurulu olmalıdır (Arch: `mpv`, Debian/Ubuntu:
-  `libmpv2`).
+- **Linux (x86_64), kurulum betiği:** Yönetici izni olmadan `~/.local/share/vynz-app`
+  altına kurar, `SHA256SUMS` doğrular, `vynz` komutunu, uygulama menüsü girdisini
+  ve simgeyi ekler:
+
+  ```sh
+  curl -fsSL https://raw.githubusercontent.com/LURIDD/vynz/main/packaging/linux/install.sh | sh
+  ```
+
+  Kaldırmak için:
+
+  ```sh
+  curl -fsSL https://raw.githubusercontent.com/LURIDD/vynz/main/packaging/linux/install.sh | sh -s -- --uninstall
+  ```
+
+- **Linux (x86_64), elle kurulum (betiksiz):** [Releases](https://github.com/LURIDD/vynz/releases)
+  sayfasından `vynz-linux-x86_64.tar.gz` arşivini indirip `SHA256SUMS` ile
+  doğruladıktan sonra bir klasöre açıp `vynz` ikilisini çalıştırın.
+- **Linux bağımlılıkları:** Sistemde `libmpv` kurulu olmalıdır (Arch/CachyOS: `mpv`,
+  Debian/Ubuntu: `libmpv2`, Fedora: `mpv-libs`, openSUSE: `libmpv2`). Uygulama içi
+  giriş penceresi için isteğe bağlı olarak `webkit2gtk-4.1` gerekir.
+
+*Linux (x86_64) install script (user-local, no sudo, verifies `SHA256SUMS`, adds
+`vynz` command, desktop entry, and icon):*
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/LURIDD/vynz/main/packaging/linux/install.sh | sh
+# Uninstall:
+curl -fsSL https://raw.githubusercontent.com/LURIDD/vynz/main/packaging/linux/install.sh | sh -s -- --uninstall
+```
+
+*Manual install (without the script): download `vynz-linux-x86_64.tar.gz` from
+[Releases](https://github.com/LURIDD/vynz/releases), verify it against
+`SHA256SUMS`, extract, and run `vynz`. Requires `libmpv` (`mpv` on Arch,
+`libmpv2` on Debian/Ubuntu, `mpv-libs` on Fedora, `libmpv2` on openSUSE);
+`webkit2gtk-4.1` is optional and only needed for in-app sign-in.*
 
 ### Windows SmartScreen uyarısı
 
