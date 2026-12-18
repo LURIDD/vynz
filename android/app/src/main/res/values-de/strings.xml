@@ -168,6 +168,7 @@
     <string name="lyrics_source_plain">Songtext · %s</string>
     <string name="lyrics_no_track">Kein Titel wird abgespielt</string>
     <string name="lyrics_not_found">Kein Songtext für diesen Titel gefunden</string>
+    <string name="lyrics_network_error">Verbindung fehlgeschlagen</string>
     <string name="lyrics_seek_line">Zu dieser Zeile springen</string>
 
     <!-- Verlauf, Profil, Einstellungen, Ausgeblendet -->

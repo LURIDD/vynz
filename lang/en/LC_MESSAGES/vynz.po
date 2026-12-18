@@ -2085,6 +2085,12 @@ msgstr "No lyrics found for this track"
 msgid "Enstrümantal olabilir ya da söz kaynaklarında henüz yok."
 msgstr "It may be instrumental or not in lyrics sources yet."
 
+msgid "Bağlantı kurulamadı"
+msgstr "Couldn't connect"
+
+msgid "İnternet bağlantını kontrol et; kendiliğinden yeniden denenecek."
+msgstr "Check your internet connection; it will retry automatically."
+
 msgid "Odak modu · F"
 msgstr "Focus mode · F"
 

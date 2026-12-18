@@ -149,12 +149,16 @@ pub fn video_id(page_url: &str) -> Option<String> {
     None
 }
 
-fn agent() -> ureq::Agent {
+fn agent_with_timeout(timeout: Duration) -> ureq::Agent {
     ureq::Agent::config_builder()
-        .timeout_global(Some(Duration::from_secs(10)))
+        .timeout_global(Some(timeout))
         .http_status_as_error(false)
         .build()
         .into()
+}
+
+fn agent() -> ureq::Agent {
+    agent_with_timeout(Duration::from_secs(10))
 }
 
 fn classify_http_status(status: u16) -> ResolveError {
@@ -205,7 +209,7 @@ where
     }
 }
 
-fn player_request(agent: &ureq::Agent, id: &str, vd: Option<&str>) -> Result<Value, ResolveError> {
+fn player_request_once(agent: &ureq::Agent, id: &str, vd: Option<&str>) -> Result<Value, ResolveError> {
     let mut client = json!({
         "clientName": CLIENT_NAME,
         "clientVersion": CLIENT_VERSION,
@@ -227,33 +231,32 @@ fn player_request(agent: &ureq::Agent, id: &str, vd: Option<&str>) -> Result<Val
         "racyCheckOk": true,
     });
     let payload = body.to_string();
-    retry_transient(
-        || {
-            let mut req = agent
-                .post(PLAYER_URL)
-                .header("Content-Type", "application/json")
-                .header("User-Agent", UA)
-                .header("Origin", "https://www.youtube.com")
-                .header("X-YouTube-Client-Name", CLIENT_ID)
-                .header("X-YouTube-Client-Version", CLIENT_VERSION);
-            if let Some(vd) = vd {
-                req = req.header("X-Goog-Visitor-Id", vd);
-            }
-            let mut resp = req.send(&payload).map_err(|e| ResolveError::Transient(format!("ağ: {e}")))?;
-            let status = resp.status().as_u16();
-            let text = resp
-                .body_mut()
-                .with_config()
-                .limit(8 << 20)
-                .read_to_string()
-                .map_err(|e| ResolveError::Transient(format!("okuma: {e}")))?;
-            if status != 200 {
-                return Err(classify_http_status(status));
-            }
-            serde_json::from_str(&text).map_err(|e| ResolveError::Other(format!("json: {e}")))
-        },
-        std::thread::sleep,
-    )
+    let mut req = agent
+        .post(PLAYER_URL)
+        .header("Content-Type", "application/json")
+        .header("User-Agent", UA)
+        .header("Origin", "https://www.youtube.com")
+        .header("X-YouTube-Client-Name", CLIENT_ID)
+        .header("X-YouTube-Client-Version", CLIENT_VERSION);
+    if let Some(vd) = vd {
+        req = req.header("X-Goog-Visitor-Id", vd);
+    }
+    let mut resp = req.send(&payload).map_err(|e| ResolveError::Transient(format!("ağ: {e}")))?;
+    let status = resp.status().as_u16();
+    let text = resp
+        .body_mut()
+        .with_config()
+        .limit(8 << 20)
+        .read_to_string()
+        .map_err(|e| ResolveError::Transient(format!("okuma: {e}")))?;
+    if status != 200 {
+        return Err(classify_http_status(status));
+    }
+    serde_json::from_str(&text).map_err(|e| ResolveError::Other(format!("json: {e}")))
+}
+
+fn player_request(agent: &ureq::Agent, id: &str, vd: Option<&str>) -> Result<Value, ResolveError> {
+    retry_transient(|| player_request_once(agent, id, vd), std::thread::sleep)
 }
 
 /// Veri tasarrufu: açıkken en düşük bit hızlı ses akışı seçilir (telefon ayarı; varsayılan kapalı).
@@ -354,24 +357,67 @@ pub struct CaptionTrack {
     pub lang: String,
     pub base_url: String,
     pub is_asr: bool,
+    pub is_default: bool,
+}
+
+/// Videonun YouTube altyazı izlerini InnerTube player yanıtından okur (zaman aşımlı, hata ayrımıyla).
+pub fn caption_tracks_with_timeout(id: &str, timeout: Duration) -> Result<Vec<CaptionTrack>, ResolveError> {
+    let deadline = std::time::Instant::now() + timeout;
+    let mut vd = load_visitor();
+    let mut v = Value::Null;
+    for attempt in 0..2 {
+        let rem = deadline.saturating_duration_since(std::time::Instant::now());
+        if rem < Duration::from_millis(150) {
+            return Err(ResolveError::Transient("zaman aşımı".into()));
+        }
+        let agent = agent_with_timeout(rem);
+        v = player_request_once(&agent, id, vd.as_deref())?;
+        let resp_vd = v["responseContext"]["visitorData"].as_str().map(str::to_string);
+        let has_caps = v["captions"]["playerCaptionsTracklistRenderer"]["captionTracks"].is_array();
+        if has_caps || status_of(&v).0 == "OK" {
+            if vd.is_none() {
+                if let Some(r) = &resp_vd {
+                    store_visitor(r);
+                }
+            }
+            break;
+        }
+        if attempt == 0 && resp_vd.is_some() && resp_vd != vd {
+            if let Some(r) = &resp_vd {
+                store_visitor(r);
+            }
+            vd = resp_vd;
+            continue;
+        }
+        break;
+    }
+    let renderer = &v["captions"]["playerCaptionsTracklistRenderer"];
+    let Some(arr) = renderer["captionTracks"].as_array() else {
+        return Ok(Vec::new());
+    };
+    let default_idx: Option<usize> = renderer["audioTracks"]
+        .as_array()
+        .and_then(|tracks| {
+            let audio_idx = renderer["defaultAudioTrackIndex"].as_u64().unwrap_or(0) as usize;
+            tracks.get(audio_idx).or_else(|| tracks.first())
+        })
+        .and_then(|at| at["defaultCaptionTrackIndex"].as_u64())
+        .map(|i| i as usize);
+
+    let mut out = Vec::new();
+    for (idx, t) in arr.iter().enumerate() {
+        let Some(base_url) = t["baseUrl"].as_str().filter(|s| !s.is_empty()) else { continue };
+        let lang = t["languageCode"].as_str().unwrap_or("").to_string();
+        let is_asr = t["kind"].as_str() == Some("asr");
+        let is_default = default_idx == Some(idx);
+        out.push(CaptionTrack { lang, base_url: base_url.to_string(), is_asr, is_default });
+    }
+    Ok(out)
 }
 
 /// Videonun YouTube altyazı izlerini InnerTube player yanıtından okur.
 pub fn caption_tracks(id: &str) -> Result<Vec<CaptionTrack>, String> {
-    let agent = agent();
-    let vd = load_visitor();
-    let v = player_request(&agent, id, vd.as_deref()).map_err(|e| e.to_string())?;
-    let Some(arr) = v["captions"]["playerCaptionsTracklistRenderer"]["captionTracks"].as_array() else {
-        return Ok(Vec::new());
-    };
-    let mut out = Vec::new();
-    for t in arr {
-        let Some(base_url) = t["baseUrl"].as_str().filter(|s| !s.is_empty()) else { continue };
-        let lang = t["languageCode"].as_str().unwrap_or("").to_string();
-        let is_asr = t["kind"].as_str() == Some("asr");
-        out.push(CaptionTrack { lang, base_url: base_url.to_string(), is_asr });
-    }
-    Ok(out)
+    caption_tracks_with_timeout(id, Duration::from_secs(10)).map_err(|e| e.to_string())
 }
 
 #[cfg(test)]

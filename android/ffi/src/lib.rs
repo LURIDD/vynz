@@ -431,23 +431,17 @@ pub struct LyricsCredit {
     pub user_url: String,
 }
 
-/// Şarkının sözleri: önce Unison (hece zamanlı TTML), sonra LRCLIB. `agent`: uygulamanın
-/// kimliği; `cache_dir`: Unison ETag önbelleği (boşsa önbelleksiz).
-#[uniffi::export]
-pub fn lyrics(track: Track, agent: String, cache_dir: String) -> Result<Lyrics, VynzError> {
-    let t = TrackInfo {
-        source: vynz_core::model::Source::Ytm,
-        id: track.id,
-        title: track.title,
-        artist: track.artist,
-        album: track.album,
-        duration: track.duration,
-        thumb: track.thumb,
-        url: None,
-    };
-    let dir = (!cache_dir.is_empty()).then(|| std::path::PathBuf::from(&cache_dir));
-    let l = vynz_core::lyrics::fetch(&t, &agent, dir.as_deref()).map_err(fail)?;
-    Ok(Lyrics {
+/// Ortak söz çözümleme sonucu (söz yok ≠ bağlantı hatası).
+#[derive(uniffi::Enum)]
+pub enum LyricsOutcome {
+    Found { lyrics: Lyrics },
+    Instrumental,
+    NotFound,
+    NetworkError { detail: String },
+}
+
+fn core_to_ffi_lyrics(l: vynz_core::lyrics::Lyrics) -> Lyrics {
+    Lyrics {
         synced: l.synced,
         source: l.source,
         credit: l.credit.map(|c| LyricsCredit { user: c.user, song_url: c.song_url, user_url: c.user_url }),
@@ -463,7 +457,48 @@ pub fn lyrics(track: Track, agent: String, cache_dir: String) -> Result<Lyrics, 
                 LyricLine { timed_words: !x.words.is_empty(), t: x.t, end: x.end, text: x.text, words }
             })
             .collect(),
-    })
+    }
+}
+
+/// Ortak paralel söz çözümleyici (`cache_dir`: `cacheDir/lyrics`, boşsa önbelleksiz).
+#[uniffi::export]
+pub fn resolve_lyrics(track: Track, agent: String, cache_dir: String) -> LyricsOutcome {
+    let t = ytm_info(track);
+    let dir = (!cache_dir.is_empty()).then(|| std::path::PathBuf::from(&cache_dir));
+    let opts = vynz_core::lyrics::FetchOptions::new(&agent, dir.as_deref());
+    match vynz_core::lyrics::resolve(&t, &opts, None) {
+        vynz_core::lyrics::FetchOutcome::Found(l) => LyricsOutcome::Found { lyrics: core_to_ffi_lyrics(l) },
+        vynz_core::lyrics::FetchOutcome::Instrumental => LyricsOutcome::Instrumental,
+        vynz_core::lyrics::FetchOutcome::NotFound => LyricsOutcome::NotFound,
+        vynz_core::lyrics::FetchOutcome::TransientError(detail) => LyricsOutcome::NetworkError { detail },
+    }
+}
+
+/// Açılışta arka planda süresi dolmuş söz önbelleğini temizler.
+#[uniffi::export]
+pub fn prune_lyrics_cache(cache_dir: String) {
+    if !cache_dir.is_empty() {
+        vynz_core::lyrics::prune_cache(std::path::Path::new(&cache_dir));
+    }
+}
+
+/// Kullanıcı "Yeniden dene" dediğinde ilgili parçanın disk önbelleğini siler.
+#[uniffi::export]
+pub fn clear_lyrics_cache_entry(track: Track, cache_dir: String) {
+    if !cache_dir.is_empty() {
+        vynz_core::lyrics::clear_cache_entry(std::path::Path::new(&cache_dir), &ytm_info(track));
+    }
+}
+
+/// Şarkının sözleri (eski uyumluluk).
+#[uniffi::export]
+pub fn lyrics(track: Track, agent: String, cache_dir: String) -> Result<Lyrics, VynzError> {
+    match resolve_lyrics(track, agent, cache_dir) {
+        LyricsOutcome::Found { lyrics } => Ok(lyrics),
+        LyricsOutcome::Instrumental => Err(fail("enstrümantal".into())),
+        LyricsOutcome::NotFound => Err(fail("söz bulunamadı".into())),
+        LyricsOutcome::NetworkError { detail } => Err(VynzError::Transient { detail }),
+    }
 }
 
 #[derive(uniffi::Record)]

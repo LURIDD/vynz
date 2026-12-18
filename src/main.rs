@@ -106,9 +106,13 @@ struct State {
     /// Liste içi filtre aktifken ekrandaki satır -> gerçek playlist.tracks indeksi
     pl_visible: Vec<usize>,
     pl_filter: String,
-    /// Söz önbelleği: None = bulunamadı.
-    lyrics: HashMap<String, Option<lyrics::Lyrics>>,
+    /// Söz önbelleği (oturum içi): bağlantı hatası buraya yazılmaz.
+    lyrics: HashMap<String, LyricsEntry>,
     lyr_pending: HashSet<String>,
+    /// Bağlantı hatası alan çalan şarkının anahtarı ve otomatik yeniden deneme sayacı.
+    lyr_error: Option<String>,
+    lyr_retry_attempt: u8,
+    lyr_retry_timer: Timer,
     lyr_line: Option<usize>,
     lyr_spoken: usize,
     /// Son yazılan dolum bölümü: (kelime, hedef‰, duraklatılmış mı)
@@ -2103,33 +2107,163 @@ fn set_now_ui(ui: &AppWindow, t: &TrackInfo, i: usize) {
 
 // ---------- Sözler ----------
 
+enum LyricsEntry {
+    Found(lyrics::Lyrics),
+    Instrumental,
+    NotFound,
+}
+
+impl LyricsEntry {
+    fn as_lyrics(&self) -> Option<&lyrics::Lyrics> {
+        match self {
+            Self::Found(l) => Some(l),
+            Self::Instrumental | Self::NotFound => None,
+        }
+    }
+}
+
+const LYRIC_RETRY_DELAYS_SECS: [u64; 3] = [5, 20, 60];
+
 fn request_lyrics(ui: &AppWindow, t: &TrackInfo) {
     let key = t.key();
-    let resolver = with_state(|st| {
-        if !st.lyrics.contains_key(&key) && st.lyr_pending.insert(key.clone()) {
-            Some(st.resolver.clone())
-        } else {
-            None
+    let should_start = with_state(|st| {
+        if st.lyr_error.as_deref() != Some(key.as_str()) {
+            st.lyr_error = None;
+            st.lyr_retry_attempt = 0;
+            st.lyr_retry_timer.stop();
         }
+        !st.lyrics.contains_key(&key) && st.lyr_pending.insert(key.clone())
     });
-    let Some(resolver) = resolver else {
+    if !should_start {
         return;
-    };
-    let t = t.clone();
+    }
+    let t_bg = t.clone();
     let weak = ui.as_weak();
+    let weak_prog = weak.clone();
+    let key_prog = key.clone();
     thread::spawn(move || {
-        let res = lyrics::fetch(&t, &resolver).ok();
+        let on_prog = move |partial: lyrics::Lyrics| {
+            let k = key_prog.clone();
+            let _ = weak_prog.upgrade_in_event_loop(move |ui| {
+                let upgraded = with_state(|st| {
+                    let allow = match st.lyrics.get(&k) {
+                        None => true,
+                        Some(LyricsEntry::Found(prev)) => partial.is_upgrade_over(prev),
+                        Some(_) => false,
+                    };
+                    if allow {
+                        st.lyrics.insert(k.clone(), LyricsEntry::Found(partial));
+                    }
+                    allow
+                });
+                if upgraded && ui.get_now().key == k {
+                    render_lyrics(&ui);
+                }
+            });
+        };
+        let outcome = lyrics::resolve(&t_bg, Some(&on_prog));
         let _ = weak.upgrade_in_event_loop(move |ui| {
-            dbg(&format!("sözler {key}: {}", if res.is_some() { "bulundu" } else { "yok" }));
+            let mut schedule_retry: Option<u64> = None;
             with_state(|st| {
                 st.lyr_pending.remove(&key);
-                st.lyrics.insert(key.clone(), res);
+                match outcome {
+                    lyrics::FetchOutcome::Found(ly) => {
+                        dbg(&format!("sözler {key}: bulundu ({}, synced={})", ly.source, ly.synced));
+                        if st.lyr_error.as_deref() == Some(key.as_str()) {
+                            st.lyr_error = None;
+                            st.lyr_retry_attempt = 0;
+                            st.lyr_retry_timer.stop();
+                        }
+                        let replace = match st.lyrics.get(&key) {
+                            None => true,
+                            Some(LyricsEntry::Found(prev)) => ly.is_upgrade_over(prev),
+                            Some(_) => true,
+                        };
+                        if replace {
+                            st.lyrics.insert(key.clone(), LyricsEntry::Found(ly));
+                        }
+                    }
+                    lyrics::FetchOutcome::Instrumental => {
+                        dbg(&format!("sözler {key}: enstrümantal"));
+                        if st.lyr_error.as_deref() == Some(key.as_str()) {
+                            st.lyr_error = None;
+                            st.lyr_retry_attempt = 0;
+                            st.lyr_retry_timer.stop();
+                        }
+                        st.lyrics.insert(key.clone(), LyricsEntry::Instrumental);
+                    }
+                    lyrics::FetchOutcome::NotFound => {
+                        dbg(&format!("sözler {key}: yok"));
+                        if st.lyr_error.as_deref() == Some(key.as_str()) {
+                            st.lyr_error = None;
+                            st.lyr_retry_attempt = 0;
+                            st.lyr_retry_timer.stop();
+                        }
+                        st.lyrics.insert(key.clone(), LyricsEntry::NotFound);
+                    }
+                    lyrics::FetchOutcome::TransientError(err) => {
+                        dbg(&format!("sözler {key}: bağlantı hatası ({err})"));
+                        // Bağlantı hatası oturum belleğine kalıcı yazılmaz; yalnız çalan şarkıda gösterilir.
+                        if ui.get_now().key == key {
+                            st.lyr_error = Some(key.clone());
+                            let idx = st.lyr_retry_attempt as usize;
+                            if idx < LYRIC_RETRY_DELAYS_SECS.len() {
+                                st.lyr_retry_attempt += 1;
+                                schedule_retry = Some(LYRIC_RETRY_DELAYS_SECS[idx]);
+                            }
+                        }
+                    }
+                }
             });
             if ui.get_now().key == key {
                 render_lyrics(&ui);
+                if let Some(secs) = schedule_retry {
+                    let weak_r = ui.as_weak();
+                    let retry_key = key.clone();
+                    with_state(|st| {
+                        st.lyr_retry_timer.start(
+                            slint::TimerMode::SingleShot,
+                            std::time::Duration::from_secs(secs),
+                            move || {
+                                let Some(ui) = weak_r.upgrade() else { return };
+                                if ui.get_now().key != retry_key {
+                                    return;
+                                }
+                                let track = with_state(|st| {
+                                    if st.lyr_error.as_deref() != Some(retry_key.as_str()) {
+                                        return None;
+                                    }
+                                    st.index.and_then(|i| st.queue.get(i)).filter(|tr| tr.key() == retry_key).cloned()
+                                });
+                                if let Some(tr) = track {
+                                    request_lyrics(&ui, &tr);
+                                    render_lyrics(&ui);
+                                }
+                            },
+                        );
+                    });
+                }
             }
         });
     });
+}
+
+fn retry_current_lyrics(ui: &AppWindow) {
+    let track = with_state(|st| {
+        let tr = st.index.and_then(|i| st.queue.get(i)).cloned()?;
+        let key = tr.key();
+        st.lyrics.remove(&key);
+        st.lyr_pending.remove(&key);
+        st.lyr_error = None;
+        st.lyr_retry_attempt = 0;
+        st.lyr_retry_timer.stop();
+        Some(tr)
+    });
+    if let Some(tr) = track {
+        lyrics::clear_cache_entry(&tr);
+        request_lyrics(ui, &tr);
+        render_lyrics(ui);
+    }
 }
 
 fn offsets_path() -> std::path::PathBuf {
@@ -2185,7 +2319,7 @@ fn request_translation(ui: &AppWindow) {
         if st.translations.contains_key(&k) || st.tr_pending.contains(&k) {
             return None;
         }
-        let l = st.lyrics.get(&key)?.as_ref()?;
+        let l = st.lyrics.get(&key)?.as_lyrics()?;
         st.tr_pending.insert(k);
         Some(l.lines.iter().map(|x| x.text.clone()).collect::<Vec<_>>())
     });
@@ -2227,7 +2361,7 @@ fn render_lyrics(ui: &AppWindow) {
     let key = ui.get_now().key.to_string();
     let style = ui.get_lyrics_style();
     let mode = ui.get_lyrics_translate();
-    let credit = with_state(|st| st.lyrics.get(&key).and_then(|l| l.as_ref()).and_then(|l| l.credit.clone()));
+    let credit = with_state(|st| st.lyrics.get(&key).and_then(LyricsEntry::as_lyrics).and_then(|l| l.credit.clone()));
     ui.set_lyric_credit_user(credit.as_ref().map(|c| c.user.as_str()).unwrap_or("").into());
     ui.set_has_lyric_credit(credit.is_some());
     let (state, source, lines, offset, note) = with_state(|st| {
@@ -2262,9 +2396,18 @@ fn render_lyrics(ui: &AppWindow) {
             }).collect()
         };
         match st.lyrics.get(&key) {
-            None => (if st.lyr_pending.contains(&key) { 1 } else { 0 }, String::new(), Vec::new(), offset, String::new()),
-            Some(None) => (4, String::new(), Vec::new(), offset, String::new()),
-            Some(Some(l)) => (if l.synced { 2 } else { 3 }, l.source.clone(), mk(l), offset, note),
+            None => {
+                let s = if st.lyr_pending.contains(&key) {
+                    1
+                } else if st.lyr_error.as_deref() == Some(key.as_str()) {
+                    5
+                } else {
+                    0
+                };
+                (s, String::new(), Vec::new(), offset, String::new())
+            }
+            Some(LyricsEntry::Instrumental | LyricsEntry::NotFound) => (4, String::new(), Vec::new(), offset, String::new()),
+            Some(LyricsEntry::Found(l)) => (if l.synced { 2 } else { 3 }, l.source.clone(), mk(l), offset, note),
         }
     });
     ui.set_lyric_state(state);
@@ -2314,7 +2457,7 @@ fn update_lyrics(ui: &AppWindow, pos: f32) {
     }
     let (change, gap) = with_state(|st| {
         let offset = st.lyr_offsets.get(&key).copied().unwrap_or(0.0);
-        let Some(Some(l)) = st.lyrics.get(&key) else { return (Change::None, None) };
+        let Some(LyricsEntry::Found(l)) = st.lyrics.get(&key) else { return (Change::None, None) };
         // Ses saati (mpv time-pos) ve olay sırası yüzünden konum birkaç on ms geri gelebilir;
         // bu, etkin kelimeyi "sırada"ya düşürüp dolumu baştan başlatıyordu. Küçük geri
         // sıçramalar yok sayılır, gerçek geri sarma (≥ 0.4 sn) kabul edilir.
@@ -6951,6 +7094,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
     std::thread::spawn(share::register_handler);
+    lyrics::prune_cache_bg();
     // Y14: kasayı pencere kurulurken arka planda ısıt; çözücünün ilk başlatılması (ana iş parçacığında
     // olabilir) böylece kasaya değil belleğe bakar. Doğrulanmadı: kilitli kasada kilit penceresi
     // açıkken ilk istek bu ısıtma bitene kadar bekleyebilir (OnceLock).
@@ -7082,6 +7226,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             pl_filter: String::new(),
             lyrics: HashMap::new(),
             lyr_pending: HashSet::new(),
+            lyr_error: None,
+            lyr_retry_attempt: 0,
+            lyr_retry_timer: Timer::default(),
             lyr_line: None,
             lyr_spoken: 0,
             lyr_seg: None,
@@ -7367,7 +7514,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let Some(ui) = weak.upgrade() else { return };
             let key = ui.get_now().key.to_string();
             let url = with_state(|st| {
-                let c = st.lyrics.get(&key)?.as_ref()?.credit.clone()?;
+                let c = st.lyrics.get(&key)?.as_lyrics()?.credit.clone()?;
                 Some(if which == 0 { c.song_url } else { c.user_url })
             });
             if let Some(u) = url.filter(|u| !u.is_empty()) {
@@ -7764,6 +7911,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .map(|b| if b.is_ascii_alphanumeric() { (b as char).to_string() } else if b == b' ' { "+".into() } else { format!("%{b:02X}") })
                 .collect();
             let _ = open::that_detached(format!("https://www.google.com/search?q={enc}"));
+        }
+    });
+    ui.on_lyrics_retry({
+        let weak = weak.clone();
+        move || {
+            if let Some(ui) = weak.upgrade() {
+                retry_current_lyrics(&ui);
+            }
         }
     });
     ui.on_lyric_tick({
