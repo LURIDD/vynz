@@ -1295,6 +1295,9 @@ export component CoverBg inherits Rectangle {
     in property <bool> has-blur2: false;
     in property <bool> liquid: false;
     in property <bool> lyrics: false;
+    // Y18: hazırsa iki kapak katmanının yerine akan kare çizilir
+    in property <image> flow;
+    in property <bool> has-flow: false;
     in property <color> c1;
     in property <color> c2;
     in property <color> c3;
@@ -1310,7 +1313,12 @@ export component CoverBg inherits Rectangle {
     // Taban katman: bulanık kapak (A/B çapraz solma)
     // Opaklık kapsayıcıda değil görüntülerde: kapsayıcı opaklığı her karede pencere boyutunda
     // ayrı bir doku ayırtıyordu (boyutlandırma ve müzik nabzı sırasında pahalı).
-    if root.has-blur: base := Rectangle {
+    if root.has-flow: Image {
+        width: parent.width; height: parent.height;
+        source: root.flow; image-fit: fill;
+        opacity: root.eff-level;
+    }
+    if root.has-blur && !root.has-flow: base := Rectangle {
         property <float> alpha: root.eff-level;
         property <length> bw: root.width * 1.18;
         property <length> bh: root.height * 1.18;
@@ -1341,7 +1349,7 @@ export component CoverBg inherits Rectangle {
     }
 
     // Kapak yoksa vurgudan degrade yer tutucu
-    if !root.has-blur: Rectangle {
+    if !root.has-blur && !root.has-flow: Rectangle {
         background: @linear-gradient(135deg, root.c1.with-alpha(root.eff-level * 0.55) 0%, root.c2.with-alpha(root.eff-level * 0.42) 55%, root.c3.with-alpha(root.eff-level * 0.30) 100%);
         if root.liquid: Rectangle {
             background: @linear-gradient(315deg, root.c2.with-alpha(root.eff-level * 0.50) 0%, transparent 62%);
@@ -1349,7 +1357,7 @@ export component CoverBg inherits Rectangle {
     }
 
     // Sıvı kapak üst katmanı: 1.4x radyal erimiş blur2, zıt yönde kayar + çok yavaş döner
-    if root.liquid && root.has-blur2: liq := Rectangle {
+    if root.liquid && root.has-blur2 && !root.has-flow: liq := Rectangle {
         property <float> alpha: Math.min(0.85, 0.35 + root.level * 0.25 + root.pulse * 0.12);
         property <length> s2: Math.max(root.width, root.height) * 1.4;
         property <length> lx: (root.width - self.s2) / 2 - root.width * 0.05 * Math.sin((root.t * 5.2 + 45) * 1deg);

@@ -935,6 +935,9 @@ export component AppWindow inherits Window {
     in-out property <bool> bg-grain: true;
     // Kesintisiz ortam zamanı (saniye, Rust zamanlayıcısı besler)
     in property <float> amb-t: 0;
+    // Y18: söz ekranında akan zemin karesi (Rust üretir)
+    in property <image> flow-img;
+    in property <bool> has-flow: false;
     // Linux'ta cava ile; diğer sistemlerde ayar gizli
     in property <bool> can-react: false;
     callback viz-check();
@@ -3012,6 +3015,7 @@ export component AppWindow inherits Window {
                     has-blur2: has-blur2 && has-now;
                     liquid: bg-style == 3;
                     lyrics: true;
+                    flow: flow-img; has-flow: has-flow && bg-style == 3 && bg-motion && lyrics-motion;
                     c1: amb1; c2: amb2; c3: amb3;
                     t: bg-motion && lyrics-motion ? amb-t : 0;
                     level: [0.70, 0.85, 1.0][bg-level];

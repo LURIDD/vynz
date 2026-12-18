@@ -10,6 +10,7 @@
 #[macro_use]
 mod i18n;
 mod ambience;
+mod flow;
 mod art;
 mod cache;
 mod discord;
@@ -6387,6 +6388,38 @@ fn update_viz(ui: &AppWindow) {
     }
 }
 
+thread_local! {
+    /// Akan zemin üreteci ve kaynağının kapak anahtarı (yalnız söz ekranında, Sıvı kapak stilinde).
+    static FLOW: RefCell<(flow::Flow, String)> = RefCell::default();
+}
+
+/// Y18: söz ekranı açık ve zemin Sıvı kapak ise akan zeminin sıradaki karesi.
+fn flow_tick(ui: &AppWindow) {
+    if !ui.get_lyrics_open() || ui.get_bg_style() != 3 || !ui.get_has_now() {
+        if ui.get_has_flow() {
+            ui.set_has_flow(false);
+            ui.set_flow_img(Image::default());
+        }
+        return;
+    }
+    FLOW.with(|f| {
+        let (flow, src) = &mut *f.borrow_mut();
+        let key = ui.get_now().key;
+        // Yeni kapağın bulanığı gelene kadar eski renklerle akmayı sürdürür
+        if ui.get_has_blur() && src.as_str() != key.as_str() {
+            if let Some(px) = ui.get_now_blur().to_rgba8() {
+                flow.set_source(px.as_bytes(), px.width() as usize, px.height() as usize);
+                *src = key.to_string();
+            }
+        }
+        let mut buf = SharedPixelBuffer::<Rgba8Pixel>::new(flow::W as u32, flow::H as u32);
+        if flow.render(0.033, buf.make_mut_bytes()) {
+            ui.set_flow_img(Image::from_rgba8(buf));
+            ui.set_has_flow(true);
+        }
+    });
+}
+
 /// Ortam zemini zamanlayıcısı (33 ms): yalnız gerekince çalışır.
 /// - İlk açılış/Ayarlar "Görünümünü seç" adımı görünürken (önizlemeler canlı)
 /// - Veya Sade (2) dışındaki bir stilde, hareket açıkken, çalarken ve ana sayfa/söz ekranı görünürken
@@ -6413,6 +6446,7 @@ fn update_amb_timer(ui: &AppWindow) {
         st.amb_timer.start(TimerMode::Repeated, Duration::from_millis(33), move || {
             if let Some(ui) = weak.upgrade() {
                 ui.set_amb_t(ui.get_amb_t() + 0.033);
+                flow_tick(&ui);
             }
         });
     });
