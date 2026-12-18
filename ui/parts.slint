@@ -569,6 +569,8 @@ export component Cover inherits Rectangle {
 // Oyun modu / gizli pencere: süreklilik isteyen küçük animasyonlar durur
 export global Motion {
     in-out property <bool> paused: false;
+    // Metin sağdan sola mı (Arapça, İbranice, Farsça); Rust tarafı bağlar.
+    pure callback rtl(string) -> bool;
 }
 
 // Çalan şarkı göstergesi. Her karede değil, saniyede ~4 kez güncellenir (işlemci için).
@@ -1495,6 +1497,75 @@ export component SoftText inherits Rectangle {
             font-family: root.family; font-weight: root.weight; font-size: root.size;
             letter-spacing: root.spacing; font-italic: root.italic;
             color: root.text-color.transparentize(1.0 - 0.16 * root.blur);
+        }
+    }
+}
+
+// Y19: Sığmayan şarkı adı "..." yerine yavaşça kayar; başta 2,5 sn bekler, araya boşluk koyup başa döner.
+// `active` kapalıyken (duraklatma, gizli pencere, hareket kapalı) normal "..." görünümü kalır.
+export component MarqueeText inherits Rectangle {
+    in property <string> text;
+    in property <string> font-family: "";
+    in property <length> font-size: 14px;
+    in property <int> font-weight: 400;
+    in property <length> letter-spacing: 0px;
+    in property <color> text-color: Theme.text-primary;
+    in property <TextHorizontalAlignment> horizontal-alignment: left;
+    in property <bool> active: false;
+    property <length> full: probe.preferred-width;
+    property <bool> moving: root.active && !Motion.paused && root.width > 0px && root.full > root.width + 1px;
+    property <bool> rtl: root.moving && Motion.rtl(root.text);
+    property <bool> scrolling: false;
+    property <length> gap: 56px;
+    property <length> offset: 0px;
+    min-width: 0px;
+    preferred-width: root.full;
+    height: probe.preferred-height;
+    clip: true;
+    changed text => { root.offset = 0px; root.scrolling = false; }
+    changed moving => { root.offset = 0px; root.scrolling = false; }
+    Timer {
+        interval: 2500ms;
+        running: root.moving && !root.scrolling;
+        triggered => { root.scrolling = true; }
+    }
+    // ~30 px/sn; her ekran karesinde değil saniyede 30 kez (işlemci için)
+    Timer {
+        interval: 33ms;
+        running: root.moving && root.scrolling;
+        triggered => {
+            root.offset += 1px;
+            if (root.offset >= root.full + root.gap) { root.offset = 0px; root.scrolling = false; }
+        }
+    }
+    probe := Text {
+        visible: false;
+        text: root.text; font-family: root.font-family; font-size: root.font-size;
+        font-weight: root.font-weight; letter-spacing: root.letter-spacing;
+    }
+    if !root.moving: Text {
+        width: parent.width;
+        text: root.text; font-family: root.font-family; font-size: root.font-size;
+        font-weight: root.font-weight; letter-spacing: root.letter-spacing;
+        color: root.text-color; overflow: elide; horizontal-alignment: root.horizontal-alignment;
+    }
+    if root.moving: Rectangle {
+        width: parent.width; height: parent.height;
+        for k in 2: Text {
+            // Kenarda kalan harfler yumuşak silinir: görünen pencere metnin kendi eninde hesaplanır.
+            property <length> lo: -self.x;
+            property <length> hi: root.width - self.x;
+            property <length> fade-l: Math.clamp(self.lo, 0px, 18px);
+            property <length> fade-r: Math.clamp(root.full - self.hi, 0px, 18px);
+            x: root.rtl ? root.width - root.full + root.offset - k * (root.full + root.gap) : k * (root.full + root.gap) - root.offset;
+            width: root.full;
+            text: root.text; font-family: root.font-family; font-size: root.font-size;
+            font-weight: root.font-weight; letter-spacing: root.letter-spacing;
+            color: @linear-gradient(90deg,
+                root.text-color.transparentize(1) Math.clamp(self.lo / root.full, 0, 1) * 100%,
+                root.text-color Math.clamp((self.lo + self.fade-l) / root.full, 0, 1) * 100%,
+                root.text-color Math.clamp((self.hi - self.fade-r) / root.full, 0, 1) * 100%,
+                root.text-color.transparentize(1) Math.clamp(self.hi / root.full, 0, 1) * 100%);
         }
     }
 }

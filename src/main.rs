@@ -2833,6 +2833,7 @@ fn mini_open(ui: &AppWindow) {
         return;
     }
     let Ok(mini) = MiniWindow::new() else { return };
+    mini.global::<Motion>().on_rtl(|t| vynz_core::lyrics::is_rtl(&t));
     let main = ui.as_weak();
     macro_rules! on_main {
         ($setter:ident, |$u:ident| $body:expr) => {{
@@ -2894,6 +2895,8 @@ fn mini_open(ui: &AppWindow) {
             m.set_art(now.art.clone());
             m.set_has_art(now.has_art);
             m.set_playing(u.get_playing());
+            // Oyun modunda ve "hareket" kapalıyken uzun ad kaymaz
+            m.set_motion(u.get_lyrics_motion() && !u.global::<Motion>().get_paused());
             m.set_liked(u.get_liked());
             m.set_position(u.get_position());
             m.set_duration(u.get_duration());
@@ -7850,6 +7853,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             eq_changed(&ui, *g);
         }
     });
+    ui.global::<Motion>().on_rtl(|t| vynz_core::lyrics::is_rtl(&t));
     ui.global::<Nav>().on_artist({
         let weak = weak.clone();
         move |artists, key, x, y| {

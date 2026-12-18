@@ -5,7 +5,7 @@ import "fonts/InstrumentSerif-Regular.ttf";
 import "fonts/InstrumentSerif-Italic.ttf";
 
 import { Theme, Icons, Icon } from "theme.slint";
-import { HistDay, Track, Shelf, ImportRow, PlaylistInfo, PlaylistCover, TasteGenre, LyricFx, LyricWord, LyricRow, LyricLine, LyricStyle, KaraokeWord, SoftText, GapDots, MiniEq, SyncReturnPill, Ambience, CoverBg, HaloGlow, Motion, ArtistStat, Status, Sources, SourceBadge, Fmt, Cover, EqBars, NavButton, IconButton, TipLayer, PillButton, ConfirmPill, Scrubber, TrackCard, TrackRow, ImportLine, Tile, MenuItem, CardUi, CardTile, MoodTile, PagerArrow, ArtistLink, Nav, EqSlider, DlItem } from "parts.slint";
+import { HistDay, Track, Shelf, ImportRow, PlaylistInfo, PlaylistCover, TasteGenre, LyricFx, LyricWord, LyricRow, LyricLine, LyricStyle, KaraokeWord, SoftText, GapDots, MiniEq, SyncReturnPill, Ambience, CoverBg, HaloGlow, Motion, MarqueeText, ArtistStat, Status, Sources, SourceBadge, Fmt, Cover, EqBars, NavButton, IconButton, TipLayer, PillButton, ConfirmPill, Scrubber, TrackCard, TrackRow, ImportLine, Tile, MenuItem, CardUi, CardTile, MoodTile, PagerArrow, ArtistLink, Nav, EqSlider, DlItem } from "parts.slint";
 export { Nav }
 
 export struct YtLibPlaylist {
@@ -3116,7 +3116,7 @@ export component AppWindow inherits Window {
                                 }
                                 VerticalLayout {
                                     alignment: center; spacing: 2px; horizontal-stretch: 1; min-width: 0px;
-                                    Text { text: has-now ? now.title : @tr("Çalan yok"); font-family: Theme.display; font-size: 15px; font-weight: 800; color: Theme.text-primary; overflow: elide; }
+                                    MarqueeText { active: playing && !window-hidden && lyrics-motion; text: has-now ? now.title : @tr("Çalan yok"); font-family: Theme.display; font-size: 15px; font-weight: 800; text-color: Theme.text-primary; }
                                     ArtistLink { text: has-now ? now.artist : ""; key: now.key; font-size: 12px; }
                                 }
                             }
@@ -3237,11 +3237,11 @@ export component AppWindow inherits Window {
                                     horizontal-stretch: 1; spacing: 2px;
                                     HorizontalLayout {
                                         spacing: 8px; alignment: start;
-                                        Text {
+                                        MarqueeText {
                                             horizontal-stretch: 1;
-                                            text: has-now ? now.title : @tr("Çalan yok");
+                                            active: playing && !window-hidden && lyrics-motion; text: has-now ? now.title : @tr("Çalan yok");
                                             font-family: Theme.display; font-size: 22px; font-weight: 800; letter-spacing: -0.6px;
-                                            color: Theme.text-primary; overflow: elide;
+                                            text-color: Theme.text-primary;
                                         }
                                         if LyricFx.ambience-eq && lyric-state == 2 && lyric-gap >= 0 && playing: MiniEq {
                                             y: 7px;
@@ -3876,9 +3876,9 @@ export component AppWindow inherits Window {
                             }
                         }
                         Rectangle { height: 30px; }
-                        Text {
-                            text: has-now ? now.title : @tr("Çalan yok"); horizontal-alignment: center; overflow: elide;
-                            font-family: Theme.display; font-size: 40px; font-weight: 800; letter-spacing: -1.4px; color: Theme.text-primary;
+                        MarqueeText {
+                            active: playing && !window-hidden && lyrics-motion; text: has-now ? now.title : @tr("Çalan yok"); horizontal-alignment: center;
+                            font-family: Theme.display; font-size: 40px; font-weight: 800; letter-spacing: -1.4px; text-color: Theme.text-primary;
                         }
                         Rectangle { height: 8px; }
                         HorizontalLayout {
@@ -4573,7 +4573,7 @@ export component AppWindow inherits Window {
             }
             VerticalLayout {
                 alignment: center; horizontal-stretch: 1; min-width: 0px;
-                Text { text: has-now ? now.title : @tr("Çalan yok"); font-size: 14px; font-weight: 700; color: Theme.text-primary; overflow: elide; }
+                MarqueeText { active: playing && !window-hidden && lyrics-motion; text: has-now ? now.title : @tr("Çalan yok"); font-size: 14px; font-weight: 700; text-color: Theme.text-primary; }
                 ArtistLink { text: has-now ? now.artist : "—"; key: now.key; font-size: 12.5px; }
             }
             IconButton { tip: liked ? @tr("Beğenmekten vazgeç") : @tr("Beğen");
@@ -4682,7 +4682,7 @@ export component AppWindow inherits Window {
                     }
                     VerticalLayout {
                         alignment: center; horizontal-stretch: 1; min-width: 0px;
-                        Text { text: has-now ? now.title : @tr("Çalan yok"); font-size: tight ? 13px : 14px; font-weight: 700; color: Theme.text-primary; overflow: elide; }
+                        MarqueeText { active: playing && !window-hidden && lyrics-motion; text: has-now ? now.title : @tr("Çalan yok"); font-size: tight ? 13px : 14px; font-weight: 700; text-color: Theme.text-primary; }
                         ArtistLink { text: has-now ? now.artist : "—"; key: now.key; font-size: tight ? 11.5px : 12.5px; }
                     }
                     IconButton {
@@ -6584,6 +6584,7 @@ export component MiniWindow inherits Window {
 
     in property <string> track-title;
     in property <string> track-artist;
+    in property <bool> motion: true;
     in property <image> art;
     in property <bool> has-art;
     in property <bool> has-now;
@@ -6626,7 +6627,7 @@ export component MiniWindow inherits Window {
             VerticalLayout {
                 alignment: center; spacing: 1px;
                 horizontal-stretch: 1;
-                Text { text: root.has-now ? root.track-title : @tr("Çalan bir şey yok"); font-size: 13.5px; font-weight: 700; color: Theme.text-primary; overflow: elide; }
+                MarqueeText { active: root.playing && root.motion; text: root.has-now ? root.track-title : @tr("Çalan bir şey yok"); font-size: 13.5px; font-weight: 700; text-color: Theme.text-primary; }
                 Text { text: root.track-artist; font-size: 11.5px; color: Theme.text-secondary; overflow: elide; }
                 HorizontalLayout {
                     spacing: 2px; alignment: start; padding-top: 1px;
