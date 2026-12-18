@@ -62,6 +62,10 @@ pub struct Settings {
     pub lyrics_offset_buttons: bool,
     /// Kapak görünümünde düğmelerin altındaki canlı söz satırı
     pub cover_lyric_line: bool,
+    /// Düet sözlerinde ikinci şarkıcının satırlarını karşı tarafa yasla
+    pub lyrics_duet: bool,
+    /// Mini oynatıcıda söz kipi açık mı (varsayılan kapalı)
+    pub mini_lyrics: bool,
     /// Gelişmiş: çalar çubuğunda ekolayzır düğmesi (EQ açıkken her zaman görünür)
     pub eq_button: bool,
     /// Önbellekteki şarkı bu kadar gün çalınmazsa silinir (0 = süresiz)
@@ -158,6 +162,8 @@ impl Default for Settings {
             lyrics_motion: true,
             lyrics_offset_buttons: false,
             cover_lyric_line: true,
+            lyrics_duet: true,
+            mini_lyrics: false,
             eq_button: false,
             keep_days: 30,
             lyrics_translate: 0,
@@ -289,5 +295,15 @@ mod tests {
 
         s.theme_backdrop = 1;
         assert!(!s.is_default_user_prefs());
+    }
+
+    #[test]
+    fn old_settings_json_keeps_defaults_for_new_fields() {
+        let old = r#"{"volume": 0.5, "lyrics_motion": false}"#;
+        let s: Settings = serde_json::from_str(old).expect("eski ayar dosyası okunmalı");
+        assert!((s.volume - 0.5).abs() < 0.001);
+        assert!(!s.lyrics_motion);
+        assert!(s.lyrics_duet, "düet satırları varsayılan açık");
+        assert!(!s.mini_lyrics, "mini söz kipi varsayılan kapalı");
     }
 }

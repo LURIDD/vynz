@@ -2405,6 +2405,7 @@ fn render_lyrics(ui: &AppWindow) {
                 state: 1,
                 dist: 9,
                 backing: is_backing_vocal(&x.text),
+                duet: x.duet,
             }).collect()
         };
         match st.lyrics.get(&key) {
@@ -2822,11 +2823,161 @@ fn on_ended(ui: &AppWindow) {
 
 thread_local! {
     /// Mini oynatıcı penceresi, durum zamanlayıcısı ve ana pencere bağlantısı
-    static MINI: RefCell<Option<(MiniWindow, Timer, Weak<AppWindow>)>> = const { RefCell::new(None) };
+    static MINI: RefCell<Option<(MiniWindow, std::rc::Rc<Timer>, Weak<AppWindow>)>> = const { RefCell::new(None) };
 }
 
-/// Mini oynatıcıyı aç (zaten açıksa öne getir). Durum ana pencereden 250 ms'de bir kopyalanır;
-/// düğmeler ana pencerenin geri çağrılarını kullanır (tek doğruluk kaynağı ana pencere).
+/// Mini söz penceresi boyutunu (96px ↔ 168px) hem Slint hem winit tarafında uygula.
+fn apply_mini_size(mini: &MiniWindow, lyrics_open: bool) {
+    let h = if lyrics_open { 168.0 } else { 96.0 };
+    mini.set_lyrics_open(lyrics_open);
+    mini.window().set_size(slint::LogicalSize::new(392.0, h));
+    use slint::winit_030::{winit::dpi::LogicalSize, WinitWindowAccessor};
+    mini.window().with_winit_window(|w| {
+        let _ = w.request_inner_size(LogicalSize::new(392.0, h));
+    });
+}
+
+#[derive(Default, PartialEq)]
+struct MiniLyrSnap {
+    key: String,
+    active_idx: Option<usize>,
+    active: String,
+    tr: String,
+    next: String,
+    next2: String,
+    rtl: bool,
+    next_rtl: bool,
+    next2_rtl: bool,
+    status: String,
+    unison: bool,
+}
+
+/// Mini pencere söz kipini ana pencereden bağımsız ve ucuz biçimde güncelle.
+fn sync_mini_lyrics(u: &AppWindow, m: &MiniWindow, prev: &RefCell<MiniLyrSnap>) {
+    if !m.get_lyrics_open() {
+        return;
+    }
+    let mut need_req: Option<TrackInfo> = None;
+    let mut need_tr = false;
+    let snap = if !u.get_has_now() {
+        MiniLyrSnap { status: tr!("Çalan bir şey yok"), ..Default::default() }
+    } else {
+        let key = u.get_now().key.to_string();
+        let playing = u.get_playing() && !u.get_buffering();
+        let mode = u.get_lyrics_translate();
+        let ui_pos = u.get_position();
+        with_state(|st| {
+            let (lp, at) = st.last_pos;
+            let pos = if playing && lp > 0.0 {
+                lp + at.elapsed().as_secs_f32().min(0.6)
+            } else if lp > 0.0 {
+                lp
+            } else {
+                ui_pos
+            };
+            match st.lyrics.get(&key) {
+                None => {
+                    let status = if st.lyr_pending.contains(&key) {
+                        tr!("Sözler aranıyor…")
+                    } else if st.lyr_error.as_deref() == Some(key.as_str()) {
+                        tr!("Bağlantı kurulamadı")
+                    } else {
+                        need_req = st.index.and_then(|i| st.queue.get(i)).filter(|t| t.key() == key).cloned();
+                        tr!("Sözler aranıyor…")
+                    };
+                    MiniLyrSnap { key, status, ..Default::default() }
+                }
+                Some(LyricsEntry::Instrumental) => MiniLyrSnap { key, status: tr!("Enstrümantal"), ..Default::default() },
+                Some(LyricsEntry::NotFound) => MiniLyrSnap { key, status: tr!("Bu parça için söz bulunamadı"), ..Default::default() },
+                Some(LyricsEntry::Found(l)) => {
+                    let unison = l.credit.is_some() || l.source == "Unison";
+                    if !l.synced {
+                        MiniLyrSnap {
+                            key,
+                            status: tr!("Bu şarkının sözleri zamanlı değil."),
+                            unison,
+                            ..Default::default()
+                        }
+                    } else {
+                        let offset = st.lyr_offsets.get(&key).copied().unwrap_or(0.0);
+                        let sel = lyrics::mini_select(l, pos + offset + LINE_LEAD);
+                        let song_rtl = lyrics::song_rtl(l);
+                        let (active, rtl) = match sel.active {
+                            Some(i) => (l.lines[i].text.clone(), lyrics::dir(&l.lines[i].text).unwrap_or(song_rtl)),
+                            None => ("♪".to_string(), song_rtl),
+                        };
+                        let (next, next_rtl) = match sel.next {
+                            Some(i) => (l.lines[i].text.clone(), lyrics::dir(&l.lines[i].text).unwrap_or(song_rtl)),
+                            None => (String::new(), song_rtl),
+                        };
+                        let (next2, next2_rtl) = match sel.next2 {
+                            Some(i) => (l.lines[i].text.clone(), lyrics::dir(&l.lines[i].text).unwrap_or(song_rtl)),
+                            None => (String::new(), song_rtl),
+                        };
+                        let tr = if mode > 0 {
+                            match st.translations.get(&(key.clone(), mode)) {
+                                Some(Some((_, v))) => sel
+                                    .active
+                                    .and_then(|i| v.get(i))
+                                    .filter(|t| !t.is_empty() && **t != active)
+                                    .cloned()
+                                    .unwrap_or_default(),
+                                Some(None) => String::new(),
+                                None => {
+                                    need_tr = true;
+                                    String::new()
+                                }
+                            }
+                        } else {
+                            String::new()
+                        };
+                        MiniLyrSnap {
+                            key,
+                            active_idx: sel.active,
+                            active,
+                            tr,
+                            next,
+                            next2,
+                            rtl,
+                            next_rtl,
+                            next2_rtl,
+                            status: String::new(),
+                            unison,
+                        }
+                    }
+                }
+            }
+        })
+    };
+    if let Some(t) = need_req {
+        request_lyrics(u, &t);
+    }
+    if need_tr {
+        request_translation(u);
+    }
+    let mut old = prev.borrow_mut();
+    if *old == snap {
+        return;
+    }
+    let line_changed = snap.status.is_empty() && (old.key != snap.key || old.active_idx != snap.active_idx || old.active != snap.active);
+    m.set_lyric_active(snap.active.as_str().into());
+    m.set_lyric_tr(snap.tr.as_str().into());
+    m.set_lyric_next(snap.next.as_str().into());
+    m.set_lyric_next2(snap.next2.as_str().into());
+    m.set_lyric_rtl(snap.rtl);
+    m.set_lyric_next_rtl(snap.next_rtl);
+    m.set_lyric_next2_rtl(snap.next2_rtl);
+    m.set_lyric_status(snap.status.as_str().into());
+    m.set_lyric_unison(snap.unison);
+    m.set_lyric_short(snap.active.chars().count() < 36);
+    if line_changed {
+        m.set_lyric_seq(m.get_lyric_seq().wrapping_add(1));
+    }
+    *old = snap;
+}
+
+/// Mini oynatıcıyı aç (zaten açıksa öne getir). Durum ana pencereden 250 ms'de bir kopyalanır
+/// (söz kipinde ve çalarken 100 ms); düğmeler ana pencerenin geri çağrılarını kullanır.
 fn mini_open(ui: &AppWindow) {
     let existing = MINI.with(|m| m.borrow().as_ref().map(|(w, _, _)| w.clone_strong()));
     if let Some(w) = existing {
@@ -2835,6 +2986,8 @@ fn mini_open(ui: &AppWindow) {
     }
     let Ok(mini) = MiniWindow::new() else { return };
     mini.global::<Motion>().on_rtl(|t| vynz_core::lyrics::is_rtl(&t));
+    let saved_lyrics = with_state(|st| st.settings.mini_lyrics);
+    mini.set_lyrics_open(saved_lyrics);
     let main = ui.as_weak();
     macro_rules! on_main {
         ($setter:ident, |$u:ident| $body:expr) => {{
@@ -2850,6 +3003,7 @@ fn mini_open(ui: &AppWindow) {
     on_main!(on_next, |u| u.invoke_next());
     on_main!(on_prev, |u| u.invoke_prev());
     on_main!(on_like, |u| u.invoke_toggle_like());
+    on_main!(on_open_unison, |u| u.invoke_open_lyric_link(0));
     // Büyüt: önce ana pencere gelir, sonra mini kapanır (ters sırada bir an hiç pencere
     // kalmıyor, Windows'ta ana pencere geri gelmiyordu).
     on_main!(on_expand, |u| {
@@ -2884,20 +3038,52 @@ fn mini_open(ui: &AppWindow) {
             }
         });
     }
+    let t = std::rc::Rc::new(Timer::default());
+    let fast = std::rc::Rc::new(std::cell::Cell::new(false));
+    let lyr_snap = std::rc::Rc::new(RefCell::new(MiniLyrSnap::default()));
+    {
+        let main = main.clone();
+        let mw = mini.as_weak();
+        let t_cb = t.clone();
+        let fast_cb = fast.clone();
+        let snap_cb = lyr_snap.clone();
+        mini.on_toggle_lyrics(move || {
+            let (Some(u), Some(m)) = (main.upgrade(), mw.upgrade()) else { return };
+            let on = !m.get_lyrics_open();
+            apply_mini_size(&m, on);
+            with_state(|st| {
+                st.settings.mini_lyrics = on;
+                let _ = st.settings.save();
+            });
+            *snap_cb.borrow_mut() = MiniLyrSnap::default();
+            if on {
+                sync_mini_lyrics(&u, &m, &snap_cb);
+            }
+            let want_fast = on && u.get_playing();
+            if want_fast != fast_cb.get() {
+                fast_cb.set(want_fast);
+                t_cb.set_interval(Duration::from_millis(if want_fast { 100 } else { 250 }));
+            }
+        });
+    }
     let sync = {
         let main = main.clone();
         let mw = mini.as_weak();
+        let t_sync = t.clone();
+        let fast_sync = fast.clone();
+        let snap_sync = lyr_snap.clone();
         move || {
             let (Some(u), Some(m)) = (main.upgrade(), mw.upgrade()) else { return };
             let now = u.get_now();
+            let playing = u.get_playing();
             m.set_has_now(u.get_has_now());
             m.set_track_title(now.title.clone());
             m.set_track_artist(now.artist.clone());
             m.set_art(now.art.clone());
             m.set_has_art(now.has_art);
-            m.set_playing(u.get_playing());
-            // Oyun modunda ve "hareket" kapalıyken uzun ad kaymaz
-            m.set_motion(u.get_lyrics_motion() && !u.global::<Motion>().get_paused());
+            m.set_playing(playing);
+            // Oyun modunda (Motion.paused) ve "hareket" kapalıyken animasyon yok
+            m.set_motion(u.get_lyrics_motion() && !m.global::<Motion>().get_paused());
             m.set_liked(u.get_liked());
             m.set_position(u.get_position());
             m.set_duration(u.get_duration());
@@ -2905,12 +3091,21 @@ fn mini_open(ui: &AppWindow) {
             mt.set_accent(ut.get_accent());
             mt.set_canvas(ut.get_canvas());
             mt.set_floating(ut.get_floating());
+            sync_mini_lyrics(&u, &m, &snap_sync);
+            let want_fast = m.get_lyrics_open() && playing;
+            if want_fast != fast_sync.get() {
+                fast_sync.set(want_fast);
+                t_sync.set_interval(Duration::from_millis(if want_fast { 100 } else { 250 }));
+            }
         }
     };
     sync();
-    let t = Timer::default();
-    t.start(TimerMode::Repeated, Duration::from_millis(250), sync);
+    let initial_ms = if fast.get() { 100 } else { 250 };
+    t.start(TimerMode::Repeated, Duration::from_millis(initial_ms), sync);
     let _ = mini.show();
+    if saved_lyrics {
+        apply_mini_size(&mini, true);
+    }
     #[cfg(windows)]
     {
         // Windows 11'de köşe yuvarlaması DWM'e bırakılır
@@ -6483,6 +6678,8 @@ fn load_settings_ui(ui: &AppWindow, s: &Settings) {
     ui.set_lyrics_motion(s.lyrics_motion);
     ui.set_lyrics_offset_buttons(s.lyrics_offset_buttons);
     ui.set_cover_lyric_line(s.cover_lyric_line);
+    ui.set_lyrics_duet(s.lyrics_duet);
+    ui.global::<LyricFx>().set_duet_lines(s.lyrics_duet);
     ui.set_eq_button(s.eq_button);
     ui.set_yt_seed_count(s.yt_seed_count as i32);
     ui.set_lyrics_translate(s.lyrics_translate);
@@ -6577,6 +6774,7 @@ fn apply_settings(ui: &AppWindow) {
         lyrics_motion: ui.get_lyrics_motion(),
         lyrics_offset_buttons: ui.get_lyrics_offset_buttons(),
         cover_lyric_line: ui.get_cover_lyric_line(),
+        lyrics_duet: ui.get_lyrics_duet(),
         eq_button: ui.get_eq_button(),
         lyrics_translate: ui.get_lyrics_translate(),
         keep_days: settings::KEEP_DAYS[ui.get_keep_index().clamp(0, 3) as usize],

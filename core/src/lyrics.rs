@@ -46,6 +46,9 @@ pub struct Line {
     pub text: String,
     /// Hece/kelime zamanlı sözlerde dolu; sayısı `text.split_whitespace()` ile aynıdır.
     pub words: Vec<Word>,
+    /// İkinci şarkıcı (düet) satırı; eski disk önbelleklerinde varsayılan false.
+    #[serde(default)]
+    pub duet: bool,
 }
 
 /// Unison sözleri için zorunlu atıf.
@@ -765,13 +768,13 @@ fn parse_lrclib_item(item: &Value, cls: &TrackClass, dur_diff: Option<f32>) -> O
     let lines: Vec<Line> = if plain.contains('[') && item.get("plainLyrics").and_then(Value::as_str).is_none_or(|s| s.trim().is_empty()) {
         parse_lrc(plain)
             .into_iter()
-            .map(|l| Line { t: 0.0, end: 0.0, text: l.text, words: Vec::new() })
+            .map(|l| Line { t: 0.0, end: 0.0, text: l.text, words: Vec::new(), duet: false })
             .collect()
     } else {
         plain
             .lines()
             .filter(|l| !l.trim().is_empty())
-            .map(|l| Line { t: 0.0, end: 0.0, text: l.trim().into(), words: Vec::new() })
+            .map(|l| Line { t: 0.0, end: 0.0, text: l.trim().into(), words: Vec::new(), duet: false })
             .collect()
     };
     if lines.is_empty() {
@@ -1125,7 +1128,7 @@ fn find_key<'a>(v: &'a Value, key: &str) -> Option<&'a Value> {
 
 /// Söz sayfası: satırların hepsinde `cueRange` varsa zamanlı, yoksa düz metin.
 fn parse_youtube(v: &Value) -> Result<Lyrics, String> {
-    let plain = |text: &str| Line { t: 0.0, end: 0.0, text: text.trim().to_string(), words: Vec::new() };
+    let plain = |text: &str| Line { t: 0.0, end: 0.0, text: text.trim().to_string(), words: Vec::new(), duet: false };
     let ms = |l: &Value, k: &str| {
         let x = l.get("cueRange")?.get(k)?;
         x.as_str().and_then(|s| s.parse::<f32>().ok()).or_else(|| x.as_f64().map(|n| n as f32)).map(|n| n / 1000.0)
@@ -1275,7 +1278,7 @@ pub fn parse_yt_json3(body: &str) -> Result<Vec<Line>, String> {
                 continue;
             }
         }
-        lines.push(Line { t, end, text: clean.to_string(), words: Vec::new() });
+        lines.push(Line { t, end, text: clean.to_string(), words: Vec::new(), duet: false });
     }
     if lines.len() < 4 {
         return Err("altyazıda yeterli söz satırı yok".into());
@@ -1549,7 +1552,7 @@ fn unison_lyrics(d: &Value, t: &TrackInfo) -> Result<Lyrics, String> {
     let mut lines = match format {
         "ttml" => parse_ttml(text)?,
         "lrc" => parse_lrc(text),
-        _ => text.lines().filter(|l| !l.trim().is_empty()).map(|l| Line { t: 0.0, end: 0.0, text: l.trim().into(), words: Vec::new() }).collect(),
+        _ => text.lines().filter(|l| !l.trim().is_empty()).map(|l| Line { t: 0.0, end: 0.0, text: l.trim().into(), words: Vec::new(), duet: false }).collect(),
     };
     if lines.is_empty() {
         return Err("Unison: boş söz".into());
@@ -2334,14 +2337,47 @@ fn ttml_time(s: &str) -> Option<f32> {
     Some(acc)
 }
 
+/// TTML ajanı ortak/grup şarkıcı mı? (`type="group"`/`"other"` ya da `v1000` benzeri kimlik).
+fn is_group_agent(id: &str, types: &std::collections::HashMap<&str, &str>) -> bool {
+    if let Some(ty) = types.get(id) {
+        if ty.eq_ignore_ascii_case("group") || ty.eq_ignore_ascii_case("other") {
+            return true;
+        }
+    }
+    if let Some(rest) = id.strip_prefix('v').or_else(|| id.strip_prefix('V')) {
+        if let Ok(n) = rest.parse::<u32>() {
+            if n >= 1000 {
+                return true;
+            }
+        }
+    }
+    false
+}
+
 /// TTML'den satırlar: her <p> bir satır; içindeki <span>'ler hece/kelime.
 /// Aralarında boşluk olmayan ardışık span'ler aynı kelimenin heceleridir.
 /// Arka vokal, çeviri ve okunuş (ttm:role'lü span'ler) atlanır.
+/// `ttm:agent` (p, div veya body'den devralınan) okunur: ilk görülen kişi ajan birinci,
+/// diğer kişi ajanlar ikinci (`duet = true`); grup/ortak ajanlar birinci tarafta kalır.
 pub fn parse_ttml(src: &str) -> Result<Vec<Line>, String> {
     let doc = roxmltree::Document::parse(src).map_err(|e| format!("TTML: {e}"))?;
     let ttm = "http://www.w3.org/ns/ttml#metadata";
-    let mut out = Vec::new();
+    let xml_ns = "http://www.w3.org/XML/1998/namespace";
+    let mut agent_types: std::collections::HashMap<&str, &str> = std::collections::HashMap::new();
+    for n in doc.descendants().filter(|n| n.has_tag_name((ttm, "agent")) || n.has_tag_name("agent")) {
+        if let Some(id) = n.attribute((xml_ns, "id")).or_else(|| n.attribute("id")).map(str::trim).filter(|s| !s.is_empty()) {
+            if let Some(ty) = n.attribute("type").map(str::trim).filter(|s| !s.is_empty()) {
+                agent_types.insert(id, ty);
+            }
+        }
+    }
+    let mut out: Vec<(Line, Option<&str>)> = Vec::new();
     for p in doc.descendants().filter(|n| n.has_tag_name("p")) {
+        let agent = p
+            .ancestors()
+            .find_map(|n| n.attribute((ttm, "agent")).or_else(|| n.attribute("agent")))
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
         let begin = p.attribute("begin").and_then(ttml_time);
         let end = p.attribute("end").and_then(ttml_time);
         let mut words: Vec<Word> = Vec::new();
@@ -2393,7 +2429,7 @@ pub fn parse_ttml(src: &str) -> Result<Vec<Line>, String> {
                 let tx: String = p.descendants().filter(|n| n.is_text()).filter_map(|n| n.text()).collect();
                 let tx = tx.split_whitespace().collect::<Vec<_>>().join(" ");
                 if !tx.is_empty() {
-                    out.push(Line { t: 0.0, end: 0.0, text: tx, words: Vec::new() });
+                    out.push((Line { t: 0.0, end: 0.0, text: tx, words: Vec::new(), duet: false }, agent));
                 }
                 continue;
             }
@@ -2407,10 +2443,31 @@ pub fn parse_ttml(src: &str) -> Result<Vec<Line>, String> {
         if text.is_empty() {
             continue;
         }
-        out.push(Line { t, end: e, text, words });
+        out.push((Line { t, end: e, text, words, duet: false }, agent));
     }
-    out.sort_by(|a, b| a.t.total_cmp(&b.t));
-    Ok(out)
+    out.sort_by(|a, b| a.0.t.total_cmp(&b.0.t));
+    // İlk görülen kişi ajan birinci şarkıcı; diğer kişi ajanlar ikinci (düet) işaretlenir.
+    let mut first_person: Option<&str> = None;
+    for (_, ag) in &out {
+        if let Some(id) = ag {
+            if !is_group_agent(id, &agent_types) {
+                first_person = Some(id);
+                break;
+            }
+        }
+    }
+    let lines = out
+        .into_iter()
+        .map(|(mut line, ag)| {
+            if let (Some(id), Some(first)) = (ag, first_person) {
+                if !is_group_agent(id, &agent_types) && id != first {
+                    line.duet = true;
+                }
+            }
+            line
+        })
+        .collect();
+    Ok(lines)
 }
 
 /// "[mm:ss.xx] metin" satırları.
@@ -2433,7 +2490,7 @@ pub fn parse_lrc(lrc: &str) -> Vec<Line> {
             continue;
         }
         for t in stamps {
-            out.push(Line { t, end: 0.0, text: rest.to_string(), words: Vec::new() });
+            out.push(Line { t, end: 0.0, text: rest.to_string(), words: Vec::new(), duet: false });
         }
     }
     out.sort_by(|a, b| a.t.total_cmp(&b.t));
@@ -2557,6 +2614,34 @@ pub fn progress(l: &Lyrics, p_line: f32, p_word: f32) -> Option<Progress> {
 /// Konumdaki satır, söylenmiş kelime sayısı ve şu anki kelimenin dolumu (testler için).
 pub fn locate(l: &Lyrics, pos: f32) -> Option<(usize, usize, f32)> {
     progress(l, pos, pos).map(|p| (p.idx, p.spoken, p.fill))
+}
+
+/// Mini söz penceresi için satır seçimi (etkin + sonraki 2 satır).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MiniSelection {
+    pub active: Option<usize>,
+    pub next: Option<usize>,
+    pub next2: Option<usize>,
+}
+
+/// Zamanlı sözde `pos` konumuna göre mini pencerede gösterilecek satır indeksleri.
+/// Başlangıç öncesinde `active` boş, ilk iki satır `next`/`next2` olarak döner.
+pub fn mini_select(l: &Lyrics, pos: f32) -> MiniSelection {
+    if !l.synced || l.lines.is_empty() {
+        return MiniSelection { active: None, next: None, next2: None };
+    }
+    match locate(l, pos) {
+        Some((idx, _, _)) => MiniSelection {
+            active: Some(idx),
+            next: (idx + 1 < l.lines.len()).then_some(idx + 1),
+            next2: (idx + 2 < l.lines.len()).then_some(idx + 2),
+        },
+        None => MiniSelection {
+            active: None,
+            next: Some(0),
+            next2: (1 < l.lines.len()).then_some(1),
+        },
+    }
 }
 
 /// Uzun müzik arası (≥ 4 sn): (arada mıyız, ilerleme 0..1).
@@ -2903,7 +2988,7 @@ mod tests {
         let ly = Lyrics {
             synced: true,
             source: "Unison".into(),
-            lines: vec![Line { t: 1.0, end: 3.0, text: "satır".into(), words: Vec::new() }],
+            lines: vec![Line { t: 1.0, end: 3.0, text: "satır".into(), words: Vec::new(), duet: false }],
             credit: Some(Credit { user: "ali".into(), song_url: "https://unison.betterlyrics.org/song/abc123".into(), user_url: "https://unison.betterlyrics.org/curator/1".into() }),
         };
 
@@ -2961,7 +3046,7 @@ mod tests {
         let mk = |src: &str, synced: bool| Lyrics {
             synced,
             source: src.into(),
-            lines: vec![Line { t: if synced { 1.0 } else { 0.0 }, end: if synced { 3.0 } else { 0.0 }, text: "satır".into(), words: Vec::new() }],
+            lines: vec![Line { t: if synced { 1.0 } else { 0.0 }, end: if synced { 3.0 } else { 0.0 }, text: "satır".into(), words: Vec::new(), duet: false }],
             credit: None,
         };
         // (a) Klip/canlıda altyazı Unison'dan önce gelir
@@ -3033,8 +3118,8 @@ mod tests {
     #[test]
     fn long_source_end_is_capped() {
         let mut lines = vec![
-            Line { t: 114.33, end: 116.75, text: "Lokavt bir hak değil garabet çekip grev halayı".into(), words: Vec::new() },
-            Line { t: 116.75, end: 153.71, text: "Basın kime yarandı siktir, iş birlikçi alayı".into(), words: Vec::new() },
+            Line { t: 114.33, end: 116.75, text: "Lokavt bir hak değil garabet çekip grev halayı".into(), words: Vec::new(), duet: false },
+            Line { t: 116.75, end: 153.71, text: "Basın kime yarandı siktir, iş birlikçi alayı".into(), words: Vec::new(), duet: false },
         ];
         fill_ends(&mut lines);
         assert!((lines[0].end - 116.75).abs() < 0.01, "kısa bitiş korunur");
@@ -3053,7 +3138,7 @@ mod tests {
 
     #[test]
     fn locate_words() {
-        let mut lines = vec![Line { t: 10.0, end: 14.0, text: "bir iki üç dört".into(), words: Vec::new() }];
+        let mut lines = vec![Line { t: 10.0, end: 14.0, text: "bir iki üç dört".into(), words: Vec::new(), duet: false }];
         fill_ends(&mut lines);
         let ly = Lyrics { synced: true, source: String::new(), lines, credit: None };
         assert_eq!(locate(&ly, 9.0), None);
@@ -3197,5 +3282,126 @@ mod tests {
             "\nÖZET: toplam={} found_synced={} found_plain={} instrumental={} not_found={} transient_err={} | ortanca={}ms p95={}ms en_kötü={}ms",
             rows.len(), found_synced, found_plain, inst, not_found, net_err, med, p95, max
         );
+    }
+
+    #[test]
+    fn ttml_duet_agents_two_persons_and_group() {
+        let xml = r#"
+        <tt xmlns="http://www.w3.org/ns/ttml" xmlns:ttm="http://www.w3.org/ns/ttml#metadata">
+          <head>
+            <metadata>
+              <ttm:agent xml:id="v1" type="person"/>
+              <ttm:agent xml:id="v2" type="person"/>
+              <ttm:agent xml:id="v1000" type="group"/>
+              <ttm:agent xml:id="all" type="group"/>
+            </metadata>
+          </head>
+          <body>
+            <div>
+              <p begin="0:01.0" end="0:03.0" ttm:agent="v1">Birinci şarkıcı</p>
+              <p begin="0:04.0" end="0:06.0" ttm:agent="v2">İkinci şarkıcı</p>
+              <p begin="0:07.0" end="0:09.0" ttm:agent="v1000">Hep birlikte</p>
+              <p begin="0:10.0" end="0:12.0" ttm:agent="all">Koro ortak</p>
+              <p begin="0:13.0" end="0:15.0" ttm:agent="v2">Tekrar ikinci</p>
+            </div>
+          </body>
+        </tt>"#;
+        let lines = parse_ttml(xml).unwrap();
+        assert_eq!(lines.len(), 5);
+        assert!(!lines[0].duet, "ilk kişi birinci tarafta");
+        assert!(lines[1].duet, "ikinci kişi düet işaretli");
+        assert!(!lines[2].duet, "v1000 ortak ajan birinci tarafta kalır");
+        assert!(!lines[3].duet, "type=group ortak ajan birinci tarafta kalır");
+        assert!(lines[4].duet, "ikinci kişi tekrar düet");
+    }
+
+    #[test]
+    fn ttml_duet_agent_inheritance_and_single_agent() {
+        // div/body'den devralma ve v1000 üstbilgisiz ortak ajan
+        let xml = r#"
+        <tt xmlns="http://www.w3.org/ns/ttml" xmlns:ttm="http://www.w3.org/ns/ttml#metadata">
+          <body ttm:agent="v1">
+            <div>
+              <p begin="0:01.0" end="0:02.0">Body'den devralınan</p>
+            </div>
+            <div ttm:agent="v2">
+              <p begin="0:03.0" end="0:04.0">Div'den devralınan</p>
+              <p begin="0:05.0" end="0:06.0" ttm:agent="v1000">Üstbilgisiz v1000</p>
+            </div>
+          </body>
+        </tt>"#;
+        let lines = parse_ttml(xml).unwrap();
+        assert_eq!(lines.len(), 3);
+        assert!(!lines[0].duet);
+        assert!(lines[1].duet);
+        assert!(!lines[2].duet);
+
+        // Tek ajan varsa hiçbir satır düet olmaz
+        let single = r#"
+        <tt xmlns="http://www.w3.org/ns/ttml" xmlns:ttm="http://www.w3.org/ns/ttml#metadata">
+          <body>
+            <div ttm:agent="v1">
+              <p begin="0:01.0" end="0:02.0">Tek şarkıcı bir</p>
+              <p begin="0:03.0" end="0:04.0">Tek şarkıcı iki</p>
+            </div>
+          </body>
+        </tt>"#;
+        let slines = parse_ttml(single).unwrap();
+        assert_eq!(slines.len(), 2);
+        assert!(slines.iter().all(|l| !l.duet));
+    }
+
+    #[test]
+    fn old_cache_json_without_duet_field_deserializes() {
+        let old_json = r#"{
+            "version": 1,
+            "saved_at": 1700000000,
+            "last_used": 1700000000,
+            "payload": {
+                "kind": "Found",
+                "lyrics": {
+                    "synced": true,
+                    "source": "Unison",
+                    "lines": [
+                        { "t": 1.0, "end": 3.0, "text": "eski satır", "words": [] }
+                    ],
+                    "credit": null
+                }
+            }
+        }"#;
+        let entry: CacheEntry = serde_json::from_str(old_json).expect("eski önbellek okunmalı");
+        match entry.payload {
+            CachePayload::Found { lyrics } => {
+                assert_eq!(lyrics.lines.len(), 1);
+                assert_eq!(lyrics.lines[0].text, "eski satır");
+                assert!(!lyrics.lines[0].duet);
+            }
+            _ => panic!("Found bekleniyordu"),
+        }
+    }
+
+    #[test]
+    fn mini_select_before_middle_and_last() {
+        let ly = Lyrics {
+            synced: true,
+            source: "Unison".into(),
+            lines: vec![
+                Line { t: 10.0, end: 13.0, text: "ilk".into(), words: Vec::new(), duet: false },
+                Line { t: 14.0, end: 17.0, text: "orta".into(), words: Vec::new(), duet: false },
+                Line { t: 18.0, end: 21.0, text: "son".into(), words: Vec::new(), duet: false },
+            ],
+            credit: None,
+        };
+        // Başlangıç öncesi
+        assert_eq!(mini_select(&ly, 2.0), MiniSelection { active: None, next: Some(0), next2: Some(1) });
+        // İlk satır
+        assert_eq!(mini_select(&ly, 10.5), MiniSelection { active: Some(0), next: Some(1), next2: Some(2) });
+        // Ara (orta satır)
+        assert_eq!(mini_select(&ly, 15.0), MiniSelection { active: Some(1), next: Some(2), next2: None });
+        // Son satır
+        assert_eq!(mini_select(&ly, 25.0), MiniSelection { active: Some(2), next: None, next2: None });
+        // Zamansız söz
+        let plain = Lyrics { synced: false, ..ly };
+        assert_eq!(mini_select(&plain, 15.0), MiniSelection { active: None, next: None, next2: None });
     }
 }
