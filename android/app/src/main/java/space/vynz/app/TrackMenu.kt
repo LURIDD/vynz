@@ -88,6 +88,30 @@ fun TrackMenu(
                 Library.toggleLike(t)
                 done(resources.getString(if (liked) R.string.library_removed_from_liked else R.string.library_added_to_liked))
             }
+            val downloadedIds by Downloads.downloadedIds.collectAsState()
+            val queue by Downloads.queue.collectAsState()
+            val isDownloaded = t.id in downloadedIds
+            val isQueued = queue.any { it.id == t.id }
+            when {
+                isDownloaded -> Item(R.drawable.ic_downloaded, stringResource(R.string.downloads_remove_one)) {
+                    Downloads.remove(t.id)
+                    done(resources.getString(R.string.downloads_removed_toast))
+                }
+                isQueued -> Item(R.drawable.ic_close, stringResource(R.string.downloads_cancel_one)) {
+                    Downloads.cancel(t.id)
+                    done(resources.getString(R.string.downloads_cancelled_toast))
+                }
+                else -> Item(R.drawable.ic_download, stringResource(R.string.downloads_download_one)) {
+                    Downloads.enqueue(listOf(t))
+                    val reason = Downloads.currentBlockReason(context)
+                    val msg = when (reason) {
+                        WaitingReason.WIFI_ONLY -> resources.getString(R.string.downloads_queued_wifi_toast)
+                        WaitingReason.OFFLINE -> resources.getString(R.string.downloads_queued_offline_toast)
+                        null -> resources.getString(R.string.downloads_started_toast, t.title)
+                    }
+                    done(msg)
+                }
+            }
             Item(R.drawable.ic_list_plus, stringResource(R.string.library_add_to_list)) { onDismiss(); onAddToList(t) }
             target.playlist?.let { name ->
                 Item(R.drawable.ic_close, stringResource(R.string.menu_remove_from_list)) { Playlists.remove(name, t.id); done(resources.getString(R.string.library_removed_from_list, name)) }

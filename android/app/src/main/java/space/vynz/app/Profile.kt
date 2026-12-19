@@ -356,6 +356,8 @@ fun SettingsScreen(list: LazyListState, actions: Actions, pad: PaddingValues, on
         }
         item { SectionTitle(stringResource(R.string.settings_storage)) }
         item { CacheRow(context) }
+        item { DownloadsWifiSetting() }
+        item { DownloadsClearRow(context) }
         item { SectionTitle(stringResource(R.string.settings_language)) }
         item {
             SettingChoice(stringResource(R.string.settings_app_language), appLangOptions, appLang) { AppLocale.set(context, it) }
@@ -514,6 +516,59 @@ private fun CacheRow(context: Context) {
                 size = 0L
             }
         }
+    }
+}
+
+/** Yalnız Wi-Fi'de indir ayarı (varsayılan açık). */
+@Composable
+private fun DownloadsWifiSetting() {
+    val wifiOnly by Downloads.wifiOnly.collectAsState()
+    SettingChoice(
+        title = stringResource(R.string.settings_downloads_wifi_only),
+        options = listOf(true to stringResource(R.string.action_on), false to stringResource(R.string.action_off)),
+        selected = wifiOnly,
+        note = stringResource(R.string.settings_downloads_wifi_only_note),
+    ) { Downloads.setWifiOnly(it) }
+}
+
+/** İndirilen şarkıların toplam boyutu ve onaylı toplu silme. */
+@Composable
+private fun DownloadsClearRow(context: Context) {
+    val downloaded by Downloads.downloaded.collectAsState()
+    val totalBytes by Downloads.totalBytes.collectAsState()
+    var confirm by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(R.string.settings_downloads_clear), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text(
+                if (downloaded.isEmpty()) stringResource(R.string.settings_downloads_empty)
+                else "${pluralStringResource(R.plurals.song_count, downloaded.size, downloaded.size)} · ${formatBytes(context, totalBytes)}",
+                fontSize = 12.sp,
+                color = VynzColors.TextMuted,
+            )
+        }
+        if (downloaded.isNotEmpty()) {
+            SmallPill(R.drawable.ic_trash, stringResource(R.string.action_delete)) { confirm = true }
+        }
+    }
+    if (confirm) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { confirm = false },
+            containerColor = VynzColors.Floating,
+            title = { Text(stringResource(R.string.settings_downloads_clear_title)) },
+            text = { Text(stringResource(R.string.settings_downloads_clear_body, formatBytes(context, totalBytes))) },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    Downloads.removeAll()
+                    confirm = false
+                }) { Text(stringResource(R.string.action_delete)) }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { confirm = false }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+        )
     }
 }
 

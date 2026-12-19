@@ -92,8 +92,13 @@ import kotlin.math.abs
 
 @Composable
 fun Cover(url: Any?, size: Dp, modifier: Modifier = Modifier, shape: Shape = RoundedCornerShape(8.dp)) {
+    val model = when {
+        url == LIKED_COVER -> R.drawable.cover_liked
+        url is String && url.isNotEmpty() -> Downloads.coverForThumb(url) ?: url
+        else -> url
+    }
     AsyncImage(
-        model = if (url == LIKED_COVER) R.drawable.cover_liked else url,
+        model = model,
         contentDescription = null,
         contentScale = ContentScale.Crop,
         modifier = modifier.size(size).clip(shape).background(VynzColors.Raised),
@@ -203,8 +208,24 @@ fun TrackRow(
                 modifier = Modifier.padding(top = 2.dp),
             )
         }
+        val downloadedIds by Downloads.downloadedIds.collectAsState()
+        val isDownloaded = t.id in downloadedIds
+        // Sabit alan: indirme durumu değiştiğinde satır yeniden ölçülmez.
+        Box(
+            Modifier.width(20.dp).height(16.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (isDownloaded) {
+                Icon(
+                    painterResource(R.drawable.ic_downloaded),
+                    contentDescription = stringResource(R.string.downloads_badge_desc),
+                    tint = VynzColors.TextMuted.copy(alpha = 0.55f),
+                    modifier = Modifier.size(13.dp),
+                )
+            }
+        }
         if (t.duration > 0) {
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(4.dp))
             Text(clock(t.duration), fontFamily = VynzFonts.Mono, fontSize = 12.sp, color = if (playing) VynzColors.Live else VynzColors.TextMuted)
         }
     }

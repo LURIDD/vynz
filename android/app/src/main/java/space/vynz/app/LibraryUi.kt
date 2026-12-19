@@ -71,13 +71,16 @@ import space.vynz.ffi.Track
 @Composable
 fun LibraryScreen(list: LazyListState, actions: Actions, pad: PaddingValues, onYtmLogin: () -> Unit) {
     val likes by Library.likes.collectAsState()
+    val downloaded by Downloads.downloaded.collectAsState()
+    val downloadQueue by Downloads.queue.collectAsState()
+    val downloadBytes by Downloads.totalBytes.collectAsState()
     val lists by Playlists.lists.collectAsState()
     val pinned by Playlists.pinned.collectAsState()
     val order by Playlists.order.collectAsState()
     val arranged = remember(lists, pinned, order) { Playlists.arranged(lists, pinned, order) }
     var creating by remember { mutableStateOf(false) }
     var menuFor by remember { mutableStateOf<SavedList?>(null) }
-    val cells: List<SavedList?> = listOf(null) + arranged // null: Beğendiklerim
+    val cells: List<LibraryCell> = listOf(LibraryCell.Liked, LibraryCell.Downloads) + arranged.map { LibraryCell.Saved(it) }
     LazyColumn(state = list, contentPadding = pad, modifier = Modifier.fillMaxSize()) {
         item {
             Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 16.dp, top = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -88,20 +91,30 @@ fun LibraryScreen(list: LazyListState, actions: Actions, pad: PaddingValues, onY
                 SmallPill(R.drawable.ic_plus, stringResource(R.string.library_new_playlist), primary = true) { creating = true }
             }
         }
-        items(cells.chunked(2), key = { row -> row.joinToString("|") { it?.name ?: "\u0000liked" } }) { row ->
+        items(cells.chunked(2), key = { row -> row.joinToString("|") { it.key } }) { row ->
             // Aynı satırdaki kartlar aynı boyda (uzun başlıklı kart satırı belirler).
             Row(
                 Modifier.fillMaxWidth().height(IntrinsicSize.Max).padding(horizontal = 12.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                row.forEach { l ->
+                row.forEach { cell ->
                     Box(Modifier.weight(1f).fillMaxHeight()) {
-                        if (l == null) {
-                            val likedTitle = stringResource(R.string.library_liked_songs)
-                            LikedCard(likes) { actions.open(Card("liked", "likes", likedTitle, "", "")) }
-                        } else {
-                            ListCard(l, l.name in pinned, onLong = { menuFor = l }) {
-                                actions.open(Card("saved", l.name, l.name, "", ""))
+                        when (cell) {
+                            LibraryCell.Liked -> {
+                                val likedTitle = stringResource(R.string.library_liked_songs)
+                                LikedCard(likes) { actions.open(Card("liked", "likes", likedTitle, "", "")) }
+                            }
+                            LibraryCell.Downloads -> {
+                                val downloadsTitle = stringResource(R.string.downloads_title)
+                                DownloadsCard(downloaded, downloadQueue.size, downloadBytes) {
+                                    actions.open(Card("downloads", "downloads", downloadsTitle, "", ""))
+                                }
+                            }
+                            is LibraryCell.Saved -> {
+                                val l = cell.list
+                                ListCard(l, l.name in pinned, onLong = { menuFor = l }) {
+                                    actions.open(Card("saved", l.name, l.name, "", ""))
+                                }
                             }
                         }
                     }
@@ -114,6 +127,12 @@ fun LibraryScreen(list: LazyListState, actions: Actions, pad: PaddingValues, onY
     menuFor?.let { l ->
         ListMenu(l, l.name in pinned, arranged.map { it.name }) { menuFor = null }
     }
+}
+
+private sealed class LibraryCell(val key: String) {
+    data object Liked : LibraryCell("\u0000liked")
+    data object Downloads : LibraryCell("\u0000downloads")
+    data class Saved(val list: SavedList) : LibraryCell(list.name)
 }
 
 
@@ -190,6 +209,35 @@ private fun LikedCard(likes: List<Track>, onClick: () -> Unit) {
         SourceTag(stringResource(R.string.app_name))
         Text(stringResource(R.string.library_liked_songs), maxLines = 2, fontFamily = VynzFonts.Display, fontSize = 15.sp, fontWeight = FontWeight.Bold, lineHeight = 19.sp, modifier = Modifier.padding(top = 6.dp))
         Text(pluralStringResource(R.plurals.song_count, likes.size, likes.size), fontSize = 12.sp, color = VynzColors.TextSecondary, modifier = Modifier.padding(top = 2.dp))
+    }
+}
+
+@Composable
+private fun DownloadsCard(downloaded: List<DownloadedTrack>, queueCount: Int, totalBytes: Long, onClick: () -> Unit) {
+    val context = LocalContext.current
+    val first = downloaded.firstOrNull()?.track
+    val accent = rememberAccent(first?.thumb)
+    CardShell(accent.dark, null, onClick) {
+        if (downloaded.size >= 4) {
+            Mosaic(downloaded.take(4).map { it.track.thumb })
+        } else if (first != null && first.thumb.isNotEmpty()) {
+            Cover(first.thumb, Dp.Unspecified, Modifier.fillMaxWidth().aspectRatio(1f), RoundedCornerShape(12.dp))
+        } else {
+            Box(
+                Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(12.dp)).background(VynzColors.Raised),
+                contentAlignment = Alignment.Center,
+            ) { Icon(painterResource(R.drawable.ic_download), contentDescription = null, tint = VynzColors.TextMuted, modifier = Modifier.size(44.dp)) }
+        }
+        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.weight(1f))
+        SourceTag(stringResource(R.string.downloads_offline_tag))
+        Text(stringResource(R.string.downloads_title), maxLines = 2, fontFamily = VynzFonts.Display, fontSize = 15.sp, fontWeight = FontWeight.Bold, lineHeight = 19.sp, modifier = Modifier.padding(top = 6.dp))
+        val sub = when {
+            queueCount > 0 -> pluralStringResource(R.plurals.downloads_active_count, queueCount, queueCount)
+            totalBytes > 0L -> "${pluralStringResource(R.plurals.song_count, downloaded.size, downloaded.size)} · ${formatBytes(context, totalBytes)}"
+            else -> pluralStringResource(R.plurals.song_count, downloaded.size, downloaded.size)
+        }
+        Text(sub, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 12.sp, color = VynzColors.TextSecondary, modifier = Modifier.padding(top = 2.dp))
     }
 }
 

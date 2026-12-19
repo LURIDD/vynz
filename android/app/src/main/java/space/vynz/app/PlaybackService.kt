@@ -17,7 +17,9 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
+import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.FileDataSource
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.datasource.TransferListener
@@ -92,6 +94,7 @@ class PlaybackService : MediaSessionService() {
         History.init(this)
         AppPrefs.init(this)
         YtmAccount.init(this)
+        Downloads.init(this)
 
         val http = DefaultHttpDataSource.Factory()
             .setUserAgent(USER_AGENT)
@@ -100,14 +103,25 @@ class PlaybackService : MediaSessionService() {
             .setAllowCrossProtocolRedirects(true)
             .setTransferListener(if (BuildConfig.DEBUG) SpeedLog() else null)
 
-        // ytm:<id> → googlevideo adresi. Range'siz ilk istek sunucuda yavaşlatılıyor
-        // (ölçüm: ~0,26 Mbit/s, Range'li ~66 Mbit/s); ExoPlayer baştan okurken Range eklemez,
-        // o yüzden başlığı burada koyarız. Konum > 0 ise ExoPlayer kendi Range'ini yazar.
-        val resolving = ResolvingDataSource.Factory(http) { spec ->
+        // Üst kaynak hem HTTP hem yerel file: adreslerini açabilir.
+        val upstream = DefaultDataSource.Factory(this, http)
+
+        // ytm:<id> → indirilmiş tam dosya varsa doğrudan yerelden (ağa ve çözücüye gitmeden),
+        // yoksa googlevideo adresi. Range'siz ilk istek sunucuda yavaşlatılıyor (ölçüm:
+        // ~0,26 Mbit/s, Range'li ~66 Mbit/s); ExoPlayer baştan okurken Range eklemez, o yüzden
+        // başlığı burada koyarız. Konum > 0 ise ExoPlayer kendi Range'ini yazar.
+        val resolving = ResolvingDataSource.Factory(upstream) { spec ->
             if (spec.uri.scheme != SCHEME) return@Factory spec
             // Opak adres ("ytm:<id>"): kimlik büyük/küçük harfe duyarlı, host alanına konmaz.
             val id = spec.uri.schemeSpecificPart?.takeIf { it.isNotEmpty() }
                 ?: throw ResolveIOException(ResolveErrorKind.OTHER, "video kimliği yok: ${spec.uri}")
+            val localFile = Downloads.audioFile(id)
+            if (localFile != null) {
+                return@Factory spec.buildUpon()
+                    .setUri(Uri.fromFile(localFile))
+                    .setHttpRequestHeaders(emptyMap())
+                    .build()
+            }
             val stream = try {
                 ytm.resolveStream(id)
             } catch (e: VynzException.AgeRestricted) {
@@ -155,6 +169,25 @@ class PlaybackService : MediaSessionService() {
                 stallJob = null
                 retryJob?.cancel()
                 val item = player.currentMediaItem ?: return
+                val isHttpOrResolve = findCause<ResolveIOException>(error) != null ||
+                    findCause<HttpDataSource.HttpDataSourceException>(error) != null
+                val isLocalFileErr = findCause<FileDataSource.FileDataSourceException>(error) != null
+                // Yerel dosya bozuksa ya da çalarken silindiyse kaydı düşür; ağ varsa akıştan sür.
+                // Yalnız okuma (2xxx) ve biçim (3xxx) hataları dosyayı suçlar; ses donanımı ya da kod çözücü hatası değil.
+                val isFileFault = error.errorCode in 2000..3999
+                if (!isHttpOrResolve && isFileFault && (Downloads.isDownloaded(item.mediaId) || isLocalFileErr)) {
+                    if (Downloads.isDownloaded(item.mediaId)) {
+                        Log.w(TAG, "bozuk yerel indirme kaldırılıyor: ${item.mediaId}", error)
+                        Downloads.remove(item.mediaId)
+                    }
+                    if (isOnline()) {
+                        val resumePos = player.currentPosition.coerceAtLeast(0L)
+                        player.seekTo(player.currentMediaItemIndex, resumePos)
+                        player.prepare()
+                        player.play()
+                        return
+                    }
+                }
                 if (!isOnline()) {
                     waitForNetwork(player)
                     return
@@ -235,10 +268,12 @@ class PlaybackService : MediaSessionService() {
                 if (playbackState == Player.STATE_ENDED) {
                     SleepTimer.onTrackEnded()
                 }
+                Downloads.setPlaybackBuffering(playbackState == Player.STATE_BUFFERING && player.playWhenReady)
                 updateStallWatchdog(player, ytm)
             }
 
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                Downloads.setPlaybackBuffering(player.playbackState == Player.STATE_BUFFERING && playWhenReady)
                 updateStallWatchdog(player, ytm)
             }
 
@@ -631,6 +666,7 @@ class PlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        Downloads.setPlaybackBuffering(false)
         netWait?.let { cb -> runCatching { getSystemService(android.net.ConnectivityManager::class.java)?.unregisterNetworkCallback(cb) } }
         netWait = null
         SleepTimer.detach()

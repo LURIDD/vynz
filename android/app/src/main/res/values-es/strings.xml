@@ -316,4 +316,59 @@
         <item quantity="many">No se recomendará: %1$s · %2$d canciones quitadas de la cola</item>
         <item quantity="other">No se recomendará: %1$s · %2$d canciones quitadas de la cola</item>
     </plurals>
+
+    <string name="downloads_title">Descargas</string>
+    <string name="downloads_offline_tag">Sin conexión</string>
+    <string name="downloads_download_one">Descargar</string>
+    <string name="downloads_cancel_one">Cancelar descarga</string>
+    <string name="downloads_remove_one">Quitar de descargas</string>
+    <string name="downloads_download_all">Descargar todo</string>
+    <string name="downloads_all_already">Todas las canciones ya están descargadas o en cola</string>
+    <string name="downloads_started_toast">Descargando: %1$s</string>
+    <string name="downloads_queued_wifi_toast">En cola · esperando Wi-Fi</string>
+    <string name="downloads_queued_offline_toast">En cola · esperando conexión</string>
+    <string name="downloads_cancelled_toast">Descarga cancelada</string>
+    <string name="downloads_removed_toast">Quitado de descargas</string>
+    <string name="downloads_in_progress">Descargando</string>
+    <string name="downloads_failed">Fallidas</string>
+    <string name="downloads_saved_section">Descargadas</string>
+    <string name="downloads_empty_hint">Aún no hay canciones descargadas. Usa el menú de una canción o una lista para escuchar sin conexión.</string>
+    <string name="downloads_starting">Iniciando…</string>
+    <string name="downloads_queued">En cola</string>
+    <string name="downloads_waiting_wifi">Esperando Wi-Fi</string>
+    <string name="downloads_waiting_offline">Esperando internet</string>
+    <string name="downloads_waiting_wifi_banner">Solo Wi-Fi activado — descargas en pausa con datos móviles</string>
+    <string name="downloads_waiting_offline_banner">Sin conexión a internet — las descargas se reanudarán al volver</string>
+    <string name="downloads_badge_desc">Descargada</string>
+    <string name="downloads_error_age">Canción con restricción de edad</string>
+    <string name="downloads_error_unavailable">Canción no disponible</string>
+    <string name="downloads_error_storage">Espacio de almacenamiento insuficiente</string>
+    <string name="downloads_error_network">Error de red</string>
+    <string name="downloads_error_incomplete">Descarga incompleta</string>
+    <string name="downloads_error_other">Error al descargar</string>
+    <string name="downloads_notif_channel">Descargas</string>
+    <string name="downloads_notif_progress">%1$d/%2$d · %3$d%%</string>
+    <string name="downloads_notif_count">%1$d/%2$d</string>
+    <string name="downloads_notif_waiting_count">%1$d/%2$d · esperando</string>
+    <string name="settings_downloads_wifi_only">Descargar solo por Wi-Fi</string>
+    <string name="settings_downloads_wifi_only_note">Las descargas esperan en redes de uso medido</string>
+    <string name="settings_downloads_clear">Eliminar descargas</string>
+    <string name="settings_downloads_empty">No hay canciones descargadas</string>
+    <string name="settings_downloads_clear_title">¿Eliminar todas las descargas?</string>
+    <string name="settings_downloads_clear_body">Se eliminarán todas las canciones descargadas (%1$s) de este dispositivo.</string>
+    <plurals name="downloads_queued_count">
+        <item quantity="one">%d canción añadida a descargas</item>
+        <item quantity="many">%d canciones añadidas a descargas</item>
+        <item quantity="other">%d canciones añadidas a descargas</item>
+    </plurals>
+    <plurals name="downloads_queued_wifi_count">
+        <item quantity="one">%d canción en cola · esperando Wi-Fi</item>
+        <item quantity="many">%d canciones en cola · esperando Wi-Fi</item>
+        <item quantity="other">%d canciones en cola · esperando Wi-Fi</item>
+    </plurals>
+    <plurals name="downloads_active_count">
+        <item quantity="one">Descargando %d canción…</item>
+        <item quantity="many">Descargando %d canciones…</item>
+        <item quantity="other">Descargando %d canciones…</item>
+    </plurals>
 </resources>

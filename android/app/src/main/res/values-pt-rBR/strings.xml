@@ -316,4 +316,59 @@
         <item quantity="many">Não será recomendada: %1$s · %2$d músicas removidas da fila</item>
         <item quantity="other">Não será recomendada: %1$s · %2$d músicas removidas da fila</item>
     </plurals>
+
+    <string name="downloads_title">Downloads</string>
+    <string name="downloads_offline_tag">Offline</string>
+    <string name="downloads_download_one">Baixar</string>
+    <string name="downloads_cancel_one">Cancelar download</string>
+    <string name="downloads_remove_one">Remover dos downloads</string>
+    <string name="downloads_download_all">Baixar tudo</string>
+    <string name="downloads_all_already">Todas as músicas já foram baixadas ou estão na fila</string>
+    <string name="downloads_started_toast">Baixando: %1$s</string>
+    <string name="downloads_queued_wifi_toast">Na fila · aguardando Wi-Fi</string>
+    <string name="downloads_queued_offline_toast">Na fila · aguardando conexão</string>
+    <string name="downloads_cancelled_toast">Download cancelado</string>
+    <string name="downloads_removed_toast">Removido dos downloads</string>
+    <string name="downloads_in_progress">Baixando</string>
+    <string name="downloads_failed">Com falha</string>
+    <string name="downloads_saved_section">Baixadas</string>
+    <string name="downloads_empty_hint">Nenhuma música baixada ainda. Use o menu de uma música ou playlist para ouvir offline.</string>
+    <string name="downloads_starting">Iniciando…</string>
+    <string name="downloads_queued">Na fila</string>
+    <string name="downloads_waiting_wifi">Aguardando Wi-Fi</string>
+    <string name="downloads_waiting_offline">Aguardando internet</string>
+    <string name="downloads_waiting_wifi_banner">Somente Wi-Fi ativado — downloads pausados em rede limitada</string>
+    <string name="downloads_waiting_offline_banner">Sem conexão com a internet — os downloads continuarão quando voltar</string>
+    <string name="downloads_badge_desc">Baixada</string>
+    <string name="downloads_error_age">Música com restrição de idade</string>
+    <string name="downloads_error_unavailable">Música indisponível</string>
+    <string name="downloads_error_storage">Espaço de armazenamento insuficiente</string>
+    <string name="downloads_error_network">Erro de rede</string>
+    <string name="downloads_error_incomplete">Download incompleto</string>
+    <string name="downloads_error_other">Falha no download</string>
+    <string name="downloads_notif_channel">Downloads</string>
+    <string name="downloads_notif_progress">%1$d/%2$d · %3$d%%</string>
+    <string name="downloads_notif_count">%1$d/%2$d</string>
+    <string name="downloads_notif_waiting_count">%1$d/%2$d · aguardando</string>
+    <string name="settings_downloads_wifi_only">Baixar somente no Wi-Fi</string>
+    <string name="settings_downloads_wifi_only_note">Os downloads aguardam em dados móveis limitados</string>
+    <string name="settings_downloads_clear">Excluir downloads</string>
+    <string name="settings_downloads_empty">Nenhuma música baixada</string>
+    <string name="settings_downloads_clear_title">Excluir todos os downloads?</string>
+    <string name="settings_downloads_clear_body">Todas as músicas baixadas (%1$s) serão removidas deste dispositivo.</string>
+    <plurals name="downloads_queued_count">
+        <item quantity="one">%d música adicionada aos downloads</item>
+        <item quantity="many">%d músicas adicionadas aos downloads</item>
+        <item quantity="other">%d músicas adicionadas aos downloads</item>
+    </plurals>
+    <plurals name="downloads_queued_wifi_count">
+        <item quantity="one">%d música na fila · aguardando Wi-Fi</item>
+        <item quantity="many">%d músicas na fila · aguardando Wi-Fi</item>
+        <item quantity="other">%d músicas na fila · aguardando Wi-Fi</item>
+    </plurals>
+    <plurals name="downloads_active_count">
+        <item quantity="one">Baixando %d música…</item>
+        <item quantity="many">Baixando %d músicas…</item>
+        <item quantity="other">Baixando %d músicas…</item>
+    </plurals>
 </resources>

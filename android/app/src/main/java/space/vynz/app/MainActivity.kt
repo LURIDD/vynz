@@ -136,6 +136,7 @@ class MainActivity : ComponentActivity() {
         AppLocale.init(this); t("locale")
         Cloud.init(this); t("cloud")
         YtmAccount.init(this); t("ytm")
+        Downloads.init(this); t("downloads")
         UpdateChecker.init(this); t("update")
         Cloud.handle(intent?.data)
         handleOpenNowPlaying(intent)
@@ -358,6 +359,7 @@ fun App(controller: MediaController?, openNowPlayingTick: Int = 0) {
                         }
                         when (top.kind) {
                             "history" -> HistoryScreen(subList, actions, pad, back)
+                            "downloads" -> DownloadsScreen(subList, actions, pad, back)
                             "settings" -> SettingsScreen(subList, actions, pad, back)
                             "dislikes" -> DislikesScreen(subList, pad, back)
                             "shelf" -> ShelfAllScreen(top, subList, actions, pad, back)
