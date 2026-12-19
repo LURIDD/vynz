@@ -381,10 +381,22 @@ Kaynak: başka bir Claude oturumundaki ölçüm; kod değiştirilmedi. Kullanıc
 - **Ses kaynağı:** Linux'ta yalnız Vynz'in akışı (`player::audio_name`). `node.dont-fallback` + `node.linger` şart: yoksa PipeWire cava'yı mikrofona bağlıyor. Windows'ta hâlâ bütün sistem sesi.
 - **Düzeltilen eski hata:** cava stereo çıktısı aynalı, bas ortada; eski vuruş hesabı ilk bantları (tiz) okuyordu. Artık `viz::Pulse`, testli.
 - **Ölçüm (tek çekirdek, release):** sözsüz ekran %7,4 → %10 + cava %1,8; GPU %5,4 → %9,3. Sözlüde fark ~%0,5 + cava. cava gecikmesi ortanca 86-95 → 64 ms (hedef 60'tı). Soluk yazı karşıtlığı en düşük 5,2.
-- **Açık:** Kapak büyürken titreme gözle bakılacak; Windows ve çapraz geçiş denenmedi.
+- **19 Ara, kullanıcı beğendi, "daha belirgin olsun" dedi:** Vuruş artık bas düzeyinden değil, bütün bantların artışından ve şarkının kendi tepesine oranla bulunuyor. 14 şarkıda güçlü vuruşların yakalanması %28 → %79 (ayar 7 şarkıda seçildi, görülmeyen 7'sinde de %79). Kapak büyümesi %2 → %4, arka ışık biraz daha güçlü.
+- **Açık:** Yeni hâli kullanıcı gözle bakacak; Windows ve çapraz geçiş denenmedi.
 
 ### F18. Linux'ta Vynz içi girişte şifre sayfası simsiyah (17 Ara 2026, AÇIK)
 - **Bildirim:** Wayfire + RTX 4050; e-postadan sonra şifre sayfası siyah. Geçici yol: Zen/Firefox'tan oturum okuma.
 - **Deneme:** webkit2gtk 2.54.4 + NVIDIA 620.85.02'de yerel WebGL sayfasıyla üretilemedi; gerçek şifre sayfası denenmedi.
 - **Bekleyen:** Bildirenin `WEBKIT_DISABLE_DMABUF_RENDERER=1 vynz` sonucu ve sürümleri. Düzelirse ayar NVIDIA'lı Linux'ta yardımcıya eklenir; düzelmezse yardımcının hata çıktısı kaydedilir (şu an atılıyor).
 - **Ayrıca:** Windows'ta şifre adımı hiç denenmedi.
+
+### F21. Söz ekranında bulanık kapak (19 Ara 2026, yapıldı)
+- 544 px kapak `art::BIG` = 320'ye küçültülüp 440 px çiziliyordu; `BIG` 544 oldu. Sanal masaüstünde görüldü. Belleğe etkisi ölçülmedi (en çok 6 kapak, kapak başına ~0,8 MB fazla).
+
+### F22. Linux paketi Ubuntu 24.04 ve Debian 13'te açılmıyor (19 Ara 2026, dalda düzeltildi, 0.5.7'de SÜRÜYOR)
+- `ubuntu-latest` glibc 2.43 isteyen ikili üretiyordu (`acosf`, `atan2f`). CI `ubuntu-24.04`'e sabitlendi; aynı ortamda yerel derleme 2.39 istiyor, Ubuntu 24.04 ve Debian 13'te açıldı. GitHub'da henüz derlenmedi. Ubuntu 22.04 desteklenmiyor (`libmpv.so.2` yok).
+- Kurulum betiği Ubuntu 22.04/24.04, Debian 13 (dash) ve Fedora 45'te gerçek 0.5.7 paketiyle denendi: kurma, üstüne kurma, kaldırma çalışıyor. Yayın adresi GitHub (kullanıcı kararı).
+
+### Y22. Android'de şarkı indirme (19 Ara 2026, yapıldı)
+- `Downloads.kt`, `DownloadLogic.kt`, `DownloadService.kt`, `DownloadsUi.kt`. Waydroid'de denendi: tek şarkı, liste, yerelden çalma, arka plan, süreç ölünce sürme, iptal, silme.
+- **Açık:** Telefonda denenmedi; mobil veride bekleme, uçak modu, bozuk dosya ve kilit ekranı kapağı (çevrimdışıyken boş kalabilir) bakılacak. Sözler indirilmiyor. Masaüstünde SoundCloud (HLS) indirme hâlâ yok.
