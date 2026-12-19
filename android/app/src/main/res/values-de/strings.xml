@@ -47,7 +47,7 @@
     <string name="stage_play_pick_up">Dort weitermachen</string>
     <string name="stage_open_queue">Warteschlange öffnen</string>
     <string name="stage_queue_count">Warteschlange · %d</string>
-    <string name="stage_up_next_prefix">Als Nächstes: </string>
+    <string name="stage_up_next_prefix">Als Nächstes:</string>
     <string name="mix_kicker_discover">ENTDECKEN</string>
     <string name="mix_kicker_personal">FÜR DICH</string>
     <string name="mix_open_list">Playlist öffnen: %s</string>

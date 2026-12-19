@@ -47,7 +47,7 @@
     <string name="stage_play_pick_up">Reprendre la lecture</string>
     <string name="stage_open_queue">Ouvrir la file</string>
     <string name="stage_queue_count">File · %d</string>
-    <string name="stage_up_next_prefix">À suivre : </string>
+    <string name="stage_up_next_prefix">À suivre :</string>
     <string name="mix_kicker_discover">DÉCOUVERTE</string>
     <string name="mix_kicker_personal">POUR VOUS</string>
     <string name="mix_open_list">Ouvrir la playlist : %s</string>

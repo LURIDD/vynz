@@ -49,7 +49,7 @@
     <string name="stage_play_pick_up">Resume where you left off</string>
     <string name="stage_open_queue">Open queue</string>
     <string name="stage_queue_count">Queue · %d</string>
-    <string name="stage_up_next_prefix">Up next: </string>
+    <string name="stage_up_next_prefix">Up next:</string>
     <string name="mix_kicker_discover">DISCOVER</string>
     <string name="mix_kicker_personal">PERSONAL</string>
     <string name="mix_open_list">Open playlist: %s</string>
