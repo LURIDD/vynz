@@ -24,7 +24,8 @@ fn cache_dir() -> PathBuf {
 
 /// Liste ve raflardaki kapak boyutu; çalan şarkı için BIG.
 pub const SMALL: u32 = 160;
-pub const BIG: u32 = 320;
+/// Söz ekranında kapak 440 px'e kadar çizilir; kaynak 544 px gelir, küçültülürse bulanık görünür.
+pub const BIG: u32 = 544;
 
 /// `key` önbellek dosya adı, `size` çözülecek kare boyutu (bulanık sürümler hesaplanmaz).
 pub fn load(key: &str, url: &str, size: u32) -> Result<Art, String> {

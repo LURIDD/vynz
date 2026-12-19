@@ -18,30 +18,40 @@ fn low_to_high(frame: &[f32], mirrored: bool) -> [f32; BARS] {
     })
 }
 
-/// Spektrumdan iki yumuşak sinyal: bas vuruşu ve orta bant enerjisi (0..1).
+/// Spektrumdan iki yumuşak sinyal: vuruş ve orta bant enerjisi (0..1).
 /// Bütün yumuşatma burada; arayüz ek gecikme eklemez.
 #[derive(Default)]
 pub struct Pulse {
-    mean: f32,
-    var: f32,
-    pub bass: f32,
+    prev: Option<[f32; BARS]>,
+    /// Sıçramaların ortalaması ve yavaş sönen tepesi (kendiliğinden kazanç).
+    avg: f32,
+    peak: f32,
+    pub beat: f32,
     pub mid: f32,
 }
 
 impl Pulse {
+    /// Vuruş: bantların bir önceki kareye göre artışı. Yalnız basın düzeyine bakmak, bası sürekli
+    /// dolu ya da ritmi trampet/vokalde olan şarkılarda vuruşların çoğunu kaçırıyordu. Artış şarkının
+    /// kendi tepesine oranlanır: sakin şarkıda da belli olur. Sayılar 14 şarkının ölçümünden
+    /// (güçlü vuruşların yakalanması %28 → %79).
     pub fn feed(&mut self, frame: &[f32]) {
         let b = low_to_high(frame, cfg!(target_os = "linux"));
-        let avg = |r: std::ops::Range<usize>| b[r.clone()].iter().sum::<f32>() / r.len() as f32;
-        // Uyarlamalı vuruş: ~2 sn'lik ortalamanın üstüne çıkış. Yükselme anında, sönme ~0,35 sn.
-        let diff = avg(0..6) - self.mean;
-        let onset = (diff / (2.0 * self.var.sqrt() + 0.04)).clamp(0.0, 1.0);
-        self.mean += 0.03 * diff;
-        self.var = (0.97 * self.var + 0.03 * diff * diff).max(0.0);
-        self.bass = if onset > self.bass { onset } else { self.bass * 0.82 };
-        if self.bass < 0.01 {
-            self.bass = 0.0;
+        let prev = self.prev.replace(b).unwrap_or(b);
+        let rise = |r: std::ops::Range<usize>| r.clone().map(|i| (b[i] - prev[i]).max(0.0)).sum::<f32>() / r.len() as f32;
+        let x = rise(0..6) + 1.2 * rise(6..16) + 0.45 * rise(18..BARS);
+        self.avg += 0.05 * (x - self.avg);
+        let e = (x - 0.8 * self.avg).max(0.0);
+        // Alt sınır: sessizlikteki küçük oynamalar vuruşa dönüşmesin.
+        self.peak = e.max(self.peak * 0.994).max(0.1);
+        let v = e / self.peak;
+        let hit = if v < 0.12 { 0.0 } else { (0.35 + 0.75 * (v - 0.12) / 0.88).min(1.0) };
+        // Yükselme anında, sönme ~0,3 sn
+        self.beat = if hit > self.beat { hit } else { self.beat * 0.76 };
+        if self.beat < 0.01 {
+            self.beat = 0.0;
         }
-        let m = avg(8..20);
+        let m = b[8..20].iter().sum::<f32>() / 12.0;
         self.mid += (m - self.mid) * if m > self.mid { 0.25 } else { 0.08 };
     }
 }
@@ -374,27 +384,44 @@ mod pulse_tests {
     }
 
     #[test]
-    fn kick_hits_and_fades_treble_does_not() {
+    fn hits_show_and_fade() {
         let quiet = native(|_| 0.2);
         let kick = native(|i| if i < 6 { 0.9 } else { 0.2 });
-        let hat = native(|i| if i > 22 { 0.9 } else { 0.2 });
-        let mut p = Pulse::default();
-        (0..120).for_each(|_| p.feed(&quiet));
-        assert!(p.bass < 0.05);
-        p.feed(&hat);
-        assert!(p.bass < 0.05, "tiz basa sızdı: {}", p.bass);
-        p.feed(&kick);
-        assert!(p.bass > 0.8);
-        (0..12).for_each(|_| p.feed(&quiet));
-        assert!(p.bass < 0.12, "0,4 sn'de sönmeli: {}", p.bass);
+        let snare = native(|i| if (6..16).contains(&i) { 0.8 } else { 0.2 });
+        for hit in [kick, snare] {
+            let mut p = Pulse::default();
+            (0..120).for_each(|_| p.feed(&quiet));
+            assert_eq!(p.beat, 0.0);
+            p.feed(&hit);
+            assert!(p.beat > 0.8, "{}", p.beat);
+            (0..9).for_each(|_| p.feed(&quiet));
+            assert!(p.beat < 0.12, "0,3 sn'de sönmeli: {}", p.beat);
+        }
     }
 
     #[test]
-    fn steady_bass_does_not_stay_lit() {
-        let drone = native(|i| if i < 6 { 0.8 } else { 0.1 });
+    fn soft_song_still_shows_beats() {
+        // Bası sürekli dolu, vuruşları küçük şarkı: eski yöntem bunları göstermiyordu
+        let hum = native(|i| if i < 6 { 0.7 } else { 0.3 });
+        let hit = native(|i| if i < 6 { 0.8 } else { 0.38 });
         let mut p = Pulse::default();
-        (0..300).for_each(|_| p.feed(&drone));
-        assert!(p.bass < 0.1, "{}", p.bass);
+        let mut seen = 0;
+        for n in 0..600 {
+            p.feed(if n % 15 == 0 { &hit } else { &hum });
+            seen += (n >= 300 && n % 15 == 0 && p.beat > 0.5) as u32;
+        }
+        assert_eq!(seen, 20);
+    }
+
+    #[test]
+    fn steady_sound_does_not_flicker() {
+        // Sabit ses ve ölçüm oynaması (±0,005) vuruş sayılmaz
+        let mut p = Pulse::default();
+        for n in 0..300 {
+            p.feed(&native(|i| if i < 6 { 0.8 } else { 0.1 } + if (n + i) % 2 == 0 { 0.005 } else { 0.0 }));
+            assert!(p.beat < 0.4, "{n}: {}", p.beat);
+        }
+        assert!(p.beat < 0.1, "{}", p.beat);
     }
 }
 

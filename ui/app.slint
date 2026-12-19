@@ -3198,7 +3198,7 @@ export component AppWindow inherits Window {
                                 if bg-reactive && viz-on && lyr.center-layout && (bg-style == 0 || bg-style == 1 || bg-style == 3) && has-now && has-blur2: HaloGlow {
                                     blur2-a: blur2-a; blur2-b: blur2-b;
                                     has-a: blur2-has-a; has-b: blur2-has-b; slot-b: blur2-slot-b;
-                                    level: 0.12; gain: 0.5;
+                                    level: 0.12; gain: 0.65;
                                     beat: beat;
                                     spread: 1.9;
                                 }
@@ -3209,8 +3209,8 @@ export component AppWindow inherits Window {
                                         ? 0.945
                                         : (cov-box.hov ? 1.015 : cov-box.breathe);
                                     animate sc { duration: LyricFx.d(450ms); easing: cubic-bezier(0.22, 1, 0.36, 1); }
-                                    // Basla en çok %2 büyür (yalnız sözsüz ekranda; söz okurken yanda oynayan kapak dikkat dağıtır)
-                                    property <float> bump: lyr.center-layout && !cov-box.hov ? beat * react-k * 0.02 : 0;
+                                    // Vuruşla en çok %4 büyür (yalnız sözsüz ekranda; söz okurken yanda oynayan kapak dikkat dağıtır)
+                                    property <float> bump: lyr.center-layout && !cov-box.hov ? beat * react-k * 0.04 : 0;
                                     width: parent.width * (self.sc + self.bump); height: parent.height * (self.sc + self.bump);
                                     x: (parent.width - self.width) / 2 + (cov-box.hov ? cov-box.nx * 10px : 0px);
                                     y: (parent.height - self.height) / 2 + (cov-box.hov ? cov-box.ny * 10px : 0px);

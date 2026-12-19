@@ -6667,7 +6667,7 @@ fn update_viz(ui: &AppWindow) {
         let (beat, mid) = {
             let mut p = pulse.lock().unwrap();
             p.feed(&frame);
-            (p.bass, p.mid)
+            (p.beat, p.mid)
         };
         let _ = weak.upgrade_in_event_loop(move |ui| {
             if (beat - ui.get_beat()).abs() > 0.01 {

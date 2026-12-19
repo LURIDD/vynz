@@ -9,7 +9,8 @@ on:
 
 jobs:
   linux:
-    runs-on: ubuntu-latest
+    # Sabit: yeni sürümde derlenen ikili yeni glibc ister ve Ubuntu 24.04 / Debian 13'te açılmaz.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - name: Install system dependencies
