@@ -384,10 +384,11 @@ Kaynak: başka bir Claude oturumundaki ölçüm; kod değiştirilmedi. Kullanıc
 - **19 Ara, kullanıcı beğendi, "daha belirgin olsun" dedi:** Vuruş artık bas düzeyinden değil, bütün bantların artışından ve şarkının kendi tepesine oranla bulunuyor. 14 şarkıda güçlü vuruşların yakalanması %28 → %79 (ayar 7 şarkıda seçildi, görülmeyen 7'sinde de %79). Kapak büyümesi %2 → %4, arka ışık biraz daha güçlü.
 - **Açık:** Yeni hâli kullanıcı gözle bakacak; Windows ve çapraz geçiş denenmedi.
 
-### F18. Linux'ta Vynz içi girişte şifre sayfası simsiyah (17 Ara 2026, AÇIK)
+### F18. Linux'ta Vynz içi girişte şifre sayfası simsiyah (17 Ara 2026, olası düzeltme dalda, BİLDİREN DENEMEDİ)
 - **Bildirim:** Wayfire + RTX 4050; e-postadan sonra şifre sayfası siyah. Geçici yol: Zen/Firefox'tan oturum okuma.
-- **Deneme:** webkit2gtk 2.54.4 + NVIDIA 620.85.02'de yerel WebGL sayfasıyla üretilemedi; gerçek şifre sayfası denenmedi.
-- **Bekleyen:** Bildirenin `WEBKIT_DISABLE_DMABUF_RENDERER=1 vynz` sonucu ve sürümleri. Düzelirse ayar NVIDIA'lı Linux'ta yardımcıya eklenir; düzelmezse yardımcının hata çıktısı kaydedilir (şu an atılıyor).
+- **Deneme (20 Ara):** 0.5.7 `tar.gz` paketi, RTX 4050 üstünde ekransız Wayfire 0.11, webkit2gtk 2.54.4, NVIDIA 620.85.02, gerçek Google sayfası. Wayland'de şifre sayfası düzgün: **bildirilen belirti birebir üretilemedi.** Aynı kartta X11 (XWayland) ile pencere baştan boş: `Failed to create GBM buffer`. Intel'de X11 de düzgün.
+- **Düzeltme:** `vynz-login`, NVIDIA sürücüsü yüklüyse `WEBKIT_DISABLE_DMABUF_RENDERER=1` verir (kullanıcı kendisi ayarladıysa dokunmaz). X11 ve Wayland'de şifre sayfasına kadar denendi; şifre girilmedi.
+- **Bekleyen:** Bildirenin yeni sürümle sonucu. Sürmesi hâlinde yardımcının hata çıktısı gerekir (`src/main.rs` onu hâlâ atıyor).
 - **Ayrıca:** Windows'ta şifre adımı hiç denenmedi.
 
 ### F21. Söz ekranında bulanık kapak (19 Ara 2026, yapıldı)

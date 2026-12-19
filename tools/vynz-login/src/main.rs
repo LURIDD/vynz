@@ -47,7 +47,23 @@ fn write_private(path: &str, text: &str) -> std::io::Result<()> {
     }
 }
 
+/// NVIDIA sürücüsünde WebKitGTK'nin DMABUF çizicisi X11'de tampon ayıramıyor ("Failed to create
+/// GBM buffer") ve pencere boş kalıyor. Giriş sayfası için ekran kartı gerekmez; çizici kapatılır.
+/// Kullanıcı bu değişkenlerden birini kendisi verdiyse dokunulmaz.
+#[cfg(target_os = "linux")]
+fn nvidia_workaround() {
+    const OFF: &str = "WEBKIT_DISABLE_DMABUF_RENDERER";
+    let user_set = [OFF, "WEBKIT_DMABUF_RENDERER_FORCE_SHM"].iter().any(|k| std::env::var_os(k).is_some());
+    if !user_set && std::path::Path::new("/proc/driver/nvidia/version").exists() {
+        std::env::set_var(OFF, "1");
+    }
+}
+
 fn main() {
+    // GTK ve web süreci başlamadan önce; henüz tek iş parçacığı var.
+    #[cfg(target_os = "linux")]
+    nvidia_workaround();
+
     let args: Vec<String> = std::env::args().collect();
     let out_path = args.iter().position(|a| a == "--out").and_then(|i| args.get(i + 1)).cloned();
     let user_agent = std::env::var("VYNZ_LOGIN_UA").ok();
