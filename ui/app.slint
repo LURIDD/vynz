@@ -2857,8 +2857,13 @@ export component AppWindow inherits Window {
         property <bool> cov-slot-b: false;
         property <string> track-key: now.key;
         property <bool> now-art-ready: has-now && now.has-art;
+        // Önce 160 px küçük kapak gelir, büyüğü sonra: boyut değişince yuvadaki de yenilenir.
+        // `cov-key` şarkı değişiminde yeni kapağın geçişten önce eski yuvaya yazılmasını önler.
+        property <int> now-art-w: now.art.width;
+        property <string> cov-key;
         property <bool> track-swapping: false;
         changed track-key => {
+            self.cov-key = now.key;
             self.empty-centered = false;
             self.empty-secs = 0;
             self.lctx-open = false;
@@ -2890,6 +2895,11 @@ export component AppWindow inherits Window {
             } else {
                 self.cov-a = now.art;
                 self.cov-has-a = self.now-art-ready;
+            }
+        }
+        changed now-art-w => {
+            if (self.now-art-ready && self.cov-key == now.key) {
+                if (self.cov-slot-b) { self.cov-b = now.art; } else { self.cov-a = now.art; }
             }
         }
         swap-tmr := Timer {

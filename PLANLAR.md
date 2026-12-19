@@ -391,7 +391,7 @@ Kaynak: başka bir Claude oturumundaki ölçüm; kod değiştirilmedi. Kullanıc
 - **Ayrıca:** Windows'ta şifre adımı hiç denenmedi.
 
 ### F21. Söz ekranında bulanık kapak (19 Ara 2026, yapıldı)
-- 544 px kapak `art::BIG` = 320'ye küçültülüp 440 px çiziliyordu; `BIG` 544 oldu. Sanal masaüstünde görüldü. Belleğe etkisi ölçülmedi (en çok 6 kapak, kapak başına ~0,8 MB fazla).
+- 544 px kapak `art::BIG` = 320'ye küçültülüp 440 px çiziliyordu; `BIG` 544 oldu. **Asıl neden** ikinciydi: önce gelen 160 px kapak A/B yuvasında kalıyor, büyüğü gelince yenilenmiyordu (`now-art-w` ile düzeldi). Kuyruktan seçilen iki şarkıda eski ve yeni sürüm yan yana görüldü. Belleğe etkisi ölçülmedi (en çok 6 kapak, kapak başına ~0,8 MB fazla).
 
 ### F22. Linux paketi Ubuntu 24.04 ve Debian 13'te açılmıyor (19 Ara 2026, dalda düzeltildi, 0.5.7'de SÜRÜYOR)
 - `ubuntu-latest` glibc 2.43 isteyen ikili üretiyordu (`acosf`, `atan2f`). CI `ubuntu-24.04`'e sabitlendi; aynı ortamda yerel derleme 2.39 istiyor, Ubuntu 24.04 ve Debian 13'te açıldı. GitHub'da henüz derlenmedi. Ubuntu 22.04 desteklenmiyor (`libmpv.so.2` yok).
