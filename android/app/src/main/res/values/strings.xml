@@ -49,7 +49,7 @@
     <string name="stage_play_pick_up">Resume where you left off</string>
     <string name="stage_open_queue">Open queue</string>
     <string name="stage_queue_count">Queue · %d</string>
-    <string name="stage_up_next_prefix">Up next: </string>
+    <string name="stage_up_next_prefix">Up next:</string>
     <string name="mix_kicker_discover">DISCOVER</string>
     <string name="mix_kicker_personal">PERSONAL</string>
     <string name="mix_open_list">Open playlist: %s</string>
@@ -307,5 +307,57 @@
     <plurals name="disliked_removed_count">
         <item quantity="one">Won\'t recommend: %1$s · removed %2$d song from queue</item>
         <item quantity="other">Won\'t recommend: %1$s · removed %2$d songs from queue</item>
+    </plurals>
+
+    <string name="downloads_title">Downloads</string>
+    <string name="downloads_offline_tag">Offline</string>
+    <string name="downloads_download_one">Download</string>
+    <string name="downloads_cancel_one">Cancel download</string>
+    <string name="downloads_remove_one">Remove from downloads</string>
+    <string name="downloads_download_all">Download all</string>
+    <string name="downloads_all_already">All songs are already downloaded or queued</string>
+    <string name="downloads_started_toast">Downloading: %1$s</string>
+    <string name="downloads_queued_wifi_toast">Queued · waiting for Wi-Fi</string>
+    <string name="downloads_queued_offline_toast">Queued · waiting for connection</string>
+    <string name="downloads_cancelled_toast">Download cancelled</string>
+    <string name="downloads_removed_toast">Removed from downloads</string>
+    <string name="downloads_in_progress">Downloading</string>
+    <string name="downloads_failed">Failed</string>
+    <string name="downloads_saved_section">Downloaded</string>
+    <string name="downloads_empty_hint">No downloaded songs yet. Use the song menu or a playlist to download for offline listening.</string>
+    <string name="downloads_starting">Starting…</string>
+    <string name="downloads_queued">Queued</string>
+    <string name="downloads_waiting_wifi">Waiting for Wi-Fi</string>
+    <string name="downloads_waiting_offline">Waiting for internet</string>
+    <string name="downloads_waiting_wifi_banner">Wi-Fi only is on — downloads paused on metered connection</string>
+    <string name="downloads_waiting_offline_banner">No internet connection — downloads will resume when online</string>
+    <string name="downloads_badge_desc">Downloaded</string>
+    <string name="downloads_error_age">Age-restricted song</string>
+    <string name="downloads_error_unavailable">Song unavailable</string>
+    <string name="downloads_error_storage">Not enough storage space</string>
+    <string name="downloads_error_network">Network error</string>
+    <string name="downloads_error_incomplete">Incomplete download</string>
+    <string name="downloads_error_other">Download failed</string>
+    <string name="downloads_notif_channel">Downloads</string>
+    <string name="downloads_notif_progress">%1$d/%2$d · %3$d%%</string>
+    <string name="downloads_notif_count">%1$d/%2$d</string>
+    <string name="downloads_notif_waiting_count">%1$d/%2$d · waiting</string>
+    <string name="settings_downloads_wifi_only">Download on Wi-Fi only</string>
+    <string name="settings_downloads_wifi_only_note">Downloads pause on metered mobile data</string>
+    <string name="settings_downloads_clear">Delete downloads</string>
+    <string name="settings_downloads_empty">No downloaded songs</string>
+    <string name="settings_downloads_clear_title">Delete all downloads?</string>
+    <string name="settings_downloads_clear_body">All downloaded songs (%1$s) will be removed from this device.</string>
+    <plurals name="downloads_queued_count">
+        <item quantity="one">%d song added to downloads</item>
+        <item quantity="other">%d songs added to downloads</item>
+    </plurals>
+    <plurals name="downloads_queued_wifi_count">
+        <item quantity="one">%d song queued · waiting for Wi-Fi</item>
+        <item quantity="other">%d songs queued · waiting for Wi-Fi</item>
+    </plurals>
+    <plurals name="downloads_active_count">
+        <item quantity="one">Downloading %d song…</item>
+        <item quantity="other">Downloading %d songs…</item>
     </plurals>
 </resources>

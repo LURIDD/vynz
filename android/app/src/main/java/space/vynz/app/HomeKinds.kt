@@ -489,7 +489,7 @@ fun StageCard(
             ) {
                 Text(
                     buildAnnotatedString {
-                        withStyle(SpanStyle(color = VynzColors.TextSecondary)) { append(upNextPrefix) }
+                        withStyle(SpanStyle(color = VynzColors.TextSecondary)) { append("$upNextPrefix ") }
                         withStyle(SpanStyle(color = VynzColors.Text, fontWeight = FontWeight.SemiBold)) {
                             append(nextMeta.titleText)
                         }

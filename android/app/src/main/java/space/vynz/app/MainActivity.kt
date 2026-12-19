@@ -136,6 +136,7 @@ class MainActivity : ComponentActivity() {
         AppLocale.init(this); t("locale")
         Cloud.init(this); t("cloud")
         YtmAccount.init(this); t("ytm")
+        Downloads.init(this); t("downloads")
         UpdateChecker.init(this); t("update")
         Cloud.handle(intent?.data)
         handleOpenNowPlaying(intent)
@@ -358,6 +359,7 @@ fun App(controller: MediaController?, openNowPlayingTick: Int = 0) {
                         }
                         when (top.kind) {
                             "history" -> HistoryScreen(subList, actions, pad, back)
+                            "downloads" -> DownloadsScreen(subList, actions, pad, back)
                             "settings" -> SettingsScreen(subList, actions, pad, back)
                             "dislikes" -> DislikesScreen(subList, pad, back)
                             "shelf" -> ShelfAllScreen(top, subList, actions, pad, back)
@@ -431,32 +433,43 @@ fun App(controller: MediaController?, openNowPlayingTick: Int = 0) {
                 }
                 val showMiniPlayer = player != null && player.hasItem &&
                     !(tab == Tab.Home && stacks[Tab.Home].isNullOrEmpty() && homeStageVisible)
+                val imeVisible = WindowInsets.isImeVisible
+                val hasDock = showMiniPlayer || !imeVisible
                 // Yüzen alt bölme: mini oynatıcı ve gezinme hapı. Klavye açıkken gezinme gizlenir.
-                Column(
+                // Üst 16 dp saydam geçiş liste dokunmasına açık kalır; altından ekranın altına
+                // kadar boşluklara dokunma/uzun basma arkadaki listeye geçmez.
+                Box(
                     Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
                         .background(Brush.verticalGradient(listOf(Color.Transparent, VynzColors.Canvas.copy(alpha = 0.75f))))
-                        .navigationBarsPadding()
-                        .padding(start = 12.dp, end = 12.dp, top = 16.dp, bottom = 10.dp)
-                        .onSizeChanged { dockHeight = it.height },
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                        .padding(top = 16.dp),
                 ) {
-                    AnimatedVisibility(
-                        visible = showMiniPlayer,
-                        enter = fadeIn(tween(220)) + slideInVertically(tween(220)) { it / 2 },
-                        exit = fadeOut(tween(180)) + slideOutVertically(tween(180)) { it / 2 },
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .then(if (hasDock) Modifier.pointerInput(Unit) { detectTapGestures { } } else Modifier)
+                            .navigationBarsPadding()
+                            .padding(start = 12.dp, end = 12.dp, bottom = 10.dp)
+                            .onSizeChanged { dockHeight = it.height },
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        if (player != null) MiniPlayer(player, sheet) { hideKeyboard(); sheet.open() }
-                    }
-                    if (!WindowInsets.isImeVisible) {
-                        NavPill(tab, { pager.currentPage + pager.currentPageOffsetFraction }) { t ->
-                            if (t == tab) {
-                                // Seçili sekmeye yeniden dokunmak köke döner, kökteyse başa kayar.
-                                if (stacks[t].isNullOrEmpty()) scope.launch { roots.getValue(t).animateScrollToItem(0) }
-                                stacks[t] = emptyList()
+                        AnimatedVisibility(
+                            visible = showMiniPlayer,
+                            enter = fadeIn(tween(220)) + slideInVertically(tween(220)) { it / 2 },
+                            exit = fadeOut(tween(180)) + slideOutVertically(tween(180)) { it / 2 },
+                        ) {
+                            if (player != null) MiniPlayer(player, sheet) { hideKeyboard(); sheet.open() }
+                        }
+                        if (!imeVisible) {
+                            NavPill(tab, { pager.currentPage + pager.currentPageOffsetFraction }) { t ->
+                                if (t == tab) {
+                                    // Seçili sekmeye yeniden dokunmak köke döner, kökteyse başa kayar.
+                                    if (stacks[t].isNullOrEmpty()) scope.launch { roots.getValue(t).animateScrollToItem(0) }
+                                    stacks[t] = emptyList()
+                                }
+                                goTab(t)
                             }
-                            goTab(t)
                         }
                     }
                 }

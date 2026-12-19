@@ -47,7 +47,7 @@
     <string name="stage_play_pick_up">Kaldığın yerden çal</string>
     <string name="stage_open_queue">Sırayı aç</string>
     <string name="stage_queue_count">Sıra · %d</string>
-    <string name="stage_up_next_prefix">Sıradaki: </string>
+    <string name="stage_up_next_prefix">Sıradaki:</string>
     <string name="mix_kicker_discover">KEŞİF</string>
     <string name="mix_kicker_personal">KİŞİSEL</string>
     <string name="mix_open_list">Listeyi aç: %s</string>
@@ -305,5 +305,57 @@
     <plurals name="disliked_removed_count">
         <item quantity="one">Önerilmeyecek: %1$s · sıradan %2$d şarkı çıkarıldı</item>
         <item quantity="other">Önerilmeyecek: %1$s · sıradan %2$d şarkı çıkarıldı</item>
+    </plurals>
+
+    <string name="downloads_title">İndirilenler</string>
+    <string name="downloads_offline_tag">Çevrimdışı</string>
+    <string name="downloads_download_one">İndir</string>
+    <string name="downloads_cancel_one">İndirmeyi iptal et</string>
+    <string name="downloads_remove_one">İndirilenlerden kaldır</string>
+    <string name="downloads_download_all">Tümünü indir</string>
+    <string name="downloads_all_already">Tüm şarkılar zaten indirilmiş veya kuyrukta</string>
+    <string name="downloads_started_toast">İndiriliyor: %1$s</string>
+    <string name="downloads_queued_wifi_toast">Kuyruğa eklendi · Wi-Fi bekleniyor</string>
+    <string name="downloads_queued_offline_toast">Kuyruğa eklendi · bağlantı bekleniyor</string>
+    <string name="downloads_cancelled_toast">İndirme iptal edildi</string>
+    <string name="downloads_removed_toast">İndirilenlerden kaldırıldı</string>
+    <string name="downloads_in_progress">İndiriliyor</string>
+    <string name="downloads_failed">Başarısız</string>
+    <string name="downloads_saved_section">İndirilen şarkılar</string>
+    <string name="downloads_empty_hint">Henüz indirilmiş şarkı yok. Çevrimdışı dinlemek için şarkı menüsünden veya listelerden indirebilirsin.</string>
+    <string name="downloads_starting">Başlatılıyor…</string>
+    <string name="downloads_queued">Sırada</string>
+    <string name="downloads_waiting_wifi">Wi-Fi bekleniyor</string>
+    <string name="downloads_waiting_offline">İnternet bekleniyor</string>
+    <string name="downloads_waiting_wifi_banner">Yalnız Wi-Fi\'de indir açık — ölçülü bağlantıda kuyruk bekliyor</string>
+    <string name="downloads_waiting_offline_banner">İnternet bağlantısı yok — bağlantı gelince devam edecek</string>
+    <string name="downloads_badge_desc">İndirildi</string>
+    <string name="downloads_error_age">Yaş sınırı olan şarkı</string>
+    <string name="downloads_error_unavailable">Şarkı kullanılamıyor</string>
+    <string name="downloads_error_storage">Yeterli depolama alanı yok</string>
+    <string name="downloads_error_network">Ağ hatası</string>
+    <string name="downloads_error_incomplete">İndirme tamamlanamadı</string>
+    <string name="downloads_error_other">İndirilemedi</string>
+    <string name="downloads_notif_channel">İndirmeler</string>
+    <string name="downloads_notif_progress">%1$d/%2$d · %%%3$d</string>
+    <string name="downloads_notif_count">%1$d/%2$d</string>
+    <string name="downloads_notif_waiting_count">%1$d/%2$d · bekliyor</string>
+    <string name="settings_downloads_wifi_only">Yalnız Wi-Fi\'de indir</string>
+    <string name="settings_downloads_wifi_only_note">Ölçülü ağda (mobil veri) kuyruk bekler</string>
+    <string name="settings_downloads_clear">İndirilenleri sil</string>
+    <string name="settings_downloads_empty">İndirilmiş şarkı yok</string>
+    <string name="settings_downloads_clear_title">Tüm indirilenler silinsin mi?</string>
+    <string name="settings_downloads_clear_body">İndirilmiş tüm şarkılar (%1$s) bu cihazdan silinecek.</string>
+    <plurals name="downloads_queued_count">
+        <item quantity="one">%d şarkı indirme kuyruğuna eklendi</item>
+        <item quantity="other">%d şarkı indirme kuyruğuna eklendi</item>
+    </plurals>
+    <plurals name="downloads_queued_wifi_count">
+        <item quantity="one">%d şarkı kuyruğa eklendi · Wi-Fi bekleniyor</item>
+        <item quantity="other">%d şarkı kuyruğa eklendi · Wi-Fi bekleniyor</item>
+    </plurals>
+    <plurals name="downloads_active_count">
+        <item quantity="one">%d şarkı indiriliyor…</item>
+        <item quantity="other">%d şarkı indiriliyor…</item>
     </plurals>
 </resources>

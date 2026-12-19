@@ -47,7 +47,7 @@
     <string name="stage_play_pick_up">Dort weitermachen</string>
     <string name="stage_open_queue">Warteschlange öffnen</string>
     <string name="stage_queue_count">Warteschlange · %d</string>
-    <string name="stage_up_next_prefix">Als Nächstes: </string>
+    <string name="stage_up_next_prefix">Als Nächstes:</string>
     <string name="mix_kicker_discover">ENTDECKEN</string>
     <string name="mix_kicker_personal">FÜR DICH</string>
     <string name="mix_open_list">Playlist öffnen: %s</string>
@@ -305,5 +305,57 @@
     <plurals name="disliked_removed_count">
         <item quantity="one">Wird nicht empfohlen: %1$s · %2$d Titel aus der Warteschlange entfernt</item>
         <item quantity="other">Wird nicht empfohlen: %1$s · %2$d Titel aus der Warteschlange entfernt</item>
+    </plurals>
+
+    <string name="downloads_title">Downloads</string>
+    <string name="downloads_offline_tag">Offline</string>
+    <string name="downloads_download_one">Herunterladen</string>
+    <string name="downloads_cancel_one">Download abbrechen</string>
+    <string name="downloads_remove_one">Aus Downloads entfernen</string>
+    <string name="downloads_download_all">Alle herunterladen</string>
+    <string name="downloads_all_already">Alle Titel sind bereits heruntergeladen oder in der Warteschlange</string>
+    <string name="downloads_started_toast">Wird heruntergeladen: %1$s</string>
+    <string name="downloads_queued_wifi_toast">In der Warteschlange · warte auf WLAN</string>
+    <string name="downloads_queued_offline_toast">In der Warteschlange · warte auf Verbindung</string>
+    <string name="downloads_cancelled_toast">Download abgebrochen</string>
+    <string name="downloads_removed_toast">Aus Downloads entfernt</string>
+    <string name="downloads_in_progress">Wird heruntergeladen</string>
+    <string name="downloads_failed">Fehlgeschlagen</string>
+    <string name="downloads_saved_section">Heruntergeladen</string>
+    <string name="downloads_empty_hint">Noch keine heruntergeladenen Titel. Lade Titel über das Menü oder eine Playlist zum Offline-Hören herunter.</string>
+    <string name="downloads_starting">Wird gestartet…</string>
+    <string name="downloads_queued">In der Warteschlange</string>
+    <string name="downloads_waiting_wifi">Warte auf WLAN</string>
+    <string name="downloads_waiting_offline">Warte auf Internet</string>
+    <string name="downloads_waiting_wifi_banner">Nur über WLAN ist aktiv — Downloads über mobile Daten pausiert</string>
+    <string name="downloads_waiting_offline_banner">Keine Internetverbindung — Downloads werden fortgesetzt, sobald du online bist</string>
+    <string name="downloads_badge_desc">Heruntergeladen</string>
+    <string name="downloads_error_age">Altersbeschränkter Titel</string>
+    <string name="downloads_error_unavailable">Titel nicht verfügbar</string>
+    <string name="downloads_error_storage">Nicht genügend Speicherplatz</string>
+    <string name="downloads_error_network">Netzwerkfehler</string>
+    <string name="downloads_error_incomplete">Download unvollständig</string>
+    <string name="downloads_error_other">Download fehlgeschlagen</string>
+    <string name="downloads_notif_channel">Downloads</string>
+    <string name="downloads_notif_progress">%1$d/%2$d · %3$d%%</string>
+    <string name="downloads_notif_count">%1$d/%2$d</string>
+    <string name="downloads_notif_waiting_count">%1$d/%2$d · wartet</string>
+    <string name="settings_downloads_wifi_only">Nur über WLAN herunterladen</string>
+    <string name="settings_downloads_wifi_only_note">Downloads pausieren bei getakteter Verbindung</string>
+    <string name="settings_downloads_clear">Downloads löschen</string>
+    <string name="settings_downloads_empty">Keine heruntergeladenen Titel</string>
+    <string name="settings_downloads_clear_title">Alle Downloads löschen?</string>
+    <string name="settings_downloads_clear_body">Alle heruntergeladenen Titel (%1$s) werden von diesem Gerät entfernt.</string>
+    <plurals name="downloads_queued_count">
+        <item quantity="one">%d Titel zu Downloads hinzugefügt</item>
+        <item quantity="other">%d Titel zu Downloads hinzugefügt</item>
+    </plurals>
+    <plurals name="downloads_queued_wifi_count">
+        <item quantity="one">%d Titel in Warteschlange · warte auf WLAN</item>
+        <item quantity="other">%d Titel in Warteschlange · warte auf WLAN</item>
+    </plurals>
+    <plurals name="downloads_active_count">
+        <item quantity="one">%d Titel wird heruntergeladen…</item>
+        <item quantity="other">%d Titel werden heruntergeladen…</item>
     </plurals>
 </resources>

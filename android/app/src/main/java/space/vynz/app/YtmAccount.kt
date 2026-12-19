@@ -10,6 +10,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -30,6 +31,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -175,7 +177,15 @@ fun YtmLoginScreen(onDone: (String?) -> Unit) {
     var taken by remember { mutableStateOf(false) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     BackHandler { onDone(null) }
-    Column(Modifier.fillMaxSize().background(VynzColors.Canvas).windowInsetsPadding(WindowInsets.safeDrawing)) {
+    // Üst başlık boşlukları ve sistem kenar dolgularına dokunma arkadaki ekrana geçmesin;
+    // kapat düğmesi ve WebView (AndroidView) çocuk olduğundan olayları önce alır.
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(VynzColors.Canvas)
+            .pointerInput(Unit) { detectTapGestures { } }
+            .windowInsetsPadding(WindowInsets.safeDrawing),
+    ) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             CircleIcon(R.drawable.ic_close, stringResource(R.string.ytm_login_close), size = 44.dp, tint = VynzColors.Text) { onDone(null) }
             Spacer(Modifier.width(8.dp))
