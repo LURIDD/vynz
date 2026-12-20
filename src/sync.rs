@@ -76,23 +76,30 @@ fn login_pending_path() -> PathBuf {
     paths::data_dir().join("login-pending")
 }
 
-/// Giriş bu cihazda başlatıldı: tarayıcıdan dönen bağlantı yalnız bundan sonra kabul edilir.
+/// Giriş bu cihazda başlatıldı: tek kullanımlık kodu üretir, saklar ve döndürür.
 /// Dosyada durur, çünkü dönüşe kadar uygulama kapanmış olabilir.
-pub fn begin_login() {
-    let _ = std::fs::write(login_pending_path(), now().to_string());
+pub fn begin_login() -> Result<String, String> {
+    let mut raw = [0u8; 16];
+    getrandom::fill(&mut raw).map_err(|e| e.to_string())?;
+    let nonce: String = raw.iter().map(|b| format!("{b:02x}")).collect();
+    write_atomic(&login_pending_path(), format!("{} {nonce}", now()).as_bytes(), true).map_err(|e| e.to_string())?;
+    Ok(nonce)
 }
 
-/// Beklenen giriş varsa tüketir. Başkasının gönderdiği `vynz://auth` bağlantısı kullanıcıyı
-/// o kişinin hesabına bağlayamasın diye beklenmeyen ya da süresi geçmiş dönüş reddedilir.
-pub fn take_login() -> bool {
+/// Dönen kod bekleyen girişinkiyse kabul edip tüketir. Başkasının gönderdiği `vynz://auth`
+/// bağlantısı kullanıcıyı o kişinin hesabına bağlayamaz, bekleyen gerçek girişi de bozamaz.
+pub fn take_login(state: &str) -> bool {
     let p = login_pending_path();
-    let started = std::fs::read_to_string(&p).ok().and_then(|s| s.trim().parse().ok());
-    let _ = std::fs::remove_file(&p);
-    login_expected(started, now())
+    let ok = login_expected(std::fs::read_to_string(&p).ok().as_deref(), state, now());
+    if ok {
+        let _ = std::fs::remove_file(&p);
+    }
+    ok
 }
 
-fn login_expected(started: Option<u64>, now: u64) -> bool {
-    started.is_some_and(|s| s <= now && now - s <= 30 * 60)
+fn login_expected(pending: Option<&str>, state: &str, now: u64) -> bool {
+    let Some((started, nonce)) = pending.and_then(|p| p.trim().split_once(' ')) else { return false };
+    nonce.len() == 32 && nonce == state && started.parse::<u64>().is_ok_and(|s| s <= now && now - s <= 30 * 60)
 }
 
 fn now() -> u64 {
@@ -670,19 +677,25 @@ mod tests {
 
     #[test]
     fn yalniz_beklenen_giris_kabul_edilir() {
-        assert!(!login_expected(None, 1000), "uygulama başlatmadı");
-        assert!(login_expected(Some(1000), 1000));
-        assert!(login_expected(Some(1000), 1000 + 30 * 60));
-        assert!(!login_expected(Some(1000), 1001 + 30 * 60), "süresi geçti");
-        assert!(!login_expected(Some(2000), 1000), "saat geri alınmış");
+        let n = "0123456789abcdef0123456789abcdef";
+        let p = format!("1000 {n}");
+        assert!(!login_expected(None, n, 1000), "uygulama başlatmadı");
+        assert!(login_expected(Some(&p), n, 1000));
+        assert!(login_expected(Some(&p), n, 1000 + 30 * 60));
+        assert!(!login_expected(Some(&p), n, 1001 + 30 * 60), "süresi geçti");
+        assert!(!login_expected(Some(&p), n, 999), "saat geri alınmış");
+        assert!(!login_expected(Some(&p), "", 1000), "kodsuz bağlantı");
+        assert!(!login_expected(Some(&p), "ffffffffffffffffffffffffffffffff", 1000), "başkasının kodu");
+        assert!(!login_expected(Some("1000"), "", 1000), "eski biçim");
+        assert!(!login_expected(Some("1000 "), "", 1000));
     }
 
     #[test]
     fn account_display_formats_provider() {
         let a = Account { token: "vynz_123".into(), provider: "discord".into(), name: "LURID".into(), last_sync: 0 };
         assert_eq!(a.display_label(), "LURID (Discord)");
-        assert!(login_url("discord").ends_with("/auth/discord"));
-        assert!(login_url("google").ends_with("/auth/google"));
+        assert!(login_url("discord", "ab").ends_with("/auth/discord?app=ab"));
+        assert!(login_url("google", "ab").ends_with("/auth/google?app=ab"));
         let sample = b"hello vynz cover png \x00\xff\x80";
         assert_eq!(b64_decode(&b64_encode(sample)).as_deref(), Some(sample.as_slice()));
         assert!(is_safe_cover_name("pl-12345.png"));

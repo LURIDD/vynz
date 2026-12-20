@@ -499,6 +499,18 @@ function redirectWithState(targetUrl, state) {
   });
 }
 
+/// Uygulamanın tek kullanımlık giriş kodu (`?app=`): çerezde taşınır, `vynz://auth` dönüşünde geri verilir.
+/// Böylece uygulama yalnız kendi başlattığı girişi kabul eder. Eski sürümler göndermez.
+function appNonce(url) {
+  const v = url.searchParams.get("app") || "";
+  return /^[0-9a-f]{32}$/.test(v) ? v : "";
+}
+
+function splitState(cookie) {
+  const [state = "", app = ""] = String(cookie || "").split(".");
+  return { cookieState: state, back: app ? `&state=${app}` : "" };
+}
+
 function clearStateCookie(res) {
   const headers = new Headers(res.headers);
   headers.append("set-cookie", `${STATE_COOKIE}=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0`);
@@ -521,13 +533,13 @@ async function handleAuth(req, env, url) {
       prompt: "select_account",
       state,
     });
-    return redirectWithState(`https://accounts.google.com/o/oauth2/v2/auth?${p}`, state);
+    return redirectWithState(`https://accounts.google.com/o/oauth2/v2/auth?${p}`, `${state}.${appNonce(url)}`);
   }
 
   if (url.pathname === "/auth/google/callback") {
     const code = url.searchParams.get("code");
     const state = url.searchParams.get("state") || "";
-    const cookieState = getCookie(req, STATE_COOKIE);
+    const { cookieState, back } = splitState(getCookie(req, STATE_COOKIE));
     if (!code || !state || !timingSafeEqual(state, cookieState)) {
       return clearStateCookie(new Response("Invalid or expired OAuth state", { status: 400 }));
     }
@@ -551,7 +563,7 @@ async function handleAuth(req, env, url) {
     if (!u.sub) return clearStateCookie(new Response("Google userinfo failed", { status: 400 }));
     const name = String(u.name || "Google").slice(0, 64);
     const sessionToken = await createSessionForUser(env, `google:${u.sub}`, "google", name);
-    const deep = `vynz://auth?token=${encodeURIComponent(sessionToken)}&provider=google&name=${encodeURIComponent(name)}`;
+    const deep = `vynz://auth?token=${encodeURIComponent(sessionToken)}&provider=google&name=${encodeURIComponent(name)}${back}`;
     return clearStateCookie(authDonePage(deep, "google", name, l));
   }
 
@@ -565,13 +577,13 @@ async function handleAuth(req, env, url) {
       scope: "identify",
       state,
     });
-    return redirectWithState(`https://discord.com/oauth2/authorize?${p}`, state);
+    return redirectWithState(`https://discord.com/oauth2/authorize?${p}`, `${state}.${appNonce(url)}`);
   }
 
   if (url.pathname === "/auth/discord/callback") {
     const code = url.searchParams.get("code");
     const state = url.searchParams.get("state") || "";
-    const cookieState = getCookie(req, STATE_COOKIE);
+    const { cookieState, back } = splitState(getCookie(req, STATE_COOKIE));
     if (!code || !state || !timingSafeEqual(state, cookieState)) {
       return clearStateCookie(new Response("Invalid or expired OAuth state", { status: 400 }));
     }
@@ -597,7 +609,7 @@ async function handleAuth(req, env, url) {
     const accountCreatedAt = discordCreatedAtSec(u.id);
     const mfaEnabled = 0; // 2FA durumu kota için kullanılmaz, saklanmaz.
     const sessionToken = await createSessionForUser(env, `discord:${u.id}`, "discord", name, accountCreatedAt, mfaEnabled);
-    const deep = `vynz://auth?token=${encodeURIComponent(sessionToken)}&provider=discord&name=${encodeURIComponent(name)}`;
+    const deep = `vynz://auth?token=${encodeURIComponent(sessionToken)}&provider=discord&name=${encodeURIComponent(name)}${back}`;
     return clearStateCookie(authDonePage(deep, "discord", name, l));
   }
 

@@ -106,9 +106,10 @@ pub fn api(path: &str) -> String {
     format!("{}{path}", api_base().trim_end_matches('/'))
 }
 
-/// Tarayıcıda açılacak giriş adresi; giriş bitince sunucu `vynz://auth?token=…` ile döner.
-pub fn login_url(provider: &str) -> String {
-    api(&format!("/auth/{provider}"))
+/// Tarayıcıda açılacak giriş adresi; giriş bitince sunucu `vynz://auth?token=…&state=<nonce>` ile döner.
+/// `nonce`: bu girişe özel 32 haneli onaltılık kod.
+pub fn login_url(provider: &str, nonce: &str) -> String {
+    api(&format!("/auth/{provider}?app={nonce}"))
 }
 
 pub fn agent() -> ureq::Agent {

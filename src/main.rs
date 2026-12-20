@@ -2227,13 +2227,17 @@ impl LyricsEntry {
 
 const LYRIC_RETRY_DELAYS_SECS: [u64; 3] = [5, 20, 60];
 
+fn reset_lyr_retry(st: &mut State) {
+    st.lyr_error = None;
+    st.lyr_retry_attempt = 0;
+    st.lyr_retry_timer.stop();
+}
+
 fn request_lyrics(ui: &AppWindow, t: &TrackInfo) {
     let key = t.key();
     let should_start = with_state(|st| {
         if st.lyr_error.as_deref() != Some(key.as_str()) {
-            st.lyr_error = None;
-            st.lyr_retry_attempt = 0;
-            st.lyr_retry_timer.stop();
+            reset_lyr_retry(st);
         }
         !st.lyrics.contains_key(&key) && st.lyr_pending.insert(key.clone())
     });
@@ -2274,9 +2278,7 @@ fn request_lyrics(ui: &AppWindow, t: &TrackInfo) {
                     lyrics::FetchOutcome::Found(ly) => {
                         dbg(&format!("sözler {key}: bulundu ({}, synced={})", ly.source, ly.synced));
                         if st.lyr_error.as_deref() == Some(key.as_str()) {
-                            st.lyr_error = None;
-                            st.lyr_retry_attempt = 0;
-                            st.lyr_retry_timer.stop();
+                            reset_lyr_retry(st);
                         }
                         let replace = match st.lyrics.get(&key) {
                             None => true,
@@ -2292,18 +2294,14 @@ fn request_lyrics(ui: &AppWindow, t: &TrackInfo) {
                     lyrics::FetchOutcome::Instrumental => {
                         dbg(&format!("sözler {key}: enstrümantal"));
                         if st.lyr_error.as_deref() == Some(key.as_str()) {
-                            st.lyr_error = None;
-                            st.lyr_retry_attempt = 0;
-                            st.lyr_retry_timer.stop();
+                            reset_lyr_retry(st);
                         }
                         st.lyrics.insert(key.clone(), LyricsEntry::Instrumental);
                     }
                     lyrics::FetchOutcome::NotFound => {
                         dbg(&format!("sözler {key}: yok"));
                         if st.lyr_error.as_deref() == Some(key.as_str()) {
-                            st.lyr_error = None;
-                            st.lyr_retry_attempt = 0;
-                            st.lyr_retry_timer.stop();
+                            reset_lyr_retry(st);
                         }
                         st.lyrics.insert(key.clone(), LyricsEntry::NotFound);
                     }
@@ -2360,9 +2358,7 @@ fn retry_current_lyrics(ui: &AppWindow) {
         let key = tr.key();
         st.lyrics.remove(&key);
         st.lyr_pending.remove(&key);
-        st.lyr_error = None;
-        st.lyr_retry_attempt = 0;
-        st.lyr_retry_timer.stop();
+        reset_lyr_retry(st);
         Some(tr)
     });
     if let Some(tr) = track {
@@ -3148,7 +3144,7 @@ fn mini_open(ui: &AppWindow) {
     {
         let main = main.clone();
         let mw = mini.as_weak();
-        let t_cb = t.clone();
+        let t_cb = std::rc::Rc::downgrade(&t);
         let fast_cb = fast.clone();
         let snap_cb = lyr_snap.clone();
         mini.on_toggle_lyrics(move || {
@@ -3166,14 +3162,17 @@ fn mini_open(ui: &AppWindow) {
             let want_fast = on && u.get_playing();
             if want_fast != fast_cb.get() {
                 fast_cb.set(want_fast);
-                t_cb.set_interval(Duration::from_millis(if want_fast { 100 } else { 250 }));
+                if let Some(t) = t_cb.upgrade() {
+                    t.set_interval(Duration::from_millis(if want_fast { 100 } else { 250 }));
+                }
             }
         });
     }
     let sync = {
         let main = main.clone();
         let mw = mini.as_weak();
-        let t_sync = t.clone();
+        // Zayıf: zamanlayıcı kendi geri çağrısını tuttuğu için güçlü kopya, pencere kapanınca onu durdurmazdı.
+        let t_sync = std::rc::Rc::downgrade(&t);
         let fast_sync = fast.clone();
         let snap_sync = lyr_snap.clone();
         move || {
@@ -3199,7 +3198,9 @@ fn mini_open(ui: &AppWindow) {
             let want_fast = m.get_lyrics_open() && playing;
             if want_fast != fast_sync.get() {
                 fast_sync.set(want_fast);
-                t_sync.set_interval(Duration::from_millis(if want_fast { 100 } else { 250 }));
+                if let Some(t) = t_sync.upgrade() {
+                    t.set_interval(Duration::from_millis(if want_fast { 100 } else { 250 }));
+                }
             }
         }
     };
@@ -4525,8 +4526,8 @@ fn open_shared(ui: &AppWindow, t: share::Target) {
         share::Target::Track(id) => play_shared_track(ui, id),
         share::Target::Playlist(id) => open_card(ui, Card { kind: "playlist".into(), key: id, title: tr!("Paylaşılan liste"), ..Default::default() }),
         share::Target::Album(id) => open_card(ui, Card { kind: "album".into(), key: id, title: tr!("Paylaşılan albüm"), ..Default::default() }),
-        share::Target::Auth { token, provider, name } => {
-            if !sync::take_login() {
+        share::Target::Auth { token, provider, name, state } => {
+            if !sync::take_login(&state) {
                 toast(ui, &tr!("Bu giriş Vynz'den başlatılmadı ya da süresi doldu. Girişi yeniden başlat"));
                 return;
             }
@@ -9342,9 +9343,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     ui.on_sync_login({
         let weak = weak.clone();
         move |provider| {
-            let url = sync::login_url(provider.as_str());
-            sync::begin_login();
-            let _ = open::that_detached(&url);
+            let nonce = match sync::begin_login() {
+                Ok(n) => n,
+                Err(e) => {
+                    if let Some(ui) = weak.upgrade() {
+                        toast(&ui, &e);
+                    }
+                    return;
+                }
+            };
+            let _ = open::that_detached(sync::login_url(provider.as_str(), &nonce));
             if let Some(ui) = weak.upgrade() {
                 toast(&ui, &tr!("Tarayıcıda giriş ekranı açıldı; onaylayınca Vynz'e döneceksin"));
             }

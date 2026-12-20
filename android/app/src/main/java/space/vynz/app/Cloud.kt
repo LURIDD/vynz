@@ -11,6 +11,8 @@ import android.util.Log
 import androidx.browser.customtabs.CustomTabsIntent
 import java.io.File
 import java.security.KeyStore
+import java.security.SecureRandom
+import java.util.Locale
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -189,23 +191,31 @@ object Cloud {
     /** Giriş sayfasını uygulama içi tarayıcı sekmesinde açar. */
     fun login(context: Context, provider: String) {
         loginPrefs = context.applicationContext.getSharedPreferences("login", Context.MODE_PRIVATE)
-        loginPrefs?.edit(commit = true) { putLong("started", System.currentTimeMillis()) }
-        CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(context, Uri.parse(cloudLoginUrl(provider)))
+        val nonce = ByteArray(16).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(Locale.ROOT, it) }
+        loginPrefs?.edit(commit = true) {
+            putLong("started", System.currentTimeMillis())
+            putString("nonce", nonce)
+        }
+        CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(context, Uri.parse(cloudLoginUrl(provider, nonce)))
     }
 
     private var loginPrefs: SharedPreferences? = null
 
     /**
-     * `vynz://auth?token=…&provider=…&name=…` dönüşü; gösterilecek metni döndürür, giriş bağlantısı
-     * değilse null. Yalnız bu cihazda başlatılmış giriş kabul edilir: yoksa başkasının gönderdiği
-     * bağlantı kullanıcıyı o kişinin hesabına bağlayıp verisini oraya eşitlerdi.
+     * `vynz://auth?token=…&provider=…&name=…&state=…` dönüşü; gösterilecek metni döndürür, giriş bağlantısı
+     * değilse null. Yalnız bu cihazda başlatılan girişin tek kullanımlık kodunu taşıyan dönüş kabul
+     * edilir: yoksa başkasının gönderdiği bağlantı kullanıcıyı o kişinin hesabına bağlayıp verisini
+     * oraya eşitlerdi. Uymayan bağlantı bekleyen gerçek girişi bozmaz.
      */
     fun handle(context: Context, uri: Uri?): Int? {
         if (uri == null || uri.scheme != "vynz" || uri.host != "auth") return null
         val prefs = loginPrefs ?: context.applicationContext.getSharedPreferences("login", Context.MODE_PRIVATE)
         val started = prefs.getLong("started", 0L)
-        prefs.edit(commit = true) { remove("started") }
-        if (!loginExpected(started, System.currentTimeMillis())) return R.string.cloud_login_unexpected
+        val nonce = prefs.getString("nonce", null)
+        if (!loginExpected(started, nonce, uri.getQueryParameter("state"), System.currentTimeMillis())) {
+            return R.string.cloud_login_unexpected
+        }
+        prefs.edit(commit = true) { clear() }
         val token = uri.getQueryParameter("token")?.takeIf { it.isNotBlank() } ?: return R.string.cloud_login_unexpected
         Secrets.put(TOKEN, token)
         _account.value = CloudAccount(uri.getQueryParameter("provider").orEmpty(), uri.getQueryParameter("name").orEmpty())
@@ -386,6 +396,6 @@ object Cloud {
     }
 }
 
-/** Uygulamanın başlattığı giriş 30 dakika içinde dönmüş mü? */
-internal fun loginExpected(startedMs: Long, nowMs: Long): Boolean =
-    startedMs > 0L && nowMs - startedMs in 0L..30L * 60L * 1000L
+/** Dönen kod, uygulamanın son 30 dakikada başlattığı girişinki mi? */
+internal fun loginExpected(startedMs: Long, nonce: String?, state: String?, nowMs: Long): Boolean =
+    !nonce.isNullOrEmpty() && nonce == state && startedMs > 0L && nowMs - startedMs in 0L..30L * 60L * 1000L

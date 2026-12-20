@@ -18,7 +18,11 @@ pub fn cache_dir() -> PathBuf {
 /// Açılışta arka planda süresi dolmuş söz önbelleğini temizler.
 pub fn prune_cache_bg() {
     let dir = cache_dir();
-    std::thread::spawn(move || vynz_core::lyrics::prune_cache(&dir));
+    std::thread::spawn(move || {
+        vynz_core::lyrics::prune_cache(&dir);
+        // 0.5.x'in Unison önbelleği: artık okunmuyor.
+        let _ = std::fs::remove_dir_all(crate::paths::cache_dir().join("unison"));
+    });
 }
 
 /// Kullanıcı "Yeniden dene" dediğinde ilgili parçanın disk önbelleğini temizler.

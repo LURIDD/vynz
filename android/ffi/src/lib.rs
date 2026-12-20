@@ -647,8 +647,8 @@ pub fn cloud_set_api_base(url: Option<String>) {
 }
 
 #[uniffi::export]
-pub fn cloud_login_url(provider: String) -> String {
-    vynz_core::sync::login_url(&provider)
+pub fn cloud_login_url(provider: String, nonce: String) -> String {
+    vynz_core::sync::login_url(&provider, &nonce)
 }
 
 #[uniffi::export]

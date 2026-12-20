@@ -16,7 +16,7 @@ import java.io.RandomAccessFile
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.Executors
-import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import space.vynz.ffi.Track
@@ -58,7 +59,8 @@ object Downloads {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val writer = Executors.newSingleThreadExecutor()
     private val wake = Channel<Unit>(Channel.CONFLATED)
-    private val playbackBuffering = AtomicBoolean(false)
+    /** Çalma tamponlanmaya ne zaman başladı ([SystemClock.elapsedRealtime]); tamponlanmıyorsa 0. */
+    private val bufferingSince = AtomicLong(0L)
 
     @Volatile private var appContext: Context? = null
     @Volatile private var dir: File? = null
@@ -69,6 +71,9 @@ object Downloads {
 
     /** Çevrimdışı kapak eşlemesi (thumb URL → yerel .jpg). */
     @Volatile private var thumbToCover: Map<String, File> = emptyMap()
+    private val _coverVersion = MutableStateFlow(0)
+    /** İnmiş kapaklar değiştikçe artar: kapak başına her çizimde diske bakılmasın. */
+    val coverVersion: StateFlow<Int> = _coverVersion.asStateFlow()
 
     private val _downloaded = MutableStateFlow<List<DownloadedTrack>>(emptyList())
     private val _downloadedIds = MutableStateFlow<Set<String>>(emptySet())
@@ -164,7 +169,8 @@ object Downloads {
 
     /** Çalma hizmeti tamponlanırken indirmenin ağı bırakması için. */
     fun setPlaybackBuffering(buffering: Boolean) {
-        playbackBuffering.set(buffering)
+        // Süre tamponlanma başına işler: yinelenen bildirim sayacı baştan başlatmaz.
+        if (buffering) bufferingSince.compareAndSet(0L, SystemClock.elapsedRealtime()) else bufferingSince.set(0L)
     }
 
     fun isDownloaded(id: String): Boolean = coordinator.isDownloaded(id)
@@ -311,6 +317,13 @@ object Downloads {
         workerJob = scope.launch { runWorker() }
     }
 
+    /** Uygun ağ gelince [DownloadResumeJob] çağırır. */
+    fun resume() {
+        if (_queue.value.isEmpty()) return
+        ensureWorker()
+        wakeWorker()
+    }
+
     private fun wakeWorker() {
         wake.trySend(Unit)
     }
@@ -347,7 +360,11 @@ object Downloads {
                 wake.receive()
                 continue
             }
-            _waiting.value = null
+            if (_waiting.value != null) {
+                _waiting.value = null
+                // Uzun beklemede hizmet kapanmış olabilir; arka planda başlatılamazsa DownloadResumeJob sürdürür.
+                DownloadService.start(ctx)
+            }
 
             val lease = coordinator.claimNext() ?: continue
             val outcome = try {
@@ -581,9 +598,7 @@ object Downloads {
                                     totalBytes = tot,
                                 )
                             }
-                            if (playbackBuffering.get()) {
-                                if (!waitWhileBuffering(lease)) return DownloadOutcome.Cancelled
-                            }
+                            if (!waitWhileBuffering(lease)) return DownloadOutcome.Cancelled
                         }
                     }
                 }
@@ -657,11 +672,10 @@ object Downloads {
         }
     }
 
-    /** Çalan şarkı tamponlanırken indirme bekler (en fazla 15 sn) ki çalma hızı düşmesin. */
+    /** Çalan şarkı tamponlanırken indirme bekler (tamponlanma başına en fazla 15 sn) ki çalma hızı düşmesin. */
     private suspend fun waitWhileBuffering(lease: DownloadCoordinator.ActiveLease): Boolean {
-        if (!playbackBuffering.get()) return true
-        val start = SystemClock.elapsedRealtime()
-        while (playbackBuffering.get() && SystemClock.elapsedRealtime() - start < MAX_BUFFER_WAIT_MS) {
+        if (!shouldYieldToPlayback(bufferingSince.get(), SystemClock.elapsedRealtime(), MAX_BUFFER_WAIT_MS)) return true
+        while (shouldYieldToPlayback(bufferingSince.get(), SystemClock.elapsedRealtime(), MAX_BUFFER_WAIT_MS)) {
             if (!coordinator.isLeaseValid(lease)) return false
             delay(200L)
         }
@@ -690,6 +704,7 @@ object Downloads {
                     val bytes = conn.inputStream.use { it.readBytes() }
                     if (bytes.isNotEmpty() && coordinator.isDownloaded(track.id)) {
                         writeAtomicBytes(dest, bytes)
+                        _coverVersion.update { it + 1 }
                     }
                 }
             } finally {
@@ -753,7 +768,10 @@ object Downloads {
                     map[item.track.thumb] = File(d, "${safeDownloadId(item.track.id)}.jpg")
                 }
             }
-            thumbToCover = map
+            if (map != thumbToCover) {
+                thumbToCover = map
+                _coverVersion.update { it + 1 }
+            }
         }
     }
 

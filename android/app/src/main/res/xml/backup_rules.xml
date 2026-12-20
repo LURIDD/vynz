@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Yalnız burada sayılanlar yedeklenir. Çerez, oturum ve indirilenler bilerek yok; data_extraction_rules.xml ile aynı kalsın. -->
+<full-backup-content>
+    <include domain="file" path="library.json" />
+    <include domain="file" path="playlists.json" />
+    <include domain="file" path="dislikes.json" />
+    <include domain="file" path="history.jsonl" />
+    <include domain="file" path="lyric-offsets.json" />
+    <include domain="sharedpref" path="app.xml" />
+    <include domain="sharedpref" path="ui.xml" />
+    <include domain="sharedpref" path="playlists.xml" />
+</full-backup-content>

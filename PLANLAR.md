@@ -405,6 +405,14 @@ Kaynak: başka bir Claude oturumundaki ölçüm; kod değiştirilmedi. Kullanıc
 - **Bekleyen:** Bildirenin yeni sürümle sonucu. Sürmesi hâlinde yardımcının hata çıktısı gerekir (`src/main.rs` onu hâlâ atıyor).
 - **Ayrıca:** Windows'ta şifre adımı hiç denenmedi.
 
+### F25. Yayın öncesi bulut incelemesi (20 Ara 2026, 20 bulgu; 18'i düzeltildi)
+- **Yayın sırası ÖNEMLİ:** Giriş artık tek kullanımlık kod ister (`/auth/<sağlayıcı>?app=<kod>` → `vynz://auth?…&state=<kod>`). `share-page/worker.js` yayınlanmadan 0.6.0 ve Android betası çıkarsa **yeni sürümlerde giriş çalışmaz.** Yeni sunucu eski istemcilerle uyumlu, önce o yayınlanır.
+- **Söz:** Remix/mashup, süre ±2 sn tutuyorsa zamanlı kalır. Bot kontrolü ve sorulamayan yedek arama "söz yok" diye saklanmaz. Unison yenilemesi ilk getirmeyle aynı denetimden geçer. ETag'siz kayıt 7 günde bir arka planda yeniden aranır, kötüleşmez. Hiç söz yokken faz sınırı 8 sn.
+- **Masaüstü:** Mini oynatıcı kapanınca zamanlayıcısı durur; doğrulama dosyası olmayan güncelleme indirilmeden reddedilir; eski `unison` önbelleği silinir.
+- **Android:** Yedeğe yalnız kütüphane ve tercihler girer. İndirme servisi 2 dk bekleyince kapanır, ağ gelince `DownloadResumeJob` sürdürür. Çevrimdışı kapak çalan şarkıda da yerelden. Akış hatası sağlam indirmeyi silmez. Tamponlanma beklemesi toplam 15 sn. Söz yeniden denemesi ana iş parçacığında.
+- **Bilerek yapılmadı:** `Downloads.init`'i arka plana almak (emülatörde 7-25 ms; çevrimdışı açılışta yerel dosya kaçabilir) ve `DownloadJson` yerine `org.json` (davranış değişmez).
+- **Deneme:** Android 16 emülatöründe kapak, servis + iş, yedek/geri yükleme, giriş kodu. 53 şarkılık canlı söz araması. Sunucu sahte OAuth yanıtlarıyla. Mini oynatıcı zamanlayıcısı, masaüstünde gerçek giriş, yavaş ağ, Windows ve telefon denenmedi.
+
 ### F24. Söz ekranı geçiş kusurları (20 Ara 2026, düzeltildi; kullanıcının videosu)
 - Sözler kapağın üstüne biniyordu, sözsüz açılışta eski sözler görünüp sönüyordu, açılışta ~200 ms boş zemin, kapanışta üstte siyah şerit vardı. Hepsi `ui/app.slint`: `left-col` artık `lview`'dan sonra çiziliyor, sözler kapak çekilince beliriyor, örtü `lyr.open-t`'ye bağlı.
 - **Deneme:** Sanal masaüstü 1600×900, 60 fps kayıt. Odak modu, dar pencere, azaltılmış hareket ve Windows denenmedi.

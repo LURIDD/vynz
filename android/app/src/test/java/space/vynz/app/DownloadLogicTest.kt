@@ -201,9 +201,20 @@ class DownloadLogicTest {
 
     @Test
     fun loginOnlyWhenStartedHere() {
-        assertFalse(loginExpected(0L, 5_000L))
-        assertTrue(loginExpected(1_000L, 5_000L))
-        assertFalse(loginExpected(1_000L, 1_001L + 30L * 60L * 1000L))
-        assertFalse(loginExpected(9_000L, 5_000L))
+        assertFalse(loginExpected(0L, "a", "a", 5_000L))
+        assertTrue(loginExpected(1_000L, "a", "a", 5_000L))
+        assertFalse(loginExpected(1_000L, "a", "b", 5_000L))
+        assertFalse(loginExpected(1_000L, "a", null, 5_000L))
+        assertFalse(loginExpected(1_000L, null, null, 5_000L))
+        assertFalse(loginExpected(1_000L, "", "", 5_000L))
+        assertFalse(loginExpected(1_000L, "a", "a", 1_001L + 30L * 60L * 1000L))
+        assertFalse(loginExpected(9_000L, "a", "a", 5_000L))
+    }
+
+    @Test
+    fun indirmeTamponlanmaBasinaBirKezYolVerir() {
+        assertFalse(shouldYieldToPlayback(0L, 100_000L, 15_000L))
+        assertTrue(shouldYieldToPlayback(100_000L, 114_999L, 15_000L))
+        assertFalse(shouldYieldToPlayback(100_000L, 115_000L, 15_000L))
     }
 }

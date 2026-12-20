@@ -26,8 +26,12 @@ const CACHE_FOUND_TTL_SECS: u64 = 30 * 24 * 3600;
 const CACHE_NEGATIVE_TTL_SECS: u64 = 24 * 3600;
 /// Disk önbelleği üst dosya sınırı.
 const CACHE_MAX_FILES: usize = 2000;
-/// Varsayılan faz zaman aşımı.
+/// Elde gösterilecek bir söz varken bir fazda en fazla bu kadar beklenir.
 pub const DEFAULT_PHASE_TIMEOUT: Duration = Duration::from_millis(3500);
+/// Henüz hiçbir söz yokken üst sınır: yavaş bağlantıda art arda iki istek 3,5 saniyeye sığmaz.
+pub const DEFAULT_PHASE_MAX: Duration = Duration::from_secs(8);
+/// ETag'i olmayan (yalnız Unison'un birincil kaydında var) sözler bu süreden sonra arka planda yeniden aranır.
+const CACHE_REFRESH_SECS: u64 = 7 * 24 * 3600;
 
 static TMP_SEQ: AtomicU64 = AtomicU64::new(1);
 
@@ -133,8 +137,10 @@ pub struct FetchOptions<'a> {
     pub user_agent: &'a str,
     /// Söz disk önbelleği klasörü (ör. `cache_dir/lyrics`). `None` ise disk önbelleği kapalı.
     pub cache_dir: Option<&'a Path>,
-    /// Faz başına üst bekleme süresi (varsayılan 3,5 sn).
+    /// Elde söz varken faz başına bekleme (varsayılan 3,5 sn).
     pub phase_timeout: Duration,
+    /// Hiç söz yokken faz başına üst sınır (varsayılan 8 sn).
+    pub phase_max: Duration,
     /// YouTube manuel altyazıları etkin mi (varsayılan true).
     pub enable_captions: bool,
 }
@@ -145,6 +151,7 @@ impl<'a> FetchOptions<'a> {
             user_agent,
             cache_dir,
             phase_timeout: DEFAULT_PHASE_TIMEOUT,
+            phase_max: DEFAULT_PHASE_MAX,
             enable_captions: true,
         }
     }
@@ -156,6 +163,8 @@ pub struct TrackClass {
     pub is_video: bool,
     pub is_live: bool,
     pub is_speed_remix: bool,
+    /// Hızı ya da perdesi değişmiş sürüm: özgün kaydın zamanlaması hiçbir koşulda uymaz.
+    pub is_tempo_changed: bool,
     pub is_cover: bool,
     pub is_inst_hint: bool,
     pub cover_target_lang: Option<&'static str>,
@@ -445,6 +454,8 @@ pub fn classify_track(t: &TrackInfo) -> TrackClass {
         "remix", "mashup", "vip mix",
     ];
     cls.is_speed_remix = SPEED_REMIX.iter().any(|m| contains_word_phrase(&title_norm, m));
+    const TEMPO_CHANGED: &[&str] = &["sped up", "speed up", "slowed", "nightcore", "pitched"];
+    cls.is_tempo_changed = TEMPO_CHANGED.iter().any(|m| contains_word_phrase(&title_norm, m));
 
     const LIVE_MARKERS: &[&str] = &[
         "live", "canli", "konser", "concert", "ao vivo", "en vivo",
@@ -691,8 +702,12 @@ fn passes_gate(t_sim: f32, a_sim: f32, dur_diff: Option<f32>) -> bool {
 
 /// Metadata eşleşmeli kaynaklarda (LRCLIB, Unison ad araması) zamanlama düşürme kuralı.
 fn should_demote_sync(cls: &TrackClass, dur_diff: Option<f32>) -> bool {
-    if cls.is_speed_remix {
+    if cls.is_tempo_changed {
         return true;
+    }
+    // Remix/mashup: aday büyük olasılıkla özgün kayıttır; yalnız süre neredeyse birebirse zamanlamaya güven.
+    if cls.is_speed_remix {
+        return dur_diff.is_none_or(|d| d > 2.0);
     }
     if let Some(d) = dur_diff {
         if cls.is_live && d > 6.0 {
@@ -1002,6 +1017,10 @@ pub fn lrclib_search_scored(
     let run_query = |items: &mut Vec<Value>, transient: &mut Option<FetchError>, title_q: &str, artist_q: &str, free_q: Option<&str>| {
         let rem = remaining();
         if rem < Duration::from_millis(150) {
+            // Sorulamayan yedek sorgu "söz yok" demek değildir.
+            if transient.is_none() {
+                *transient = Some(FetchError::Transient("LRCLIB: zaman aşımı".into()));
+            }
             return;
         }
         let http = http_agent(rem, false);
@@ -1413,6 +1432,8 @@ pub fn from_youtube_captions(t: &TrackInfo, hint_lang: Option<&str>, timeout: Du
     let deadline = Instant::now() + timeout;
     let tracks = ytfast::caption_tracks_with_timeout(&t.id, timeout).map_err(|e| match e {
         ResolveError::Transient(s) => FetchError::Transient(format!("altyazı ağ: {s}")),
+        // Bot kontrolü geçicidir: "altyazı yok" diye önbelleğe girmesin.
+        ResolveError::LoginRequired(s) => FetchError::Transient(format!("altyazı bot kontrolü: {s}")),
         other => FetchError::NotFound(other.to_string()),
     })?;
     let pick = pick_caption(&tracks, t, hint_lang)
@@ -1499,7 +1520,14 @@ fn fetch_unison_inner(t: &TrackInfo, cls: &TrackClass, agent: &str, timeout: Dur
         .limit(4 * 1024 * 1024)
         .read_to_string()
         .map_err(|e| FetchError::Transient(format!("Unison okuma: {e}")))?;
-    let v: Value = serde_json::from_str(&body).map_err(|e| FetchError::NotFound(format!("Unison json: {e}")))?;
+    let (lyrics, primary) = checked_unison(&body, t, cls, by_id)?;
+    Ok(UnisonHit { lyrics, etag: new_etag.filter(|_| primary), query })
+}
+
+/// Unison yanıtını doğrular ve söze çevirir; ikinci değer kaydın birincil sürüm olup olmadığı.
+/// İlk getirme ve arka plan yenilemesi aynı denetimden geçer.
+fn checked_unison(body: &str, t: &TrackInfo, cls: &TrackClass, by_id: bool) -> Result<(Lyrics, bool), FetchError> {
+    let v: Value = serde_json::from_str(body).map_err(|e| FetchError::NotFound(format!("Unison json: {e}")))?;
     let data = v.get("data").ok_or_else(|| FetchError::NotFound("Unison: veri yok".into()))?;
 
     // Ad aramasında (kimliksiz) başlık/sanatçı/süre doğrulaması ve zamanlama düşürme uygula.
@@ -1524,8 +1552,7 @@ fn fetch_unison_inner(t: &TrackInfo, cls: &TrackClass, agent: &str, timeout: Dur
         ly = demote_to_plain(ly);
     }
     let variant = data.get("variant").and_then(Value::as_str).unwrap_or("primary");
-    let etag = if variant == "primary" { new_etag } else { None };
-    Ok(UnisonHit { lyrics: ly, etag, query })
+    Ok((ly, variant == "primary"))
 }
 
 /// Eski uyumluluk: Unison'dan doğrudan söz getir.
@@ -1691,7 +1718,7 @@ fn write_cache_at(
 
 /// Önbellekteki Unison kaydını arka planda ETag ile doğrular.
 /// 404 gelirse yerel önbellek silinir; 200 gelirse güncellenir; ağ hatasında korunur.
-fn revalidate_unison_bg(path: PathBuf, t: TrackInfo, etag: String, query: Vec<(String, String)>, agent: String) {
+fn revalidate_unison_bg(dir: PathBuf, key: String, t: TrackInfo, etag: String, query: Vec<(String, String)>, agent: String) {
     std::thread::spawn(move || {
         let http = http_agent(Duration::from_secs(6), false);
         let mut req = http
@@ -1705,7 +1732,7 @@ fn revalidate_unison_bg(path: PathBuf, t: TrackInfo, etag: String, query: Vec<(S
         match resp.status().as_u16() {
             304 => {}
             404 => {
-                let _ = std::fs::remove_file(&path);
+                let _ = std::fs::remove_file(cache_path(&dir, &key));
             }
             200 => {
                 let new_etag = resp
@@ -1715,26 +1742,50 @@ fn revalidate_unison_bg(path: PathBuf, t: TrackInfo, etag: String, query: Vec<(S
                     .map(str::to_string)
                     .filter(|s| !s.is_empty());
                 let Ok(body) = resp.body_mut().with_config().limit(4 * 1024 * 1024).read_to_string() else { return };
-                let Ok(v) = serde_json::from_str::<Value>(&body) else { return };
-                let Some(data) = v.get("data") else { return };
-                if let Ok(ly) = unison_lyrics(data, &t) {
-                    let now = now_unix();
-                    let entry = CacheEntry {
-                        version: CACHE_VERSION,
-                        saved_at: now,
-                        last_used: now,
-                        payload: CachePayload::Found { lyrics: ly },
-                        unison_etag: new_etag.or(Some(etag)),
-                        unison_query: query,
-                    };
-                    if let Ok(bytes) = serde_json::to_vec(&entry) {
-                        let _ = write_atomic(&path, &bytes);
+                let cls = classify_track(&t);
+                let (by_id, _) = unison_query(&t, &cls);
+                match checked_unison(&body, &t, &cls, by_id) {
+                    Ok((lyrics, primary)) => write_cache_at(
+                        &dir,
+                        &key,
+                        CachePayload::Found { lyrics },
+                        new_etag.filter(|_| primary),
+                        query,
+                        now_unix(),
+                    ),
+                    // Kayıt artık bu şarkıya uymuyor ya da gizlenmiş: sonraki çalışta baştan aransın.
+                    Err(_) => {
+                        let _ = std::fs::remove_file(cache_path(&dir, &key));
                     }
                 }
             }
             _ => {}
         }
     });
+}
+
+/// ETag'siz eski kaydı arka planda yeniden arar; daha kötü sonuç eldekinin yerine geçmez.
+/// Bağlantı hatasında kayıt olduğu gibi kalır, sonraki çalışta yeniden denenir.
+fn refresh_cached_bg(dir: PathBuf, key: String, t: TrackInfo, old: Lyrics, opts: FetchOptions<'_>) {
+    let agent = opts.user_agent.to_string();
+    let (enable_captions, phase_timeout, phase_max) = (opts.enable_captions, opts.phase_timeout, opts.phase_max);
+    std::thread::spawn(move || {
+        let opts = FetchOptions { enable_captions, phase_timeout, phase_max, ..FetchOptions::new(&agent, None) };
+        let fresh = resolve_network(&t, &opts, None);
+        if fresh.cacheable {
+            let (payload, etag, query) = refreshed_payload(old, fresh);
+            write_cache_at(&dir, &key, payload, etag, query, now_unix());
+        }
+    });
+}
+
+fn refreshed_payload(old: Lyrics, fresh: Resolved) -> (CachePayload, Option<String>, Vec<(String, String)>) {
+    match fresh.outcome {
+        FetchOutcome::Found(new) if new.synced || !old.synced => {
+            (CachePayload::Found { lyrics: new }, fresh.etag, fresh.query)
+        }
+        _ => (CachePayload::Found { lyrics: old }, None, Vec::new()),
+    }
 }
 
 /// Belirli bir parçanın disk önbellek kaydını siler (kullanıcı "Yeniden dene" dediğinde).
@@ -1915,12 +1966,15 @@ pub fn resolve(
                 CachePayload::Found { lyrics } => {
                     if let (Some(etag), false) = (entry.unison_etag, entry.unison_query.is_empty()) {
                         revalidate_unison_bg(
-                            cache_path(dir, &key),
+                            dir.to_path_buf(),
+                            key,
                             t.clone(),
                             etag,
                             entry.unison_query,
                             opts.user_agent.to_string(),
                         );
+                    } else if now.saturating_sub(entry.saved_at) >= CACHE_REFRESH_SECS {
+                        refresh_cached_bg(dir.to_path_buf(), key, t.clone(), lyrics.clone(), opts.clone());
                     }
                     return FetchOutcome::Found(lyrics);
                 }
@@ -1930,12 +1984,43 @@ pub fn resolve(
         }
     }
 
+    let r = resolve_network(t, opts, on_progress);
+    if let (true, Some(dir)) = (r.cacheable, opts.cache_dir) {
+        let payload = match &r.outcome {
+            FetchOutcome::Found(ly) => Some(CachePayload::Found { lyrics: ly.clone() }),
+            FetchOutcome::Instrumental => Some(CachePayload::Instrumental),
+            FetchOutcome::NotFound => Some(CachePayload::NotFound),
+            FetchOutcome::TransientError(_) => None,
+        };
+        if let Some(p) = payload {
+            write_cache_at(dir, &key, p, r.etag, r.query, now);
+        }
+    }
+    r.outcome
+}
+
+/// Ağdan çözümlenen sonuç ve diske yazılıp yazılamayacağı.
+struct Resolved {
+    outcome: FetchOutcome,
+    etag: Option<String>,
+    query: Vec<(String, String)>,
+    cacheable: bool,
+}
+
+/// Önbelleğe bakmadan iki fazlı arama.
+fn resolve_network(
+    t: &TrackInfo,
+    opts: &FetchOptions<'_>,
+    on_progress: Option<&(dyn Fn(Lyrics) + Send + Sync)>,
+) -> Resolved {
     let cls = classify_track(t);
     let is_ytm = t.source == Source::Ytm && !t.id.is_empty();
     let is_video_or_live = cls.is_video || cls.is_live;
     let ta_text = format!("{} {}", t.title, t.artist);
     let title_non_latin = detect_script(&ta_text, false).filter(|s| s.is_non_latin());
-    let timeout = opts.phase_timeout;
+    // Kaynaklar üst sınıra kadar sürebilir; elde bir söz varsa döngüler daha erken bırakır.
+    let timeout = opts.phase_max.max(opts.phase_timeout);
+    let budget = |have: bool| if have { opts.phase_timeout } else { timeout };
 
     // -------------------------------- Faz 1 (paralel)
     let (tx1, rx1) = mpsc::channel::<SourceMsg>();
@@ -1991,9 +2076,10 @@ pub fn resolve(
     let mut lrc_instrumental = false;
     let mut transient_err: Option<String> = None;
 
-    let deadline1 = Instant::now() + timeout;
+    let start1 = Instant::now();
     while !pending1.is_empty() {
-        let rem = deadline1.saturating_duration_since(Instant::now());
+        let have = uni_hit.is_some() || ytm_hit.is_some() || lrc_get_hit.is_some() || cap_hit.is_some();
+        let rem = budget(have).saturating_sub(start1.elapsed());
         if rem.is_zero() {
             if transient_err.is_none() {
                 transient_err = Some("zaman aşımı".into());
@@ -2151,17 +2237,11 @@ pub fn resolve(
     };
 
     if let Some((ly, etag, query)) = phase1_final {
-        if let Some(dir) = opts.cache_dir {
-            write_cache_at(dir, &key, CachePayload::Found { lyrics: ly.clone() }, etag, query, now);
-        }
-        return FetchOutcome::Found(ly);
+        return Resolved { outcome: FetchOutcome::Found(ly), etag, query, cacheable: true };
     }
 
     if lrc_instrumental && uni_hit.is_none() && ytm_hit.is_none() && cap_hit.is_none() && transient_err.is_none() {
-        if let Some(dir) = opts.cache_dir {
-            write_cache_at(dir, &key, CachePayload::Instrumental, None, Vec::new(), now);
-        }
-        return FetchOutcome::Instrumental;
+        return Resolved { outcome: FetchOutcome::Instrumental, etag: None, query: Vec::new(), cacheable: true };
     }
 
     // Aşamalı iyileştirme: Faz 1'de düz metin varsa hemen bildir, Faz 2 zamanlı aramaya devam etsin.
@@ -2200,9 +2280,11 @@ pub fn resolve(
     drop(tx2);
 
     let mut lrc_search_hit: Option<(Lyrics, Option<f32>)> = None;
-    let deadline2 = Instant::now() + timeout;
+    let start2 = Instant::now();
+    let have1 = uni_hit.is_some() || ytm_hit.is_some() || lrc_get_hit.is_some() || cap_hit.is_some();
     while !pending2.is_empty() {
-        let rem = deadline2.saturating_duration_since(Instant::now());
+        let have = have1 || lrc_search_hit.is_some() || cap_hit.is_some();
+        let rem = budget(have).saturating_sub(start2.elapsed());
         if rem.is_zero() {
             if transient_err.is_none() {
                 transient_err = Some("zaman aşımı".into());
@@ -2268,35 +2350,14 @@ pub fn resolve(
         lrc_instrumental,
         transient_err,
     );
-    match &outcome {
-        // Bir kaynağa ulaşılamadıysa düz metin ya da "sözsüz" sonucu kesin değil: bu oturumda gösterilir,
-        // diske yazılmaz ki zamanlı söz sonra yeniden aransın.
-        o if had_error && !cacheable_despite_error(o) => {}
-        FetchOutcome::Found(ly) => {
-            if let Some(dir) = opts.cache_dir {
-                let (etag, query) = if ly.source == "Unison" {
-                    uni_meta.unwrap_or((None, Vec::new()))
-                } else {
-                    (None, Vec::new())
-                };
-                write_cache_at(dir, &key, CachePayload::Found { lyrics: ly.clone() }, etag, query, now);
-            }
-        }
-        FetchOutcome::Instrumental => {
-            if let Some(dir) = opts.cache_dir {
-                write_cache_at(dir, &key, CachePayload::Instrumental, None, Vec::new(), now);
-            }
-        }
-        FetchOutcome::NotFound => {
-            if let Some(dir) = opts.cache_dir {
-                write_cache_at(dir, &key, CachePayload::NotFound, None, Vec::new(), now);
-            }
-        }
-        FetchOutcome::TransientError(_) => {
-            // Bağlantı hatası diske yazılmaz!
-        }
-    }
-    outcome
+    // Bir kaynağa ulaşılamadıysa düz metin ya da "sözsüz" sonucu kesin değil: bu oturumda gösterilir,
+    // diske yazılmaz ki zamanlı söz sonra yeniden aransın. Bağlantı hatası hiç yazılmaz.
+    let cacheable = !matches!(outcome, FetchOutcome::TransientError(_)) && (!had_error || cacheable_despite_error(&outcome));
+    let (etag, query) = match &outcome {
+        FetchOutcome::Found(ly) if ly.source == "Unison" => uni_meta.unwrap_or((None, Vec::new())),
+        _ => (None, Vec::new()),
+    };
+    Resolved { outcome, etag, query, cacheable }
 }
 
 /// Eski uyumluluk giriş noktası: `resolve` üzerinden çalışır.
@@ -2974,6 +3035,47 @@ mod tests {
         let only_latin = vec![items[0].clone()];
         let res2 = select_lrclib_candidate(&only_latin, &cls, 257.0, "Lemon Kenshi Yonezu", None).unwrap();
         assert!(matches!(res2, LrcResult::Lyrics(l, _) if lyrics_script(&l) == Some(Script::Latin)));
+    }
+
+    #[test]
+    fn remix_keeps_sync_only_when_duration_matches() {
+        let d = |title: &str, diff| should_demote_sync(&classify_track(&mk_track("x", title, "A", 200.0)), diff);
+        assert!(!d("Song (X Remix)", Some(0.5)));
+        assert!(d("Song (X Remix)", Some(5.0)));
+        assert!(d("Song (X Remix)", None));
+        // Hız değişince süre tutsa bile zamanlama güvenilmez.
+        assert!(d("Song (Sped Up)", Some(0.0)));
+        assert!(d("Song (Slowed + Reverb)", Some(0.0)));
+        assert!(!d("Song", Some(0.5)));
+    }
+
+    #[test]
+    fn unison_refresh_uses_same_checks_as_first_fetch() {
+        let mut t = mk_track("", "After Dark (Sped Up)", "Mr.Kitty", 210.0);
+        t.source = Source::SoundCloud;
+        let cls = classify_track(&t);
+        let body = |song: &str, artist: &str, variant: &str| {
+            json!({"data": {"song": song, "artist": artist, "duration": 210.0, "format": "lrc", "variant": variant, "lyrics": "[00:10.00] I see you"}}).to_string()
+        };
+        let (ly, primary) = checked_unison(&body("After Dark", "Mr.Kitty", "primary"), &t, &cls, false).unwrap();
+        assert!(!ly.synced && primary);
+        assert!(!checked_unison(&body("After Dark", "Mr.Kitty", "alt"), &t, &cls, false).unwrap().1);
+        assert!(checked_unison(&body("Hello", "Adele", "primary"), &t, &cls, false).is_err());
+    }
+
+    #[test]
+    fn background_refresh_never_downgrades() {
+        let ly = |synced, source: &str| Lyrics { synced, source: source.into(), lines: Vec::new(), credit: None };
+        let run = |old, outcome| {
+            let r = Resolved { outcome, etag: None, query: Vec::new(), cacheable: true };
+            match refreshed_payload(old, r).0 {
+                CachePayload::Found { lyrics } => lyrics.source,
+                _ => panic!("söz silinmemeli"),
+            }
+        };
+        assert_eq!(run(ly(false, "eski"), FetchOutcome::Found(ly(true, "yeni"))), "yeni");
+        assert_eq!(run(ly(true, "eski"), FetchOutcome::Found(ly(false, "yeni"))), "eski");
+        assert_eq!(run(ly(false, "eski"), FetchOutcome::NotFound), "eski");
     }
 
     #[test]

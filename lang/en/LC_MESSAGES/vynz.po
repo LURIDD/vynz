@@ -448,6 +448,36 @@ msgstr "Pause"
 msgid "Sonraki"
 msgstr "Next"
 
+msgid "Bu şarkının sözleri zamanlı değil."
+msgstr "The lyrics for this song aren't synced."
+
+msgid "Bu parça için söz bulunamadı"
+msgstr "No lyrics found for this track"
+
+msgid "Enstrümantal olabilir ya da söz kaynaklarında henüz yok."
+msgstr "It may be instrumental or not in lyrics sources yet."
+
+msgid "Yeniden dene"
+msgstr "Try again"
+
+msgid "Sözleri web'de ara"
+msgstr "Search lyrics on the web"
+
+msgid "Sıradakine geç"
+msgstr "Skip to next"
+
+msgid "Bağlantı kurulamadı"
+msgstr "Couldn't connect"
+
+msgid "İnternet bağlantını kontrol et; kendiliğinden yeniden denenecek."
+msgstr "Check your internet connection; it will retry automatically."
+
+msgid "Bir şarkı çaldığında sözleri burada akar."
+msgstr "When a song plays, its lyrics flow here."
+
+msgid "Kelime kelime dolan satırlar, istersen çevirisiyle."
+msgstr "Lines that fill word by word, with a translation if you like."
+
 msgid "Beğenmekten vazgeç"
 msgstr "Unlike"
 
@@ -492,36 +522,6 @@ msgstr "Source: {}"
 
 msgid " · satıra tıkla, oraya atla"
 msgstr " · click a line to jump to it"
-
-msgid "Bu şarkının sözleri zamanlı değil."
-msgstr "The lyrics for this song aren't synced."
-
-msgid "Bu parça için söz bulunamadı"
-msgstr "No lyrics found for this track"
-
-msgid "Enstrümantal olabilir ya da söz kaynaklarında henüz yok."
-msgstr "It may be instrumental or not in lyrics sources yet."
-
-msgid "Yeniden dene"
-msgstr "Try again"
-
-msgid "Sözleri web'de ara"
-msgstr "Search lyrics on the web"
-
-msgid "Sıradakine geç"
-msgstr "Skip to next"
-
-msgid "Bağlantı kurulamadı"
-msgstr "Couldn't connect"
-
-msgid "İnternet bağlantını kontrol et; kendiliğinden yeniden denenecek."
-msgstr "Check your internet connection; it will retry automatically."
-
-msgid "Bir şarkı çaldığında sözleri burada akar."
-msgstr "When a song plays, its lyrics flow here."
-
-msgid "Kelime kelime dolan satırlar, istersen çevirisiyle."
-msgstr "Lines that fill word by word, with a translation if you like."
 
 msgid "Menü"
 msgstr "Menu"

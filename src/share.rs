@@ -19,7 +19,7 @@ pub enum Target {
     Track(String),
     Playlist(String),
     Album(String),
-    Auth { token: String, provider: String, name: String },
+    Auth { token: String, provider: String, name: String, state: String },
 }
 
 pub fn base() -> String {
@@ -133,7 +133,8 @@ pub fn parse(input: &str) -> Option<Target> {
         let token = query(s, "token")?.to_string();
         let provider = query(s, "provider").unwrap_or("").to_string();
         let name = query(s, "name").map(pct_decode).unwrap_or_default();
-        return Target::Auth { token, provider, name }.checked();
+        let state = query(s, "state").unwrap_or("").to_string();
+        return Target::Auth { token, provider, name, state }.checked();
     }
     // vynz://track/ID ya da paylaşım sayfası https://…/t/ID
     let path = if let Some(r) = s.strip_prefix("vynz://") {
@@ -396,6 +397,8 @@ mod tests {
         ] {
             assert!(matches!(parse(&u), Some(Target::Auth { .. })), "{u}");
         }
+        let u = format!("vynz://auth/?token={tok}&provider=google&name=A&state=abc123");
+        assert!(matches!(parse(&u), Some(Target::Auth { state, .. }) if state == "abc123"));
     }
 
     #[test]

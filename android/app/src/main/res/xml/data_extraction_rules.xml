@@ -1,17 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Yalnız burada sayılanlar yedeklenir. Çerez, oturum ve indirilenler bilerek yok; backup_rules.xml ile aynı kalsın. -->
 <data-extraction-rules>
     <cloud-backup>
-        <exclude domain="root" path="." />
-        <exclude domain="file" path="." />
-        <exclude domain="database" path="." />
-        <exclude domain="sharedpref" path="." />
-        <exclude domain="external" path="." />
+        <include domain="file" path="library.json" />
+        <include domain="file" path="playlists.json" />
+        <include domain="file" path="dislikes.json" />
+        <include domain="file" path="history.jsonl" />
+        <include domain="file" path="lyric-offsets.json" />
+        <include domain="sharedpref" path="app.xml" />
+        <include domain="sharedpref" path="ui.xml" />
+        <include domain="sharedpref" path="playlists.xml" />
     </cloud-backup>
     <device-transfer>
-        <exclude domain="root" path="." />
-        <exclude domain="file" path="." />
-        <exclude domain="database" path="." />
-        <exclude domain="sharedpref" path="." />
-        <exclude domain="external" path="." />
+        <include domain="file" path="library.json" />
+        <include domain="file" path="playlists.json" />
+        <include domain="file" path="dislikes.json" />
+        <include domain="file" path="history.jsonl" />
+        <include domain="file" path="lyric-offsets.json" />
+        <include domain="sharedpref" path="app.xml" />
+        <include domain="sharedpref" path="ui.xml" />
+        <include domain="sharedpref" path="playlists.xml" />
     </device-transfer>
 </data-extraction-rules>

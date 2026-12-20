@@ -448,6 +448,36 @@ msgstr "Pausar"
 msgid "Sonraki"
 msgstr "Próxima"
 
+msgid "Bu şarkının sözleri zamanlı değil."
+msgstr "A letra desta música não é sincronizada."
+
+msgid "Bu parça için söz bulunamadı"
+msgstr "Nenhuma letra encontrada para esta faixa"
+
+msgid "Enstrümantal olabilir ya da söz kaynaklarında henüz yok."
+msgstr "Pode ser instrumental ou ainda não estar nas fontes de letras."
+
+msgid "Yeniden dene"
+msgstr "Tentar de novo"
+
+msgid "Sözleri web'de ara"
+msgstr "Buscar a letra na web"
+
+msgid "Sıradakine geç"
+msgstr "Pular para a próxima"
+
+msgid "Bağlantı kurulamadı"
+msgstr "Não foi possível conectar"
+
+msgid "İnternet bağlantını kontrol et; kendiliğinden yeniden denenecek."
+msgstr "Verifique sua conexão com a internet; tentará novamente automaticamente."
+
+msgid "Bir şarkı çaldığında sözleri burada akar."
+msgstr "Quando uma música tocar, a letra aparece aqui."
+
+msgid "Kelime kelime dolan satırlar, istersen çevirisiyle."
+msgstr "Linhas que se preenchem palavra por palavra, com tradução se quiser."
+
 msgid "Beğenmekten vazgeç"
 msgstr "Descurtir"
 
@@ -492,36 +522,6 @@ msgstr "Fonte: {}"
 
 msgid " · satıra tıkla, oraya atla"
 msgstr " · clique numa linha para pular até ela"
-
-msgid "Bu şarkının sözleri zamanlı değil."
-msgstr "A letra desta música não é sincronizada."
-
-msgid "Bu parça için söz bulunamadı"
-msgstr "Nenhuma letra encontrada para esta faixa"
-
-msgid "Enstrümantal olabilir ya da söz kaynaklarında henüz yok."
-msgstr "Pode ser instrumental ou ainda não estar nas fontes de letras."
-
-msgid "Yeniden dene"
-msgstr "Tentar de novo"
-
-msgid "Sözleri web'de ara"
-msgstr "Buscar a letra na web"
-
-msgid "Sıradakine geç"
-msgstr "Pular para a próxima"
-
-msgid "Bağlantı kurulamadı"
-msgstr "Não foi possível conectar"
-
-msgid "İnternet bağlantını kontrol et; kendiliğinden yeniden denenecek."
-msgstr "Verifique sua conexão com a internet; tentará novamente automaticamente."
-
-msgid "Bir şarkı çaldığında sözleri burada akar."
-msgstr "Quando uma música tocar, a letra aparece aqui."
-
-msgid "Kelime kelime dolan satırlar, istersen çevirisiyle."
-msgstr "Linhas que se preenchem palavra por palavra, com tradução se quiser."
 
 msgid "Menü"
 msgstr "Menu"

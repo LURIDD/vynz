@@ -34,6 +34,7 @@ import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.concurrent.ConcurrentHashMap
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.Executors
@@ -67,6 +68,8 @@ class PlaybackService : MediaSessionService() {
     private var listenJob: Job? = null
     private var listenId: String? = null
     private var listened = 0
+    /** Son açılışta sesi indirilmiş dosyadan okunan şarkılar (ExoPlayer'ın yükleme iş parçacığı yazar). */
+    private val playedLocally: MutableSet<String> = ConcurrentHashMap.newKeySet()
     private val sessionFile by lazy { File(filesDir, "session.json") }
     private val writer = Executors.newSingleThreadExecutor()
 
@@ -117,11 +120,13 @@ class PlaybackService : MediaSessionService() {
                 ?: throw ResolveIOException(ResolveErrorKind.OTHER, "video kimliği yok: ${spec.uri}")
             val localFile = Downloads.audioFile(id)
             if (localFile != null) {
+                playedLocally.add(id)
                 return@Factory spec.buildUpon()
                     .setUri(Uri.fromFile(localFile))
                     .setHttpRequestHeaders(emptyMap())
                     .build()
             }
+            playedLocally.remove(id)
             val stream = try {
                 ytm.resolveStream(id)
             } catch (e: VynzException.AgeRestricted) {
@@ -175,7 +180,8 @@ class PlaybackService : MediaSessionService() {
                 // Yerel dosya bozuksa ya da çalarken silindiyse kaydı düşür; ağ varsa akıştan sür.
                 // Yalnız okuma (2xxx) ve biçim (3xxx) hataları dosyayı suçlar; ses donanımı ya da kod çözücü hatası değil.
                 val isFileFault = error.errorCode in 2000..3999
-                if (!isHttpOrResolve && isFileFault && (Downloads.isDownloaded(item.mediaId) || isLocalFileErr)) {
+                // İnmesi çalarken biten şarkı hâlâ akıştan okunuyor olabilir: o hata dosyanın suçu değil.
+                if (!isHttpOrResolve && isFileFault && (item.mediaId in playedLocally || isLocalFileErr)) {
                     if (Downloads.isDownloaded(item.mediaId)) {
                         Log.w(TAG, "bozuk yerel indirme kaldırılıyor: ${item.mediaId}", error)
                         Downloads.remove(item.mediaId)

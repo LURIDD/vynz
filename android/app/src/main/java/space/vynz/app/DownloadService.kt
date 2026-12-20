@@ -16,21 +16,25 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
 /**
  * Uygulama arkaya atılınca indirmeyi sürdüren ön plan hizmeti (`dataSync`).
  *
- * Kuyruk boşaldığında kendi kendini kapatır. Bildirim izni yoksa da indirme çalışmaya devam eder;
+ * Kuyruk boşaldığında kendi kendini kapatır; Wi-Fi ya da bağlantı uzun süre beklenirse işi
+ * [DownloadResumeJob]'a bırakıp kapanır. Bildirim izni yoksa da indirme çalışmaya devam eder;
  * arka plandan başlatma yasağına takılırsa çökmez.
  */
 class DownloadService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var lastNotifyMs = 0L
     private var foregroundStarted = false
+    private var waitTimeout: Job? = null
 
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(AppLocale.wrap(newBase))
@@ -78,6 +82,7 @@ class DownloadService : Service() {
     /** Android 15+ `dataSync` 6 saatlik zaman sınırı dolduğunda temiz kapatma. */
     override fun onTimeout(startId: Int, fgsType: Int) {
         Log.w(TAG, "dataSync ön plan zaman sınırı doldu; hizmet kapatılıyor")
+        if (Downloads.queue.value.isNotEmpty()) DownloadResumeJob.schedule(this, Downloads.wifiOnly.value)
         stopSelfCleanly()
     }
 
@@ -101,6 +106,17 @@ class DownloadService : Service() {
                 if (st.queueSize == 0 && st.active == null) {
                     stopSelfCleanly()
                     return@collect
+                }
+                if (st.waiting == null) {
+                    waitTimeout?.cancel()
+                    waitTimeout = null
+                } else if (waitTimeout == null) {
+                    // Kısa kopmada bildirim yerinde kalır, uzun beklemede hizmet bırakılır.
+                    waitTimeout = scope.launch {
+                        delay(WAIT_GRACE_MS)
+                        DownloadResumeJob.schedule(this@DownloadService, Downloads.wifiOnly.value)
+                        stopSelfCleanly()
+                    }
                 }
                 val now = SystemClock.elapsedRealtime()
                 val urgent = st.active == null || st.active.progress >= 0.999f || st.waiting != null
@@ -274,6 +290,7 @@ class DownloadService : Service() {
         private const val CHANNEL_ID = "vynz_downloads"
         private const val NOTIFICATION_ID = 4201
         private const val NOTIFY_MIN_INTERVAL_MS = 450L
+        private const val WAIT_GRACE_MS = 2 * 60_000L
         const val ACTION_OPEN_DOWNLOADS = "space.vynz.app.OPEN_DOWNLOADS"
         const val ACTION_CANCEL_ALL = "space.vynz.app.CANCEL_DOWNLOADS"
 

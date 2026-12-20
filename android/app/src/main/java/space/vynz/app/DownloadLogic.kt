@@ -631,3 +631,7 @@ internal object DownloadJson {
         }
     }
 }
+
+/** Çalma tamponlanıyor ([sinceMs] > 0) ve indirme ona henüz [maxMs] kadar yol vermedi. */
+internal fun shouldYieldToPlayback(sinceMs: Long, nowMs: Long, maxMs: Long): Boolean =
+    sinceMs > 0L && nowMs - sinceMs < maxMs

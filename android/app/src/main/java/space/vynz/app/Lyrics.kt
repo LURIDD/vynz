@@ -1,5 +1,7 @@
 package space.vynz.app
 
+import android.os.Looper
+import android.os.Handler
 import android.content.Context
 import android.content.SharedPreferences
 import android.net.ConnectivityManager
@@ -338,7 +340,7 @@ fun LyricsScreen(p: PlayerUi, model: LyricsModel, landscape: Boolean, onRotate: 
     val offRef = remember { mutableFloatStateOf(0f) }
     offRef.floatValue = offset
     LaunchedEffect(id) { track?.let(model::load) }
-    // Ağ geri geldiğinde bağlantı hatası alan sözü kendiliğinden yeniden dene.
+    // Ağ geri geldiğinde bağlantı hatası alan sözü kendiliğinden yeniden dene (model yalnız ana iş parçacığında).
     DisposableEffect(context, model) {
         val cm = context.getSystemService(ConnectivityManager::class.java)
         val cb = object : ConnectivityManager.NetworkCallback() {
@@ -349,7 +351,7 @@ fun LyricsScreen(p: PlayerUi, model: LyricsModel, landscape: Boolean, onRotate: 
         val req = NetworkRequest.Builder()
             .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
             .build()
-        val registered = runCatching { cm?.registerNetworkCallback(req, cb) }.isSuccess
+        val registered = runCatching { cm?.registerNetworkCallback(req, cb, Handler(Looper.getMainLooper())) }.isSuccess
         onDispose {
             if (registered) runCatching { cm?.unregisterNetworkCallback(cb) }
         }

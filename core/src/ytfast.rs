@@ -389,6 +389,11 @@ pub fn caption_tracks_with_timeout(id: &str, timeout: Duration) -> Result<Vec<Ca
             vd = resp_vd;
             continue;
         }
+        let (status, reason) = status_of(&v);
+        let err = classify_playability(status, reason);
+        if matches!(err, ResolveError::LoginRequired(_) | ResolveError::Transient(_)) {
+            return Err(err);
+        }
         break;
     }
     let renderer = &v["captions"]["playerCaptionsTracklistRenderer"];

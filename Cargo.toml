@@ -13,6 +13,7 @@ arboard = { version = "3.7", default-features = false, features = ["wayland-data
 ctrlc = { version = "3.5.2", features = ["termination"] }
 dirs = "6"
 flate2 = "1"
+getrandom = "0.3"
 image = "0.25.10"
 resvg = { version = "0.48", default-features = false }
 libmpv2 = "7"

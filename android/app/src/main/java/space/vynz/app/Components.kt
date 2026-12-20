@@ -92,10 +92,10 @@ import kotlin.math.abs
 
 @Composable
 fun Cover(url: Any?, size: Dp, modifier: Modifier = Modifier, shape: Shape = RoundedCornerShape(8.dp)) {
-    val model = when {
-        url == LIKED_COVER -> R.drawable.cover_liked
-        url is String && url.isNotEmpty() -> Downloads.coverForThumb(url) ?: url
-        else -> url
+    // Çalan şarkının kapağı Uri, satırlarınki String gelir; inmiş kapak ikisinde de yerelden okunur.
+    val covers by Downloads.coverVersion.collectAsState()
+    val model = remember(url, covers) {
+        if (url == LIKED_COVER) R.drawable.cover_liked else url?.let { Downloads.coverForThumb(it.toString()) } ?: url
     }
     AsyncImage(
         model = model,
