@@ -374,7 +374,7 @@ Kaynak: başka bir Claude oturumundaki ölçüm; kod değiştirilmedi. Kullanıc
 - **Esc:** Tam ekrandan çıkarmaz; ana sayfada yalnız tam ekranda görünen çıkış düğmesi var.
 - **Arapça:** Bitişik harfler bindiği yerde saydam renk iki kez boyanıyordu. Harfler opak, saydamlık katmanda. Slint tek çocuklu kapsayıcıda katman açmadığı için boş ikinci `Text` gerekiyor. Uygulamanın öbür yerlerindeki küçük yarı saydam yazılar düzeltilmedi.
 
-### Y21. Söz ekranında müziğe tepki (19 Ara 2026, Linux'ta yapıldı; kullanıcı gözle onaylayacak)
+### Y21. Söz ekranında müziğe tepki (19 Ara 2026, Linux'ta yapıldı; kullanıcı onayladı)
 - **Sözsüz ekran:** Basla kapak en çok %2 büyür, arkasındaki ışık parlar (Kapak, Renk lekeleri, Sıvı kapak ve Hale stilleri); orta bant `flow.rs` akışını hızlandırır. Üst şeritte aç/kapa düğmesi.
 - **Söz açıkken:** Kapak sabit, zemin yarı şiddet; odak modunda kapalı (`react-k`).
 - **Koşullar:** Duraklatınca, pencere gizliyken, hareket kapalıyken, pilde ve Sade stilde cava çalışmaz. Varsayılan kapalı. Pil durumu 60 sn'de bir okunur; denenmedi.
@@ -382,7 +382,8 @@ Kaynak: başka bir Claude oturumundaki ölçüm; kod değiştirilmedi. Kullanıc
 - **Düzeltilen eski hata:** cava stereo çıktısı aynalı, bas ortada; eski vuruş hesabı ilk bantları (tiz) okuyordu. Artık `viz::Pulse`, testli.
 - **Ölçüm (tek çekirdek, release):** sözsüz ekran %7,4 → %10 + cava %1,8; GPU %5,4 → %9,3. Sözlüde fark ~%0,5 + cava. cava gecikmesi ortanca 86-95 → 64 ms (hedef 60'tı). Soluk yazı karşıtlığı en düşük 5,2.
 - **19 Ara, kullanıcı beğendi, "daha belirgin olsun" dedi:** Vuruş artık bas düzeyinden değil, bütün bantların artışından ve şarkının kendi tepesine oranla bulunuyor. 14 şarkıda güçlü vuruşların yakalanması %28 → %79 (ayar 7 şarkıda seçildi, görülmeyen 7'sinde de %79). Kapak büyümesi %2 → %4, arka ışık biraz daha güçlü.
-- **Açık:** Yeni hâli kullanıcı gözle bakacak; Windows ve çapraz geçiş denenmedi.
+- **20 Ara:** Kullanıcı yeni hâlini günlük derlemesinde kullanıyor, beğendi.
+- **Açık:** Windows ve çapraz geçiş denenmedi.
 
 ### F18. Linux'ta Vynz içi girişte şifre sayfası simsiyah (17 Ara 2026, olası düzeltme dalda, BİLDİREN DENEMEDİ)
 - **Bildirim:** Wayfire + RTX 4050; e-postadan sonra şifre sayfası siyah. Geçici yol: Zen/Firefox'tan oturum okuma.
