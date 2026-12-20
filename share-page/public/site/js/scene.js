@@ -219,9 +219,9 @@
     }
   }
 
-  // MÜZİK: %3 düzeyde, sayfa açılır açılmaz çalmayı dener. Tarayıcı engellerse ilk tıklama ya da tuşta başlar.
+  // MÜZİK: %2 düzeyde, sayfa açılır açılmaz çalmayı dener. Tarayıcı engellerse ilk tıklama ya da tuşta başlar.
   // Ziyaretçi susturursa tercih hatırlanır.
-  const MUSIC_LEVEL = 0.03;
+  const MUSIC_LEVEL = 0.02;
   let audioCtx = null;
   let gainNode = null;
   let analyser = null;
