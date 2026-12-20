@@ -407,4 +407,5 @@ Kaynak: başka bir Claude oturumundaki ölçüm; kod değiştirilmedi. Kullanıc
 ### Y22. Android'de şarkı indirme (19 Ara 2026, yapıldı)
 - `Downloads.kt`, `DownloadLogic.kt`, `DownloadService.kt`, `DownloadsUi.kt`. Waydroid'de denendi: tek şarkı, liste, yerelden çalma, arka plan, süreç ölünce sürme, iptal, silme.
 - **20 Ara, telefonda (Android 16):** Tek şarkı indirildi (en çok 6 sn), arka plan servisi düzgün kapandı.
-- **Açık:** Telefonda mobil veride bekleme, uçak modu, bozuk dosya ve kilit ekranı kapağı (çevrimdışıyken boş kalabilir) bakılacak. Sözler indirilmiyor. Masaüstünde SoundCloud (HLS) indirme hâlâ yok.
+- **20 Ara, telefonda:** Mobil veride bekledi, Wi-Fi gelince indi; internetsiz soğuk açılış düzgün. Düzeltilen hata: internet beklerken indirilmiş şarkıya geçince ses gelmiyordu (çalar IDLE kalıyordu), eski ve yeni sürümde karşılaştırıldı.
+- **Açık:** Bozuk dosya telefonda denenmedi. Sözler indirilmiyor. Masaüstünde SoundCloud (HLS) indirme hâlâ yok.

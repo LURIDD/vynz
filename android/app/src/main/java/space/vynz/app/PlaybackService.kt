@@ -253,6 +253,10 @@ class PlaybackService : MediaSessionService() {
                 if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
                     SleepTimer.onTrackEnded()
                 }
+                // Hata sonrası çalar boşta (IDLE) kalır ve şarkı değişince kendiliğinden hazırlanmaz: internet
+                // beklerken indirilmiş bir şarkıya geçilirse sessiz kalmasın.
+                cancelNetworkWait()
+                if (mediaItem != null && player.playbackState == Player.STATE_IDLE) player.prepare()
                 // Oturum geri yüklemesi dinleyici eklenmeden yapılır, son dinlenenlere girmez.
                 mediaItem?.let { Library.addRecent(it.toTrack()) }
                 extendWithRadio(player)
@@ -536,6 +540,12 @@ class PlaybackService : MediaSessionService() {
     }
 
     private var netWait: android.net.ConnectivityManager.NetworkCallback? = null
+
+    private fun cancelNetworkWait() {
+        val cb = netWait ?: return
+        netWait = null
+        runCatching { getSystemService(android.net.ConnectivityManager::class.java)?.unregisterNetworkCallback(cb) }
+    }
 
     /**
      * İnternet yok: şarkı atlanmaz, hata sayılmaz. Bağlantı gelince aynı şarkı kaldığı yerden sürer.
