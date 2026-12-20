@@ -3716,7 +3716,17 @@ export component AppWindow inherits Window {
                                     horizontal-stretch: 1; spacing: 2px;
                                     HorizontalLayout {
                                         spacing: 8px; alignment: start;
-                                        MarqueeText {
+                                        // Sözü olmayan şarkının adı seçilip kopyalanabilir; sözler varken kayan başlık kalır.
+                                        if lyr.is-empty: TextInput {
+                                            horizontal-stretch: 1;
+                                            text: now.title;
+                                            read-only: true; single-line: false; wrap: word-wrap;
+                                            font-family: Theme.display; font-size: 22px; font-weight: 800; letter-spacing: -0.6px;
+                                            color: Theme.text-primary;
+                                            selection-background-color: Theme.accent.with-alpha(0.45);
+                                            selection-foreground-color: Theme.text-primary;
+                                        }
+                                        if !lyr.is-empty: MarqueeText {
                                             horizontal-stretch: 1;
                                             active: playing && !window-hidden && lyrics-motion; text: has-now ? now.title : @tr("Çalan yok");
                                             font-family: Theme.display; font-size: 22px; font-weight: 800; letter-spacing: -0.6px;
@@ -3763,7 +3773,9 @@ export component AppWindow inherits Window {
                                 alignment: space-between;
                                 opacity: lyr.chrome-op;
                                 animate opacity { duration: LyricFx.d(500ms); easing: ease; }
+                                // Yan gruplar eşit genişlikte: oynatma grubu tam ortaya, "Söz yok" ipucunun üstüne denk gelir.
                                 HorizontalLayout {
+                                    width: 86px; alignment: start;
                                     spacing: 2px;
                                     IconButton { tip: shuffle-on ? @tr("Karıştırmayı kapat") : @tr("Karıştır"); y: 3px; width: 32px; height: 32px; icon: Icons.shuffle; dot: shuffle-on; enabled: has-now; tint: shuffle-on ? Theme.accent : Theme.text-secondary; clicked => { lyr.wake(); root.toggle-shuffle(); } }
                                     Rectangle {
@@ -3779,6 +3791,7 @@ export component AppWindow inherits Window {
                                     IconButton { tip: @tr("Sonraki"); y: 3px; icon: Icons.skip-forward; enabled: has-now; tint: Theme.text-primary; clicked => { lyr.wake(); root.next(); } }
                                 }
                                 HorizontalLayout {
+                                    width: 86px; alignment: end;
                                     spacing: 4px;
                                     IconButton { tip: volume < 0.001 ? @tr("Sesi aç") : @tr("Sesi kapat");
                                         y: 4px; width: 30px; height: 30px;
