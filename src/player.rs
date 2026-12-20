@@ -93,7 +93,12 @@ fn loadfile(mpv: &Mpv, url: &str, mode: &str, title: &str, start: f64) -> libmpv
     if start > 0.5 {
         opts.push_str(&format!(",start={start:.2}")); // kaldığı yerden
     }
-    mpv.command("loadfile", &[url, mode, "-1", &opts])
+    match mpv.command("loadfile", &[url, mode, "-1", &opts]) {
+        // mpv 0.38'den eskisinde (Ubuntu 24.04: 0.37) sıra numarası yok, üçüncü değer seçeneklerdir;
+        // yeni biçim "geçersiz parametre" (-4) ile reddedilir ve hiçbir şey yüklenmez.
+        Err(libmpv2::Error::Raw(-4)) => mpv.command("loadfile", &[url, mode, &opts]),
+        r => r,
+    }
 }
 
 /// mpv `af` dizgesi: dengeleme + ekolayzır (+ kırpılmasın diye ön kazanç düşürme).
