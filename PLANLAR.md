@@ -447,3 +447,6 @@ Kaynak: başka bir Claude oturumundaki ölçüm; kod değiştirilmedi. Kullanıc
 - **20 Ara, telefonda:** Mobil veride bekledi, Wi-Fi gelince indi; internetsiz soğuk açılış düzgün. Düzeltilen hata: internet beklerken indirilmiş şarkıya geçince ses gelmiyordu (çalar IDLE kalıyordu), eski ve yeni sürümde karşılaştırıldı.
 - **Açık:** Bozuk dosya ve internetsizken kilit ekranı kapağı telefonda denenmedi (internet varken kilit ekranı düzgün). Sözler indirilmiyor. Masaüstünde SoundCloud (HLS) indirme hâlâ yok.
 - 20 Ara 22:35, kullanıcı gerçek hesapla denerken bulundu: tarayıcı dönüşte ikinci bir Vynz süreci açıyor, o da bağlantıyı çalışan Vynz'e iletirken giriş kodunu ve adı düşürüyordu; uygulama açıkken masaüstü girişi hep reddediliyordu. `share::Target::uri` düzeltildi, iki süreçli yol yalıtılmış kopyada sınandı (doğru kod girer, yanlış kod reddedilir). Yayından önce gerçek hesapla yeniden denenecek.
+
+## Sürüm notu dilleri (20 Ara 2026, kullanıcı kararı)
+- Sürüm notları bundan sonra yalnız Türkçe (`notes/vX.Y.Z.md`) ve İngilizce (`notes/en/`) yazılır; `notes/pt_BR/` yeni sürümler için yazılmaz. Uygulama Portekizce not bulamazsa İngilizceyi gösterir (`updater::localized_for`). Portekizce arayüz çevirisi kalır.
