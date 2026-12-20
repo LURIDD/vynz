@@ -1,0 +1,680 @@
+<!doctype html>
+<html lang="tr" data-cover="gece">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Vynz — Windows, Linux ve Android için müzik oynatıcı</title>
+<meta name="description" content="YouTube Music, SoundCloud ve Spotify listelerin tek akışta. Windows, Linux ve Android (beta) için ücretsiz, açık kaynak müzik oynatıcı.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Vynz">
+<meta property="og:title" content="Vynz">
+<meta property="og:description" content="YouTube Music, SoundCloud ve Spotify listelerin tek akışta. Windows, Linux ve Android (beta) için ücretsiz, açık kaynak müzik oynatıcı.">
+<meta property="og:url" content="https://vynz.space/">
+<meta property="og:image" content="https://vynz.space/site/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#140C08">
+<link rel="canonical" href="https://vynz.space/">
+<link rel="icon" href="/site/icon.svg" type="image/svg+xml">
+<link rel="preload" href="/site/fonts/manrope.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/site/fonts/cormorant-latin-500.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/site/css/style.css">
+<script src="/site/js/lang.js"></script>
+<script src="/site/js/scene.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#icerik">
+  <span data-l="tr">İçeriğe geç</span>
+  <span data-l="en">Skip to content</span>
+</a>
+
+<svg class="defs" width="0" height="0" aria-hidden="true" focusable="false">
+  <symbol id="i-mark" viewBox="0 0 24 24">
+    <path d="M3.8 6.5L8.8 18.2L11.8 11.2M12.2 7.2A5 5 0 0 1 14.8 16.5M12.2 3.5A8.7 8.7 0 0 1 11.5 20.5" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="i-down" viewBox="0 0 24 24">
+    <path d="M12 3v12m0 0l-4.5-4.5M12 15l4.5-4.5M4 18.5h16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="i-gh" viewBox="0 0 24 24">
+    <path d="M9 19c-4.3 1.4-4.3-2.5-6-3m12 5v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.6 4.6 0 0 0-1.3-3.2 4.2 4.2 0 0 0-.1-3.2s-1.1-.3-3.5 1.3a12.3 12.3 0 0 0-6.2 0C6.5 2.8 5.4 3.1 5.4 3.1a4.2 4.2 0 0 0-.1 3.2A4.6 4.6 0 0 0 4 9.5c0 4.6 2.7 5.7 5.5 6-.6.6-.6 1.2-.5 2V21" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="i-play" viewBox="0 0 24 24">
+    <path d="M7 5.5l11 6.5-11 6.5z" fill="currentColor"/>
+  </symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24">
+    <path d="M7 5.5h3v13H7zm7 0h3v13h-3z" fill="currentColor"/>
+  </symbol>
+  <symbol id="i-sound-off" viewBox="0 0 24 24">
+    <path d="M11 5L6 9H3v6h3l5 4V5zM22 9l-6 6m0-6l6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="i-sound-on" viewBox="0 0 24 24">
+    <path d="M11 5L6 9H3v6h3l5 4V5zm4.5 3.5a5 5 0 0 1 0 7m3-9.5a9 9 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="i-mic" viewBox="0 0 24 24">
+    <path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zm-6 9a6 6 0 0 0 12 0m-6 6v3m-3 0h6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24">
+    <path d="M9 9h10v11H9zM5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="i-check" viewBox="0 0 24 24">
+    <path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="i-sync" viewBox="0 0 24 24">
+    <path d="M4 12a8 8 0 0 1 13.6-5.6L20 8.8M20 4v4.8h-4.8M20 12a8 8 0 0 1-13.6 5.6L4 15.2M4 20v-4.8h4.8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+</svg>
+
+<div class="stage-bg" aria-hidden="true">
+  <div class="fallback-stage" id="fallback-stage">
+    <img id="fallback-img" src="/site/covers/gece.webp" alt="" width="512" height="512">
+  </div>
+  <canvas id="gl-stage"></canvas>
+  <div class="vignette"></div>
+</div>
+
+<header class="topbar">
+  <a class="brand" href="#esik">
+    <svg width="24" height="24" aria-hidden="true"><use href="#i-mark"/></svg>
+    <span>Vynz</span>
+  </a>
+
+  <nav class="quick-nav" aria-label="Site">
+    <a class="nav-link hide-sm" href="#akis">
+      <span data-l="tr">Akış</span>
+      <span data-l="en">Stream</span>
+    </a>
+    <a class="nav-link hide-sm" href="#sozler">
+      <span data-l="tr">Sözler</span>
+      <span data-l="en">Lyrics</span>
+    </a>
+    <a class="nav-link hide-sm" href="#masaustu">
+      <span data-l="tr">Masaüstü</span>
+      <span data-l="en">Desktop</span>
+    </a>
+    <a class="nav-link" href="https://github.com/LURIDD/vynz">
+      <svg width="16" height="16" aria-hidden="true"><use href="#i-gh"/></svg>
+      <span>GitHub</span>
+    </a>
+    <a class="nav-cta" href="#indir">
+      <svg width="16" height="16" aria-hidden="true"><use href="#i-down"/></svg>
+      <span data-l="tr">İndir</span>
+      <span data-l="en">Download</span>
+    </a>
+  </nav>
+
+  <div class="lang-switch" role="group" aria-label="Dil / Language">
+    <button type="button" data-set="tr" aria-pressed="true" aria-label="Türkçe">TR</button>
+    <button type="button" data-set="en" aria-pressed="false" aria-label="English">EN</button>
+  </div>
+</header>
+
+<nav class="depth-rail" aria-label="Sahne durakları / Scene stops">
+  <a href="#esik" data-stop="0" aria-current="true"><span>01</span></a>
+  <a href="#akis" data-stop="1"><span>02</span></a>
+  <a href="#sozler" data-stop="2"><span>03</span></a>
+  <a href="#masaustu" data-stop="3"><span>04</span></a>
+  <a href="#esitleme" data-stop="4"><span>05</span></a>
+  <a href="#indir" data-stop="5"><span>06</span></a>
+</nav>
+
+<main id="icerik">
+
+  <!-- DURAK 01: EŞİK / KAPAĞIN ÖNÜ -->
+  <section class="act act-threshold" id="esik" data-act="0">
+    <div class="threshold-grid">
+      <div class="threshold-copy">
+        <p class="eyebrow">
+          <span data-l="tr">Kapağın içinden doğan müzik çalar · <span lang="en">Rust + Slint</span></span>
+          <span data-l="en">A music player born from the cover · Rust + Slint</span>
+        </p>
+        <h1>
+          <span data-l="tr">Çalan kapak çözülür, bütün sahne onun rengiyle nefes alır.</span>
+          <span data-l="en">The playing cover dissolves, and the whole stage breathes in its light.</span>
+        </h1>
+        <p class="lede">
+          <span data-l="tr">Vynz; YouTube Music, SoundCloud ve aktardığın Spotify listelerini tek kuyrukta buluşturan ücretsiz, açık kaynak bir oynatıcı. Tarayıcı sekmesi değil; Windows, Linux ve Android (beta) için gerçek bir uygulama.</span>
+          <span data-l="en">Vynz brings YouTube Music, SoundCloud and your imported Spotify playlists into a single queue. Free and open-source — a native app for Windows, Linux and Android (beta), with no browser tab to keep alive.</span>
+        </p>
+
+        <div class="threshold-actions">
+          <a class="cta-solid" id="hero-dl" href="#indir">
+            <svg width="18" height="18" aria-hidden="true"><use href="#i-down"/></svg>
+            <span id="dl-generic">
+              <span data-l="tr">Vynz'i indir</span>
+              <span data-l="en">Download Vynz</span>
+            </span>
+            <span id="dl-linux" hidden>
+              <span data-l="tr">Linux kurulumu</span>
+              <span data-l="en">Install on Linux</span>
+            </span>
+            <span id="dl-win" hidden>
+              <span data-l="tr">Windows için indir</span>
+              <span data-l="en">Download for Windows</span>
+            </span>
+          </a>
+          <a class="cta-line" href="https://github.com/LURIDD/vynz">
+            <svg width="17" height="17" aria-hidden="true"><use href="#i-gh"/></svg>
+            <span data-l="tr">Kaynak kodu (MIT)</span>
+            <span data-l="en">Source code (MIT)</span>
+          </a>
+        </div>
+
+        <p class="cue-note">
+          <span data-l="tr">Aşağı kaydırarak kapağın yüzeyinden içeri gir ya da alttaki şeritten kapağı değiştirip ışığın nasıl dönüştüğünü gör.</span>
+          <span data-l="en">Scroll down to step inside the cover surface, or switch covers below to watch the light, grain and refraction shift.</span>
+        </p>
+      </div>
+
+      <figure class="sleeve-anchor" aria-label="Aktif albüm kapağı / Active album sleeve">
+        <div class="sleeve-frame" id="hero-sleeve">
+          <img id="hero-cover-img" src="/site/covers/gece.webp" alt="" width="512" height="512">
+          <div class="sleeve-sheen" aria-hidden="true"></div>
+        </div>
+        <figcaption class="sleeve-meta">
+          <span class="meta-tag" data-active-src>Spotify → YouTube Music</span>
+          <strong data-active-title>Cool City</strong>
+          <em data-active-artist>MintoDog</em>
+        </figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <!-- DURAK 02: KAYNAKLARIN TEK AKIŞTA BİRLEŞMESİ -->
+  <section class="act act-confluence" id="akis" data-act="1">
+    <div class="act-inner split-editorial">
+      <div class="editorial-head">
+        <p class="eyebrow">
+          <span data-l="tr">02 · Üç kaynak, tek nehir</span>
+          <span data-l="en">02 · Three sources, one current</span>
+        </p>
+        <h2>
+          <span data-l="tr">Ayrı sekmeler kapanır; sıradaki şarkı neredeyse oradan akar.</span>
+          <span data-l="en">Separate tabs close; the next song flows from wherever it lives.</span>
+        </h2>
+        <p>
+          <span data-l="tr">Arama kutusu YouTube Music ve SoundCloud'u aynı anda tarar. <code>libmpv</code> sıradaki parçayı önceden hazırlar; geçişler boşluksuz ya da çapraz geçişle birbirine bağlanır.</span>
+          <span data-l="en">One search bar queries YouTube Music and SoundCloud together. <code>libmpv</code> preloads the upcoming track so songs connect with gapless playback or crossfade.</span>
+        </p>
+      </div>
+
+      <div class="stream-ledger">
+        <article class="stream-row">
+          <div class="stream-num">I</div>
+          <div class="stream-body">
+            <h3>YouTube Music</h3>
+            <p>
+              <span data-l="tr">Ara, çal, radyo başlat, şarkıları ya da listeleri indirip internetsiz dinle. İlerleme şarkının yanında halkayla görünür; durdurup yeniden deneyebilirsin. Hesap bağlamak isteğe bağlıdır.</span>
+              <span data-l="en">Search, play, start a radio, or download tracks and playlists for offline listening with a live progress ring, cancel and retry. Connecting an account is optional.</span>
+            </p>
+          </div>
+        </article>
+
+        <article class="stream-row">
+          <div class="stream-num">II</div>
+          <div class="stream-body">
+            <h3>SoundCloud</h3>
+            <p>
+              <span data-l="tr">Aynı aramada çıkar, aynı kuyrukta YouTube Music şarkılarının hemen ardından çalar. Liste bağlantısını yapıştırarak içeri aktarabilirsin. SoundCloud parçaları şimdilik indirilemiyor.</span>
+              <span data-l="en">Appears in the same search and plays in the very same queue right after YouTube Music tracks. Paste a playlist URL to import it. SoundCloud downloads aren't available yet.</span>
+            </p>
+          </div>
+        </article>
+
+        <article class="stream-row">
+          <div class="stream-num">III</div>
+          <div class="stream-body">
+            <h3>
+              <span data-l="tr">Spotify listesi aktarma</span>
+              <span data-l="en">Spotify playlist import</span>
+            </h3>
+            <p>
+              <span data-l="tr">Vynz, Spotify'dan doğrudan çalmaz. Herkese açık liste bağlantısını (100 şarkıdan uzun olanlar dahil), Spotify veri dışa aktarım dosyasını ya da CSV'yi alır; parçaları YouTube Music'te, bulamazsa SoundCloud'da eşleştirip çalar.</span>
+              <span data-l="en">Vynz does not stream directly from Spotify. Paste a public playlist link (even over 100 songs), a Spotify data export JSON, or a CSV — Vynz matches each track on YouTube Music or SoundCloud and plays from there.</span>
+            </p>
+          </div>
+        </article>
+
+        <div class="live-queue" role="region" data-tr="Birleşik sıra örneği — şarkı seçmek için tıkla" data-en="Unified queue sample — click to switch cover">
+          <p class="queue-caption">
+            <span data-l="tr">Birleşik kuyruk — bir parçaya dokun, sahnenin kapağı değişsin:</span>
+            <span data-l="en">Unified queue — pick a track to shift the stage's cover:</span>
+          </p>
+          <div class="queue-list" id="queue-list"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- DURAK 03: AKAN SÖZLER & SÖZ KARTI -->
+  <section class="act act-lyrics" id="sozler" data-act="2">
+    <div class="act-inner lyrics-theater">
+      <div class="lyrics-intro">
+        <p class="eyebrow">
+          <span data-l="tr">03 · Sıvı kapak ve zamanlı sözler</span>
+          <span data-l="en">03 · Liquid cover and synced lyrics</span>
+        </p>
+        <h2>
+          <span data-l="tr">Sözler kapağın akan boyası üzerinde kelime kelime dolar.</span>
+          <span data-l="en">Lyrics fill word by word over the flowing pigment of the cover.</span>
+        </h2>
+        <p>
+          <span data-l="tr">Vynz sözleri Unison, YouTube Music ve LRCLIB'e aynı anda sorar; bulduğunu diske saklar, internet kesilse bile açar. İkinci şarkıcının düet satırları karşı kıyıya yaslanır; duraklatınca akan renkler de durur.</span>
+          <span data-l="en">Vynz queries Unison, YouTube Music and LRCLIB at once, caching lyrics on disk so they open offline too. Duet lines align to the opposite edge, and pausing freezes the flowing colors.</span>
+        </p>
+
+        <div class="lyric-toggles" role="group" data-tr="Söz görünümü ayarları" data-en="Lyrics view controls">
+          <button type="button" class="chip" id="btn-trans" aria-pressed="true">
+            <span data-l="tr">Çeviri satırı</span>
+            <span data-l="en">Translation line</span>
+          </button>
+          <button type="button" class="chip" id="btn-duet" aria-pressed="true">
+            <span data-l="tr">Düet hizası</span>
+            <span data-l="en">Duet alignment</span>
+          </button>
+        </div>
+
+        <figure class="lyric-card-preview" id="quote-card">
+          <div class="qc-top">
+            <img id="qc-img" src="/site/covers/gece.webp" alt="" width="56" height="56">
+            <div>
+              <strong data-active-title>Cool City</strong>
+              <small data-active-artist>MintoDog</small>
+            </div>
+          </div>
+          <blockquote id="qc-line">Gökyüzü mora çaldı, biz yola</blockquote>
+          <figcaption>
+            <span class="qc-hint">
+              <span data-l="tr">Söz kartı — değiştirmek için bir söz satırına dokun</span>
+              <span data-l="en">Lyric card — select any lyric line to update</span>
+            </span>
+            <span class="qc-mark"><svg width="15" height="15" aria-hidden="true"><use href="#i-mark"/></svg>Vynz</span>
+          </figcaption>
+        </figure>
+      </div>
+
+      <div class="lyrics-stream" id="lyrics-stream" role="region" data-tr="Zamanlı söz sahnesi" data-en="Time-synced lyrics stage">
+        <div class="lyrics-lines" id="lyrics-lines"></div>
+        <p class="lyrics-footnote">
+          <span data-l="tr">Altyazıdan gelen "(slow piano intro)" gibi sahne notları kendiliğinden ayıklanır; enstrümantal parçalara yanlış söz yapışmaz.</span>
+          <span data-l="en">Stage cues like “(slow piano intro)” are stripped automatically, and instrumental tracks stay free of mismatched lyrics.</span>
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <!-- DURAK 04: MASAÜSTÜ DOĞASI & MİNİ OYNATICI -->
+  <section class="act act-desktop" id="masaustu" data-act="3">
+    <div class="act-inner desktop-stage">
+      <div class="mini-showcase">
+        <div class="mini-window" id="mini-window" data-lyrics-open="true">
+          <div class="mini-bar">
+            <img id="mini-img" src="/site/covers/gece.webp" alt="" width="44" height="44">
+            <div class="mini-meta">
+              <div class="marquee-wrap">
+                <strong data-active-title>Cool City</strong>
+              </div>
+              <small data-active-artist>MintoDog</small>
+            </div>
+            <div class="mini-btns">
+              <button type="button" class="icon-btn" data-act-play data-tr="Akışı duraklat ya da başlat" data-en="Pause or resume flow">
+                <svg width="16" height="16" aria-hidden="true"><use data-play-icon href="#i-pause"/></svg>
+              </button>
+              <button type="button" class="icon-btn mic-btn" id="btn-mini-mic" aria-pressed="true" data-tr="Mini oynatıcıda sözleri aç/kapat" data-en="Toggle lyrics in mini player">
+                <svg width="16" height="16" aria-hidden="true"><use href="#i-mic"/></svg>
+              </button>
+            </div>
+          </div>
+          <div class="mini-progress" aria-hidden="true"><i id="mini-fill"></i></div>
+          <div class="mini-drawer" id="mini-drawer">
+            <p class="mini-now" id="mini-line-now">Gökyüzü mora çaldı, biz yola</p>
+            <p class="mini-tr" id="mini-line-tr">The sky turned violet, we hit the road</p>
+            <p class="mini-next" id="mini-line-next">Her yıldız bir nota, sırayla</p>
+          </div>
+        </div>
+        <p class="mini-caption">
+          <span data-l="tr">Mikrofon düğmesine dokun: mini oynatıcı uzar, çalan satırı, çevirisini ve sıradaki sözü pencerelerin üstünde tutar.</span>
+          <span data-l="en">Tap the microphone icon: the always-on-top mini player unfolds to show the current line, its translation and what comes next.</span>
+        </p>
+      </div>
+
+      <div class="craft-notes">
+        <p class="eyebrow">
+          <span data-l="tr">04 · Masaüstünde ağırlıksız</span>
+          <span data-l="en">04 · Weightless on your desktop</span>
+        </p>
+        <h2>
+          <span data-l="tr">Tarayıcı motoru taşımaz; müziği çalar ve kenara çekilir.</span>
+          <span data-l="en">No bundled browser engine; it plays your music and steps out of the way.</span>
+        </h2>
+
+        <dl class="spec-strips">
+          <div class="spec-item">
+            <dt>
+              <span data-l="tr">Ses ve tepki</span>
+              <span data-l="en">Sound &amp; response</span>
+            </dt>
+            <dd>
+              <span data-l="tr">10 bantlı ekolayzır, ses seviyesi dengeleme ve şarkı sonunu bekleyebilen uyku zamanlayıcısı. Sözler kapalıyken kapak basla hafifçe büyür; pilde kendiliğinden durur.</span>
+              <span data-l="en">10-band equalizer, volume leveling and an end-of-song sleep timer. With lyrics closed, the cover subtly pulses with the bass — and rests automatically on battery.</span>
+            </dd>
+          </div>
+          <div class="spec-item">
+            <dt>
+              <span data-l="tr">Oyun modu ve sistem uyumu</span>
+              <span data-l="en">Game mode &amp; OS integration</span>
+            </dt>
+            <dd>
+              <span data-l="tr"><kbd>Ctrl G</kbd> ana pencereyi gizler. Medya tuşları (Linux MPRIS, Windows SMTC), Discord profilinde çalan şarkı ve kapağa göre değişen beş koyu zemin yerleşiktir.</span>
+              <span data-l="en"><kbd>Ctrl G</kbd> hides the main window while music continues. Media keys (Linux MPRIS, Windows SMTC), Discord Rich Presence and five cover-driven dark surfaces come built in.</span>
+            </dd>
+          </div>
+          <div class="spec-item">
+            <dt>
+              <span data-l="tr">Kendi kendine yeten çözücü</span>
+              <span data-l="en">Self-contained resolver</span>
+            </dt>
+            <dd>
+              <span data-l="tr">İlk açılışta kendi veri klasörüne yalıtılmış çözücü ortamını kurar, sistemine dokunmaz ve sessizce güncel tutar. Dinleme önerileri de bulutta değil, bilgisayarında hesaplanır.</span>
+              <span data-l="en">Sets up an isolated playback resolver in its own data folder on first launch, keeps it quietly updated, and computes listening recommendations locally on your machine.</span>
+            </dd>
+          </div>
+        </dl>
+      </div>
+    </div>
+  </section>
+
+  <!-- DURAK 05: TELEFONLA EŞİTLEME & ANDROID BETA -->
+  <section class="act act-sync" id="esitleme" data-act="4">
+    <div class="act-inner sync-layout">
+      <div class="sync-copy">
+        <p class="eyebrow">
+          <span data-l="tr">05 · Masadan cebe uzanan kapak</span>
+          <span data-l="en">05 · From desk to pocket</span>
+        </p>
+        <h2>
+          <span data-l="tr">Bilgisayarda bıraktığın liste, Android beta'da aynı yerden devam eder.</span>
+          <span data-l="en">The playlist you left on your desk picks up on Android beta.</span>
+        </h2>
+        <p>
+          <span data-l="tr">İsteğe bağlı Vynz Hesap ile beğenilerin ve listelerin masaüstü ile telefon arasında iki yönlü eşitlenir. Hesap açmak istemezsen uygulamayı tamamen yerel kullanabilir, kitaplığını tek bir yedek dosyasıyla taşıyabilirsin.</span>
+          <span data-l="en">Optional Vynz Account syncs your likes and playlists two-way between desktop and phone. Prefer no account? Everything works locally, with a single backup file whenever you want to move.</span>
+        </p>
+
+        <div class="sync-badges">
+          <a class="cta-line" href="https://github.com/LURIDD/vynz/releases">
+            <svg width="16" height="16" aria-hidden="true"><use href="#i-sync"/></svg>
+            <span data-l="tr">Android beta sürümü (.apk)</span>
+            <span data-l="en">Android beta release (.apk)</span>
+          </a>
+        </div>
+      </div>
+
+      <div class="sync-bridge" aria-hidden="true">
+        <div class="node-card node-desk">
+          <span class="node-kind">Linux · Windows</span>
+          <strong data-active-title>Cool City</strong>
+          <small data-active-artist>MintoDog</small>
+        </div>
+        <div class="bridge-beam">
+          <span class="beam-dot"></span>
+        </div>
+        <div class="node-card node-phone">
+          <span class="node-kind">Android beta</span>
+          <strong data-active-title>Cool City</strong>
+          <small>
+            <span data-l="tr">Zamanlı söz · Çevrimdışı indirme</span>
+            <span data-l="en">Synced lyrics · Offline downloads</span>
+          </small>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- DURAK 06: KURULUM, SSS VE YASAL NOT -->
+  <section class="act act-install" id="indir" data-act="5">
+    <div class="act-inner install-stage">
+      <div class="install-header">
+        <p class="eyebrow">
+          <span data-l="tr">06 · Kurulum · Sürüm 0.6.0</span>
+          <span data-l="en">06 · Install · Release 0.6.0</span>
+        </p>
+        <h2>
+          <span data-l="tr">Vynz'i indir</span>
+          <span data-l="en">Get Vynz</span>
+        </h2>
+        <p class="install-sub">
+          <span data-l="tr">64 bit (x86_64) Linux ve Windows bilgisayarlar ile Android 8.0+ telefonlar için. Ücretsiz, reklamsız, uygulama içinden kendini güncelleyebilir.</span>
+          <span data-l="en">For 64-bit (x86_64) Linux and Windows computers, plus Android 8.0+ phones. Free, ad-free, with built-in updates.</span>
+        </p>
+      </div>
+
+      <div class="install-lanes">
+        <!-- LINUX -->
+        <div class="lane lane-linux">
+          <div class="lane-top">
+            <h3>Linux</h3>
+            <span class="lane-tag">
+              <span data-l="tr">Yönetici izni gerekmez</span>
+              <span data-l="en">No sudo required</span>
+            </span>
+          </div>
+          <p class="lane-desc">
+            <span data-l="tr">Kullanıcı klasörüne kurar, SHA256 doğrulamasını yapar ve uygulama menüsüne ekler:</span>
+            <span data-l="en">Installs to your user directory, verifies SHA256 checksums and adds a desktop entry:</span>
+          </p>
+
+          <div class="cmd-box">
+            <code id="linux-cmd">curl -fsSL https://raw.githubusercontent.com/LURIDD/vynz/main/packaging/linux/install.sh | sh</code>
+            <button type="button" class="copy-btn" id="btn-copy-cmd" data-tr="Kurulum komutunu kopyala" data-en="Copy install command">
+              <svg width="16" height="16" aria-hidden="true"><use id="copy-icon" href="#i-copy"/></svg>
+              <span id="copy-label">
+                <span data-l="tr">Kopyala</span>
+                <span data-l="en">Copy</span>
+              </span>
+            </button>
+          </div>
+
+          <div class="lane-links">
+            <a class="dl-link" href="https://github.com/LURIDD/vynz/releases/latest/download/vynz-linux-x86_64.tar.gz">
+              <svg width="15" height="15" aria-hidden="true"><use href="#i-down"/></svg>
+              <span data-l="tr">Arşiv (.tar.gz)</span>
+              <span data-l="en">Archive (.tar.gz)</span>
+            </a>
+          </div>
+
+          <div class="mpv-note">
+            <p>
+              <span data-l="tr">Sistemde <code>libmpv</code> kurulu olmalıdır (müziğe tepki için isteğe bağlı <code>cava</code>):</span>
+              <span data-l="en">Requires <code>libmpv</code> on your system (plus optional <code>cava</code> for audio reactivity):</span>
+            </p>
+            <dl class="distro-grid">
+              <div><dt>Arch / CachyOS</dt><dd><code>mpv</code></dd></div>
+              <div><dt>Debian / Ubuntu</dt><dd><code>libmpv2</code></dd></div>
+              <div><dt>Fedora</dt><dd><code>mpv-libs</code></dd></div>
+            </dl>
+          </div>
+        </div>
+
+        <!-- WINDOWS & ANDROID -->
+        <div class="lane lane-win">
+          <div class="lane-top">
+            <h3>Windows</h3>
+            <span class="lane-tag">x86_64</span>
+          </div>
+          <div class="win-buttons">
+            <a class="cta-solid" href="https://github.com/LURIDD/vynz/releases/latest/download/vynz-windows-x86_64-setup.exe">
+              <svg width="17" height="17" aria-hidden="true"><use href="#i-down"/></svg>
+              <span data-l="tr">Kurulum dosyası (.exe)</span>
+              <span data-l="en">Installer (.exe)</span>
+            </a>
+            <a class="cta-line" href="https://github.com/LURIDD/vynz/releases/latest/download/vynz-windows-x86_64.zip">
+              <span data-l="tr">Taşınabilir (.zip)</span>
+              <span data-l="en">Portable (.zip)</span>
+            </a>
+          </div>
+          <p class="smart-note">
+            <span data-l="tr">Yönetici izni istemez. Windows dosyaları henüz kod imzalı olmadığı için ilk açılışta SmartScreen uyarısı çıkabilir: <strong>Ek bilgi → Yine de çalıştır</strong> ile devam edebilirsin.</span>
+            <span data-l="en">No admin rights needed. Windows builds aren't code-signed yet, so SmartScreen may prompt on first run: choose <strong>More info → Run anyway</strong>.</span>
+          </p>
+
+          <div class="android-box">
+            <div class="lane-top">
+              <h3>Android <span class="beta-pill">beta</span></h3>
+              <span class="lane-tag">Android 8.0+</span>
+            </div>
+            <p>
+              <span data-l="tr">Arka planda çalma, zamanlı sözler, çevrimdışı indirme ve masaüstüyle iki yönlü Vynz Hesap eşitlemesi.</span>
+              <span data-l="en">Background playback, synced lyrics, offline downloads and two-way Vynz Account sync with desktop.</span>
+            </p>
+            <a class="dl-link" href="https://github.com/LURIDD/vynz/releases">
+              <svg width="15" height="15" aria-hidden="true"><use href="#i-down"/></svg>
+              <span data-l="tr">GitHub Releases üzerinden .apk indir</span>
+              <span data-l="en">Get the .apk on GitHub Releases</span>
+            </a>
+          </div>
+        </div>
+      </div>
+
+      <p class="release-meta">
+        <a href="https://github.com/LURIDD/vynz/releases/latest">
+          <span data-l="tr">Sürüm notları</span>
+          <span data-l="en">Release notes</span>
+        </a>
+        <span aria-hidden="true">·</span>
+        <a href="https://github.com/LURIDD/vynz/releases/latest/download/SHA256SUMS">
+          <span data-l="tr">SHA256 özetleri</span>
+          <span data-l="en">SHA256 checksums</span>
+        </a>
+      </p>
+
+      <!-- SIK SORULANLAR -->
+      <div class="faq-block" id="sss">
+        <h3>
+          <span data-l="tr">Sık sorulanlar</span>
+          <span data-l="en">Questions</span>
+        </h3>
+        <div class="faq-list">
+          <details>
+            <summary>
+              <span data-l="tr">Vynz ücretli mi, reklam var mı?</span>
+              <span data-l="en">Does Vynz cost anything or show ads?</span>
+            </summary>
+            <p>
+              <span data-l="tr">Hayır. Tamamen ücretsiz, reklamsız ve MIT lisanslıdır; kaynak kodunun tamamı GitHub'dadır.</span>
+              <span data-l="en">No. It is completely free, has no ads and is MIT licensed, with all source code on GitHub.</span>
+            </p>
+          </details>
+          <details>
+            <summary>
+              <span data-l="tr">Spotify'dan doğrudan çalıyor mu?</span>
+              <span data-l="en">Does it play directly from Spotify?</span>
+            </summary>
+            <p>
+              <span data-l="tr">Hayır. Spotify listelerini içeri aktarır; şarkıların YouTube Music ya da SoundCloud'daki karşılığını bulup oradan çalar. Arada eşleşmeyen parça çıkabilir.</span>
+              <span data-l="en">No. It imports your Spotify playlists and plays matching tracks from YouTube Music or SoundCloud. Occasionally a track may not have a match.</span>
+            </p>
+          </details>
+          <details>
+            <summary>
+              <span data-l="tr">Hesap açmak zorunlu mu, verilerim nereye gidiyor?</span>
+              <span data-l="en">Do I need an account, and where does my data go?</span>
+            </summary>
+            <p>
+              <span data-l="tr">Zorunlu değil. Geçmişin, beğenilerin ve listelerin cihazında kalır; yalnız bulut eşitlemeyi açarsan bir kopyası sunucuda tutulur. Günde bir kez gönderilen anonim kurulum sayımını Ayarlar'dan kapatabilirsin. Ayrıntılar <a href="/privacy">Gizlilik</a> sayfasındadır.</span>
+              <span data-l="en">No account is required. Your history, likes and playlists stay on your device unless you enable cloud sync. Vynz sends an anonymous daily install count that you can turn off in Settings. See <a href="/privacy">Privacy</a> for details.</span>
+            </p>
+          </details>
+          <details>
+            <summary>
+              <span data-l="tr">macOS sürümü var mı?</span>
+              <span data-l="en">Is there a macOS version?</span>
+            </summary>
+            <p>
+              <span data-l="tr">Şimdilik yok; Vynz şu an yalnız Windows, Linux ve Android (beta) için yayınlanıyor. İlerleyen zamanlarda macOS sürümü de yapmayı umuyoruz.</span>
+              <span data-l="en">Not yet; Vynz is currently available for Windows, Linux and Android (beta) only. We hope to bring it to macOS later on.</span>
+            </p>
+          </details>
+        </div>
+      </div>
+
+      <!-- ALT BİLGİ -->
+      <footer class="site-footer">
+        <div class="footer-links">
+          <a class="brand" href="#esik">
+            <svg width="20" height="20" aria-hidden="true"><use href="#i-mark"/></svg>
+            <span>Vynz</span>
+          </a>
+          <a href="https://github.com/LURIDD/vynz">GitHub</a>
+          <a href="https://github.com/LURIDD/vynz/issues">
+            <span data-l="tr">Sorun bildir</span>
+            <span data-l="en">Report an issue</span>
+          </a>
+          <a href="/privacy">
+            <span data-l="tr">Gizlilik</span>
+            <span data-l="en">Privacy</span>
+          </a>
+          <a href="/terms">
+            <span data-l="tr">Koşullar</span>
+            <span data-l="en">Terms</span>
+          </a>
+        </div>
+
+        <p class="fiction-note">
+          <span data-l="tr">Bu sayfada çalan müzikler CC0 lisanslıdır: <a href="https://opengameart.org/content/space-city">Space City</a>, <a href="https://opengameart.org/content/cool-city">Cool City</a> (MintoDog), <a href="https://opengameart.org/content/slampe-synthwave-house">Slampe</a>, <a href="https://opengameart.org/content/funky-disco-beats-to-boogiewoogie-to">Funky Disco Beats</a> (Fupi). Kapak fotoğrafları da CC0’dır. Şarkı sözleri ve kaynak etiketleri örnek olarak hazırlandı; sanatçıların Vynz ile bir bağı yoktur.</span>
+          <span data-l="en">The music on this page is CC0: <a href="https://opengameart.org/content/space-city">Space City</a>, <a href="https://opengameart.org/content/cool-city">Cool City</a> (MintoDog), <a href="https://opengameart.org/content/slampe-synthwave-house">Slampe</a>, <a href="https://opengameart.org/content/funky-disco-beats-to-boogiewoogie-to">Funky Disco Beats</a> (Fupi). The cover photos are CC0 too. Lyrics and source labels are made-up examples; the artists are not affiliated with Vynz.</span>
+        </p>
+
+        <p class="legal-text">
+          <span data-l="tr">Vynz bağımsız, ücretsiz ve açık kaynak bir projedir; Google, YouTube, YouTube Music, SoundCloud, Spotify ya da Discord ile bağlantılı değildir ve onlar tarafından onaylanmamıştır. Hiçbir müziği barındırmaz ya da dağıtmaz; içerikler kullanıcının cihazından doğrudan ilgili hizmetlere bağlanılarak çalınır. Adı geçen tüm markalar sahiplerine aittir. Hak sahipleri <a href="/terms">Koşullar</a> sayfasındaki adresten ulaşabilir.</span>
+          <span data-l="en">Vynz is an independent, free and open-source project. It is not affiliated with, endorsed by or sponsored by Google, YouTube, YouTube Music, SoundCloud, Spotify or Discord, and it does not host or distribute any music; content is played directly from the user's device. All trademarks belong to their respective owners. Rights holders can reach us via the address on the <a href="/terms">Terms</a> page.</span>
+        </p>
+
+        <p class="copyright">© 2026 LURID</p>
+      </footer>
+    </div>
+  </section>
+
+</main>
+
+<!-- SABİT ALT KAPAK SEÇİCİ VE SAHNE KONSOLU -->
+<aside class="cover-deck" aria-label="Kapak seçici / Cover selector">
+  <div class="deck-now">
+    <img id="deck-img" src="/site/covers/gece.webp" alt="" width="40" height="40">
+    <div class="deck-meta">
+      <strong data-active-title>Cool City</strong>
+      <small><span data-active-artist>MintoDog</span> · <span data-active-src>Spotify → YouTube Music</span></small>
+    </div>
+  </div>
+
+  <div class="deck-swatches" role="group" data-tr="Sahne kapağını değiştir" data-en="Switch stage cover">
+    <button type="button" class="swatch" data-pick="0" aria-pressed="true" data-tr="Kapak 1: Cool City — MintoDog" data-en="Cover 1: Cool City — MintoDog">
+      <img src="/site/covers/gece.webp" alt="" width="36" height="36">
+    </button>
+    <button type="button" class="swatch" data-pick="1" aria-pressed="false" data-tr="Kapak 2: Space City — MintoDog" data-en="Cover 2: Space City — MintoDog">
+      <img src="/site/covers/neon.webp" alt="" width="36" height="36">
+    </button>
+    <button type="button" class="swatch" data-pick="2" aria-pressed="false" data-tr="Kapak 3: Slampe — Fupi" data-en="Cover 3: Slampe — Fupi">
+      <img src="/site/covers/sahne.webp" alt="" width="36" height="36">
+    </button>
+    <button type="button" class="swatch" data-pick="3" aria-pressed="false" data-tr="Kapak 4: Funky Disco Beats — Fupi" data-en="Cover 4: Funky Disco Beats — Fupi">
+      <img src="/site/covers/duman.webp" alt="" width="36" height="36">
+    </button>
+  </div>
+
+  <div class="deck-controls">
+    <button type="button" class="deck-btn" data-act-play data-tr="Sahne akışını duraklat ya da başlat" data-en="Pause or resume stage flow">
+      <svg width="16" height="16" aria-hidden="true"><use data-play-icon href="#i-pause"/></svg>
+    </button>
+    <button type="button" class="deck-btn audio-btn" id="btn-audio" aria-pressed="false" data-tr="Arka plan müziğini aç ya da sustur" data-en="Play or mute background music">
+      <svg width="16" height="16" aria-hidden="true"><use id="audio-icon" href="#i-sound-off"/></svg>
+      <span class="audio-lbl">
+        <span data-l="tr">Müzik</span>
+        <span data-l="en">Music</span>
+      </span>
+    </button>
+  </div>
+</aside>
+
+</body>
+</html>

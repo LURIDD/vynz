@@ -11,3 +11,10 @@ database_id = "1274691d-d551-4110-acd1-cbf78d76b209"
 
 [triggers]
 crons = ["0 3 * * *"]
+
+# Tanıtım sitesi: eşleşen dosyalar (/, /site/*) doğrudan sunulur, gerisi worker.js'e düşer.
+[assets]
+directory = "./public"
+binding = "ASSETS"
+html_handling = "auto-trailing-slash"
+not_found_handling = "none"

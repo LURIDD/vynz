@@ -1,0 +1,11 @@
+Müzik (CC0 1.0, opengameart.org, 20 Aralık 2026'da alındı; ses düzeyi eşitlendi, MP3'e çevrildi)
+neon.mp3   Space City, MintoDog          https://opengameart.org/content/space-city
+gece.mp3   Cool City, MintoDog           https://opengameart.org/content/cool-city
+sahne.mp3  Slampe, Fupi                  https://opengameart.org/content/slampe-synthwave-house
+duman.mp3  Funky Disco Beats, Fupi       https://opengameart.org/content/funky-disco-beats-to-boogiewoogie-to
+
+Kapak fotoğrafları (CC0 1.0, Wikimedia Commons; kare kırpıldı, renkleri canlandırıldı)
+neon.webp   https://commons.wikimedia.org/wiki/File:Neon_light_trails_in_Munich_(Unsplash).jpg
+sahne.webp  https://commons.wikimedia.org/wiki/File:Purple_lights_and_smoke_(Unsplash).jpg
+duman.webp  https://commons.wikimedia.org/wiki/File:Pink_Smoke_(Unsplash).jpg
+gece.webp   https://commons.wikimedia.org/wiki/File:Sublime_purple_night_sky_(Unsplash).jpg
