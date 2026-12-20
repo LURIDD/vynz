@@ -71,7 +71,10 @@ impl Target {
             Target::Track(id) => format!("vynz://track/{id}"),
             Target::Playlist(id) => format!("vynz://playlist/{id}"),
             Target::Album(id) => format!("vynz://album/{id}"),
-            Target::Auth { token, provider, .. } => format!("vynz://auth?token={token}&provider={provider}"),
+            // Tarayıcının açtığı ikinci süreç bağlantıyı çalışan Vynz'e bununla iletir: kod ve ad kaybolmamalı.
+            Target::Auth { token, provider, name, state } => {
+                format!("vynz://auth?token={token}&provider={provider}&name={}&state={}", pct_encode(name), pct_encode(state))
+            }
         }
     }
 
@@ -93,6 +96,15 @@ impl Target {
             None => base,
         }
     }
+}
+
+fn pct_encode(s: &str) -> String {
+    s.bytes()
+        .map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => (b as char).to_string(),
+            _ => format!("%{b:02X}"),
+        })
+        .collect()
 }
 
 fn pct_decode(s: &str) -> String {
@@ -399,6 +411,10 @@ mod tests {
         }
         let u = format!("vynz://auth/?token={tok}&provider=google&name=A&state=abc123");
         assert!(matches!(parse(&u), Some(Target::Auth { state, .. }) if state == "abc123"));
+        // İkinci süreçten çalışan Vynz'e iletim: ad ve giriş kodu aynen geçer.
+        let t = parse(&format!("vynz://auth?token={tok}&provider=discord&name=%C5%9E+%26%3D%25&state=abc123")).unwrap();
+        assert!(matches!(&t, Target::Auth { name, .. } if name == "Ş &=%"));
+        assert_eq!(parse(&t.uri()), Some(t));
     }
 
     #[test]
