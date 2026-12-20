@@ -402,10 +402,10 @@ Kaynak: başka bir Claude oturumundaki ölçüm; kod değiştirilmedi. Kullanıc
 - Yayın anahtarıyla imzalı APK çıkıyor (`android/release.sh`); testler geçti, lint'te hata yok, 16 KB hizalı. Beta kullananlara yeni betalar bildiriliyor; uygulama verisi yedeklere girmiyor.
 - **İmza geçişi:** 0.2.0 deneme anahtarlıydı. Devir belgesiyle imzalanan ara APK veriyi silmeden üstüne kuruldu (önce Waydroid, sonra telefon). Waydroid'de ardından düz yayın APK'sı da kuruldu; yani sonraki sürümler normal imzayla gelir.
 - **Yayın:** Etiket `android-v0.3.0-beta.1`, "ön sürüm" işaretli olmalı; masaüstü `releases/latest` okuyor. Etiket CI'ı tetiklemez, APK elle eklenir. Notlar: `notes/android-v0.3.0-beta.1.md`.
-- **Yayından önce:** Anahtarın yedeği (kaybolursa kimse güncelleme alamaz), telefonda internetsiz ve mobil veri denemesi, dalı GitHub'a gönderme onayı. Sonra F-Droid.
+- **Yayından önce:** Anahtarın yedeği (kaybolursa kimse güncelleme alamaz), dalı GitHub'a gönderme onayı. Kullanıcı kararı (20 Ara): beta, masaüstü 0.6.0 ile birlikte yayınlanacak. Sonra F-Droid.
 
 ### Y22. Android'de şarkı indirme (19 Ara 2026, yapıldı)
 - `Downloads.kt`, `DownloadLogic.kt`, `DownloadService.kt`, `DownloadsUi.kt`. Waydroid'de denendi: tek şarkı, liste, yerelden çalma, arka plan, süreç ölünce sürme, iptal, silme.
 - **20 Ara, telefonda (Android 16):** Tek şarkı indirildi (en çok 6 sn), arka plan servisi düzgün kapandı.
 - **20 Ara, telefonda:** Mobil veride bekledi, Wi-Fi gelince indi; internetsiz soğuk açılış düzgün. Düzeltilen hata: internet beklerken indirilmiş şarkıya geçince ses gelmiyordu (çalar IDLE kalıyordu), eski ve yeni sürümde karşılaştırıldı.
-- **Açık:** Bozuk dosya telefonda denenmedi. Sözler indirilmiyor. Masaüstünde SoundCloud (HLS) indirme hâlâ yok.
+- **Açık:** Bozuk dosya ve internetsizken kilit ekranı kapağı telefonda denenmedi (internet varken kilit ekranı düzgün). Sözler indirilmiyor. Masaüstünde SoundCloud (HLS) indirme hâlâ yok.
