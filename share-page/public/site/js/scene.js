@@ -248,11 +248,16 @@
     if (icon) icon.setAttribute("href", on ? "#i-sound-on" : "#i-sound-off");
   }
 
+  // Başlangıç değeri her seferinde açıkça yazılır: Firefox iptal edilen geçişten sonra tam sesten
+  // başlıyordu. Düzey hiçbir koşulda MUSIC_LEVEL'ı aşmaz.
   function fade(to, sec) {
     if (!gainNode) return;
+    const g = gainNode.gain;
     const now = audioCtx.currentTime;
-    gainNode.gain.cancelScheduledValues(now);
-    gainNode.gain.setTargetAtTime(to, now, sec / 3);
+    const from = Math.max(0, Math.min(g.value, MUSIC_LEVEL));
+    g.cancelScheduledValues(0);
+    g.setValueAtTime(from, now);
+    g.linearRampToValueAtTime(Math.min(to, MUSIC_LEVEL), now + sec);
   }
 
   function buildAudio() {
@@ -266,7 +271,7 @@
     analyser.smoothingTimeConstant = 0.5;
     bins = new Uint8Array(analyser.frequencyBinCount);
     gainNode = audioCtx.createGain();
-    gainNode.gain.value = 0;
+    gainNode.gain.setValueAtTime(0, 0);
     audioCtx.createMediaElementSource(player).connect(analyser);
     analyser.connect(gainNode);
     gainNode.connect(audioCtx.destination);
