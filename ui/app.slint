@@ -2768,9 +2768,8 @@ export component AppWindow inherits Window {
     Rectangle {
         x: 0; width: root.width; y: 0; height: root.height;
         background: Theme.canvas;
-        opacity: lyrics-open ? 1 : 0;
+        opacity: lyr.open-t;
         visible: self.opacity > 0;
-        animate opacity { duration: 200ms; }
         if lyrics-open: TouchArea { }
     }
 
@@ -3149,287 +3148,6 @@ export component AppWindow inherits Window {
                         }
                     }
 
-                    // Sol sütun (normal + B4A ortalanmış kapak düzeni + B12A odak modunda kenara kayma)
-                    left-col := Rectangle {
-                        visible: !lyr.is-compact && self.opacity > 0.01;
-                        width: lyrics-scene.cs;
-                        height: left-vbox.preferred-height;
-                        x: lyr.focus-on ? lyrics-scene.lpad - 48px
-                            : lyr.center-layout ? (lyrics-scene.width - self.width) / 2
-                            : lyrics-scene.lpad;
-                        // B1B: Açılışta yayılımlı yükseliş
-                        y: (lyrics-scene.height - self.height) / 2 + (LyricFx.open-stagger ? (1 - lyr.open-t) * 26px : 0px);
-                        opacity: lyr.focus-on ? 0.0 : (LyricFx.open-stagger ? lyr.open-t : 1.0);
-                        transform-scale: lyr.focus-on ? 0.96 : 1.0;
-                        animate y, opacity, transform-scale { duration: LyricFx.d(550ms); easing: cubic-bezier(0.22, 1, 0.36, 1); }
-                        animate x { duration: LyricFx.d(lyr.open-t < 0.05 ? 0ms : 550ms); easing: cubic-bezier(0.22, 1, 0.36, 1); }
-                        property <length> px: wta.absolute-position.x + wta.mouse-x - self.absolute-position.x;
-                        property <length> py: wta.absolute-position.y + wta.mouse-y - self.absolute-position.y;
-                        property <bool> pointer-in: self.visible && wta.has-hover
-                            && self.px >= -16px && self.px <= self.width + 16px && self.py >= -16px && self.py <= self.height + 16px;
-                        changed pointer-in => { lyr.hold = self.pointer-in; if (self.pointer-in) { lyr.wake(); } }
-
-                        left-vbox := VerticalLayout {
-                            width: parent.width;
-                            alignment: center; spacing: 14px;
-
-                            // Kapak (B2C A/B çapraz geçiş + B3C yükleniyor nefes + B7C duraklatma 0.945x + C M3 fare paralaksı & yüzey ışığı)
-                            cov-box := Rectangle {
-                                width: lyrics-scene.cs; height: lyrics-scene.cs;
-                                // Fare konumu hover'da da güncellenir (TouchArea `moved` yalnız basılıyken çalışır)
-                                property <bool> hov: cov-ta.has-hover && LyricFx.cover-parallax && LyricFx.motion;
-                                property <float> nx: self.hov ? Math.clamp(cov-ta.mouse-x / Math.max(1px, cov-ta.width) - 0.5, -0.5, 0.5) : 0;
-                                property <float> ny: self.hov ? Math.clamp(cov-ta.mouse-y / Math.max(1px, cov-ta.height) - 0.5, -0.5, 0.5) : 0;
-                                property <float> breathe: (lyric-state == 1 && LyricFx.loading-fx && LyricFx.motion)
-                                    ? 1.0 + 0.018 * (0.5 - 0.5 * Math.cos((lyr.load-tick * 9.0) * 1deg))
-                                    : 1.0;
-                                if bg-style == 4 && has-now && has-blur2: HaloGlow {
-                                    blur2-a: blur2-a; blur2-b: blur2-b;
-                                    has-a: blur2-has-a; has-b: blur2-has-b; slot-b: blur2-slot-b;
-                                    t: bg-motion && lyrics-motion ? amb-t : 0;
-                                    level: [0.60, 0.75, 0.90][bg-level];
-                                    beat: beat * react-k;
-                                    spread: 2.6 * halo-spread;
-                                    use-tint: halo-color == 1; tint: Theme.accent;
-                                    gain: lyr.center-layout ? 0.35 : 0.15;
-                                }
-                                // Müziğe tepki: sözsüz ekranda kapağın arkasında basla parlayan ışık
-                                if bg-reactive && viz-on && lyr.center-layout && (bg-style == 0 || bg-style == 1 || bg-style == 3) && has-now && has-blur2: HaloGlow {
-                                    blur2-a: blur2-a; blur2-b: blur2-b;
-                                    has-a: blur2-has-a; has-b: blur2-has-b; slot-b: blur2-slot-b;
-                                    level: 0.12; gain: 0.65;
-                                    beat: beat;
-                                    spread: 1.9;
-                                }
-                                cov-frame := Rectangle {
-                                    // Ölçek transform-scale yerine boyutla: transform kapağı ara katmana
-                                    // çizip büyüterek bulanıklaştırıyordu; boyutla görüntü tam çözünürlükte çizilir.
-                                    property <float> sc: (!playing && has-now && LyricFx.pause-fx)
-                                        ? 0.945
-                                        : (cov-box.hov ? 1.015 : cov-box.breathe);
-                                    animate sc { duration: LyricFx.d(450ms); easing: cubic-bezier(0.22, 1, 0.36, 1); }
-                                    // Vuruşla en çok %4 büyür (yalnız sözsüz ekranda; söz okurken yanda oynayan kapak dikkat dağıtır)
-                                    property <float> bump: lyr.center-layout && !cov-box.hov ? beat * react-k * 0.04 : 0;
-                                    width: parent.width * (self.sc + self.bump); height: parent.height * (self.sc + self.bump);
-                                    x: (parent.width - self.width) / 2 + (cov-box.hov ? cov-box.nx * 10px : 0px);
-                                    y: (parent.height - self.height) / 2 + (cov-box.hov ? cov-box.ny * 10px : 0px);
-                                    border-radius: Theme.r-lg;
-                                    clip: true;
-                                    background: @linear-gradient(135deg, Theme.surface-3 0%, Theme.surface-1 100%);
-                                    drop-shadow-blur: (!playing && has-now && LyricFx.pause-fx) ? 34px : 60px;
-                                    drop-shadow-offset-y: (!playing && has-now && LyricFx.pause-fx) ? 16px : 30px;
-                                    drop-shadow-color: (!playing && has-now && LyricFx.pause-fx) ? #00000080 : #000000b8;
-                                    animate drop-shadow-blur, drop-shadow-offset-y { duration: LyricFx.d(450ms); easing: cubic-bezier(0.22, 1, 0.36, 1); }
-
-                                    if !(has-now && now.has-art): Icon {
-                                        width: Math.max(24px, parent.width * 0.3); height: self.width;
-                                        commands: Icons.disc; stroke: Theme.text-muted;
-                                    }
-                                    // B2C: Kapak A/B çapraz geçiş yuvaları
-                                    if lyr.cov-has-a: Image {
-                                        width: parent.width; height: parent.height;
-                                        source: lyr.cov-a; image-fit: cover;
-                                        opacity: !lyr.cov-slot-b ? 1.0 : 0.0;
-                                        visible: self.opacity > 0.005;
-                                        animate opacity { duration: LyricFx.d(360ms); easing: ease-in-out; }
-                                    }
-                                    if lyr.cov-has-b: Image {
-                                        width: parent.width; height: parent.height;
-                                        source: lyr.cov-b; image-fit: cover;
-                                        opacity: lyr.cov-slot-b ? 1.0 : 0.0;
-                                        visible: self.opacity > 0.005;
-                                        animate opacity { duration: LyricFx.d(360ms); easing: ease-in-out; }
-                                    }
-                                    // C M3: Kapakta fare yüzey ışığı (glare)
-                                    if LyricFx.cover-parallax: Rectangle {
-                                        width: parent.width * 1.4; height: parent.height * 1.4;
-                                        x: (cov-box.nx + 0.5) * parent.width - self.width / 2;
-                                        y: (cov-box.ny + 0.5) * parent.height - self.height / 2;
-                                        background: @radial-gradient(circle, #ffffff38 0%, #ffffff10 26%, transparent 56%);
-                                        opacity: cov-box.hov ? 1.0 : 0.0;
-                                        visible: self.opacity > 0.01;
-                                        animate opacity { duration: LyricFx.d(280ms); easing: ease; }
-                                    }
-                                    cov-ta := TouchArea {
-                                        pointer-event(e) => {
-                                            lyr.wake();
-                                            if (has-now && e.button == PointerEventButton.right && e.kind == PointerEventKind.down) {
-                                                menu-x = self.absolute-position.x + self.mouse-x; menu-y = self.absolute-position.y + self.mouse-y;
-                                                lyr.menu = false; lyr.lctx-open = false; menu-pl-open = false; menu-open = true; menu-kind = 7; root.menu-for(7, 0, 0);
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            // Başlık & sanatçı + B17B enstrümantal arada mini ekolayzır + sağda sade kalp
-                            HorizontalLayout {
-                                spacing: 10px;
-                                VerticalLayout {
-                                    horizontal-stretch: 1; spacing: 2px;
-                                    HorizontalLayout {
-                                        spacing: 8px; alignment: start;
-                                        MarqueeText {
-                                            horizontal-stretch: 1;
-                                            active: playing && !window-hidden && lyrics-motion; text: has-now ? now.title : @tr("Çalan yok");
-                                            font-family: Theme.display; font-size: 22px; font-weight: 800; letter-spacing: -0.6px;
-                                            text-color: Theme.text-primary;
-                                        }
-                                        if LyricFx.ambience-eq && lyric-state == 2 && lyric-gap >= 0 && playing: MiniEq {
-                                            y: 7px;
-                                            running: !window-hidden && lyrics-open && playing && lyric-gap >= 0;
-                                        }
-                                    }
-                                    ArtistLink { text: has-now ? now.artist : ""; key: now.key; font-size: 13.5px; text-color: #F5F6F8dd; }
-                                }
-                                if has-now: IconButton { tip: liked ? @tr("Beğenmekten vazgeç") : @tr("Beğen");
-                                    y: 4px; icon: Icons.heart;
-                                    tint: liked ? #FB7185 : Theme.text-secondary;
-                                    filled: liked;
-                                    opacity: lyr.chrome-op;
-                                    animate opacity { duration: LyricFx.d(450ms); easing: ease; }
-                                    clicked => { lyr.wake(); root.toggle-like(); }
-                                }
-                            }
-
-                            // Kapağın altında sade oynatma kontrolleri (B9A: boşta kalınca söner)
-                            VerticalLayout {
-                                spacing: 6px;
-                                opacity: lyr.chrome-op;
-                                animate opacity { duration: LyricFx.d(500ms); easing: ease; }
-                                lprog := Scrubber {
-                                    enabled: has-now && duration > 0;
-                                    value: duration > 0 ? position / duration : 0;
-                                    seek(f) => { lyr.wake(); root.seek(f * duration); }
-                                }
-                                HorizontalLayout {
-                                    Text {
-                                        text: Fmt.time(lprog.dragging ? lprog.shown * duration : position);
-                                        horizontal-stretch: 1; font-family: Theme.mono; font-size: 11px;
-                                        color: lprog.dragging ? Theme.text-primary : lyr.soft;
-                                    }
-                                    Text { text: Fmt.time(duration); font-family: Theme.mono; font-size: 11px; color: lyr.soft; }
-                                }
-                            }
-
-                            HorizontalLayout {
-                                alignment: space-between;
-                                opacity: lyr.chrome-op;
-                                animate opacity { duration: LyricFx.d(500ms); easing: ease; }
-                                HorizontalLayout {
-                                    spacing: 2px;
-                                    IconButton { tip: shuffle-on ? @tr("Karıştırmayı kapat") : @tr("Karıştır"); y: 3px; width: 32px; height: 32px; icon: Icons.shuffle; dot: shuffle-on; enabled: has-now; tint: shuffle-on ? Theme.accent : Theme.text-secondary; clicked => { lyr.wake(); root.toggle-shuffle(); } }
-                                    Rectangle {
-                                        width: 32px; height: 32px; y: 3px;
-                                        IconButton { tip: repeat-mode == 0 ? @tr("Tekrarla") : repeat-mode == 1 ? @tr("Tekrar: tümü") : @tr("Tekrar: bu şarkı"); width: 32px; height: 32px; icon: Icons.repeat; dot: repeat-mode > 0; enabled: has-now; tint: repeat-mode > 0 ? Theme.accent : Theme.text-secondary; clicked => { lyr.wake(); root.cycle-repeat(); } }
-                                        if repeat-mode == 2: Text { x: 21px; y: 2px; text: "1"; font-size: 9px; font-weight: 800; color: Theme.accent; }
-                                    }
-                                }
-                                HorizontalLayout {
-                                    spacing: 10px;
-                                    IconButton { tip: @tr("Önceki"); y: 3px; icon: Icons.skip-back; enabled: has-now; tint: Theme.text-primary; clicked => { lyr.wake(); root.prev(); } }
-                                    IconButton { tip: playing ? @tr("Duraklat") : @tr("Çal"); icon: playing ? Icons.pause : Icons.play; primary: true; enabled: has-now; clicked => { lyr.wake(); root.toggle-play(); } }
-                                    IconButton { tip: @tr("Sonraki"); y: 3px; icon: Icons.skip-forward; enabled: has-now; tint: Theme.text-primary; clicked => { lyr.wake(); root.next(); } }
-                                }
-                                HorizontalLayout {
-                                    spacing: 4px;
-                                    IconButton { tip: volume < 0.001 ? @tr("Sesi aç") : @tr("Sesi kapat");
-                                        y: 4px; width: 30px; height: 30px;
-                                        icon: volume < 0.001 ? Icons.volume-x : Icons.volume;
-                                        tint: Theme.text-secondary;
-                                        clicked => {
-                                            lyr.wake();
-                                            if (volume > 0.001) { root.muted-volume = volume; volume = 0; }
-                                            else { volume = root.muted-volume > 0.001 ? root.muted-volume : 0.5; }
-                                            root.set-volume(volume);
-                                        }
-                                    }
-                                    Scrubber {
-                                        width: 52px; y: 12px; live: true; wheel: true;
-                                        value: volume;
-                                        seek(f) => { lyr.wake(); volume = f; root.set-volume(f); }
-                                    }
-                                }
-                            }
-
-                            // B14B: Son 5 sn "Sıradaki" kartı geri sayım + alt ilerleme çubuğu
-                            if lyr.up-next-on: Rectangle {
-                                height: 58px;
-                                border-radius: Theme.r-sm;
-                                background: un-ta.has-hover ? #ffffff1c : #ffffff14;
-                                border-width: 1px; border-color: #ffffff1f;
-                                clip: true;
-                                un-ta := TouchArea { mouse-cursor: pointer; clicked => { lyr.wake(); root.next(); } }
-                                HorizontalLayout {
-                                    padding-left: 10px; padding-right: 12px; spacing: 10px; alignment: start;
-                                    Cover {
-                                        y: 10px; width: 36px; height: 36px; radius: 6px;
-                                        art: queue[queue-index + 1].art; has-art: queue[queue-index + 1].has-art;
-                                    }
-                                    VerticalLayout {
-                                        alignment: center; horizontal-stretch: 1; min-width: 0px; spacing: 1px;
-                                        Text {
-                                            text: @tr("Sıradaki · {} sn", Math.ceil(lyr.remain-s));
-                                            font-size: 10.5px; font-weight: 700; color: next-accent;
-                                        }
-                                        Text {
-                                            text: queue[queue-index + 1].title;
-                                            font-size: 12.5px; font-weight: 700; color: Theme.text-primary; overflow: elide;
-                                        }
-                                    }
-                                }
-                                Rectangle {
-                                    x: 0; y: parent.height - 2.5px;
-                                    height: 2.5px; width: parent.width * lyr.up-next-prog;
-                                    background: next-accent;
-                                }
-                            }
-
-                            // B4A (kullanıcı revizyonu): ortadayken kapağın altında küçük, sönük "Söz yok" ipucu
-                            if lyr.center-layout && !lyrics-hidden: HorizontalLayout {
-                                alignment: center; spacing: 8px;
-                                Text {
-                                    text: @tr("Söz yok");
-                                    font-size: 11.5px; font-weight: 600;
-                                    color: lyr.soft;
-                                    opacity: 0.72 * lyr.chrome-op; // boşta kontrollerle birlikte söner
-                                    animate opacity { duration: LyricFx.d(400ms); easing: ease-in-out; }
-                                    vertical-alignment: center;
-                                }
-                            }
-
-                            // Gelişmiş ayar; kapalıyken yalnız kaydırma varsa (sıfırlayabilsin diye) görünür.
-                            if !lyrics-hidden && lyric-state == 2 && (lyrics-offset-buttons || lyric-offset != 0): HorizontalLayout {
-                                spacing: 6px; alignment: start;
-                                opacity: lyr.chrome-op;
-                                animate opacity { duration: LyricFx.d(500ms); easing: ease; }
-                                PillButton { pill-height: 28px; text: @tr("−0.5 sn"); clicked => { lyr.wake(); root.lyric-shift(-0.5); } }
-                                Text {
-                                    text: (lyric-offset > 0 ? "+" : "") + @tr("{} sn", Math.round(lyric-offset * 10) / 10);
-                                    vertical-alignment: center; font-family: Theme.mono; font-size: 11px; color: Theme.text-secondary; width: 54px; horizontal-alignment: center;
-                                }
-                                PillButton { pill-height: 28px; text: @tr("+0.5 sn"); clicked => { lyr.wake(); root.lyric-shift(0.5); } }
-                            }
-                            if !lyrics-hidden && lyric-source != "" && !has-lyric-credit: Text {
-                                text: @tr("Kaynak: {}", lyric-source) + (lyric-state == 2 ? @tr(" · satıra tıkla, oraya atla") : "");
-                                font-size: 11px; color: lyr.soft;
-                                opacity: lyr.chrome-op;
-                                animate opacity { duration: LyricFx.d(500ms); easing: ease; }
-                            }
-                            if !lyrics-hidden && has-lyric-credit && (lyric-state == 2 || lyric-state == 3): Rectangle {
-                                height: uc.preferred-height;
-                                opacity: lyr.chrome-op;
-                                animate opacity { duration: LyricFx.d(500ms); easing: ease; }
-                                uc := UnisonCredit { user: lyric-credit-user; open(w) => { lyr.wake(); root.open-lyric-link(w); } }
-                            }
-                            if !lyrics-hidden && lyrics-translate > 0 && lyric-tr-note != "": Text {
-                                text: lyric-tr-note; font-size: 11px; color: lyr.soft;
-                                opacity: lyr.chrome-op;
-                                animate opacity { duration: LyricFx.d(500ms); easing: ease; }
-                            }
-                        }
-                    }
-
                     // Sağ: kayan söz akışı (B12A odak modunda ortaya yayılır, B4A ortalanınca söner, B15B darda altta)
                     lview := Rectangle {
                         clip: true;
@@ -3447,7 +3165,11 @@ export component AppWindow inherits Window {
                         opacity: lyr.center-layout ? 0.0 : 1.0;
                         visible: self.opacity > 0.01;
                         animate x, y, width, height { duration: LyricFx.d(520ms); easing: cubic-bezier(0.22, 1, 0.36, 1); }
-                        animate opacity { duration: LyricFx.d(lyr.open-t < 0.05 ? 0ms : 520ms); easing: cubic-bezier(0.22, 1, 0.36, 1); }
+                        animate opacity {
+                            delay: LyricFx.d(lyr.open-t < 0.95 || lyr.center-layout ? 0ms : 160ms);
+                            duration: LyricFx.d(lyr.open-t < 0.95 ? 0ms : lyr.center-layout ? 220ms : 360ms);
+                            easing: ease-out;
+                        }
 
                         property <length> active-y: 0;
                         property <length> anchor: self.height * 0.4;
@@ -3870,6 +3592,287 @@ export component AppWindow inherits Window {
                             HorizontalLayout {
                                 alignment: lyr.centered ? center : start;
                                 if has-mix: PillButton { text: @tr("Karışımı çal"); primary: true; clicked => { root.play-mix(); } }
+                            }
+                        }
+                    }
+
+                    // Sol sütun (normal + B4A ortalanmış kapak düzeni + B12A odak modunda kenara kayma)
+                    left-col := Rectangle {
+                        visible: !lyr.is-compact && self.opacity > 0.01;
+                        width: lyrics-scene.cs;
+                        height: left-vbox.preferred-height;
+                        x: lyr.focus-on ? lyrics-scene.lpad - 48px
+                            : lyr.center-layout ? (lyrics-scene.width - self.width) / 2
+                            : lyrics-scene.lpad;
+                        // B1B: Açılışta yayılımlı yükseliş
+                        y: (lyrics-scene.height - self.height) / 2 + (LyricFx.open-stagger ? (lyrics-open ? 0px : 26px) : 0px);
+                        opacity: lyr.focus-on ? 0.0 : (LyricFx.open-stagger ? (lyrics-open ? 1.0 : 0.0) : 1.0);
+                        transform-scale: lyr.focus-on ? 0.96 : 1.0;
+                        animate y, opacity, transform-scale { duration: LyricFx.d(550ms); easing: cubic-bezier(0.22, 1, 0.36, 1); }
+                        animate x { duration: LyricFx.d(lyr.open-t < 0.95 ? 0ms : 550ms); easing: cubic-bezier(0.22, 1, 0.36, 1); }
+                        property <length> px: wta.absolute-position.x + wta.mouse-x - self.absolute-position.x;
+                        property <length> py: wta.absolute-position.y + wta.mouse-y - self.absolute-position.y;
+                        property <bool> pointer-in: self.visible && wta.has-hover
+                            && self.px >= -16px && self.px <= self.width + 16px && self.py >= -16px && self.py <= self.height + 16px;
+                        changed pointer-in => { lyr.hold = self.pointer-in; if (self.pointer-in) { lyr.wake(); } }
+
+                        left-vbox := VerticalLayout {
+                            width: parent.width;
+                            alignment: center; spacing: 14px;
+
+                            // Kapak (B2C A/B çapraz geçiş + B3C yükleniyor nefes + B7C duraklatma 0.945x + C M3 fare paralaksı & yüzey ışığı)
+                            cov-box := Rectangle {
+                                width: lyrics-scene.cs; height: lyrics-scene.cs;
+                                // Fare konumu hover'da da güncellenir (TouchArea `moved` yalnız basılıyken çalışır)
+                                property <bool> hov: cov-ta.has-hover && LyricFx.cover-parallax && LyricFx.motion;
+                                property <float> nx: self.hov ? Math.clamp(cov-ta.mouse-x / Math.max(1px, cov-ta.width) - 0.5, -0.5, 0.5) : 0;
+                                property <float> ny: self.hov ? Math.clamp(cov-ta.mouse-y / Math.max(1px, cov-ta.height) - 0.5, -0.5, 0.5) : 0;
+                                property <float> breathe: (lyric-state == 1 && LyricFx.loading-fx && LyricFx.motion)
+                                    ? 1.0 + 0.018 * (0.5 - 0.5 * Math.cos((lyr.load-tick * 9.0) * 1deg))
+                                    : 1.0;
+                                if bg-style == 4 && has-now && has-blur2: HaloGlow {
+                                    blur2-a: blur2-a; blur2-b: blur2-b;
+                                    has-a: blur2-has-a; has-b: blur2-has-b; slot-b: blur2-slot-b;
+                                    t: bg-motion && lyrics-motion ? amb-t : 0;
+                                    level: [0.60, 0.75, 0.90][bg-level];
+                                    beat: beat * react-k;
+                                    spread: 2.6 * halo-spread;
+                                    use-tint: halo-color == 1; tint: Theme.accent;
+                                    gain: lyr.center-layout ? 0.35 : 0.15;
+                                }
+                                // Müziğe tepki: sözsüz ekranda kapağın arkasında basla parlayan ışık
+                                if bg-reactive && viz-on && lyr.center-layout && (bg-style == 0 || bg-style == 1 || bg-style == 3) && has-now && has-blur2: HaloGlow {
+                                    blur2-a: blur2-a; blur2-b: blur2-b;
+                                    has-a: blur2-has-a; has-b: blur2-has-b; slot-b: blur2-slot-b;
+                                    level: 0.12; gain: 0.65;
+                                    beat: beat;
+                                    spread: 1.9;
+                                }
+                                cov-frame := Rectangle {
+                                    // Ölçek transform-scale yerine boyutla: transform kapağı ara katmana
+                                    // çizip büyüterek bulanıklaştırıyordu; boyutla görüntü tam çözünürlükte çizilir.
+                                    property <float> sc: (!playing && has-now && LyricFx.pause-fx)
+                                        ? 0.945
+                                        : (cov-box.hov ? 1.015 : cov-box.breathe);
+                                    animate sc { duration: LyricFx.d(450ms); easing: cubic-bezier(0.22, 1, 0.36, 1); }
+                                    // Vuruşla en çok %4 büyür (yalnız sözsüz ekranda; söz okurken yanda oynayan kapak dikkat dağıtır)
+                                    property <float> bump: lyr.center-layout && !cov-box.hov ? beat * react-k * 0.04 : 0;
+                                    width: parent.width * (self.sc + self.bump); height: parent.height * (self.sc + self.bump);
+                                    x: (parent.width - self.width) / 2 + (cov-box.hov ? cov-box.nx * 10px : 0px);
+                                    y: (parent.height - self.height) / 2 + (cov-box.hov ? cov-box.ny * 10px : 0px);
+                                    border-radius: Theme.r-lg;
+                                    clip: true;
+                                    background: @linear-gradient(135deg, Theme.surface-3 0%, Theme.surface-1 100%);
+                                    drop-shadow-blur: (!playing && has-now && LyricFx.pause-fx) ? 34px : 60px;
+                                    drop-shadow-offset-y: (!playing && has-now && LyricFx.pause-fx) ? 16px : 30px;
+                                    drop-shadow-color: (!playing && has-now && LyricFx.pause-fx) ? #00000080 : #000000b8;
+                                    animate drop-shadow-blur, drop-shadow-offset-y { duration: LyricFx.d(450ms); easing: cubic-bezier(0.22, 1, 0.36, 1); }
+
+                                    if !(has-now && now.has-art): Icon {
+                                        width: Math.max(24px, parent.width * 0.3); height: self.width;
+                                        commands: Icons.disc; stroke: Theme.text-muted;
+                                    }
+                                    // B2C: Kapak A/B çapraz geçiş yuvaları
+                                    if lyr.cov-has-a: Image {
+                                        width: parent.width; height: parent.height;
+                                        source: lyr.cov-a; image-fit: cover;
+                                        opacity: !lyr.cov-slot-b ? 1.0 : 0.0;
+                                        visible: self.opacity > 0.005;
+                                        animate opacity { duration: LyricFx.d(360ms); easing: ease-in-out; }
+                                    }
+                                    if lyr.cov-has-b: Image {
+                                        width: parent.width; height: parent.height;
+                                        source: lyr.cov-b; image-fit: cover;
+                                        opacity: lyr.cov-slot-b ? 1.0 : 0.0;
+                                        visible: self.opacity > 0.005;
+                                        animate opacity { duration: LyricFx.d(360ms); easing: ease-in-out; }
+                                    }
+                                    // C M3: Kapakta fare yüzey ışığı (glare)
+                                    if LyricFx.cover-parallax: Rectangle {
+                                        width: parent.width * 1.4; height: parent.height * 1.4;
+                                        x: (cov-box.nx + 0.5) * parent.width - self.width / 2;
+                                        y: (cov-box.ny + 0.5) * parent.height - self.height / 2;
+                                        background: @radial-gradient(circle, #ffffff38 0%, #ffffff10 26%, transparent 56%);
+                                        opacity: cov-box.hov ? 1.0 : 0.0;
+                                        visible: self.opacity > 0.01;
+                                        animate opacity { duration: LyricFx.d(280ms); easing: ease; }
+                                    }
+                                    cov-ta := TouchArea {
+                                        pointer-event(e) => {
+                                            lyr.wake();
+                                            if (has-now && e.button == PointerEventButton.right && e.kind == PointerEventKind.down) {
+                                                menu-x = self.absolute-position.x + self.mouse-x; menu-y = self.absolute-position.y + self.mouse-y;
+                                                lyr.menu = false; lyr.lctx-open = false; menu-pl-open = false; menu-open = true; menu-kind = 7; root.menu-for(7, 0, 0);
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Başlık & sanatçı + B17B enstrümantal arada mini ekolayzır + sağda sade kalp
+                            HorizontalLayout {
+                                spacing: 10px;
+                                VerticalLayout {
+                                    horizontal-stretch: 1; spacing: 2px;
+                                    HorizontalLayout {
+                                        spacing: 8px; alignment: start;
+                                        MarqueeText {
+                                            horizontal-stretch: 1;
+                                            active: playing && !window-hidden && lyrics-motion; text: has-now ? now.title : @tr("Çalan yok");
+                                            font-family: Theme.display; font-size: 22px; font-weight: 800; letter-spacing: -0.6px;
+                                            text-color: Theme.text-primary;
+                                        }
+                                        if LyricFx.ambience-eq && lyric-state == 2 && lyric-gap >= 0 && playing: MiniEq {
+                                            y: 7px;
+                                            running: !window-hidden && lyrics-open && playing && lyric-gap >= 0;
+                                        }
+                                    }
+                                    ArtistLink { text: has-now ? now.artist : ""; key: now.key; font-size: 13.5px; text-color: #F5F6F8dd; }
+                                }
+                                if has-now: IconButton { tip: liked ? @tr("Beğenmekten vazgeç") : @tr("Beğen");
+                                    y: 4px; icon: Icons.heart;
+                                    tint: liked ? #FB7185 : Theme.text-secondary;
+                                    filled: liked;
+                                    opacity: lyr.chrome-op;
+                                    animate opacity { duration: LyricFx.d(450ms); easing: ease; }
+                                    clicked => { lyr.wake(); root.toggle-like(); }
+                                }
+                            }
+
+                            // Kapağın altında sade oynatma kontrolleri (B9A: boşta kalınca söner)
+                            VerticalLayout {
+                                spacing: 6px;
+                                opacity: lyr.chrome-op;
+                                animate opacity { duration: LyricFx.d(500ms); easing: ease; }
+                                lprog := Scrubber {
+                                    enabled: has-now && duration > 0;
+                                    value: duration > 0 ? position / duration : 0;
+                                    seek(f) => { lyr.wake(); root.seek(f * duration); }
+                                }
+                                HorizontalLayout {
+                                    Text {
+                                        text: Fmt.time(lprog.dragging ? lprog.shown * duration : position);
+                                        horizontal-stretch: 1; font-family: Theme.mono; font-size: 11px;
+                                        color: lprog.dragging ? Theme.text-primary : lyr.soft;
+                                    }
+                                    Text { text: Fmt.time(duration); font-family: Theme.mono; font-size: 11px; color: lyr.soft; }
+                                }
+                            }
+
+                            HorizontalLayout {
+                                alignment: space-between;
+                                opacity: lyr.chrome-op;
+                                animate opacity { duration: LyricFx.d(500ms); easing: ease; }
+                                HorizontalLayout {
+                                    spacing: 2px;
+                                    IconButton { tip: shuffle-on ? @tr("Karıştırmayı kapat") : @tr("Karıştır"); y: 3px; width: 32px; height: 32px; icon: Icons.shuffle; dot: shuffle-on; enabled: has-now; tint: shuffle-on ? Theme.accent : Theme.text-secondary; clicked => { lyr.wake(); root.toggle-shuffle(); } }
+                                    Rectangle {
+                                        width: 32px; height: 32px; y: 3px;
+                                        IconButton { tip: repeat-mode == 0 ? @tr("Tekrarla") : repeat-mode == 1 ? @tr("Tekrar: tümü") : @tr("Tekrar: bu şarkı"); width: 32px; height: 32px; icon: Icons.repeat; dot: repeat-mode > 0; enabled: has-now; tint: repeat-mode > 0 ? Theme.accent : Theme.text-secondary; clicked => { lyr.wake(); root.cycle-repeat(); } }
+                                        if repeat-mode == 2: Text { x: 21px; y: 2px; text: "1"; font-size: 9px; font-weight: 800; color: Theme.accent; }
+                                    }
+                                }
+                                HorizontalLayout {
+                                    spacing: 10px;
+                                    IconButton { tip: @tr("Önceki"); y: 3px; icon: Icons.skip-back; enabled: has-now; tint: Theme.text-primary; clicked => { lyr.wake(); root.prev(); } }
+                                    IconButton { tip: playing ? @tr("Duraklat") : @tr("Çal"); icon: playing ? Icons.pause : Icons.play; primary: true; enabled: has-now; clicked => { lyr.wake(); root.toggle-play(); } }
+                                    IconButton { tip: @tr("Sonraki"); y: 3px; icon: Icons.skip-forward; enabled: has-now; tint: Theme.text-primary; clicked => { lyr.wake(); root.next(); } }
+                                }
+                                HorizontalLayout {
+                                    spacing: 4px;
+                                    IconButton { tip: volume < 0.001 ? @tr("Sesi aç") : @tr("Sesi kapat");
+                                        y: 4px; width: 30px; height: 30px;
+                                        icon: volume < 0.001 ? Icons.volume-x : Icons.volume;
+                                        tint: Theme.text-secondary;
+                                        clicked => {
+                                            lyr.wake();
+                                            if (volume > 0.001) { root.muted-volume = volume; volume = 0; }
+                                            else { volume = root.muted-volume > 0.001 ? root.muted-volume : 0.5; }
+                                            root.set-volume(volume);
+                                        }
+                                    }
+                                    Scrubber {
+                                        width: 52px; y: 12px; live: true; wheel: true;
+                                        value: volume;
+                                        seek(f) => { lyr.wake(); volume = f; root.set-volume(f); }
+                                    }
+                                }
+                            }
+
+                            // B14B: Son 5 sn "Sıradaki" kartı geri sayım + alt ilerleme çubuğu
+                            if lyr.up-next-on: Rectangle {
+                                height: 58px;
+                                border-radius: Theme.r-sm;
+                                background: un-ta.has-hover ? #ffffff1c : #ffffff14;
+                                border-width: 1px; border-color: #ffffff1f;
+                                clip: true;
+                                un-ta := TouchArea { mouse-cursor: pointer; clicked => { lyr.wake(); root.next(); } }
+                                HorizontalLayout {
+                                    padding-left: 10px; padding-right: 12px; spacing: 10px; alignment: start;
+                                    Cover {
+                                        y: 10px; width: 36px; height: 36px; radius: 6px;
+                                        art: queue[queue-index + 1].art; has-art: queue[queue-index + 1].has-art;
+                                    }
+                                    VerticalLayout {
+                                        alignment: center; horizontal-stretch: 1; min-width: 0px; spacing: 1px;
+                                        Text {
+                                            text: @tr("Sıradaki · {} sn", Math.ceil(lyr.remain-s));
+                                            font-size: 10.5px; font-weight: 700; color: next-accent;
+                                        }
+                                        Text {
+                                            text: queue[queue-index + 1].title;
+                                            font-size: 12.5px; font-weight: 700; color: Theme.text-primary; overflow: elide;
+                                        }
+                                    }
+                                }
+                                Rectangle {
+                                    x: 0; y: parent.height - 2.5px;
+                                    height: 2.5px; width: parent.width * lyr.up-next-prog;
+                                    background: next-accent;
+                                }
+                            }
+
+                            // B4A (kullanıcı revizyonu): ortadayken kapağın altında küçük, sönük "Söz yok" ipucu
+                            if lyr.center-layout && !lyrics-hidden: HorizontalLayout {
+                                alignment: center; spacing: 8px;
+                                Text {
+                                    text: @tr("Söz yok");
+                                    font-size: 11.5px; font-weight: 600;
+                                    color: lyr.soft;
+                                    opacity: 0.72 * lyr.chrome-op; // boşta kontrollerle birlikte söner
+                                    animate opacity { duration: LyricFx.d(400ms); easing: ease-in-out; }
+                                    vertical-alignment: center;
+                                }
+                            }
+
+                            // Gelişmiş ayar; kapalıyken yalnız kaydırma varsa (sıfırlayabilsin diye) görünür.
+                            if !lyrics-hidden && lyric-state == 2 && (lyrics-offset-buttons || lyric-offset != 0): HorizontalLayout {
+                                spacing: 6px; alignment: start;
+                                opacity: lyr.chrome-op;
+                                animate opacity { duration: LyricFx.d(500ms); easing: ease; }
+                                PillButton { pill-height: 28px; text: @tr("−0.5 sn"); clicked => { lyr.wake(); root.lyric-shift(-0.5); } }
+                                Text {
+                                    text: (lyric-offset > 0 ? "+" : "") + @tr("{} sn", Math.round(lyric-offset * 10) / 10);
+                                    vertical-alignment: center; font-family: Theme.mono; font-size: 11px; color: Theme.text-secondary; width: 54px; horizontal-alignment: center;
+                                }
+                                PillButton { pill-height: 28px; text: @tr("+0.5 sn"); clicked => { lyr.wake(); root.lyric-shift(0.5); } }
+                            }
+                            if !lyrics-hidden && lyric-source != "" && !has-lyric-credit: Text {
+                                text: @tr("Kaynak: {}", lyric-source) + (lyric-state == 2 ? @tr(" · satıra tıkla, oraya atla") : "");
+                                font-size: 11px; color: lyr.soft;
+                                opacity: lyr.chrome-op;
+                                animate opacity { duration: LyricFx.d(500ms); easing: ease; }
+                            }
+                            if !lyrics-hidden && has-lyric-credit && (lyric-state == 2 || lyric-state == 3): Rectangle {
+                                height: uc.preferred-height;
+                                opacity: lyr.chrome-op;
+                                animate opacity { duration: LyricFx.d(500ms); easing: ease; }
+                                uc := UnisonCredit { user: lyric-credit-user; open(w) => { lyr.wake(); root.open-lyric-link(w); } }
+                            }
+                            if !lyrics-hidden && lyrics-translate > 0 && lyric-tr-note != "": Text {
+                                text: lyric-tr-note; font-size: 11px; color: lyr.soft;
+                                opacity: lyr.chrome-op;
+                                animate opacity { duration: LyricFx.d(500ms); easing: ease; }
                             }
                         }
                     }

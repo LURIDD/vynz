@@ -405,6 +405,10 @@ Kaynak: başka bir Claude oturumundaki ölçüm; kod değiştirilmedi. Kullanıc
 - **Bekleyen:** Bildirenin yeni sürümle sonucu. Sürmesi hâlinde yardımcının hata çıktısı gerekir (`src/main.rs` onu hâlâ atıyor).
 - **Ayrıca:** Windows'ta şifre adımı hiç denenmedi.
 
+### F24. Söz ekranı geçiş kusurları (20 Ara 2026, düzeltildi; kullanıcının videosu)
+- Sözler kapağın üstüne biniyordu, sözsüz açılışta eski sözler görünüp sönüyordu, açılışta ~200 ms boş zemin, kapanışta üstte siyah şerit vardı. Hepsi `ui/app.slint`: `left-col` artık `lview`'dan sonra çiziliyor, sözler kapak çekilince beliriyor, örtü `lyr.open-t`'ye bağlı.
+- **Deneme:** Sanal masaüstü 1600×900, 60 fps kayıt. Odak modu, dar pencere, azaltılmış hareket ve Windows denenmedi.
+
 ### Y26. Listeleri YouTube Music ile eşitleme (20 Ara 2026, FİKİR, kullanıcıyla konuşulacak)
 - **Neden (kullanıcı):** Vynz bir gün kapatılırsa listeler kullanıcının kendi YTM hesabında dursun.
 - **Bugün:** Vynz YTM'ye yalnız beğeni yazıyor (`core/src/innertube.rs`, `like/like`); liste oluşturma ve düzenleme yok.
