@@ -1,6 +1,8 @@
 package space.vynz.app
 
 import android.content.Context
+import androidx.core.content.edit
+import android.content.SharedPreferences
 import android.net.Uri
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
@@ -186,13 +188,25 @@ object Cloud {
 
     /** Giriş sayfasını uygulama içi tarayıcı sekmesinde açar. */
     fun login(context: Context, provider: String) {
+        loginPrefs = context.applicationContext.getSharedPreferences("login", Context.MODE_PRIVATE)
+        loginPrefs?.edit(commit = true) { putLong("started", System.currentTimeMillis()) }
         CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(context, Uri.parse(cloudLoginUrl(provider)))
     }
 
-    /** `vynz://auth?token=…&provider=…&name=…` dönüşü. İşlendiyse true. */
-    fun handle(uri: Uri?): Boolean {
-        if (uri == null || uri.scheme != "vynz" || uri.host != "auth") return false
-        val token = uri.getQueryParameter("token")?.takeIf { it.isNotBlank() } ?: return true
+    private var loginPrefs: SharedPreferences? = null
+
+    /**
+     * `vynz://auth?token=…&provider=…&name=…` dönüşü; gösterilecek metni döndürür, giriş bağlantısı
+     * değilse null. Yalnız bu cihazda başlatılmış giriş kabul edilir: yoksa başkasının gönderdiği
+     * bağlantı kullanıcıyı o kişinin hesabına bağlayıp verisini oraya eşitlerdi.
+     */
+    fun handle(context: Context, uri: Uri?): Int? {
+        if (uri == null || uri.scheme != "vynz" || uri.host != "auth") return null
+        val prefs = loginPrefs ?: context.applicationContext.getSharedPreferences("login", Context.MODE_PRIVATE)
+        val started = prefs.getLong("started", 0L)
+        prefs.edit(commit = true) { remove("started") }
+        if (!loginExpected(started, System.currentTimeMillis())) return R.string.cloud_login_unexpected
+        val token = uri.getQueryParameter("token")?.takeIf { it.isNotBlank() } ?: return R.string.cloud_login_unexpected
         Secrets.put(TOKEN, token)
         _account.value = CloudAccount(uri.getQueryParameter("provider").orEmpty(), uri.getQueryParameter("name").orEmpty())
         // Yeni hesap: ortak taban yok, ilk eşitleme iki tarafın birleşimi olur.
@@ -203,7 +217,7 @@ object Cloud {
         lyricOffsetsBase = emptyMap()
         save()
         sync()
-        return true
+        return R.string.cloud_connected_toast
     }
 
     private fun schedule(ms: Long) {
@@ -371,3 +385,7 @@ object Cloud {
         return m
     }
 }
+
+/** Uygulamanın başlattığı giriş 30 dakika içinde dönmüş mü? */
+internal fun loginExpected(startedMs: Long, nowMs: Long): Boolean =
+    startedMs > 0L && nowMs - startedMs in 0L..30L * 60L * 1000L

@@ -405,6 +405,11 @@ Kaynak: başka bir Claude oturumundaki ölçüm; kod değiştirilmedi. Kullanıc
 - **Bekleyen:** Bildirenin yeni sürümle sonucu. Sürmesi hâlinde yardımcının hata çıktısı gerekir (`src/main.rs` onu hâlâ atıyor).
 - **Ayrıca:** Windows'ta şifre adımı hiç denenmedi.
 
+### Y26. Listeleri YouTube Music ile eşitleme (20 Ara 2026, FİKİR, kullanıcıyla konuşulacak)
+- **Neden (kullanıcı):** Vynz bir gün kapatılırsa listeler kullanıcının kendi YTM hesabında dursun.
+- **Bugün:** Vynz YTM'ye yalnız beğeni yazıyor (`core/src/innertube.rs`, `like/like`); liste oluşturma ve düzenleme yok.
+- **Konuşulacak:** tek yönlü yedek mi iki yönlü mü, çakışma ve silme kuralı, liste başına seçim, SoundCloud şarkıları, hesap engeli riski.
+
 ### F21. Söz ekranında bulanık kapak (19 Ara 2026, yapıldı)
 - 544 px kapak `art::BIG` = 320'ye küçültülüp 440 px çiziliyordu; `BIG` 544 oldu. **Asıl neden** ikinciydi: önce gelen 160 px kapak A/B yuvasında kalıyor, büyüğü gelince yenilenmiyordu (`now-art-w` ile düzeldi). Kuyruktan seçilen iki şarkıda eski ve yeni sürüm yan yana görüldü. Belleğe etkisi ölçülmedi (en çok 6 kapak, kapak başına ~0,8 MB fazla).
 

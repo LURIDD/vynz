@@ -93,6 +93,8 @@ struct State {
     /// yoksa eski parçanın arkasına eklenip yeni yüklemede silinirdi.
     loaded: bool,
     fallback_tried: bool,
+    /// Art arda açılamayan şarkı sayısı; çalma ilerleyince sıfırlanır.
+    fail_streak: u32,
     /// Bu parça için önbellek adresi atılıp yeniden çözüldü (bir kez)
     refreshed: bool,
     search_seq: u64,
@@ -3370,6 +3372,9 @@ fn watchdog_check(ui: &AppWindow) {
     }
 }
 
+/// Art arda bu kadar şarkı açılamazsa çalma durur (Android ile aynı).
+const MAX_FAIL_STREAK: u32 = 3;
+
 fn on_error(ui: &AppWindow, e: String) {
     // 1) Önbellekteki adres ölmüş olabilir (IP değişti): unut, kendi çözücümüzle yeniden çöz.
     let refresh = with_state(|st| {
@@ -3413,8 +3418,28 @@ fn on_error(ui: &AppWindow, e: String) {
     if retried {
         eprintln!("akış açılamadı ({e}), yedek yol deneniyor");
     } else {
-        toast(ui, &tr!("Çalınamadı: {}", e));
-        step(ui, 1);
+        // İnternet kopunca bütün kuyruğu tüketmesin.
+        let stop = with_state(|st| {
+            st.fail_streak += 1;
+            let stop = st.fail_streak >= MAX_FAIL_STREAK;
+            if stop {
+                st.fail_streak = 0;
+                // Oynat düğmesi şarkıyı yeniden yüklesin.
+                st.loaded = false;
+                st.resume_pos = Some(st.pending_start);
+                st.resume_key = st.index.and_then(|i| st.queue.get(i)).map(|t| t.key());
+                st.load_at = None;
+            }
+            stop
+        });
+        if stop {
+            ui.set_playing(false);
+            ui.set_buffering(false);
+            toast(ui, &tr!("Üst üste çalma hatası, oynatma durduruldu"));
+        } else {
+            toast(ui, &tr!("Çalınamadı: {}", e));
+            step(ui, 1);
+        }
     }
 }
 
@@ -3439,6 +3464,7 @@ fn on_player_event(ui: &AppWindow, ev: Ev) {
             with_state(|st| {
                 if t > 0.4 {
                     st.progressed = true;
+                    st.fail_streak = 0;
                 }
                 st.mpris.send(mpris::Msg::Position(t));
                 if st.seek_pending {
@@ -4500,6 +4526,10 @@ fn open_shared(ui: &AppWindow, t: share::Target) {
         share::Target::Playlist(id) => open_card(ui, Card { kind: "playlist".into(), key: id, title: tr!("Paylaşılan liste"), ..Default::default() }),
         share::Target::Album(id) => open_card(ui, Card { kind: "album".into(), key: id, title: tr!("Paylaşılan albüm"), ..Default::default() }),
         share::Target::Auth { token, provider, name } => {
+            if !sync::take_login() {
+                toast(ui, &tr!("Bu giriş Vynz'den başlatılmadı ya da süresi doldu. Girişi yeniden başlat"));
+                return;
+            }
             let acc = sync::Account { token: token.clone(), provider, name, last_sync: 0 };
             if let Err(e) = sync::save_account(&acc) {
                 toast(ui, &e);
@@ -7713,6 +7743,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             play_seq: 0,
             loaded: false,
             fallback_tried: false,
+            fail_streak: 0,
             refreshed: false,
             search_seq: 0,
             requested: HashSet::new(),
@@ -9312,6 +9343,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let weak = weak.clone();
         move |provider| {
             let url = sync::login_url(provider.as_str());
+            sync::begin_login();
             let _ = open::that_detached(&url);
             if let Some(ui) = weak.upgrade() {
                 toast(&ui, &tr!("Tarayıcıda giriş ekranı açıldı; onaylayınca Vynz'e döneceksin"));

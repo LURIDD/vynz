@@ -72,6 +72,33 @@ pub fn clear_state() {
     let _ = std::fs::remove_file(state_path());
 }
 
+fn login_pending_path() -> PathBuf {
+    paths::data_dir().join("login-pending")
+}
+
+/// Giriş bu cihazda başlatıldı: tarayıcıdan dönen bağlantı yalnız bundan sonra kabul edilir.
+/// Dosyada durur, çünkü dönüşe kadar uygulama kapanmış olabilir.
+pub fn begin_login() {
+    let _ = std::fs::write(login_pending_path(), now().to_string());
+}
+
+/// Beklenen giriş varsa tüketir. Başkasının gönderdiği `vynz://auth` bağlantısı kullanıcıyı
+/// o kişinin hesabına bağlayamasın diye beklenmeyen ya da süresi geçmiş dönüş reddedilir.
+pub fn take_login() -> bool {
+    let p = login_pending_path();
+    let started = std::fs::read_to_string(&p).ok().and_then(|s| s.trim().parse().ok());
+    let _ = std::fs::remove_file(&p);
+    login_expected(started, now())
+}
+
+fn login_expected(started: Option<u64>, now: u64) -> bool {
+    started.is_some_and(|s| s <= now && now - s <= 30 * 60)
+}
+
+fn now() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs())
+}
+
 pub fn clear_account() {
     let _ = std::fs::remove_file(account_path());
     clear_state();
@@ -640,6 +667,15 @@ pub fn ping_once_daily(enabled: bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn yalniz_beklenen_giris_kabul_edilir() {
+        assert!(!login_expected(None, 1000), "uygulama başlatmadı");
+        assert!(login_expected(Some(1000), 1000));
+        assert!(login_expected(Some(1000), 1000 + 30 * 60));
+        assert!(!login_expected(Some(1000), 1001 + 30 * 60), "süresi geçti");
+        assert!(!login_expected(Some(2000), 1000), "saat geri alınmış");
+    }
 
     #[test]
     fn account_display_formats_provider() {

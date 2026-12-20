@@ -370,4 +370,5 @@
         <item quantity="one">%d song failed</item>
         <item quantity="other">%d songs failed</item>
     </plurals>
+    <string name="cloud_login_unexpected">This sign-in wasn’t started from Vynz or has expired. Please start it again.</string>
 </resources>

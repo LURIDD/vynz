@@ -1572,6 +1572,9 @@ msgstr "Instrumental"
 msgid "akış ilerlemedi"
 msgstr "the stream stalled"
 
+msgid "Üst üste çalma hatası, oynatma durduruldu"
+msgstr "Several songs in a row failed, playback stopped"
+
 msgid "Çalınamadı: {}"
 msgstr "Couldn't play: {}"
 
@@ -1706,6 +1709,9 @@ msgstr "Shared playlist"
 
 msgid "Paylaşılan albüm"
 msgstr "Shared album"
+
+msgid "Bu giriş Vynz'den başlatılmadı ya da süresi doldu. Girişi yeniden başlat"
+msgstr "This sign-in wasn't started from Vynz or has expired. Please start it again"
 
 msgid "Giriş yapıldı: {}"
 msgstr "Signed in: {}"
@@ -2066,6 +2072,9 @@ msgstr "Show Vynz"
 
 msgid "Sonraki şarkı"
 msgstr "Next song"
+
+msgid "sürümde doğrulama dosyası yok, güncelleme kurulmadı"
+msgstr "the release has no verification file, the update was not installed"
 
 msgid "SHA256SUMS içinde paket yok"
 msgstr "Package not listed in SHA256SUMS"

@@ -383,4 +383,5 @@
         <item quantity="many">%d titres en échec</item>
         <item quantity="other">%d titres en échec</item>
     </plurals>
+    <string name="cloud_login_unexpected">Cette connexion n’a pas été lancée depuis Vynz ou a expiré. Veuillez la relancer.</string>
 </resources>

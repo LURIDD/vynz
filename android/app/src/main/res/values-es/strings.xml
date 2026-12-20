@@ -383,4 +383,5 @@
         <item quantity="many">%d canciones fallaron</item>
         <item quantity="other">%d canciones fallaron</item>
     </plurals>
+    <string name="cloud_login_unexpected">Este inicio de sesión no se inició desde Vynz o ha caducado. Vuelve a iniciarlo.</string>
 </resources>

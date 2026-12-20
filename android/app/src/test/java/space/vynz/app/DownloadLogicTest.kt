@@ -198,4 +198,12 @@ class DownloadLogicTest {
         assertEquals(0.375f, listProgress(ids, setOf("a"), setOf("b", "c"), "b", 0.5f)!!, 0.001f)
         assertEquals(0f, listProgress(ids, emptySet(), setOf("b"), null, 0f)!!, 0.001f)
     }
+
+    @Test
+    fun loginOnlyWhenStartedHere() {
+        assertFalse(loginExpected(0L, 5_000L))
+        assertTrue(loginExpected(1_000L, 5_000L))
+        assertFalse(loginExpected(1_000L, 1_001L + 30L * 60L * 1000L))
+        assertFalse(loginExpected(9_000L, 5_000L))
+    }
 }

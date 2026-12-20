@@ -368,4 +368,5 @@
         <item quantity="one">%d şarkı indirilemedi</item>
         <item quantity="other">%d şarkı indirilemedi</item>
     </plurals>
+    <string name="cloud_login_unexpected">Bu giriş Vynz’den başlatılmadı ya da süresi doldu. Girişi yeniden başlat.</string>
 </resources>

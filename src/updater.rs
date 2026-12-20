@@ -203,7 +203,8 @@ pub fn install(u: &Update, cancel: &AtomicBool, progress: impl Fn(f32)) -> Resul
     drop(file);
 
     // 2) doğrula
-    if let Some(sums) = &u.sums_url {
+    let sums = u.sums_url.as_ref().ok_or_else(|| tr!("sürümde doğrulama dosyası yok, güncelleme kurulmadı"))?;
+    {
         let mut r = agent().get(sums).header("User-Agent", "vynz-updater").call().map_err(|e| e.to_string())?;
         let text = r.body_mut().read_to_string().map_err(|e| e.to_string())?;
         let want = text

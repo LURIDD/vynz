@@ -143,7 +143,8 @@ class MainActivity : ComponentActivity() {
         YtmAccount.init(this); t("ytm")
         Downloads.init(this); t("downloads")
         UpdateChecker.init(this); t("update")
-        Cloud.handle(intent?.data)
+        // Ekran yeniden kurulunca aynı bağlantı ikinci kez işlenmesin.
+        if (savedInstanceState == null) handleLogin(intent)
         handleOpenNowPlaying(intent)
         t.done()
         if (Build.VERSION.SDK_INT >= 33 &&
@@ -163,9 +164,13 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         handleOpenNowPlaying(intent)
-        if (Cloud.handle(intent.data)) {
-            Toast.makeText(this, getString(R.string.cloud_connected_toast), Toast.LENGTH_SHORT).show()
-        }
+        handleLogin(intent)
+    }
+
+    private fun handleLogin(intent: Intent?) {
+        val msg = Cloud.handle(this, intent?.data) ?: return
+        intent?.data = null
+        Toast.makeText(this, getString(msg), Toast.LENGTH_LONG).show()
     }
 
     override fun onStart() {

@@ -368,4 +368,5 @@
         <item quantity="one">%d Titel fehlgeschlagen</item>
         <item quantity="other">%d Titel fehlgeschlagen</item>
     </plurals>
+    <string name="cloud_login_unexpected">Diese Anmeldung wurde nicht in Vynz gestartet oder ist abgelaufen. Bitte starte sie erneut.</string>
 </resources>
