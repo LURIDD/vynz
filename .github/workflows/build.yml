@@ -24,6 +24,8 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
+          # Başka Ubuntu sürümünde derlenen makro kitaplıkları burada yüklenmez (glibc); önbellek ayrı
+          key: ubuntu-24.04
           workspaces: |
             . -> target
             tools/vynz-login -> target
