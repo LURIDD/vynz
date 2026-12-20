@@ -2040,6 +2040,48 @@ msgstr "Pacote não listado no SHA256SUMS"
 msgid "indirilen dosya doğrulanamadı (SHA-256 tutmuyor)"
 msgstr "não foi possível verificar o download (SHA-256 não confere)"
 
+msgid "Türkçe Rock"
+msgstr "Rock turco"
+
+msgid "Türkçe Pop"
+msgstr "Pop turco"
+
+msgid "Türkçe Rap"
+msgstr "Rap turco"
+
+msgid "Indie & Alternatif"
+msgstr "Indie & Alternativo"
+
+msgid "Lo-Fi & Chill"
+msgstr "Lo-Fi & Chill"
+
+msgid "Elektronik & Synthwave"
+msgstr "Eletrônica & Synthwave"
+
+msgid "Metal & Hard Rock"
+msgstr "Metal & Hard Rock"
+
+msgid "Hip-Hop & R&B"
+msgstr "Hip-Hop & R&B"
+
+msgid "Caz & Blues"
+msgstr "Jazz & Blues"
+
+msgid "Klasik & Piyano"
+msgstr "Clássica & Piano"
+
+msgid "Arabesk & Fantazi"
+msgstr "Arabesk & Fantasia"
+
+msgid "Phonk & Drift"
+msgstr "Phonk & Drift"
+
+msgid "Anime & Oyun"
+msgstr "Anime & Games"
+
+msgid "80'ler & 90'lar"
+msgstr "Anos 80 & 90"
+
 msgid "Bugün için karışım"
 msgstr "Mix de hoje"
 

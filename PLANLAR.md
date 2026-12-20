@@ -383,13 +383,14 @@ Kaynak: başka bir Claude oturumundaki ölçüm; kod değiştirilmedi. Kullanıc
 - **Ölçüm (tek çekirdek, release):** sözsüz ekran %7,4 → %10 + cava %1,8; GPU %5,4 → %9,3. Sözlüde fark ~%0,5 + cava. cava gecikmesi ortanca 86-95 → 64 ms (hedef 60'tı). Soluk yazı karşıtlığı en düşük 5,2.
 - **19 Ara, kullanıcı beğendi, "daha belirgin olsun" dedi:** Vuruş artık bas düzeyinden değil, bütün bantların artışından ve şarkının kendi tepesine oranla bulunuyor. 14 şarkıda güçlü vuruşların yakalanması %28 → %79 (ayar 7 şarkıda seçildi, görülmeyen 7'sinde de %79). Kapak büyümesi %2 → %4, arka ışık biraz daha güçlü.
 - **20 Ara:** Kullanıcı yeni hâlini günlük derlemesinde kullanıyor, beğendi.
-- **Açık:** Windows ve çapraz geçiş denenmedi.
+- **Windows (20 Ara, sanal makine):** Kapak ve ışık çalarken oynuyor, duraklatınca sabit; ayar yeniden açılışta korunuyor. Çapraz geçiş anındaki tepkiye ayrıca bakılmadı.
+- **Çapraz geçiş sesi:** Yumuşak. Sonu 5-8 sn sessiz olan şarkılarda geçiş sessizliğe denk geliyor; ileride sondaki sessizlik atlanabilir.
 
 ### Y24. İkincil düğmeler ikona geçti (20 Ara 2026, Linux'ta yapıldı; kullanıcı gözle onaylayacak)
 - **Bileşen:** `ActionButton` (`ui/parts.slint`): `PillButton` ile aynı zemin ve yükseklik, ad ipucunda ve `accessible-label` içinde; `busy` iken ikon döner.
 - **İkon oldu:** ana sayfada sözler ve önerileri yenile; liste, Beğendiklerim, İndirilenler, albüm ve sanatçı başlığında karıştır, indir, yeniden adlandır, sil, Listelerim'e kaydet, paylaş. Liste başlığı dar pencerede de tek satır.
 - **Yazılı kaldı:** Çal, Karışımı çal, radyo düğmeleri, ayarlar ve pencerelerdeki seçim/onay düğmeleri (ikonla anlamı belirsiz).
-- **Deneme:** 1600×900 ve 820×700, sanal masaüstü. Dönen yenile ikonu ve Windows denenmedi.
+- **Deneme:** 1600×900 ve 820×700, sanal masaüstü. Dönen yenile ikonu ve Windows (1400×860) da düzgün.
 
 ### F18. Linux'ta Vynz içi girişte şifre sayfası simsiyah (17 Ara 2026, olası düzeltme dalda, BİLDİREN DENEMEDİ)
 - **Bildirim:** Wayfire + RTX 4050; e-postadan sonra şifre sayfası siyah. Geçici yol: Zen/Firefox'tan oturum okuma.
@@ -402,8 +403,13 @@ Kaynak: başka bir Claude oturumundaki ölçüm; kod değiştirilmedi. Kullanıc
 - 544 px kapak `art::BIG` = 320'ye küçültülüp 440 px çiziliyordu; `BIG` 544 oldu. **Asıl neden** ikinciydi: önce gelen 160 px kapak A/B yuvasında kalıyor, büyüğü gelince yenilenmiyordu (`now-art-w` ile düzeldi). Kuyruktan seçilen iki şarkıda eski ve yeni sürüm yan yana görüldü. Belleğe etkisi ölçülmedi (en çok 6 kapak, kapak başına ~0,8 MB fazla).
 
 ### F22. Linux paketi Ubuntu 24.04 ve Debian 13'te açılmıyor (19 Ara 2026, dalda düzeltildi, 0.5.7'de SÜRÜYOR)
-- `ubuntu-latest` glibc 2.43 isteyen ikili üretiyordu (`acosf`, `atan2f`). CI `ubuntu-24.04`'e sabitlendi; aynı ortamda yerel derleme 2.39 istiyor, Ubuntu 24.04 ve Debian 13'te açıldı. GitHub'da henüz derlenmedi. Ubuntu 22.04 desteklenmiyor (`libmpv.so.2` yok).
+- `ubuntu-latest` glibc 2.43 isteyen ikili üretiyordu (`acosf`, `atan2f`). CI `ubuntu-24.04`'e sabitlendi; aynı ortamda yerel derleme 2.39 istiyor, Ubuntu 24.04 ve Debian 13'te açıldı. GitHub'da da derlendi (20 Ara; önbellek anahtarı `ubuntu-24.04`, yoksa yeni Ubuntu'da derlenmiş makro kitaplıkları yüklenmiyor). Ubuntu 22.04 desteklenmiyor (`libmpv.so.2` yok).
 - Kurulum betiği Ubuntu 22.04/24.04, Debian 13 (dash) ve Fedora 45'te gerçek 0.5.7 paketiyle denendi: kurma, üstüne kurma, kaldırma çalışıyor. Yayın adresi GitHub (kullanıcı kararı).
+
+- **mpv 0.37 (20 Ara):** Ubuntu 24.04'te uygulama açılıyor ama hiçbir şarkı çalmıyordu: `loadfile` sıra numarası mpv 0.38'de geldi, eskisi -4 veriyor. `player.rs` -4'te eski biçimi dener. GitHub paketiyle Ubuntu 24.04 ve Debian 13'te kurulum, çalma, kaldırma geçti.
+
+### F23. Tür adları İngilizce ve Portekizcede Türkçe kalıyordu (20 Ara 2026, dalda oluştu, düzeltildi)
+- `GENRES` çekirdeğe taşınınca `lang/update.py` eski dosyaya bakıp 14 çeviriyi silmişti. Çeviriler geri geldi; tür adı bulamazsa betik artık durur.
 
 ### Y23. Android betası 0.3.0-beta.1 (20 Ara 2026, HAZIR, YAYINLANMADI)
 - Yayın anahtarıyla imzalı APK çıkıyor (`android/release.sh`); testler geçti, lint'te hata yok, 16 KB hizalı. Beta kullananlara yeni betalar bildiriliyor; uygulama verisi yedeklere girmiyor.

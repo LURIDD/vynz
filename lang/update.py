@@ -35,9 +35,13 @@ def rust_msgs():
         for m in re.finditer(r'\btrn!\(\s*"((?:[^"\\]|\\.)*)"', src):
             plural.append(m.group(1).replace('\\"', '"'))
     # GENRES görünen adları
-    rec = open("src/recommend.rs", encoding="utf-8").read()
+    genres = 0
+    rec = open("core/src/recommend.rs", encoding="utf-8").read()
     for m in re.finditer(r'\("[^"]+",\s*"([^"]+)",\s*"[^"]*"\)', rec):
         one.append(m.group(1))
+        genres += 1
+    if not genres:
+        sys.exit("core/src/recommend.rs: tür adları bulunamadı; çevirileri silinmesin diye durdum")
     one += EXTRA
     return one, plural
 
