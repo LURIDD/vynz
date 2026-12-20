@@ -402,7 +402,7 @@ Kaynak: başka bir Claude oturumundaki ölçüm; kod değiştirilmedi. Kullanıc
 - Yayın anahtarıyla imzalı APK çıkıyor (`android/release.sh`); testler geçti, lint'te hata yok, 16 KB hizalı. Beta kullananlara yeni betalar bildiriliyor; uygulama verisi yedeklere girmiyor.
 - **İmza geçişi:** 0.2.0 deneme anahtarlıydı. Devir belgesiyle imzalanan ara APK veriyi silmeden üstüne kuruldu (önce Waydroid, sonra telefon). Waydroid'de ardından düz yayın APK'sı da kuruldu; yani sonraki sürümler normal imzayla gelir.
 - **Yayın:** Etiket `android-v0.3.0-beta.1`, "ön sürüm" işaretli olmalı; masaüstü `releases/latest` okuyor. Etiket CI'ı tetiklemez, APK elle eklenir. Notlar: `notes/android-v0.3.0-beta.1.md`.
-- **Yayından önce:** Anahtarın yedeği (kaybolursa kimse güncelleme alamaz), dalı GitHub'a gönderme onayı. Kullanıcı kararı (20 Ara): beta, masaüstü 0.6.0 ile birlikte yayınlanacak. Sonra F-Droid.
+- **Yayından önce:** Anahtar 20 Ara'da yedeklendi; parolasının ayrı yerde saklandığı teyit edilecek (kaybolursa kimse güncelleme alamaz), dalı GitHub'a gönderme onayı. Kullanıcı kararı (20 Ara): beta, masaüstü 0.6.0 ile birlikte yayınlanacak. Sonra F-Droid.
 
 ### Y22. Android'de şarkı indirme (19 Ara 2026, yapıldı)
 - `Downloads.kt`, `DownloadLogic.kt`, `DownloadService.kt`, `DownloadsUi.kt`. Waydroid'de denendi: tek şarkı, liste, yerelden çalma, arka plan, süreç ölünce sürme, iptal, silme.
