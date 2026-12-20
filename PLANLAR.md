@@ -385,6 +385,12 @@ Kaynak: başka bir Claude oturumundaki ölçüm; kod değiştirilmedi. Kullanıc
 - **20 Ara:** Kullanıcı yeni hâlini günlük derlemesinde kullanıyor, beğendi.
 - **Açık:** Windows ve çapraz geçiş denenmedi.
 
+### Y24. İkincil düğmeler ikona geçti (20 Ara 2026, Linux'ta yapıldı; kullanıcı gözle onaylayacak)
+- **Bileşen:** `ActionButton` (`ui/parts.slint`): `PillButton` ile aynı zemin ve yükseklik, ad ipucunda ve `accessible-label` içinde; `busy` iken ikon döner.
+- **İkon oldu:** ana sayfada sözler ve önerileri yenile; liste, Beğendiklerim, İndirilenler, albüm ve sanatçı başlığında karıştır, indir, yeniden adlandır, sil, Listelerim'e kaydet, paylaş. Liste başlığı dar pencerede de tek satır.
+- **Yazılı kaldı:** Çal, Karışımı çal, radyo düğmeleri, ayarlar ve pencerelerdeki seçim/onay düğmeleri (ikonla anlamı belirsiz).
+- **Deneme:** 1600×900 ve 820×700, sanal masaüstü. Dönen yenile ikonu ve Windows denenmedi.
+
 ### F18. Linux'ta Vynz içi girişte şifre sayfası simsiyah (17 Ara 2026, olası düzeltme dalda, BİLDİREN DENEMEDİ)
 - **Bildirim:** Wayfire + RTX 4050; e-postadan sonra şifre sayfası siyah. Geçici yol: Zen/Firefox'tan oturum okuma.
 - **Deneme (20 Ara):** 0.5.7 `tar.gz` paketi, RTX 4050 üstünde ekransız Wayfire 0.11, webkit2gtk 2.54.4, NVIDIA 620.85.02, gerçek Google sayfası. Wayland'de şifre sayfası düzgün: **bildirilen belirti birebir üretilemedi.** Aynı kartta X11 (XWayland) ile pencere baştan boş: `Failed to create GBM buffer`. Intel'de X11 de düzgün.

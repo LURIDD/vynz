@@ -777,6 +777,56 @@ export component PillButton inherits Rectangle {
     }
 }
 
+// PillButton'ın yanına gelen yuvarlak ikon düğmesi: aynı zemin ve yükseklik, adı ipucunda.
+// Yalnız ikonu herkesçe bilinen ikincil eylemler için; ana eylem ve radyo yazılı kalır.
+export component ActionButton inherits Rectangle {
+    in property <string> icon;
+    in property <string> tip;
+    in property <bool> primary;
+    in property <bool> enabled: true;
+    // İş sürerken ikon döner (yenile)
+    in property <bool> busy;
+    in property <length> pill-height: 40px;
+    callback clicked;
+
+    width: pill-height;
+    height: pill-height;
+    border-radius: self.height / 2;
+    opacity: enabled || busy ? 1 : 0.4;
+    background: primary ? (ta.has-hover ? #FFFFFF : Theme.text-primary)
+        : (ta.has-hover && enabled ? Theme.surface-2 : Theme.surface-1);
+    animate background { duration: Theme.micro; }
+    accessible-role: button;
+    accessible-label: root.tip;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if (root.enabled) { root.clicked(); } }
+
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { Tip.text = ""; root.clicked(); }
+        changed has-hover => {
+            if !self.has-hover && Tip.text == root.tip { Tip.text = ""; }
+        }
+    }
+    Timer {
+        interval: 350ms;
+        running: ta.has-hover && root.tip != "" && !(Tip.text == root.tip && Tip.cx == root.absolute-position.x + root.width / 2);
+        triggered => {
+            Tip.cx = root.absolute-position.x + root.width / 2;
+            Tip.top = root.absolute-position.y;
+            Tip.bottom = root.absolute-position.y + root.height;
+            Tip.text = root.tip;
+        }
+    }
+    Icon {
+        commands: root.icon;
+        stroke: root.primary ? Theme.on-primary : ta.has-hover && root.enabled ? Theme.text-primary : Theme.text-secondary;
+        stroke-width: root.primary ? 1.8px : 1.6px;
+        transform-rotation: root.busy ? Math.mod(animation-tick() / 1ms, 1000) * 0.36deg : 0deg;
+    }
+}
+
 // İki aşamalı düğme: ilk tıklama "Emin misin?"e döner, 4 sn içinde ikinci tıklama onaylar.
 // (PillButton'dan sonra tanımlı olmalı: Slint öne bildirim kabul etmiyor.)
 export component ConfirmPill inherits HorizontalLayout {
