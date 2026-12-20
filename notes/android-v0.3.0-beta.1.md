@@ -3,7 +3,7 @@ Vynz Android 0.3.0 beta 1: Vynz'in telefondaki ilk herkese açık deneme sürüm
 ## Neler var
 - **Çalma:** Arama, sıra, karıştırma ve arka planda çalma.
 - **Sözler:** Zamanlı sözler satır satır akar.
-- **İndirme:** Şarkıları ve listeleri internetsiz dinlemek için indirebilirsin. İstersen yalnız Wi-Fi'de iner. Sözler henüz indirilmiyor.
+- **İndirme:** Şarkıları ve listeleri internetsiz dinlemek için indirebilirsin. İlerleme şarkının yanında görünür, bitince haber verir. İstersen yalnız Wi-Fi'de iner. Sözler henüz indirilmiyor.
 - **Vynz Hesap:** Beğeniler ve listeler bilgisayardaki Vynz ile iki yönlü eşitlenir. Hesap açmadan da kullanılır.
 - **YouTube Music:** İstersen hesabını bağlayabilirsin.
 - **Diller:** Türkçe, İngilizce, Almanca, İspanyolca, Fransızca ve Brezilya Portekizcesi.

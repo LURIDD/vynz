@@ -338,6 +338,15 @@ msgstr " · plays without internet"
 msgid "İndiriliyor ({})"
 msgstr "Downloading ({})"
 
+msgid "Hepsini iptal et"
+msgstr "Cancel all"
+
+msgid "Sırada"
+msgstr "Queued"
+
+msgid "İndirmeyi iptal et"
+msgstr "Cancel download"
+
 msgid "Henüz indirdiğin şarkı yok. Bir şarkıya sağ tıklayıp \"İndir\" de, ya da bir listede \"İndir\" düğmesini kullan."
 msgstr "No downloads yet. Right-click a song and choose \"Download\", or use the \"Download\" button on a playlist."
 
@@ -1410,6 +1419,12 @@ msgstr "Open main window"
 msgid "Senkrona dön"
 msgstr "Back to sync"
 
+msgid "Hepsi indirildi"
+msgstr "All downloaded"
+
+msgid "İndirildi"
+msgstr "Downloaded"
+
 msgid "Eşleşti"
 msgstr "Matched"
 
@@ -1602,14 +1617,32 @@ msgstr "Downloading…"
 msgid "{} şarkı indiriliyor…"
 msgstr "Downloading {} songs…"
 
+msgid "Zaten indiriliyor"
+msgstr "Already downloading"
+
 msgid "SoundCloud şarkıları şimdilik indirilemiyor"
 msgstr "SoundCloud songs can't be downloaded yet"
 
 msgid "Zaten indirilmiş"
 msgstr "Already downloaded"
 
+msgid "İndirme iptal edildi"
+msgstr "Download cancelled"
+
+msgid "İndirildi: {}"
+msgstr "Downloaded: {}"
+
+msgid "{} şarkı indirildi"
+msgstr "{} songs downloaded"
+
 msgid "İndirilemedi: {}"
 msgstr "Download failed: {}"
+
+msgid "{} şarkı indirilemedi"
+msgstr "{} songs couldn’t be downloaded"
+
+msgid "{} şarkı indirildi, {} şarkı indirilemedi"
+msgstr "{} downloaded, {} failed"
 
 msgid "İndirilenlerden kaldırıldı"
 msgstr "Removed from downloads"

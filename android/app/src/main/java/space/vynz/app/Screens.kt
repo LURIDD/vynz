@@ -1045,16 +1045,8 @@ fun DetailScreen(
                                     // Masaüstündeki "Radyo": sanatçının ilk şarkısından radyo.
                                     CircleIcon(R.drawable.ic_radio, stringResource(R.string.library_artist_radio), size = 44.dp, iconSize = 19.dp, tint = VynzColors.Text) { actions.playOne(page.tracks.first()) }
                                 } else {
-                                    CircleIcon(R.drawable.ic_download, stringResource(R.string.downloads_download_all), size = 44.dp, iconSize = 18.dp, tint = VynzColors.Text) {
-                                        val added = Downloads.enqueue(page.tracks)
-                                        val msg = when {
-                                            added == 0 -> resources.getString(R.string.downloads_all_already)
-                                            Downloads.currentBlockReason(context) == WaitingReason.WIFI_ONLY ->
-                                                resources.getQuantityString(R.plurals.downloads_queued_wifi_count, added, added)
-                                            else -> resources.getQuantityString(R.plurals.downloads_queued_count, added, added)
-                                        }
-                                        android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show()
-                                    }
+                                    val downloadsTitle = stringResource(R.string.downloads_title)
+                                    DownloadAllButton(page.tracks) { actions.open(Card("downloads", "downloads", downloadsTitle, "", "")) }
                                     ShareLinks.collection(card.kind, card.key)?.let { link ->
                                         CircleIcon(R.drawable.ic_share, stringResource(R.string.action_share), size = 44.dp, iconSize = 18.dp, tint = VynzColors.Text) { context.shareText(link) }
                                     }

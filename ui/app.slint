@@ -5,8 +5,8 @@ import "fonts/InstrumentSerif-Regular.ttf";
 import "fonts/InstrumentSerif-Italic.ttf";
 
 import { Theme, Icons, Icon } from "theme.slint";
-import { HistDay, Track, Shelf, ImportRow, PlaylistInfo, PlaylistCover, TasteGenre, LyricFx, LyricWord, LyricRow, LyricLine, LyricStyle, KaraokeWord, SoftText, GapDots, MiniEq, SyncReturnPill, Ambience, CoverBg, HaloGlow, Motion, MarqueeText, ArtistStat, Status, Sources, SourceBadge, Fmt, Cover, EqBars, NavButton, IconButton, TipLayer, PillButton, ActionButton, ConfirmPill, Scrubber, TrackCard, TrackRow, ImportLine, Tile, MenuItem, CardUi, CardTile, MoodTile, PagerArrow, ArtistLink, Nav, EqSlider, DlItem } from "parts.slint";
-export { Nav }
+import { HistDay, Track, Shelf, ImportRow, PlaylistInfo, PlaylistCover, TasteGenre, LyricFx, LyricWord, LyricRow, LyricLine, LyricStyle, KaraokeWord, SoftText, GapDots, MiniEq, SyncReturnPill, Ambience, CoverBg, HaloGlow, Motion, MarqueeText, ArtistStat, Status, Sources, SourceBadge, Fmt, Cover, EqBars, NavButton, IconButton, TipLayer, PillButton, ActionButton, DownloadButton, DlBadge, ConfirmPill, Scrubber, TrackCard, TrackRow, ImportLine, Tile, MenuItem, CardUi, CardTile, MoodTile, PagerArrow, ArtistLink, Nav, EqSlider, DlItem, Dl } from "parts.slint";
+export { Nav, Dl }
 
 export struct YtLibPlaylist {
     id: string,
@@ -766,9 +766,12 @@ export component AppWindow inherits Window {
     in property <int> dl-count: 0;
     in property <string> dl-size;
     in property <[DlItem]> dl-active;
-    in property <bool> menu-downloaded;
+    // Menüdeki şarkının indirme durumu: 0 yok, 1 sürüyor, 2 indirildi
+    in property <int> menu-dl;
     callback play-downloads(int, bool);
     callback download-view();
+    // Süren indirmeyi iptal et; boş anahtar hepsini
+    callback cancel-download(string);
     in property <int> liked-count: 0;
     in property <string> liked-duration;
     callback play-liked(int);
@@ -2103,7 +2106,7 @@ export component AppWindow inherits Window {
                                     spacing: tight ? 8px : 10px; alignment: start;
                                     PillButton { pill-height: tight ? 32px : narrow ? 36px : 38px; text: @tr("Çal"); primary: true; enabled: playlist-tracks.length > 0; clicked => { root.play-playlist(0); } }
                                     ActionButton { pill-height: tight ? 32px : narrow ? 36px : 38px; icon: Icons.shuffle; tip: @tr("Karıştır"); enabled: playlists[current-playlist].count > 1; clicked => { root.shuffle-playlist(); } }
-                                    ActionButton { pill-height: tight ? 32px : narrow ? 36px : 38px; icon: Icons.download; tip: @tr("İndir"); enabled: playlists[current-playlist].count > 0; clicked => { root.download-view(); } }
+                                    DownloadButton { pill-height: tight ? 32px : narrow ? 36px : 38px; idle-tip: @tr("İndir"); state: Dl.view("playlist", current-playlist, Dl.rev); enabled: playlists[current-playlist].count > 0; download => { root.download-view(); } show => { root.go("downloads"); } }
                                     ActionButton {
                                         pill-height: tight ? 32px : narrow ? 36px : 38px; icon: Icons.pencil; tip: @tr("Yeniden adlandır");
                                         clicked => {
@@ -2206,6 +2209,7 @@ export component AppWindow inherits Window {
                                     horizontal-stretch: 1; min-width: 0px; preferred-width: 0px; text: t.album; overflow: elide;
                                     horizontal-alignment: left; vertical-alignment: center; font-size: 13px; color: Theme.text-secondary;
                                 }
+                                DlBadge { state: Dl.state(t.key, Dl.rev); }
                                 Text {
                                     width: 48px; horizontal-alignment: right; vertical-alignment: center;
                                     text: t.duration > 0 ? Fmt.time(t.duration) : "";
@@ -2286,12 +2290,17 @@ export component AppWindow inherits Window {
                         border-radius: Theme.r-md; background: Theme.surface-1;
                         VerticalLayout {
                             padding: 16px; spacing: 10px;
-                            Text { text: @tr("İndiriliyor ({})", dl-active.length); font-size: 13px; font-weight: 700; color: Theme.text-primary; }
+                            HorizontalLayout {
+                                Text { text: @tr("İndiriliyor ({})", dl-active.length); font-size: 13px; font-weight: 700; color: Theme.text-primary; vertical-alignment: center; horizontal-stretch: 1; }
+                                if dl-active.length > 1: PillButton { pill-height: 28px; text: @tr("Hepsini iptal et"); clicked => { root.cancel-download(""); } }
+                            }
                             for d in dl-active: VerticalLayout {
                                 spacing: 5px;
                                 HorizontalLayout {
-                                    Text { text: d.title; font-size: 12.5px; color: Theme.text-secondary; overflow: elide; horizontal-stretch: 1; }
-                                    Text { text: Math.round(d.progress * 100) + "%"; font-family: Theme.mono; font-size: 11px; color: Theme.text-muted; }
+                                    spacing: 8px;
+                                    Text { text: d.title; font-size: 12.5px; color: Theme.text-secondary; overflow: elide; horizontal-stretch: 1; min-width: 0px; vertical-alignment: center; }
+                                    Text { text: d.progress > 0 ? Math.round(d.progress * 100) + "%" : @tr("Sırada"); font-family: Theme.mono; font-size: 11px; color: Theme.text-muted; vertical-alignment: center; }
+                                    IconButton { size: 24px; icon: Icons.x; tip: @tr("İndirmeyi iptal et"); clicked => { root.cancel-download(d.key); } }
                                 }
                                 Rectangle {
                                     height: 4px; border-radius: 2px; background: Theme.surface-3;
@@ -2483,7 +2492,7 @@ export component AppWindow inherits Window {
                                     spacing: 10px; alignment: start;
                                     PillButton { pill-height: tight ? 32px : 38px; text: @tr("Çal"); primary: true; enabled: liked-tracks.length > 0; clicked => { root.play-liked(0); } }
                                     ActionButton { pill-height: tight ? 32px : 38px; icon: Icons.shuffle; tip: @tr("Karıştır"); enabled: liked-tracks.length > 1; clicked => { root.shuffle-liked(); } }
-                                    ActionButton { pill-height: tight ? 32px : 38px; icon: Icons.download; tip: @tr("Tümünü indir"); enabled: liked-tracks.length > 0; clicked => { root.download-view(); } }
+                                    DownloadButton { pill-height: tight ? 32px : 38px; idle-tip: @tr("Tümünü indir"); state: Dl.view("liked", 0, Dl.rev); enabled: liked-tracks.length > 0; download => { root.download-view(); } show => { root.go("downloads"); } }
                                 }
                             }
                         }
@@ -6428,7 +6437,7 @@ export component AppWindow inherits Window {
             MenuItem { icon: Icons.list-plus; text: @tr("Kuyruğa ekle"); clicked => { root.menu-action(2); } }
             MenuItem { icon: Icons.radio; text: @tr("Radyo başlat"); clicked => { root.menu-action(3); } }
             MenuItem { icon: Icons.link; text: @tr("Bağlantıyı kopyala"); clicked => { root.menu-action(11); } }
-            MenuItem { icon: menu-downloaded ? Icons.trash : Icons.download; text: menu-downloaded ? @tr("İndirilenlerden kaldır") : @tr("İndir"); clicked => { root.menu-action(10); } }
+            MenuItem { icon: menu-dl == 2 ? Icons.trash : menu-dl == 1 ? Icons.x : Icons.download; text: menu-dl == 2 ? @tr("İndirilenlerden kaldır") : menu-dl == 1 ? @tr("İndirmeyi iptal et") : @tr("İndir"); clicked => { root.menu-action(10); } }
             MenuItem { icon: Icons.sparkles; text: menu-boosted ? @tr("Daha çok önermeyi bırak") : @tr("Bunu daha çok öner"); clicked => { root.menu-action(9); } }
             MenuItem { icon: Icons.ban; text: @tr("İlgilenmiyorum"); clicked => { root.menu-action(7); } }
             MenuItem { icon: Icons.ban; text: @tr("Sanatçıyı önerme"); clicked => { root.menu-action(8); } }

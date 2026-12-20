@@ -392,6 +392,12 @@ Kaynak: başka bir Claude oturumundaki ölçüm; kod değiştirilmedi. Kullanıc
 - **Yazılı kaldı:** Çal, Karışımı çal, radyo düğmeleri, ayarlar ve pencerelerdeki seçim/onay düğmeleri (ikonla anlamı belirsiz).
 - **Deneme:** 1600×900 ve 820×700, sanal masaüstü. Dönen yenile ikonu ve Windows (1400×860) da düzgün.
 
+### Y25. İndirme geri bildirimi (20 Ara 2026, iki platformda yapıldı)
+- **Masaüstü:** Satırlarda `DlBadge` (sırada, dolan halka, indirildi), liste ve Beğendiklerim'de `DownloadButton` (toplam ilerleme; sürerken basınca İndirilenler). Tek tek ve toplu iptal, bitince tek bildirim, inemeyenlere "Yeniden dene". Durum `Dl.state`/`Dl.view` ile okunur, satır modeli yeniden kurulmaz.
+- **Android:** Aynı satır işaretleri (başarısız dahil) ve düğme halkası; uygulama açıkken alttaki çubuk, arka plandayken sessiz bildirim (4202), dokununca İndirilenler.
+- **Deneme:** Sanal masaüstünde 9 sağlam + 1 bozuk şarkı: ilerleme, iptal, hepsini iptal, bitiş bildirimi. Android 16 emülatöründe satırlar, bitiş çubuğu ve arka plan bildirimi. Windows ve telefonda denenmedi.
+- **Açık:** Android'de art arda indirirken YouTube bazı şarkılarda `LOGIN_REQUIRED` (bot doğrulaması) verdi, kullanıcı yalnız "İndirilemedi" görüyor. Sebep artık günlüğe yazılıyor.
+
 ### F18. Linux'ta Vynz içi girişte şifre sayfası simsiyah (17 Ara 2026, olası düzeltme dalda, BİLDİREN DENEMEDİ)
 - **Bildirim:** Wayfire + RTX 4050; e-postadan sonra şifre sayfası siyah. Geçici yol: Zen/Firefox'tan oturum okuma.
 - **Deneme (20 Ara):** 0.5.7 `tar.gz` paketi, RTX 4050 üstünde ekransız Wayfire 0.11, webkit2gtk 2.54.4, NVIDIA 620.85.02, gerçek Google sayfası. Wayland'de şifre sayfası düzgün: **bildirilen belirti birebir üretilemedi.** Aynı kartta X11 (XWayland) ile pencere baştan boş: `Failed to create GBM buffer`. Intel'de X11 de düzgün.

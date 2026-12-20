@@ -28,8 +28,17 @@ export struct HistDay {
 }
 
 export struct DlItem {
+    key: string,
     title: string,
     progress: float,
+}
+
+// İndirme durumu: satırlar ve liste düğmeleri buradan okur. `rev` her değişiklikte artar.
+// Değerler: 0 yok, 1..2 sürüyor (1 = sırada, ilerleme = değer - 1), 3 indirildi.
+export global Dl {
+    in property <int> rev;
+    pure callback state(string, int) -> float;
+    pure callback view(string, int, int) -> float;
 }
 
 // Şarkı olmayan kart: kind 0 liste, 1 albüm, 2 sanatçı, 3 ruh hâli, 4 kayıtlı liste
@@ -777,6 +786,30 @@ export component PillButton inherits Rectangle {
     }
 }
 
+// İlerleme halkası; 0 iken yalnız soluk çember görünür.
+export component Ring inherits Rectangle {
+    in property <float> progress;
+    in property <length> thickness: 2px;
+    in property <color> tint: Theme.accent;
+    property <float> f: Math.clamp(progress, 0, 0.999);
+    animate f { duration: 300ms; }
+    property <float> r: (self.width - thickness) / 2px;
+    property <float> c: self.width / 2px;
+    Rectangle {
+        border-radius: self.width / 2; border-width: root.thickness; border-color: root.tint.with-alpha(0.25);
+    }
+    if root.f > 0.005: Path {
+        width: 100%; height: 100%;
+        viewbox-width: root.width / 1px; viewbox-height: root.height / 1px;
+        stroke: root.tint; stroke-width: root.thickness; stroke-line-cap: round;
+        MoveTo { x: root.c; y: root.c - root.r; }
+        ArcTo {
+            x: root.c + root.r * Math.sin(root.f * 360deg); y: root.c - root.r * Math.cos(root.f * 360deg);
+            radius-x: root.r; radius-y: root.r; sweep: true; large-arc: root.f > 0.5;
+        }
+    }
+}
+
 // PillButton'ın yanına gelen yuvarlak ikon düğmesi: aynı zemin ve yükseklik, adı ipucunda.
 // Yalnız ikonu herkesçe bilinen ikincil eylemler için; ana eylem ve radyo yazılı kalır.
 export component ActionButton inherits Rectangle {
@@ -786,6 +819,8 @@ export component ActionButton inherits Rectangle {
     in property <bool> enabled: true;
     // İş sürerken ikon döner (yenile)
     in property <bool> busy;
+    // 0..1: düğmenin çevresinde ilerleme halkası (indirme); eksi değerde görünmez
+    in property <float> progress: -1;
     in property <length> pill-height: 40px;
     callback clicked;
 
@@ -825,6 +860,19 @@ export component ActionButton inherits Rectangle {
         stroke-width: root.primary ? 1.8px : 1.6px;
         transform-rotation: root.busy ? Math.mod(animation-tick() / 1ms, 1000) * 0.36deg : 0deg;
     }
+    if root.progress >= 0: Ring { width: 100%; height: 100%; progress: root.progress; }
+}
+
+// Listeyi indir düğmesi: sürerken halka ve yüzde gösterir (basınca İndirilenler açılır), bitince onay işareti.
+export component DownloadButton inherits ActionButton {
+    in property <float> state;
+    in property <string> idle-tip;
+    callback download;
+    callback show;
+    icon: state >= 3 ? Icons.check : Icons.download;
+    progress: state >= 1 && state < 3 ? state - 1 : -1;
+    tip: state >= 3 ? @tr("Hepsi indirildi") : state >= 1 ? @tr("İndiriliyor… %{}", Math.round((state - 1) * 100)) : idle-tip;
+    clicked => { if (root.state >= 1) { root.show(); } else { root.download(); } }
 }
 
 // İki aşamalı düğme: ilk tıklama "Emin misin?"e döner, 4 sn içinde ikinci tıklama onaylar.
@@ -982,6 +1030,19 @@ export component TrackCard inherits Rectangle {
     }
 }
 
+// Şarkı satırındaki indirme işareti.
+export component DlBadge inherits Rectangle {
+    in property <float> state;
+    width: 16px;
+    accessible-role: image;
+    accessible-label: state >= 3 ? @tr("İndirildi") : state > 1 ? @tr("İndiriliyor… %{}", Math.round((state - 1) * 100)) : state == 1 ? @tr("Sırada") : "";
+    if root.state >= 3: Rectangle {
+        width: 14px; height: 14px; border-radius: 7px; background: Theme.accent.with-alpha(0.22);
+        Icon { width: 9px; height: 9px; commands: Icons.check; stroke: Theme.accent; stroke-width: 1.6px; }
+    }
+    if root.state >= 1 && root.state < 3: Ring { width: 14px; height: 14px; progress: root.state - 1; }
+}
+
 export component TrackRow inherits Rectangle {
     in property <Track> track;
     in property <int> index;
@@ -1048,6 +1109,7 @@ export component TrackRow inherits Rectangle {
             width: 110px;
             SourceBadge { x: 0; source: root.track.source; }
         }
+        DlBadge { state: Dl.state(root.track.key, Dl.rev); }
         Text {
             width: 52px; horizontal-alignment: right; vertical-alignment: center;
             text: root.track.duration > 0 ? Fmt.time(root.track.duration) : "";

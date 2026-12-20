@@ -82,6 +82,9 @@ struct State {
     /// İndirilenler (kalıcı, çevrimdışı) ve süren indirmeler (anahtar -> 0..1)
     dl_list: Vec<TrackInfo>,
     dl_pending: Vec<(TrackInfo, f32)>,
+    /// Sıra boşalınca tek bildirimde özetlenir: inenlerin adı, başarısız olanlar.
+    dl_ok: Vec<String>,
+    dl_failed: Vec<TrackInfo>,
     downloader: downloads::Downloader,
     /// Çalan parça önbelleğe alma sırasına kondu mu (play_seq ile).
     cache_queued: u64,
@@ -630,20 +633,23 @@ fn toast_open_dir(ui: &AppWindow, msg: &str, dir: std::path::PathBuf) {
 fn show_toast(ui: &AppWindow, msg: &str, u: Option<Undo>) {
     let go = matches!(u, Some(Undo::GoLibrary));
     let open_dir = matches!(u, Some(Undo::OpenDir(_)));
-    let has_undo = u.is_some() && !go && !open_dir;
+    let retry = matches!(u, Some(Undo::RetryDownloads(_)));
+    let has_undo = u.is_some() && !go && !open_dir && !retry;
     ui.set_toast(msg.into());
     ui.set_toast_undo(has_undo);
     ui.set_toast_action(if go {
         tr!("Kitaplığa git").into()
     } else if open_dir {
         tr!("Klasörü aç").into()
+    } else if retry {
+        tr!("Yeniden dene").into()
     } else {
         "".into()
     });
     let weak = ui.as_weak();
     with_state(|st| {
         st.undo = u; // yeni bildirim eskisinin geri alma hakkını kapatır
-        let secs = if has_undo || go || open_dir { 8 } else { 4 };
+        let secs = if has_undo || go || open_dir || retry { 8 } else { 4 };
         st.toast_timer.start(TimerMode::SingleShot, Duration::from_secs(secs), move || {
             with_state(|st| st.undo = None);
             if let Some(ui) = weak.upgrade() {
@@ -661,6 +667,8 @@ enum Undo {
     GoLibrary,
     /// Geri alma değil: kaydedilen alıntı kartının klasörünü aç
     OpenDir(std::path::PathBuf),
+    /// Geri alma değil: başarısız indirmeleri yeniden dene
+    RetryDownloads(Vec<TrackInfo>),
     Playlist { idx: usize, pl: library::Playlist },
     PlaylistTrack { pl: usize, pos: usize, t: TrackInfo },
     QueueItem { pos: usize, t: TrackInfo },
@@ -689,6 +697,7 @@ fn apply_undo(ui: &AppWindow) {
     ui.set_toast_action("".into());
     match u {
         Undo::GoLibrary => ui.invoke_go("library".into()),
+        Undo::RetryDownloads(tracks) => download_tracks(ui, tracks),
         Undo::OpenDir(dir) => {
             let _ = open::that_detached(dir);
         }
@@ -3968,14 +3977,70 @@ fn refresh_history(ui: &AppWindow) {
 
 // ---------- İndirilenler ----------
 
+thread_local! {
+    /// Arayüzün okuduğu indirme durumu (Dl.state): anahtar → 1..2 sürüyor, 3 indirildi.
+    static DL_STATE: RefCell<HashMap<String, f32>> = RefCell::new(HashMap::new());
+}
+
+fn dl_state(key: &str) -> f32 {
+    DL_STATE.with(|m| m.borrow().get(key).copied().unwrap_or(0.0))
+}
+
+/// Listenin toplam indirme durumu: süren varsa 1 + ortalama ilerleme, hepsi indiyse 3, yoksa 0.
+/// İndirilemeyen kaynaktaki (SoundCloud) şarkılar sayılmaz.
+fn list_dl_state(states: impl Iterator<Item = f32>) -> f32 {
+    let (mut n, mut sum, mut busy, mut done) = (0, 0.0, false, 0);
+    for s in states {
+        n += 1;
+        if s >= 3.0 {
+            done += 1;
+            sum += 1.0;
+        } else if s >= 1.0 {
+            busy = true;
+            sum += s - 1.0;
+        }
+    }
+    if busy {
+        1.0 + (sum / n as f32).min(0.999)
+    } else if n > 0 && done == n {
+        3.0
+    } else {
+        0.0
+    }
+}
+
+fn view_dl_state(view: &str) -> f32 {
+    STATE.with(|s| {
+        let Ok(s) = s.try_borrow() else { return 0.0 };
+        let Some(st) = s.as_ref() else { return 0.0 };
+        let tracks: &[TrackInfo] = match view {
+            "liked" => &st.history.likes,
+            _ => st.current_pl.and_then(|p| st.playlists.get(p)).map(|p| p.tracks.as_slice()).unwrap_or(&[]),
+        };
+        list_dl_state(tracks.iter().filter(|t| t.source != Source::SoundCloud).map(|t| dl_state(&t.key())))
+    })
+}
+
+fn bump_dl(ui: &AppWindow) {
+    let g = ui.global::<Dl>();
+    g.set_rev(g.get_rev().wrapping_add(1));
+}
+
 fn refresh_downloads(ui: &AppWindow) {
     let (list, pending) = with_state(|st| (st.dl_list.clone(), st.dl_pending.clone()));
+    DL_STATE.with(|m| {
+        let mut m = m.borrow_mut();
+        m.clear();
+        m.extend(list.iter().map(|t| (t.key(), 3.0)));
+        m.extend(pending.iter().map(|(t, p)| (t.key(), 1.0 + p.min(0.999))));
+    });
+    bump_dl(ui);
     ui.set_dl_count(list.len() as i32);
     ui.set_dl_tracks(model_of(&list));
     schedule_visible_art(ui);
     let active: Vec<DlItem> = pending
         .iter()
-        .map(|(t, p)| DlItem { title: format!("{} — {}", t.artist, t.title).into(), progress: *p })
+        .map(|(t, p)| DlItem { key: t.key().into(), title: format!("{} — {}", t.artist, t.title).into(), progress: *p })
         .collect();
     ui.set_dl_active(ModelRc::new(VecModel::from(active)));
     let weak = ui.as_weak();
@@ -3987,14 +4052,14 @@ fn refresh_downloads(ui: &AppWindow) {
 
 /// Şarkıları indir: önce akış adresi çözülür, sonra indirici sırasına girer.
 fn download_tracks(ui: &AppWindow, tracks: Vec<TrackInfo>) {
-    let mut added = 0;
-    let mut sc = 0;
+    let (mut added, mut sc, mut waiting) = (0, 0, 0);
     for t in tracks {
         let key = t.key();
-        let skip = with_state(|st| {
-            downloads::path(&key).is_some() || st.dl_pending.iter().any(|(x, _)| x.key() == key)
-        });
-        if skip {
+        if with_state(|st| st.dl_pending.iter().any(|(x, _)| x.key() == key)) {
+            waiting += 1;
+            continue;
+        }
+        if downloads::path(&key).is_some() {
             continue;
         }
         if t.source == Source::SoundCloud {
@@ -4013,7 +4078,12 @@ fn download_tracks(ui: &AppWindow, tracks: Vec<TrackInfo>) {
                 Prio::Soon,
                 Some(Box::new(move |res| {
                     let _ = weak.upgrade_in_event_loop(move |ui| match res {
-                        Ok(r) if !r.stream.contains(".m3u8") => with_state(|st| st.downloader.enqueue(tt, r.stream)),
+                        Ok(r) if !r.stream.contains(".m3u8") => with_state(|st| {
+                            // Adres çözülürken iptal edilmiş olabilir.
+                            if st.dl_pending.iter().any(|(x, _)| x.key() == tt.key()) {
+                                st.downloader.enqueue(tt, r.stream);
+                            }
+                        }),
                         Ok(_) => on_download_event(&ui, downloads::Event::Failed(tt, tr!("akış indirilemez"))),
                         Err(e) => on_download_event(&ui, downloads::Event::Failed(tt, e)),
                     });
@@ -4023,6 +4093,8 @@ fn download_tracks(ui: &AppWindow, tracks: Vec<TrackInfo>) {
     }
     if added > 0 {
         toast(ui, &if added == 1 { tr!("İndiriliyor…") } else { tr!("{} şarkı indiriliyor…", added) });
+    } else if waiting > 0 {
+        toast(ui, &tr!("Zaten indiriliyor"));
     } else if sc > 0 {
         toast(ui, &tr!("SoundCloud şarkıları şimdilik indirilemiyor"));
     } else {
@@ -4031,37 +4103,97 @@ fn download_tracks(ui: &AppWindow, tracks: Vec<TrackInfo>) {
     refresh_downloads(ui);
 }
 
+/// Süren indirmeyi iptal eder; boş anahtar hepsini.
+fn cancel_download(ui: &AppWindow, key: &str) {
+    let n = with_state(|st| {
+        let (out, keep): (Vec<_>, Vec<_>) = st.dl_pending.drain(..).partition(|(t, _)| key.is_empty() || t.key() == key);
+        st.dl_pending = keep;
+        for (t, _) in &out {
+            st.downloader.cancel(&t.key());
+        }
+        out.len()
+    });
+    if n == 0 {
+        return;
+    }
+    refresh_downloads(ui);
+    if !finish_downloads(ui) {
+        toast(ui, &tr!("İndirme iptal edildi"));
+    }
+}
+
+/// Sıra boşaldıysa sonucu tek bildirimde söyler; başarısız olanlar oradan yeniden denenir.
+fn finish_downloads(ui: &AppWindow) -> bool {
+    let Some((ok, failed)) = with_state(|st| {
+        (st.dl_pending.is_empty() && !(st.dl_ok.is_empty() && st.dl_failed.is_empty()))
+            .then(|| (std::mem::take(&mut st.dl_ok), std::mem::take(&mut st.dl_failed)))
+    }) else {
+        return false;
+    };
+    if failed.is_empty() {
+        toast(ui, &if let [one] = ok.as_slice() { tr!("İndirildi: {}", one) } else { tr!("{} şarkı indirildi", ok.len()) });
+    } else {
+        let msg = match (ok.len(), failed.as_slice()) {
+            (0, [one]) => tr!("İndirilemedi: {}", one.title),
+            (0, _) => tr!("{} şarkı indirilemedi", failed.len()),
+            (n, _) => tr!("{} şarkı indirildi, {} şarkı indirilemedi", n, failed.len()),
+        };
+        dbg(&format!("bildirim: {msg}"));
+        show_toast(ui, &msg, Some(Undo::RetryDownloads(failed)));
+    }
+    true
+}
+
 fn on_download_event(ui: &AppWindow, ev: downloads::Event) {
+    let pending_at = |st: &State, key: &str| st.dl_pending.iter().position(|(t, _)| t.key() == key);
     match ev {
         downloads::Event::Progress(key, p) => {
-            with_state(|st| {
-                if let Some(x) = st.dl_pending.iter_mut().find(|(t, _)| t.key() == key) {
-                    x.1 = p;
-                }
-            });
-            // Yalnız ilerleme çubuklarını tazele (liste aynı)
-            let pending = with_state(|st| st.dl_pending.clone());
-            let active: Vec<DlItem> = pending.iter().map(|(t, p)| DlItem { title: format!("{} — {}", t.artist, t.title).into(), progress: *p }).collect();
-            ui.set_dl_active(ModelRc::new(VecModel::from(active)));
+            let Some(i) = with_state(|st| {
+                let i = pending_at(st, &key)?;
+                st.dl_pending[i].1 = p;
+                Some(i)
+            }) else {
+                return;
+            };
+            DL_STATE.with(|m| m.borrow_mut().insert(key, 1.0 + p.min(0.999)));
+            bump_dl(ui);
+            // Yalnız değişen satır: model yeniden kurulursa çubuğun geçişi kaybolur.
+            let active = ui.get_dl_active();
+            if let Some(mut d) = active.row_data(i) {
+                d.progress = p;
+                active.set_row_data(i, d);
+            }
             return;
         }
         downloads::Event::Done(t) => {
-            with_state(|st| {
-                let key = t.key();
-                st.dl_pending.retain(|(x, _)| x.key() != key);
+            let key = t.key();
+            let kept = with_state(|st| {
+                let Some(i) = pending_at(st, &key) else { return st.dl_list.iter().any(|x| x.key() == key) };
+                st.dl_pending.remove(i);
+                st.dl_ok.push(t.title.clone());
                 if !st.dl_list.iter().any(|x| x.key() == key) {
                     st.dl_list.insert(0, t);
                 }
                 downloads::save(&st.dl_list);
+                true
             });
+            if !kept {
+                // Tam biterken iptal edildi.
+                downloads::remove_files(&key);
+            }
         }
         downloads::Event::Failed(t, e) => {
             eprintln!("indirilemedi {}: {e}", t.key());
-            with_state(|st| st.dl_pending.retain(|(x, _)| x.key() != t.key()));
-            toast(ui, &tr!("İndirilemedi: {}", t.title));
+            with_state(|st| {
+                if let Some(i) = pending_at(st, &t.key()) {
+                    st.dl_pending.remove(i);
+                    st.dl_failed.push(t);
+                }
+            });
         }
     }
     refresh_downloads(ui);
+    finish_downloads(ui);
 }
 
 fn remove_download(ui: &AppWindow, key: &str) {
@@ -4438,6 +4570,8 @@ fn menu_action(ui: &AppWindow, action: i32) {
         10 => {
             if downloads::path(&t.key()).is_some() {
                 remove_download(ui, &t.key());
+            } else if dl_state(&t.key()) >= 1.0 {
+                cancel_download(ui, &t.key());
             } else {
                 download_tracks(ui, vec![t]);
             }
@@ -7572,6 +7706,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             fetcher: fetcher.clone(),
             dl_list: downloads::load(),
             dl_pending: Vec::new(),
+            dl_ok: Vec::new(),
+            dl_failed: Vec::new(),
             downloader: downloader.clone(),
             cache_queued: 0,
             play_seq: 0,
@@ -8249,8 +8385,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             });
             match t {
                 Some((title, liked, boosted)) => {
-                    let downloaded = with_state(|st| st.menu.as_ref().is_some_and(|t| downloads::path(&t.key()).is_some()));
-                    ui.set_menu_downloaded(downloaded);
+                    let dl = with_state(|st| st.menu.as_ref().map(|t| dl_state(&t.key()))).unwrap_or(0.0);
+                    ui.set_menu_dl(if dl >= 3.0 { 2 } else { (dl >= 1.0) as i32 });
                     ui.set_menu_title(title.into());
                     ui.set_menu_liked(liked);
                     ui.set_menu_boosted(boosted);
@@ -8605,6 +8741,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 start = 0;
             }
             play_list(&ui, list, start);
+        }
+    });
+    ui.global::<Dl>().on_state(|key, _| dl_state(&key));
+    ui.global::<Dl>().on_view(|view, _, _| view_dl_state(&view));
+    ui.on_cancel_download({
+        let weak = weak.clone();
+        move |key| {
+            if let Some(ui) = weak.upgrade() {
+                cancel_download(&ui, &key);
+            }
         }
     });
     ui.on_download_view({
@@ -10032,5 +10178,19 @@ mod blur_peak_tests {
         let mut dark = flat([20, 20, 20]);
         dark[..40].fill(255);
         assert!(blur_peak(&dark) < 0.1);
+    }
+}
+
+#[cfg(test)]
+mod dl_tests {
+    use super::list_dl_state;
+
+    #[test]
+    fn liste_indirme_durumu() {
+        assert_eq!(list_dl_state([].into_iter()), 0.0);
+        assert_eq!(list_dl_state([3.0, 0.0].into_iter()), 0.0, "biri inmemiş, süren yok");
+        assert_eq!(list_dl_state([3.0, 3.0].into_iter()), 3.0);
+        assert_eq!(list_dl_state([3.0, 1.0, 1.0, 1.0].into_iter()), 1.25);
+        assert_eq!(list_dl_state([1.0].into_iter()), 1.0, "sırada");
     }
 }

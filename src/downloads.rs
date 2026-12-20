@@ -88,14 +88,42 @@ struct Job {
     url: String,
 }
 
+#[derive(Default)]
+struct Line {
+    jobs: VecDeque<Job>,
+    /// Şu an inen şarkının anahtarı ve iptal isteği.
+    current: Option<String>,
+    cancel: bool,
+}
+
+impl Line {
+    /// Aynı şarkı sırada ya da (iptal edilmeden) iniyorsa ikinci kez eklenmez.
+    fn push(&mut self, job: Job) -> bool {
+        let key = job.track.key();
+        let active = !self.cancel && self.current.as_deref() == Some(key.as_str());
+        if active || self.jobs.iter().any(|j| j.track.key() == key) {
+            return false;
+        }
+        self.jobs.push_back(job);
+        true
+    }
+
+    fn cancel(&mut self, key: &str) {
+        self.jobs.retain(|j| j.track.key() != key);
+        if self.current.as_deref() == Some(key) {
+            self.cancel = true;
+        }
+    }
+}
+
 #[derive(Clone)]
 pub struct Downloader {
-    q: Arc<(Mutex<VecDeque<Job>>, Condvar)>,
+    q: Arc<(Mutex<Line>, Condvar)>,
 }
 
 impl Downloader {
     pub fn new(on_event: impl Fn(Event) + Send + 'static) -> Downloader {
-        let d = Downloader { q: Arc::new((Mutex::new(VecDeque::new()), Condvar::new())) };
+        let d = Downloader { q: Arc::new((Mutex::new(Line::default()), Condvar::new())) };
         let w = d.clone();
         thread::Builder::new().name("vynz-download".into()).spawn(move || w.run(on_event)).ok();
         d
@@ -103,8 +131,14 @@ impl Downloader {
 
     pub fn enqueue(&self, track: TrackInfo, url: String) {
         let (m, cv) = &*self.q;
-        m.lock().unwrap().push_back(Job { track, url });
-        cv.notify_one();
+        if m.lock().unwrap().push(Job { track, url }) {
+            cv.notify_one();
+        }
+    }
+
+    /// Sıradaysa çıkarır, iniyorsa durdurur; iptal için olay gönderilmez.
+    pub fn cancel(&self, key: &str) {
+        self.q.0.lock().unwrap().cancel(key);
     }
 
     fn run(&self, on_event: impl Fn(Event)) {
@@ -112,13 +146,23 @@ impl Downloader {
             let job = {
                 let (m, cv) = &*self.q;
                 let mut q = m.lock().unwrap();
-                while q.is_empty() {
+                q.current = None;
+                q.cancel = false;
+                while q.jobs.is_empty() {
                     q = cv.wait(q).unwrap();
                 }
-                q.pop_front().unwrap()
+                let job = q.jobs.pop_front().unwrap();
+                q.current = Some(job.track.key());
+                job
             };
             let key = job.track.key();
-            let res = fetch(&job, |p| on_event(Event::Progress(key.clone(), p)));
+            let cancelled = || self.q.0.lock().unwrap().cancel;
+            let res = fetch(&job, |p| on_event(Event::Progress(key.clone(), p)), &cancelled);
+            if cancelled() {
+                let _ = std::fs::remove_file(audio_path(&key).with_extension("part"));
+                remove_files(&key);
+                continue;
+            }
             match res {
                 Ok(()) => {
                     save_cover(&job.track);
@@ -144,7 +188,7 @@ fn save_cover(t: &TrackInfo) {
     }
 }
 
-fn fetch(job: &Job, progress: impl Fn(f32)) -> Result<(), String> {
+fn fetch(job: &Job, progress: impl Fn(f32), cancelled: &dyn Fn() -> bool) -> Result<(), String> {
     std::fs::create_dir_all(dir()).map_err(|e| e.to_string())?;
     let key = job.track.key();
     let dest = audio_path(&key);
@@ -185,6 +229,9 @@ fn fetch(job: &Job, progress: impl Fn(f32)) -> Result<(), String> {
         let mut reader = resp.body_mut().as_reader();
         let mut got = 0u64;
         loop {
+            if cancelled() {
+                return Err("iptal".into());
+            }
             let n = reader.read(&mut buf).map_err(|e| e.to_string())?;
             if n == 0 {
                 break;
@@ -215,5 +262,29 @@ fn fetch(job: &Job, progress: impl Fn(f32)) -> Result<(), String> {
         Some(t) if offset < t => Err(format!("eksik: {offset}/{t}")),
         _ if offset < 64 * 1024 => Err("dosya çok küçük".into()),
         _ => std::fs::rename(&part, &dest).map_err(|e| e.to_string()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn job(id: &str) -> Job {
+        let track = serde_json::json!({ "source": "Ytm", "id": id, "title": "", "artist": "", "album": "", "duration": 0.0, "thumb": "", "url": null });
+        Job { track: serde_json::from_value(track).unwrap(), url: String::new() }
+    }
+
+    #[test]
+    fn ayni_sarki_iki_kez_siraya_girmez_iptal_sonrasi_girer() {
+        let mut l = Line::default();
+        let key = job("a").track.key();
+        assert!(l.push(job("a")) && !l.push(job("a")) && l.push(job("b")));
+        l.jobs.pop_front();
+        l.current = Some(key.clone());
+        assert!(!l.push(job("a")), "iniyor");
+        l.cancel(&key);
+        assert!(l.cancel && l.push(job("a")), "iptal edilen yeniden indirilebilir");
+        l.cancel(&job("b").track.key());
+        assert_eq!(l.jobs.len(), 1);
     }
 }

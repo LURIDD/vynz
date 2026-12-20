@@ -2,6 +2,8 @@ package space.vynz.app
 
 import android.content.Context
 import android.widget.Toast
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -22,13 +24,17 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -39,8 +45,11 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import space.vynz.ffi.Track
@@ -53,6 +62,115 @@ fun formatBytes(context: Context, bytes: Long): String {
         String.format(locale, "%.2f GB", mb / 1024.0)
     } else {
         String.format(locale, "%.1f MB", mb)
+    }
+}
+
+/**
+ * Şarkının indirme durumu. Satır yalnız kendi durumu değişince yeniden çizilir: ilerleme
+ * saniyede birkaç kez gelir ve uzun listedeki bütün satırları çizdirmemeli.
+ */
+@Composable
+fun rememberDownloadMark(id: String): State<DownloadMark> {
+    val done = Downloads.downloadedIds.collectAsState()
+    val queued = Downloads.queuedIds.collectAsState()
+    val failed = Downloads.failedIds.collectAsState()
+    val active = Downloads.active.collectAsState()
+    return remember(id) {
+        derivedStateOf {
+            val a = active.value
+            when {
+                id in done.value -> DownloadMark.Done
+                id !in queued.value -> if (id in failed.value) DownloadMark.Failed else DownloadMark.None
+                a != null && a.track.id == id && a.totalBytes > 0L -> DownloadMark.Running((a.progress * 100f).toInt().coerceIn(0, 100))
+                else -> DownloadMark.Queued
+            }
+        }
+    }
+}
+
+/** Satırdaki indirme işareti: sırada (soluk halka), sürüyor (dolan halka), başarısız, indirildi. */
+@Composable
+fun DownloadMarkIcon(id: String) {
+    val mark by rememberDownloadMark(id)
+    val accent = LocalAccent.current.color
+    when (val m = mark) {
+        DownloadMark.None -> Unit
+        DownloadMark.Done -> Icon(
+            painterResource(R.drawable.ic_downloaded),
+            contentDescription = stringResource(R.string.downloads_badge_desc),
+            tint = VynzColors.TextMuted.copy(alpha = 0.55f),
+            modifier = Modifier.size(13.dp),
+        )
+        DownloadMark.Failed -> Icon(
+            painterResource(R.drawable.ic_info),
+            contentDescription = stringResource(R.string.downloads_error_other),
+            tint = MaterialTheme.colorScheme.error,
+            modifier = Modifier.size(14.dp),
+        )
+        DownloadMark.Queued -> ProgressRing(0f, accent, 13.dp, stringResource(R.string.downloads_queued))
+        is DownloadMark.Running -> ProgressRing(m.percent / 100f, accent, 13.dp, stringResource(R.string.downloads_in_progress) + " ${m.percent}%")
+    }
+}
+
+@Composable
+private fun ProgressRing(progress: Float, color: Color, size: Dp, description: String, stroke: Dp = 2.dp) {
+    val p by animateFloatAsState(progress, tween(300), label = "dl")
+    CircularProgressIndicator(
+        progress = { p },
+        modifier = Modifier.size(size).semantics { contentDescription = description },
+        color = color,
+        strokeWidth = stroke,
+        trackColor = color.copy(alpha = 0.28f),
+        gapSize = 0.dp,
+    )
+}
+
+/**
+ * Listeyi indir düğmesi: basınca indirir; sürerken çevresinde toplam ilerleme halkası döner ve
+ * basınca İndirilenler açılır (iptal orada); hepsi inince onay işareti gösterir.
+ */
+@Composable
+fun DownloadAllButton(tracks: List<Track>, onShow: () -> Unit) {
+    val context = LocalContext.current
+    val resources = LocalResources.current
+    val done = Downloads.downloadedIds.collectAsState()
+    val queued = Downloads.queuedIds.collectAsState()
+    val active = Downloads.active.collectAsState()
+    val ids = remember(tracks) { tracks.mapTo(LinkedHashSet()) { it.id } }
+    val percent by remember(ids) {
+        derivedStateOf {
+            val a = active.value
+            listProgress(ids, done.value, queued.value, a?.track?.id, a?.progress ?: 0f)?.let { (it * 100f).toInt() }
+        }
+    }
+    val all by remember(ids) { derivedStateOf { ids.isNotEmpty() && done.value.containsAll(ids) } }
+    val accent = LocalAccent.current.color
+    val pct = percent
+    Box(contentAlignment = Alignment.Center) {
+        CircleIcon(
+            if (all) R.drawable.ic_downloaded else R.drawable.ic_download,
+            when {
+                pct != null -> stringResource(R.string.downloads_in_progress) + " $pct%"
+                all -> stringResource(R.string.downloads_badge_desc)
+                else -> stringResource(R.string.downloads_download_all)
+            },
+            size = 44.dp,
+            iconSize = 18.dp,
+            tint = if (all || pct != null) accent else VynzColors.Text,
+        ) {
+            if (pct != null) return@CircleIcon onShow()
+            val added = Downloads.enqueue(tracks)
+            val msg = when {
+                added == 0 -> resources.getString(R.string.downloads_all_already)
+                Downloads.currentBlockReason(context) == WaitingReason.WIFI_ONLY ->
+                    resources.getQuantityString(R.plurals.downloads_queued_wifi_count, added, added)
+                Downloads.currentBlockReason(context) == WaitingReason.OFFLINE -> resources.getString(R.string.downloads_queued_offline_toast)
+                else -> resources.getQuantityString(R.plurals.downloads_queued_count, added, added)
+            }
+            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+        }
+        // Halka dokunmayı engellemez; düğmenin kenar çizgisinin üstüne oturur.
+        if (pct != null) ProgressRing(pct / 100f, accent, 44.dp, "", 2.5.dp)
     }
 }
 

@@ -189,4 +189,13 @@ class DownloadLogicTest {
         assertNull(resumableTotal(0L, "500"))
         assertNull(resumableTotal(600L, "500"))
     }
+
+    @Test
+    fun listProgressCountsDoneAndActive() {
+        val ids = listOf("a", "b", "c", "d")
+        assertNull(listProgress(ids, setOf("a"), emptySet(), null, 0f))
+        assertNull("başka listenin indirmesi", listProgress(ids, setOf("a"), setOf("x"), "x", 0.5f))
+        assertEquals(0.375f, listProgress(ids, setOf("a"), setOf("b", "c"), "b", 0.5f)!!, 0.001f)
+        assertEquals(0f, listProgress(ids, emptySet(), setOf("b"), null, 0f)!!, 0.001f)
+    }
 }

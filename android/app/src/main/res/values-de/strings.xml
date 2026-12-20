@@ -358,4 +358,14 @@
         <item quantity="one">%d Titel wird heruntergeladen…</item>
         <item quantity="other">%d Titel werden heruntergeladen…</item>
     </plurals>
+    <string name="downloads_done_one">Heruntergeladen: %1$s</string>
+    <string name="downloads_failed_one">Download fehlgeschlagen: %1$s</string>
+    <plurals name="downloads_done_count">
+        <item quantity="one">%d Titel heruntergeladen</item>
+        <item quantity="other">%d Titel heruntergeladen</item>
+    </plurals>
+    <plurals name="downloads_failed_count">
+        <item quantity="one">%d Titel fehlgeschlagen</item>
+        <item quantity="other">%d Titel fehlgeschlagen</item>
+    </plurals>
 </resources>

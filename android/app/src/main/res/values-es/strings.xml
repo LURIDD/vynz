@@ -371,4 +371,16 @@
         <item quantity="many">Descargando %d canciones…</item>
         <item quantity="other">Descargando %d canciones…</item>
     </plurals>
+    <string name="downloads_done_one">Descargada: %1$s</string>
+    <string name="downloads_failed_one">No se pudo descargar: %1$s</string>
+    <plurals name="downloads_done_count">
+        <item quantity="one">%d canción descargada</item>
+        <item quantity="many">%d canciones descargadas</item>
+        <item quantity="other">%d canciones descargadas</item>
+    </plurals>
+    <plurals name="downloads_failed_count">
+        <item quantity="one">%d canción falló</item>
+        <item quantity="many">%d canciones fallaron</item>
+        <item quantity="other">%d canciones fallaron</item>
+    </plurals>
 </resources>

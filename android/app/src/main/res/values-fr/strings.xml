@@ -371,4 +371,16 @@
         <item quantity="many">Téléchargement de %d titres…</item>
         <item quantity="other">Téléchargement de %d titres…</item>
     </plurals>
+    <string name="downloads_done_one">Téléchargé : %1$s</string>
+    <string name="downloads_failed_one">Échec du téléchargement : %1$s</string>
+    <plurals name="downloads_done_count">
+        <item quantity="one">%d titre téléchargé</item>
+        <item quantity="many">%d titres téléchargés</item>
+        <item quantity="other">%d titres téléchargés</item>
+    </plurals>
+    <plurals name="downloads_failed_count">
+        <item quantity="one">%d titre en échec</item>
+        <item quantity="many">%d titres en échec</item>
+        <item quantity="other">%d titres en échec</item>
+    </plurals>
 </resources>

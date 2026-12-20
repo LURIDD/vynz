@@ -96,10 +96,15 @@ import space.vynz.ffi.Track
 class MainActivity : ComponentActivity() {
     private var controller by mutableStateOf<MediaController?>(null)
     private var openNowPlayingTick by mutableIntStateOf(0)
+    private var openDownloadsTick by mutableIntStateOf(0)
 
     private fun handleOpenNowPlaying(intent: Intent?) {
         if (intent?.action == PlaybackService.ACTION_OPEN_NOW_PLAYING) {
             openNowPlayingTick++
+            intent.action = null
+        }
+        if (intent?.action == DownloadService.ACTION_OPEN_DOWNLOADS) {
+            openDownloadsTick++
             intent.action = null
         }
     }
@@ -146,7 +151,7 @@ class MainActivity : ComponentActivity() {
         ) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
         }
-        setContent { VynzTheme { App(controller, openNowPlayingTick) } }
+        setContent { VynzTheme { App(controller, openNowPlayingTick, openDownloadsTick) } }
     }
 
     override fun onResume() {
@@ -165,12 +170,15 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        Downloads.appVisible = true
+        DownloadService.clearSummary(this)
         val token = SessionToken(this, ComponentName(this, PlaybackService::class.java))
         val future = MediaController.Builder(this, token).buildAsync()
         future.addListener({ controller = future.get() }, ContextCompat.getMainExecutor(this))
     }
 
     override fun onStop() {
+        Downloads.appVisible = false
         controller?.release()
         controller = null
         super.onStop()
@@ -197,7 +205,7 @@ private fun Activity.orient(lyrics: Boolean, forced: Int?) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun App(controller: MediaController?, openNowPlayingTick: Int = 0) {
+fun App(controller: MediaController?, openNowPlayingTick: Int = 0, openDownloadsTick: Int = 0) {
     val context = LocalContext.current
     val resources = LocalResources.current
     val ytm = remember { Core.ytm(context) }
@@ -251,6 +259,20 @@ fun App(controller: MediaController?, openNowPlayingTick: Int = 0) {
         PlaybackService.notices.collect { msg ->
             snackbar.currentSnackbarData?.dismiss()
             launch { snackbar.showSnackbar(message = msg, duration = SnackbarDuration.Short) }
+        }
+    }
+    // İndirme bitti: başarısız olanlar varsa aynı çubuktan yeniden denenir.
+    LaunchedEffect(Unit) {
+        Downloads.summaries.collect { s ->
+            snackbar.currentSnackbarData?.dismiss()
+            launch {
+                val res = snackbar.showSnackbar(
+                    message = DownloadService.summaryText(context, s),
+                    actionLabel = if (s.failed.isEmpty()) null else resources.getString(R.string.action_retry),
+                    duration = if (s.failed.isEmpty()) SnackbarDuration.Short else SnackbarDuration.Long,
+                )
+                if (res == SnackbarResult.ActionPerformed) Downloads.enqueue(s.failed)
+            }
         }
     }
     val ytmGeneration by YtmAccount.generation.collectAsState()
@@ -325,6 +347,18 @@ fun App(controller: MediaController?, openNowPlayingTick: Int = 0) {
             goTab(Tab.Library)
         },
     )
+
+    var handledDownloadsTick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(openDownloadsTick) {
+        if (openDownloadsTick > handledDownloadsTick) {
+            handledDownloadsTick = openDownloadsTick
+            closeLyrics()
+            queueOpen = false
+            if (sheet.isOpen) sheet.close()
+            stacks[Tab.Library] = listOf(Card("downloads", "downloads", resources.getString(R.string.downloads_title), "", ""))
+            goTab(Tab.Library)
+        }
+    }
 
     BackHandler(enabled = lyricsOpen || sheet.isOpen || stack.isNotEmpty() || tab != Tab.Home) {
         when {

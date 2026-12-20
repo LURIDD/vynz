@@ -360,4 +360,14 @@
         <item quantity="one">Downloading %d song…</item>
         <item quantity="other">Downloading %d songs…</item>
     </plurals>
+    <string name="downloads_done_one">Downloaded: %1$s</string>
+    <string name="downloads_failed_one">Couldn’t download: %1$s</string>
+    <plurals name="downloads_done_count">
+        <item quantity="one">%d song downloaded</item>
+        <item quantity="other">%d songs downloaded</item>
+    </plurals>
+    <plurals name="downloads_failed_count">
+        <item quantity="one">%d song failed</item>
+        <item quantity="other">%d songs failed</item>
+    </plurals>
 </resources>

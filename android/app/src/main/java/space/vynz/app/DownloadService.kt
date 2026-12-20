@@ -223,10 +223,58 @@ class DownloadService : Service() {
     }
 
     companion object {
+        private const val SUMMARY_ID = 4202
+
+        /** Sonuç metni: çubukta ve sistem bildiriminde aynı. */
+        fun summaryText(ctx: Context, s: DownloadSummary): String {
+            val res = ctx.resources
+            val ok = when (s.done.size) {
+                0 -> null
+                1 -> ctx.getString(R.string.downloads_done_one, s.done[0].title)
+                else -> res.getQuantityString(R.plurals.downloads_done_count, s.done.size, s.done.size)
+            }
+            val bad = when (s.failed.size) {
+                0 -> null
+                1 -> ctx.getString(R.string.downloads_failed_one, s.failed[0].title)
+                else -> res.getQuantityString(R.plurals.downloads_failed_count, s.failed.size, s.failed.size)
+            }
+            return listOfNotNull(ok, bad).joinToString(" · ")
+        }
+
+        /** Uygulama arka plandayken indirme bitti. */
+        fun notifySummary(context: Context, s: DownloadSummary) {
+            val ctx = AppLocale.localizedContext(context)
+            val open = PendingIntent.getActivity(
+                context,
+                2,
+                Intent(context, MainActivity::class.java)
+                    .setAction(ACTION_OPEN_DOWNLOADS)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+            val text = summaryText(ctx, s)
+            val n = NotificationCompat.Builder(context, CHANNEL_ID)
+                .setSmallIcon(if (s.failed.isEmpty()) R.drawable.ic_downloaded else R.drawable.ic_download)
+                .setContentTitle(ctx.getString(R.string.downloads_title))
+                .setContentText(text)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+                .setSilent(true)
+                .setAutoCancel(true)
+                .setContentIntent(open)
+                .build()
+            // Bildirim izni yoksa sessizce atlanır.
+            runCatching { context.getSystemService(NotificationManager::class.java)?.notify(SUMMARY_ID, n) }
+        }
+
+        fun clearSummary(context: Context) {
+            context.getSystemService(NotificationManager::class.java)?.cancel(SUMMARY_ID)
+        }
+
         private const val TAG = "VynzDownloadService"
         private const val CHANNEL_ID = "vynz_downloads"
         private const val NOTIFICATION_ID = 4201
         private const val NOTIFY_MIN_INTERVAL_MS = 450L
+        const val ACTION_OPEN_DOWNLOADS = "space.vynz.app.OPEN_DOWNLOADS"
         const val ACTION_CANCEL_ALL = "space.vynz.app.CANCEL_DOWNLOADS"
 
         /** Arka plan kısıtlarında çökmeden ön plan indirme hizmetini başlatır. */

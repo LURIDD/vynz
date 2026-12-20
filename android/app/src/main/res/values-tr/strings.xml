@@ -358,4 +358,14 @@
         <item quantity="one">%d şarkı indiriliyor…</item>
         <item quantity="other">%d şarkı indiriliyor…</item>
     </plurals>
+    <string name="downloads_done_one">İndirildi: %1$s</string>
+    <string name="downloads_failed_one">İndirilemedi: %1$s</string>
+    <plurals name="downloads_done_count">
+        <item quantity="one">%d şarkı indirildi</item>
+        <item quantity="other">%d şarkı indirildi</item>
+    </plurals>
+    <plurals name="downloads_failed_count">
+        <item quantity="one">%d şarkı indirilemedi</item>
+        <item quantity="other">%d şarkı indirilemedi</item>
+    </plurals>
 </resources>

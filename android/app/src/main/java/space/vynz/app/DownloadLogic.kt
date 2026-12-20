@@ -42,6 +42,33 @@ data class ActiveDownload(
     val totalBytes: Long,
 )
 
+/** Bir şarkının satırda gösterilen indirme durumu. */
+sealed interface DownloadMark {
+    data object None : DownloadMark
+    data object Queued : DownloadMark
+    data class Running(val percent: Int) : DownloadMark
+    data object Failed : DownloadMark
+    data object Done : DownloadMark
+}
+
+/** Kuyruk boşalınca bir kez bildirilen sonuç. */
+data class DownloadSummary(val done: List<Track>, val failed: List<Track>)
+
+/**
+ * Listenin toplam ilerlemesi (0..1): yalnız listeden süren/sıradaki şarkı varken döner, yoksa `null`.
+ */
+fun listProgress(ids: Collection<String>, done: Set<String>, queued: Set<String>, activeId: String?, activeProgress: Float): Float? {
+    if (ids.none { it in queued }) return null
+    val sum = ids.sumOf { id ->
+        when (id) {
+            in done -> 1.0
+            activeId -> activeProgress.coerceIn(0f, 1f).toDouble()
+            else -> 0.0
+        }
+    }
+    return (sum / ids.size).toFloat()
+}
+
 /** Ayrıştırılmış HTTP `Content-Range` başlığı (`bytes start-end/total`). */
 data class ContentRange(
     val start: Long,

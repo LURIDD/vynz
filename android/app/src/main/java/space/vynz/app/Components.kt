@@ -208,22 +208,8 @@ fun TrackRow(
                 modifier = Modifier.padding(top = 2.dp),
             )
         }
-        val downloadedIds by Downloads.downloadedIds.collectAsState()
-        val isDownloaded = t.id in downloadedIds
         // Sabit alan: indirme durumu değiştiğinde satır yeniden ölçülmez.
-        Box(
-            Modifier.width(20.dp).height(16.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (isDownloaded) {
-                Icon(
-                    painterResource(R.drawable.ic_downloaded),
-                    contentDescription = stringResource(R.string.downloads_badge_desc),
-                    tint = VynzColors.TextMuted.copy(alpha = 0.55f),
-                    modifier = Modifier.size(13.dp),
-                )
-            }
-        }
+        Box(Modifier.width(20.dp).height(16.dp), contentAlignment = Alignment.Center) { DownloadMarkIcon(t.id) }
         if (t.duration > 0) {
             Spacer(Modifier.width(4.dp))
             Text(clock(t.duration), fontFamily = VynzFonts.Mono, fontSize = 12.sp, color = if (playing) VynzColors.Live else VynzColors.TextMuted)

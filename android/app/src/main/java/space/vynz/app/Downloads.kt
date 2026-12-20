@@ -24,6 +24,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -72,6 +73,8 @@ object Downloads {
     private val _downloaded = MutableStateFlow<List<DownloadedTrack>>(emptyList())
     private val _downloadedIds = MutableStateFlow<Set<String>>(emptySet())
     private val _queue = MutableStateFlow<List<Track>>(emptyList())
+    private val _queuedIds = MutableStateFlow<Set<String>>(emptySet())
+    private val _failedIds = MutableStateFlow<Set<String>>(emptySet())
     private val _active = MutableStateFlow<ActiveDownload?>(null)
     private val _failed = MutableStateFlow<List<FailedDownload>>(emptyList())
     private val _waiting = MutableStateFlow<WaitingReason?>(null)
@@ -83,6 +86,15 @@ object Downloads {
     val downloaded: StateFlow<List<DownloadedTrack>> = _downloaded.asStateFlow()
     val downloadedIds: StateFlow<Set<String>> = _downloadedIds.asStateFlow()
     val queue: StateFlow<List<Track>> = _queue.asStateFlow()
+    val queuedIds: StateFlow<Set<String>> = _queuedIds.asStateFlow()
+    val failedIds: StateFlow<Set<String>> = _failedIds.asStateFlow()
+
+    /** Kuyruk boşalınca sonuç; uygulama açıksa alttaki çubukta, değilse sistem bildiriminde gösterilir. */
+    val summaries = MutableSharedFlow<DownloadSummary>(extraBufferCapacity = 4)
+    /** Uygulama ekranda mı ([MainActivity] başlarken/dururken ayarlar). */
+    @Volatile var appVisible = false
+    private val sessionDone = ArrayList<Track>()
+    private val sessionFailed = ArrayList<Track>()
     val active: StateFlow<ActiveDownload?> = _active.asStateFlow()
     val failed: StateFlow<List<FailedDownload>> = _failed.asStateFlow()
     val waiting: StateFlow<WaitingReason?> = _waiting.asStateFlow()
@@ -320,6 +332,7 @@ object Downloads {
             val blockReason = currentBlockReason(ctx)
             val snap = coordinator.snapshot()
             if (snap.queue.isEmpty()) {
+                announce(ctx)
                 _active.value = null
                 _waiting.value = null
                 _batchTotal.value = 0
@@ -357,6 +370,7 @@ object Downloads {
                         persistIndex()
                         persistQueue()
                         _batchDone.value = (_batchDone.value + 1).coerceAtMost(_batchTotal.value.coerceAtLeast(1))
+                        sessionDone.add(lease.track)
                         fetchCover(lease.track)
                     } else {
                         // İndirme biterken iptal veya silme yarışı oldu: dosyayı hemen temizle.
@@ -375,9 +389,11 @@ object Downloads {
                     wake.receive()
                 }
                 is DownloadOutcome.Failed -> {
+                    Log.w(TAG, "indirilemedi: ${lease.track.id} ${outcome.kind} ${outcome.detail}")
                     deletePart(lease.track.id)
                     val (recorded, nextSnap) = coordinator.fail(lease, outcome.kind, outcome.detail)
                     if (recorded) {
+                        sessionFailed.add(lease.track)
                         publish()
                         persistQueue()
                         _batchDone.value = (_batchDone.value + 1).coerceAtMost(_batchTotal.value.coerceAtLeast(1))
@@ -386,6 +402,20 @@ object Downloads {
                 }
             }
         }
+    }
+
+    /** Bitenleri tek seferde bildirir. Yalnız indirme döngüsünden çağrılır. */
+    private fun announce(ctx: Context) {
+        if (sessionDone.isEmpty() && sessionFailed.isEmpty()) return
+        // Bu arada silinen ya da yeniden denenen şarkılar sayılmaz.
+        val s = DownloadSummary(
+            sessionDone.filter { coordinator.isDownloaded(it.id) },
+            sessionFailed.filter { it.id in _failedIds.value },
+        )
+        sessionDone.clear()
+        sessionFailed.clear()
+        if (s.done.isEmpty() && s.failed.isEmpty()) return
+        if (appVisible) summaries.tryEmit(s) else DownloadService.notifySummary(ctx, s)
     }
 
     private sealed interface DownloadOutcome {
@@ -711,6 +741,8 @@ object Downloads {
         _downloaded.value = snap.downloaded
         _downloadedIds.value = snap.downloaded.mapTo(HashSet()) { it.track.id }
         _queue.value = snap.queue
+        _queuedIds.value = snap.queue.mapTo(HashSet()) { it.id }
+        _failedIds.value = snap.failed.mapTo(HashSet()) { it.track.id }
         _failed.value = snap.failed
         _totalBytes.value = snap.downloaded.sumOf { it.bytes }
         val d = dir

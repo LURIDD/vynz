@@ -338,6 +338,15 @@ msgstr " · toca sem internet"
 msgid "İndiriliyor ({})"
 msgstr "Baixando ({})"
 
+msgid "Hepsini iptal et"
+msgstr "Cancelar tudo"
+
+msgid "Sırada"
+msgstr "Na fila"
+
+msgid "İndirmeyi iptal et"
+msgstr "Cancelar download"
+
 msgid "Henüz indirdiğin şarkı yok. Bir şarkıya sağ tıklayıp \"İndir\" de, ya da bir listede \"İndir\" düğmesini kullan."
 msgstr "Nenhum download ainda. Clique com o botão direito numa música e escolha \"Baixar\", ou use o botão \"Baixar\" numa playlist."
 
@@ -1410,6 +1419,12 @@ msgstr "Abrir janela principal"
 msgid "Senkrona dön"
 msgstr "Voltar à sincronia"
 
+msgid "Hepsi indirildi"
+msgstr "Tudo baixado"
+
+msgid "İndirildi"
+msgstr "Baixada"
+
 msgid "Eşleşti"
 msgstr "Encontrada"
 
@@ -1602,14 +1617,32 @@ msgstr "Baixando…"
 msgid "{} şarkı indiriliyor…"
 msgstr "Baixando {} músicas…"
 
+msgid "Zaten indiriliyor"
+msgstr "Já está baixando"
+
 msgid "SoundCloud şarkıları şimdilik indirilemiyor"
 msgstr "Ainda não dá para baixar músicas do SoundCloud"
 
 msgid "Zaten indirilmiş"
 msgstr "Já baixada"
 
+msgid "İndirme iptal edildi"
+msgstr "Download cancelado"
+
+msgid "İndirildi: {}"
+msgstr "Baixada: {}"
+
+msgid "{} şarkı indirildi"
+msgstr "{} músicas baixadas"
+
 msgid "İndirilemedi: {}"
 msgstr "Falha no download: {}"
+
+msgid "{} şarkı indirilemedi"
+msgstr "Não foi possível baixar {} músicas"
+
+msgid "{} şarkı indirildi, {} şarkı indirilemedi"
+msgstr "{} baixadas, {} com falha"
 
 msgid "İndirilenlerden kaldırıldı"
 msgstr "Removida dos downloads"
