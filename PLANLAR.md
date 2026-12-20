@@ -406,7 +406,7 @@ Kaynak: başka bir Claude oturumundaki ölçüm; kod değiştirilmedi. Kullanıc
 - **Ayrıca:** Windows'ta şifre adımı hiç denenmedi.
 
 ### F25. Yayın öncesi bulut incelemesi (20 Ara 2026, 20 bulgu; 18'i düzeltildi)
-- **Yayın sırası ÖNEMLİ:** Giriş artık tek kullanımlık kod ister (`/auth/<sağlayıcı>?app=<kod>` → `vynz://auth?…&state=<kod>`). `share-page/worker.js` yayınlanmadan 0.6.0 ve Android betası çıkarsa **yeni sürümlerde giriş çalışmaz.** Yeni sunucu eski istemcilerle uyumlu, önce o yayınlanır.
+- **Yayın sırası ÖNEMLİ:** Giriş artık tek kullanımlık kod ister (`/auth/<sağlayıcı>?app=<kod>` → `vynz://auth?…&state=<kod>`). `share-page/worker.js` yayınlanmadan 0.6.0 ve Android betası çıkarsa **yeni sürümlerde giriş çalışmaz.** Yeni sunucu eski istemcilerle uyumlu, önce o yayınlanır. **Sunucu 20 Ara 2026 akşamı yayınlandı.**
 - **Söz:** Remix/mashup, süre ±2 sn tutuyorsa zamanlı kalır. Bot kontrolü ve sorulamayan yedek arama "söz yok" diye saklanmaz. Unison yenilemesi ilk getirmeyle aynı denetimden geçer. ETag'siz kayıt 7 günde bir arka planda yeniden aranır, kötüleşmez. Hiç söz yokken faz sınırı 8 sn.
 - **Masaüstü:** Mini oynatıcı kapanınca zamanlayıcısı durur; doğrulama dosyası olmayan güncelleme indirilmeden reddedilir; eski `unison` önbelleği silinir.
 - **Android:** Yedeğe yalnız kütüphane ve tercihler girer. İndirme servisi 2 dk bekleyince kapanır, ağ gelince `DownloadResumeJob` sürdürür. Çevrimdışı kapak çalan şarkıda da yerelden. Akış hatası sağlam indirmeyi silmez. Tamponlanma beklemesi toplam 15 sn. Söz yeniden denemesi ana iş parçacığında.

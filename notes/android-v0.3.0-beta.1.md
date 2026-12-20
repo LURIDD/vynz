@@ -14,4 +14,4 @@ Vynz Android 0.3.0 beta 1: Vynz'in telefondaki ilk herkese açık deneme sürüm
 
 ## Bilinmesi gerekenler
 - Bu bir deneme sürümü; hata görürsen GitHub'da bildirebilirsin.
-- Uygulama verisi Google yedeğine girmez. Telefon değiştirirken beğenilerini ve listelerini taşımak için Vynz Hesap kullan.
+- Telefon değiştirince beğenilerin, listelerin ve geçmişin Android yedeğiyle gelir. Hesap girişleri ve indirilen şarkılar yedeğe girmez; yeniden giriş yapman ve şarkıları yeniden indirmen gerekir.
