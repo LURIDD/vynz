@@ -398,6 +398,13 @@ Kaynak: başka bir Claude oturumundaki ölçüm; kod değiştirilmedi. Kullanıc
 - `ubuntu-latest` glibc 2.43 isteyen ikili üretiyordu (`acosf`, `atan2f`). CI `ubuntu-24.04`'e sabitlendi; aynı ortamda yerel derleme 2.39 istiyor, Ubuntu 24.04 ve Debian 13'te açıldı. GitHub'da henüz derlenmedi. Ubuntu 22.04 desteklenmiyor (`libmpv.so.2` yok).
 - Kurulum betiği Ubuntu 22.04/24.04, Debian 13 (dash) ve Fedora 45'te gerçek 0.5.7 paketiyle denendi: kurma, üstüne kurma, kaldırma çalışıyor. Yayın adresi GitHub (kullanıcı kararı).
 
+### Y23. Android betası 0.3.0-beta.1 (20 Ara 2026, HAZIR, YAYINLANMADI)
+- Yayın anahtarıyla imzalı APK çıkıyor (`android/release.sh`); testler geçti, lint'te hata yok, 16 KB hizalı. Beta kullananlara yeni betalar bildiriliyor; uygulama verisi yedeklere girmiyor.
+- **İmza geçişi:** 0.2.0 deneme anahtarlıydı. Devir belgesiyle imzalanan ara APK veriyi silmeden üstüne kuruldu (önce Waydroid, sonra telefon). Waydroid'de ardından düz yayın APK'sı da kuruldu; yani sonraki sürümler normal imzayla gelir.
+- **Yayın:** Etiket `android-v0.3.0-beta.1`, "ön sürüm" işaretli olmalı; masaüstü `releases/latest` okuyor. Etiket CI'ı tetiklemez, APK elle eklenir. Notlar: `notes/android-v0.3.0-beta.1.md`.
+- **Yayından önce:** Anahtarın yedeği (kaybolursa kimse güncelleme alamaz), telefonda internetsiz ve mobil veri denemesi, dalı GitHub'a gönderme onayı. Sonra F-Droid.
+
 ### Y22. Android'de şarkı indirme (19 Ara 2026, yapıldı)
 - `Downloads.kt`, `DownloadLogic.kt`, `DownloadService.kt`, `DownloadsUi.kt`. Waydroid'de denendi: tek şarkı, liste, yerelden çalma, arka plan, süreç ölünce sürme, iptal, silme.
-- **Açık:** Telefonda denenmedi; mobil veride bekleme, uçak modu, bozuk dosya ve kilit ekranı kapağı (çevrimdışıyken boş kalabilir) bakılacak. Sözler indirilmiyor. Masaüstünde SoundCloud (HLS) indirme hâlâ yok.
+- **20 Ara, telefonda (Android 16):** Tek şarkı indirildi (en çok 6 sn), arka plan servisi düzgün kapandı.
+- **Açık:** Telefonda mobil veride bekleme, uçak modu, bozuk dosya ve kilit ekranı kapağı (çevrimdışıyken boş kalabilir) bakılacak. Sözler indirilmiyor. Masaüstünde SoundCloud (HLS) indirme hâlâ yok.
