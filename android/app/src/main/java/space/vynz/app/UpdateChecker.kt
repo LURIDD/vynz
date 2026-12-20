@@ -21,14 +21,29 @@ data class SemVer(
     val major: Int,
     val minor: Int,
     val patch: Int,
-    val preRelease: Boolean,
+    /** "beta.2" → ["beta", "2"]; kararlı sürümde boş. */
+    val pre: List<String>,
 ) : Comparable<SemVer> {
+    val preRelease: Boolean get() = pre.isNotEmpty()
+
     override fun compareTo(other: SemVer): Int {
         if (major != other.major) return major.compareTo(other.major)
         if (minor != other.minor) return minor.compareTo(other.minor)
         if (patch != other.patch) return patch.compareTo(other.patch)
-        // Ön sürüm (true) kararlı sürümden (false) küçüktür.
-        return (!preRelease).compareTo(!other.preRelease)
+        if (preRelease != other.preRelease) return if (preRelease) -1 else 1
+        // SemVer 11.4: sayılar sayı olarak, sayı < yazı, kısa olan küçük.
+        for ((a, b) in pre.zip(other.pre)) {
+            val x = a.toIntOrNull()
+            val y = b.toIntOrNull()
+            val c = when {
+                x != null && y != null -> x.compareTo(y)
+                x != null -> -1
+                y != null -> 1
+                else -> a.compareTo(b)
+            }
+            if (c != 0) return c
+        }
+        return pre.size.compareTo(other.pre.size)
     }
 }
 
@@ -55,7 +70,8 @@ fun parseVersion(raw: String): SemVer? {
     if (trimmed.isEmpty()) return null
     val dash = trimmed.indexOf('-')
     val core = if (dash >= 0) trimmed.substring(0, dash) else trimmed
-    val pre = dash >= 0
+    val pre = if (dash >= 0) trimmed.substring(dash + 1).split('.') else emptyList()
+    if (pre.any { it.isEmpty() }) return null
     val parts = core.split('.')
     if (parts.isEmpty() || parts.size > 3) return null
     val major = parts[0].toIntOrNull()?.takeIf { it >= 0 } ?: return null
@@ -79,14 +95,19 @@ fun isNewerVersion(candidate: String, current: String): Boolean {
     return a > b
 }
 
-/** Sürüm listesinden `android-v` önekli, taslak/ön sürüm olmayan en yeni sürümü seçer. */
+/**
+ * Sürüm listesinden `android-v` önekli, taslak olmayan en yeni sürümü seçer.
+ * Ön sürümler yalnız kendisi de ön sürüm kullananlara bildirilir.
+ */
 fun findLatestAndroidUpdate(releases: List<ReleaseEntry>, currentVersion: String): UpdateInfo? {
+    val allowPre = parseVersion(currentVersion)?.preRelease == true
     var bestVer: SemVer? = null
     var bestInfo: UpdateInfo? = null
     for (r in releases) {
-        if (r.draft || r.prerelease) continue
+        if (r.draft || (r.prerelease && !allowPre)) continue
         val verStr = parseAndroidTag(r.tagName) ?: continue
         val ver = parseVersion(verStr) ?: continue
+        if (ver.preRelease && !allowPre) continue
         if (!isNewerVersion(verStr, currentVersion)) continue
         if (bestVer == null || ver > bestVer) {
             bestVer = ver

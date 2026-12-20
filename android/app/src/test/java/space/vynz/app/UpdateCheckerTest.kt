@@ -67,4 +67,26 @@ class UpdateCheckerTest {
         )
         assertNull(findLatestAndroidUpdate(releases, "0.2.0"))
     }
+
+    @Test
+    fun preReleaseOrder() {
+        assertTrue(isNewerVersion("0.3.0-beta.2", "0.3.0-beta.1"))
+        assertTrue(isNewerVersion("0.3.0-beta.10", "0.3.0-beta.9"))
+        assertTrue(isNewerVersion("0.3.0-rc.1", "0.3.0-beta.3"))
+        assertTrue(isNewerVersion("0.3.0", "0.3.0-rc.1"))
+        assertFalse(isNewerVersion("0.3.0-beta.1", "0.3.0-beta.1"))
+        assertFalse(isNewerVersion("0.3.0-beta.", "0.2.0"))
+    }
+
+    @Test
+    fun betasAreOfferedOnlyToBetaUsers() {
+        fun entry(v: String, pre: Boolean) =
+            ReleaseEntry("android-v$v", "https://github.com/LURIDD/vynz/releases/tag/android-v$v", draft = false, prerelease = pre)
+        val betas = listOf(entry("0.3.0-beta.1", true), entry("0.3.0-beta.2", true))
+        assertEquals("0.3.0-beta.2", findLatestAndroidUpdate(betas, "0.3.0-beta.1")?.version)
+        assertNull(findLatestAndroidUpdate(betas, "0.2.0"))
+        // İşareti unutulmuş bir beta da kararlı sürüm kullananlara gitmez.
+        assertNull(findLatestAndroidUpdate(listOf(entry("0.3.0-beta.2", false)), "0.2.0"))
+        assertEquals("0.3.0", findLatestAndroidUpdate(betas + entry("0.3.0", false), "0.3.0-beta.2")?.version)
+    }
 }
