@@ -6504,11 +6504,22 @@ export component AppWindow inherits Window {
 
     // ---------- İlk açılış karşılaması ----------
     // Önizleme: ~/Projeler/vynz-tasarim/karsilama. Atla yalnız o anki adımı geçer.
-    if welcome-open: Rectangle {
+    if welcome-open: wel := Rectangle {
         x: 0; y: 0; width: root.width; height: root.height;
         background: @radial-gradient(circle, #15131F 0%, #0B0B10 55%, #060609 100%);
         TouchArea { }
         property <length> pad: root.width < 900px ? 28px : 64px;
+        // Bulut hesabına zaten girilmişse hesap adımı (3) hiç gösterilmez: adım sayısı 2'ye iner,
+        // 2'den sonra doğrudan "Hazırsın"a geçilir. Giriş karşılama sürerken tamamlanırsa
+        // (ör. hesap adımında tarayıcıdan dönüş) adım da kendiliğinden geçer.
+        property <bool> logged: root.sync-logged-in;
+        property <int> steps: logged ? 2 : 3;
+        function next() {
+            welcome-step = welcome-step >= steps ? 4 : welcome-step + 1;
+        }
+        changed logged => {
+            if (logged && welcome-step == 3) { welcome-step = 4; }
+        }
 
         // 0: açılış
         if welcome-step == 0: Rectangle {
@@ -6540,7 +6551,7 @@ export component AppWindow inherits Window {
         // 1-3: üstte üç parçalı ilerleme
         if welcome-step >= 1 && welcome-step <= 3: HorizontalLayout {
             x: pad; y: 28px; width: parent.width - pad * 2; height: 4px; spacing: 6px;
-            for k in 3: Rectangle {
+            for k in steps: Rectangle {
                 border-radius: 2px;
                 background: k + 1 < welcome-step ? #FFFFFF59 : k + 1 == welcome-step ? Theme.text-primary : #FFFFFF14;
                 animate background { duration: 300ms; }
@@ -6649,7 +6660,7 @@ export component AppWindow inherits Window {
         }
 
         // 3: isteğe bağlı hesap
-        if welcome-step == 3: VerticalLayout {
+        if welcome-step == 3 && !sync-logged-in: VerticalLayout {
             x: 0; y: 56px + (1 - self.a) * 12px; width: parent.width; height: parent.height - 56px - 92px;
             // Adım açılınca hafifçe yükselip belirir
             property <float> a: 0; init => { self.a = 1; } animate a { duration: 320ms; easing: ease-out; } opacity: self.a;
@@ -6703,7 +6714,7 @@ export component AppWindow inherits Window {
                 clicked => {
                     if (welcome-step == 1) { root.taste-skip(); }
                     if (welcome-step == 3) { root.welcome-login-dismiss(); }
-                    welcome-step += 1;
+                    wel.next();
                 }
             }
             Rectangle { horizontal-stretch: 1; }
@@ -6714,7 +6725,7 @@ export component AppWindow inherits Window {
                 clicked => {
                     if (welcome-step == 1) { root.taste-save(); }
                     if (welcome-step == 2) { root.settings-changed(); }
-                    welcome-step += 1;
+                    wel.next();
                 }
             }
         }
