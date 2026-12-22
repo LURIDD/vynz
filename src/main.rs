@@ -6812,15 +6812,76 @@ fn refresh_taste_summary(ui: &AppWindow) {
     ui.set_taste_summary(summary.into());
 }
 
+thread_local! {
+    /// Tür kartlarındaki kapaklar (tür kimliği → kapak). Gelene kadar kartta renkli kare durur.
+    static TASTE_ART: RefCell<HashMap<String, Image>> = RefCell::new(HashMap::new());
+}
+static TASTE_ART_RUNNING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Tür kartlarına kapak: türleri arka planda sırayla arar, ilk kapaklı sonucu karta koyar.
+/// Bulunan örnekler zevk önbelleğine girer; türe dokununca örnekler beklemeden açılır.
+/// Bağlantı yoksa ya da arama boş dönerse kart renkli karesiyle kalır.
+fn prefetch_genre_art(ui: &AppWindow) {
+    use std::sync::atomic::Ordering;
+    let Some(ytm) = with_state(|st| provider(st, Source::Ytm)) else { return };
+    let todo: Vec<(String, Option<Vec<TrackInfo>>)> = with_state(|st| {
+        recommend::GENRES
+            .iter()
+            .filter(|(id, _, _)| !TASTE_ART.with(|m| m.borrow().contains_key(*id)))
+            .map(|(id, _, _)| (id.to_string(), st.taste_cache.get(*id).cloned()))
+            .collect()
+    });
+    if todo.is_empty() || TASTE_ART_RUNNING.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let weak = ui.as_weak();
+    thread::spawn(move || {
+        for (gid, cached) in todo {
+            let fetched = cached.is_none();
+            let list = match cached {
+                Some(l) => l,
+                None => recommend::genre_query(&gid).and_then(|q| ytm.search(q, 8).ok()).unwrap_or_default(),
+            };
+            let art = list
+                .iter()
+                .find(|t| !t.thumb.is_empty())
+                .and_then(|t| art::load(&format!("G|{}", t.key()), &t.thumb, art::SMALL).ok());
+            let alive = weak
+                .upgrade_in_event_loop(move |ui| {
+                    if fetched && !list.is_empty() {
+                        with_state(|st| {
+                            st.taste_cache.entry(gid.clone()).or_insert(list);
+                        });
+                    }
+                    if let Some(a) = art {
+                        let img = Image::from_rgba8(SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(&a.rgba, a.width, a.height));
+                        TASTE_ART.with(|m| m.borrow_mut().insert(gid, img));
+                        sync_taste_genres_ui(&ui);
+                    }
+                })
+                .is_ok();
+            if !alive {
+                break;
+            }
+        }
+        TASTE_ART_RUNNING.store(false, Ordering::SeqCst);
+    });
+}
+
 fn sync_taste_genres_ui(ui: &AppWindow) {
     let rows: Vec<TasteGenre> = with_state(|st| {
         recommend::GENRES
             .iter()
-            .map(|(id, label, _)| TasteGenre {
-                id: (*id).into(),
-                label: tr_genre(label).into(),
-                selected: st.taste_draft_genres.iter().any(|g| g == id),
-                blocked: st.taste_draft_blocked.iter().any(|g| g == id),
+            .map(|(id, label, _)| {
+                let art = TASTE_ART.with(|m| m.borrow().get(*id).cloned());
+                TasteGenre {
+                    id: (*id).into(),
+                    label: tr_genre(label).into(),
+                    selected: st.taste_draft_genres.iter().any(|g| g == id),
+                    blocked: st.taste_draft_blocked.iter().any(|g| g == id),
+                    has_art: art.is_some(),
+                    art: art.unwrap_or_default(),
+                }
             })
             .collect()
     });
@@ -6906,6 +6967,7 @@ fn prepare_tastes(ui: &AppWindow) -> Option<String> {
         st.taste_draft_genres.first().cloned()
     });
     sync_taste_genres_ui(ui);
+    prefetch_genre_art(ui);
     ui.set_taste_active_genre("".into());
     ui.set_taste_samples(ModelRc::new(VecModel::from(Vec::<Track>::new())));
     ui.set_taste_picked(ModelRc::new(VecModel::from(Vec::<bool>::new())));
