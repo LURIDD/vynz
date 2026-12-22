@@ -147,9 +147,15 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) handleLogin(intent)
         handleOpenNowPlaying(intent)
         t.done()
+        // Bildirim izni yalnız bir kez sorulur: reddedilince ekran yeniden kurulduğunda (dil
+        // değişimi, döndürme) ya da sonraki açılışlarda tekrar sorulmaz. Kullanıcı isterse sistem
+        // ayarlarından açar.
+        val prefs = getSharedPreferences("app", Context.MODE_PRIVATE)
         if (Build.VERSION.SDK_INT >= 33 &&
-            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED &&
+            !prefs.getBoolean(KEY_NOTIF_ASKED, false)
         ) {
+            prefs.edit().putBoolean(KEY_NOTIF_ASKED, true).apply()
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
         }
         setContent { VynzTheme { App(controller, openNowPlayingTick, openDownloadsTick) } }
@@ -188,7 +194,34 @@ class MainActivity : ComponentActivity() {
         controller = null
         super.onStop()
     }
+
+    private companion object {
+        const val KEY_NOTIF_ASKED = "notif_permission_asked"
+    }
 }
+
+/**
+ * Sekmelerin geri yığınları ekran yeniden kurulunca da korunur (dil değişimi etkinliği yeniden
+ * kurar; eskiden Ayarlar kapanıp Ana Sayfa'ya dönülüyordu). Kart alanları düz dizeye açılır.
+ */
+private val StacksSaver = androidx.compose.runtime.saveable.Saver<
+    androidx.compose.runtime.snapshots.SnapshotStateMap<Tab, List<Card>>,
+    ArrayList<String>,
+    >(
+    save = { m ->
+        ArrayList<String>().apply {
+            for ((t, l) in m) for (c in l) addAll(listOf(t.name, c.kind, c.key, c.title, c.sub, c.thumb))
+        }
+    },
+    restore = { a ->
+        mutableStateMapOf<Tab, List<Card>>().apply {
+            a.chunked(6).forEach { r ->
+                val t = Tab.entries.firstOrNull { it.name == r[0] } ?: return@forEach
+                this[t] = this[t].orEmpty() + Card(r[1], r[2], r[3], r[4], r[5])
+            }
+        }
+    },
+)
 
 enum class Tab(val labelRes: Int, val icon: Int) {
     Home(R.string.tab_home, R.drawable.ic_home),
@@ -230,7 +263,7 @@ fun App(controller: MediaController?, openNowPlayingTick: Int = 0, openDownloads
         Tab.Library to rememberLazyListState(),
     )
     // Her sekmenin kendi geri yığını: kökün üstüne açılan detay sayfaları.
-    val stacks = remember { mutableStateMapOf<Tab, List<Card>>() }
+    val stacks = androidx.compose.runtime.saveable.rememberSaveable(saver = StacksSaver) { mutableStateMapOf<Tab, List<Card>>() }
     // Sekmeler yatay sayfalar: kaydırarak ya da gezinme hapıyla geçilir.
     val pager = rememberPagerState { Tab.entries.size }
     val tab by remember { derivedStateOf { Tab.entries[pager.currentPage] } }
