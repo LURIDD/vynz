@@ -56,7 +56,9 @@ component ShelfRow inherits VerticalLayout {
     if root.shelf.style == 5 && root.width >= 760px: HorizontalLayout {
         spacing: 16px;
         for c[i] in root.shelf.cards: Rectangle {
-            horizontal-stretch: 1; min-width: 0px;
+            // Eşit genişlik: tercih genişliği 0, esneme payı iki karta eşit bölünür
+            // (metne göre 628/689 px gibi oynuyordu).
+            horizontal-stretch: 1; min-width: 0px; preferred-width: 0px;
             height: 142px;
             border-radius: Theme.r-lg;
             background: i == 0

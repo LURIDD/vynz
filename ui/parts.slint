@@ -673,6 +673,9 @@ export global Tip {
     in-out property <length> cx;
     in-out property <length> top;
     in-out property <length> bottom;
+    // Süresi dolup kapanan ipucu: aynı düğmenin üstünde durdukça yeniden açılmasın.
+    in-out property <string> spent-text;
+    in-out property <length> spent-cx;
 }
 
 export component TipLayer inherits Rectangle {
@@ -692,6 +695,13 @@ export component TipLayer inherits Rectangle {
         opacity: 0;
         init => { self.opacity = 1; }
         animate opacity { duration: 120ms; }
+        // Asılı kalan ipuçları: düğme sönünce ya da yerinden kalkınca (söz ekranında "Duraklat",
+        // indirme bitince "Hepsi indirildi") hover bitmediği için ipucu ekranda kalıyordu.
+        Timer {
+            interval: 3500ms;
+            running: true;
+            triggered => { Tip.spent-text = Tip.text; Tip.spent-cx = Tip.cx; Tip.text = ""; }
+        }
         txt := Text {
             text: Tip.text;
             font-size: 12px;
@@ -731,11 +741,13 @@ export component IconButton inherits Rectangle {
         clicked => { Tip.text = ""; root.clicked(); }
         changed has-hover => {
             if !self.has-hover && Tip.text == root.tip { Tip.text = ""; }
+            if !self.has-hover && Tip.spent-text == root.tip { Tip.spent-text = ""; }
         }
     }
     Timer {
         interval: root.micro && LyricFx.topbar-micro ? 140ms : 500ms;
-        running: ta.has-hover && root.tip != "" && !(Tip.text == root.tip && Tip.cx == root.absolute-position.x + root.width / 2);
+        running: ta.has-hover && root.tip != "" && !(Tip.text == root.tip && Tip.cx == root.absolute-position.x + root.width / 2)
+            && !(Tip.spent-text == root.tip && Tip.spent-cx == root.absolute-position.x + root.width / 2);
         triggered => {
             Tip.cx = root.absolute-position.x + root.width / 2;
             Tip.top = root.absolute-position.y;
@@ -846,11 +858,13 @@ export component ActionButton inherits Rectangle {
         clicked => { Tip.text = ""; root.clicked(); }
         changed has-hover => {
             if !self.has-hover && Tip.text == root.tip { Tip.text = ""; }
+            if !self.has-hover && Tip.spent-text == root.tip { Tip.spent-text = ""; }
         }
     }
     Timer {
         interval: 350ms;
-        running: ta.has-hover && root.tip != "" && !(Tip.text == root.tip && Tip.cx == root.absolute-position.x + root.width / 2);
+        running: ta.has-hover && root.tip != "" && !(Tip.text == root.tip && Tip.cx == root.absolute-position.x + root.width / 2)
+            && !(Tip.spent-text == root.tip && Tip.spent-cx == root.absolute-position.x + root.width / 2);
         triggered => {
             Tip.cx = root.absolute-position.x + root.width / 2;
             Tip.top = root.absolute-position.y;
