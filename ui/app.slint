@@ -941,7 +941,8 @@ export component AppWindow inherits Window {
     // Orta bant enerjisi (0..1): akan zeminin hızı
     in property <float> mid: 0;
     // Söz ekranında tepkinin şiddeti: sözsüz 1, söz okunurken yarım, odak modunda 0
-    out property <float> react-k: !bg-reactive || lyr.focus-on ? 0 : lyr.center-layout ? 1 : 0.5;
+    // Odak modunda da söz okunurkenki yarım tepki sürer (eskiden 0'a inip ortam ışığı sönüyordu).
+    out property <float> react-k: !bg-reactive ? 0 : lyr.center-layout ? 1 : 0.5;
     // 0 kapak, 1 renk lekeleri, 2 sade, 3 sıvı kapak, 4 hale
     in-out property <int> bg-style: 0;
     // 0 sade, 1 orta, 2 canlı
@@ -3250,6 +3251,27 @@ export component AppWindow inherits Window {
                         }
                     }
 
+                    // Odak modunda Hale ışığı: kapak (ve içindeki ışık) gizlenince ortam sönmesin;
+                    // aynı ışık söz bloğunun arkasında, ortak eksende yanar.
+                    if bg-style == 4 && has-now && has-blur2 && !lyr.is-compact: Rectangle {
+                        width: lyrics-scene.cs; height: lyrics-scene.cs;
+                        x: (lyrics-scene.width - self.width) / 2;
+                        y: left-col.y;
+                        opacity: lyr.focus-on ? 1.0 : 0.0;
+                        visible: self.opacity > 0.01;
+                        animate opacity { duration: LyricFx.d(550ms); easing: ease-out; }
+                        HaloGlow {
+                            blur2-a: blur2-a; blur2-b: blur2-b;
+                            has-a: blur2-has-a; has-b: blur2-has-b; slot-b: blur2-slot-b;
+                            t: bg-motion && lyrics-motion ? amb-t : 0;
+                            level: [0.60, 0.75, 0.90][bg-level];
+                            beat: beat * react-k;
+                            spread: 2.6 * halo-spread;
+                            use-tint: halo-color == 1; tint: Theme.accent;
+                            gain: 0.15;
+                        }
+                    }
+
                     // Sağ: kayan söz akışı (B12A odak modunda ortaya yayılır, B4A ortalanınca söner, B15B darda altta)
                     lview := Rectangle {
                         clip: true;
@@ -3274,7 +3296,10 @@ export component AppWindow inherits Window {
                         }
 
                         property <length> active-y: 0;
-                        property <length> anchor: self.height * 0.4;
+                        // Ortak eksen: etkin satırın merkezi kapak merkeziyle aynı yatay çizgide (odak
+                        // modunda kapak gizlense de eksen kaymaz). Dar düzende eski %40.
+                        property <length> anchor: lyr.is-compact ? self.height * 0.4
+                            : Math.clamp(left-col.y + lyrics-scene.cs / 2 - self.y, self.height * 0.25, self.height * 0.6);
                         property <length> top: self.height * 0.06;
                         property <bool> manual: false;
                         property <length> manual-y: 0px;
@@ -3388,7 +3413,6 @@ export component AppWindow inherits Window {
                                     property <float> base-op: active
                                         ? 1.0
                                         : lview.manual ? 0.72
-                                        : lyr.focus-on ? 0.22
                                         : paused-dim ? 0.20
                                         : past
                                             ? (LyricFx.past-fade ? Math.max(0.28, 0.44 - l.dist * 0.05) : 0.32)
