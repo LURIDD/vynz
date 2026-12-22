@@ -190,11 +190,8 @@ private fun ListCard(l: SavedList, pinned: Boolean, onLong: () -> Unit, onClick:
             if (file == null && l.tracks.size >= 4) {
                 Mosaic(l.tracks.take(4).map { it.thumb })
             } else if (art == null || art == "") {
-                // Boş liste: kapak yerine simge.
-                Box(
-                    Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(12.dp)).background(VynzColors.Raised),
-                    contentAlignment = Alignment.Center,
-                ) { Icon(painterResource(R.drawable.ic_library), contentDescription = null, tint = VynzColors.TextMuted, modifier = Modifier.size(44.dp)) }
+                // Boş liste: addan türeyen kapak (oluştururken önizlemede görülenle aynı).
+                NameCover(l.name, Modifier.fillMaxWidth().aspectRatio(1f), RoundedCornerShape(12.dp), 56)
             } else {
                 Cover(art, Dp.Unspecified, Modifier.fillMaxWidth().aspectRatio(1f), RoundedCornerShape(12.dp))
             }
@@ -332,11 +329,15 @@ private fun ListNameDialog(
         if (!canConfirm) return
         if (onConfirm(trimmed)) onDismiss() else failed = true
     }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = VynzColors.Floating,
-        title = { Text(title) },
-        text = {
+    VynzDialog(
+        onDismiss = onDismiss,
+        title = title,
+        header = { ListCoverPreview(trimmed.ifEmpty { currentName.orEmpty() }) },
+        buttons = {
+            DialogSecondaryButton(stringResource(R.string.action_cancel), onDismiss)
+            DialogPrimaryButton(confirmLabel, enabled = canConfirm) { confirm() }
+        },
+    ) {
             OutlinedTextField(
                 value = value,
                 onValueChange = { value = it; failed = false },
@@ -347,12 +348,65 @@ private fun ListNameDialog(
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { confirm() }),
                 colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = accent, cursorColor = accent, focusedLabelColor = accent),
-                modifier = Modifier.focusRequester(focus),
+                modifier = Modifier.fillMaxWidth().focusRequester(focus),
             )
-        },
-        confirmButton = { DialogPrimaryButton(confirmLabel, enabled = canConfirm) { confirm() } },
-        dismissButton = { DialogSecondaryButton(stringResource(R.string.action_cancel), onDismiss) },
-    )
+    }
+}
+
+/**
+ * Uygulamanın diyalog kabuğu: yuvarlak yüzen yüzey, ince kenarlık, başlık, isteğe bağlı üst
+ * görsel ve sağa yaslı hap düğmeler (çıplak Material AlertDialog yerine).
+ */
+@Composable
+fun VynzDialog(
+    onDismiss: () -> Unit,
+    title: String,
+    header: (@Composable () -> Unit)? = null,
+    buttons: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit,
+    content: (@Composable () -> Unit)? = null,
+) {
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
+        val shape = RoundedCornerShape(24.dp)
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clip(shape)
+                .background(VynzColors.Floating)
+                .border(1.dp, VynzColors.BorderStrong, shape)
+                .padding(22.dp),
+        ) {
+            header?.let {
+                it()
+                Spacer(Modifier.height(16.dp))
+            }
+            Text(title, fontFamily = VynzFonts.Display, fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold, color = VynzColors.Text)
+            content?.let {
+                Spacer(Modifier.height(12.dp))
+                it()
+            }
+            Spacer(Modifier.height(18.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), verticalAlignment = Alignment.CenterVertically, content = buttons)
+        }
+    }
+}
+
+/** Liste adı yazılırken kapak önizlemesi. */
+@Composable
+private fun ListCoverPreview(name: String) {
+    NameCover(name, Modifier.size(64.dp), RoundedCornerShape(14.dp), 28)
+}
+
+/** Kapaksız liste için addan türeyen renk geçişi ve baş harf. */
+@Composable
+fun NameCover(name: String, modifier: Modifier, shape: androidx.compose.ui.graphics.Shape, letterSp: Int) {
+    val hue = (name.trim().lowercase().hashCode().toUInt() % 360u).toFloat()
+    val a = Color.hsv(hue, 0.55f, 0.85f)
+    val b = Color.hsv((hue + 40f) % 360f, 0.65f, 0.45f)
+    Box(modifier.clip(shape).background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(a, b))), contentAlignment = Alignment.Center) {
+        val letter = name.trim().firstOrNull()?.uppercase()
+        if (letter != null) Text(letter, fontFamily = VynzFonts.Display, fontSize = letterSp.sp, fontWeight = FontWeight.ExtraBold, color = Color.White)
+        else Icon(painterResource(R.drawable.ic_library), null, Modifier.size((letterSp * 0.9f).dp), tint = Color.White)
+    }
 }
 
 /** Diyaloğun birincil eylemi: vurgu renginde dolu hap. */
@@ -396,13 +450,14 @@ fun ConfirmDangerDialog(
     dismissLabel: String? = null,
     onConfirm: () -> Unit,
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = VynzColors.Floating,
-        title = { Text(title) },
-        text = body?.let { b -> { Text(b, color = VynzColors.TextSecondary) } },
-        confirmButton = { DialogDangerButton(confirmLabel) { onConfirm(); onDismiss() } },
-        dismissButton = { DialogSecondaryButton(dismissLabel ?: stringResource(R.string.action_cancel), onDismiss) },
+    VynzDialog(
+        onDismiss = onDismiss,
+        title = title,
+        buttons = {
+            DialogSecondaryButton(dismissLabel ?: stringResource(R.string.action_cancel), onDismiss)
+            DialogDangerButton(confirmLabel) { onConfirm(); onDismiss() }
+        },
+        content = body?.let { b -> { Text(b, fontSize = 14.sp, lineHeight = 20.sp, color = VynzColors.TextSecondary) } },
     )
 }
 
