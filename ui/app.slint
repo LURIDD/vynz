@@ -6055,21 +6055,24 @@ export component AppWindow inherits Window {
                         }
                     }
                 }
-                Flickable {
+                // Satır zemini başlık çizgisinin 8 px dışına taşar; simgeler başlıkla aynı x'te durur.
+                Rectangle {
                     height: Math.min(ppk-list.preferred-height, root.height - 300px);
+                Flickable {
+                    x: -8px; width: parent.width + 16px; height: parent.height;
                     content-height: ppk-list.preferred-height;
                     ppk-list := VerticalLayout {
                         spacing: 4px; alignment: start;
                         // Beğendiklerim her zaman başta; eklemek = beğenmek
                         Rectangle {
-                            height: 52px; border-radius: Theme.r-sm;
+                            height: 56px; border-radius: Theme.r-sm;
                             background: pklk-ta.has-hover && !menu-liked ? Theme.surface-2 : transparent;
                             animate background { duration: Theme.micro; }
                             pklk-ta := TouchArea { mouse-cursor: menu-liked ? MouseCursor.default : MouseCursor.pointer; clicked => { if (!menu-liked) { pl-pick-open = false; root.menu-action(4); } } }
                             HorizontalLayout {
                                 padding-left: 8px; padding-right: 10px; spacing: 12px;
                                 Rectangle {
-                                    width: 36px; height: 36px; y: 8px; border-radius: 7px;
+                                    width: 40px; height: 40px; y: 8px; border-radius: 8px;
                                     background: @linear-gradient(135deg, #FB7185 0%, #A855F7 55%, #4338CA 100%);
                                     Icon { width: 17px; height: 17px; commands: Icons.heart; stroke: #FFFFFF; fill: #FFFFFF; stroke-width: 1.2px; }
                                 }
@@ -6081,13 +6084,13 @@ export component AppWindow inherits Window {
                             }
                         }
                         for p[i] in playlists: Rectangle {
-                            height: 52px; border-radius: Theme.r-sm;
+                            height: 56px; border-radius: Theme.r-sm;
                             background: ppk-ta.has-hover ? Theme.surface-2 : transparent;
                             animate background { duration: Theme.micro; }
                             ppk-ta := TouchArea { mouse-cursor: pointer; clicked => { root.add-to-playlist(i); pl-pick-open = false; } }
                             HorizontalLayout {
                                 padding-left: 8px; padding-right: 10px; spacing: 12px;
-                                PlaylistCover { width: 36px; height: 36px; y: 8px; radius: 7px; tile-gap: 1px; info: p; }
+                                PlaylistCover { width: 40px; height: 40px; y: 8px; radius: 8px; tile-gap: 1px; info: p; }
                                 VerticalLayout {
                                     alignment: center; horizontal-stretch: 1;
                                     Text { text: p.name; font-size: Theme.fs-body; font-weight: 600; color: Theme.text-primary; overflow: elide; }
@@ -6096,6 +6099,7 @@ export component AppWindow inherits Window {
                             }
                         }
                     }
+                }
                 }
                 HorizontalLayout {
                     alignment: end;
