@@ -1116,6 +1116,21 @@ export component AppWindow inherits Window {
     in-out property <length> menu-y;
     in property <string> menu-title;
     in property <bool> menu-liked;
+    // Kitaplık: arama, süzgeç (0 tümü, 1 listeler, 2 kaydedilenler, 3 sanatçılar) ve sıralama
+    // (0 özel, 1 ad, 2 şarkı sayısı). Kart konumları Rust'ta hesaplanır (-1 gizli).
+    in property <[int]> lib-slots;
+    in property <int> lib-count;
+    in property <bool> lib-show-liked: true;
+    in-out property <string> lib-query;
+    in-out property <int> lib-filter;
+    in-out property <int> lib-sort;
+    in property <[Shelf]> lib-shelves;
+    in property <bool> artist-followed;
+    callback lib-view-changed();
+    callback lib-open-artist(int);
+    callback toggle-follow();
+    // Ok düğmeleri yalnız özel sırada, süzgeçsiz ve aramasızken (görünen sıra = kayıt sırası).
+    property <bool> lib-arranged: lib-sort == 0 && lib-filter == 0 && lib-query == "";
     in property <bool> menu-can-artist;
     in property <bool> menu-can-album;
     in property <bool> menu-boosted;
@@ -2451,9 +2466,69 @@ export component AppWindow inherits Window {
                         PillButton { pill-height: 34px; text: @tr("Yeni liste"); y: (parent.height - self.height) / 2; clicked => { create-pl-name = ""; create-pl-open = true; } }
                         PillButton { pill-height: 34px; text: @tr("İçe aktar"); y: (parent.height - self.height) / 2; clicked => { root.go("import"); } }
                     }
-                    Text {
+                    // Arama, süzgeç ve sıralama
+                    HorizontalLayout {
+                        spacing: Theme.sp-3;
+                        Rectangle {
+                            width: tight ? 180px : 240px; height: Theme.ctl-icon; border-radius: self.height / 2;
+                            background: lib-q-in.has-focus ? Theme.surface-2 : Theme.surface-1;
+                            border-width: 1px; border-color: lib-q-in.has-focus ? Theme.accent.with-alpha(0.6) : Theme.border;
+                            HorizontalLayout {
+                                padding-left: 12px; padding-right: 8px; spacing: 8px;
+                                Icon { y: 10px; width: 16px; height: 16px; commands: Icons.search; stroke: Theme.text-muted; }
+                                Rectangle {
+                                    horizontal-stretch: 1; min-width: 0px;
+                                    lib-q-in := TextInput {
+                                        x: 0; y: 0; width: parent.width; height: parent.height;
+                                        vertical-alignment: center; single-line: true;
+                                        font-size: Theme.fs-secondary; color: Theme.text-primary;
+                                        text <=> lib-query;
+                                        changed has-focus => { root.pl-input-focus = self.has-focus; }
+                                        edited => { root.lib-view-changed(); }
+                                    }
+                                    if lib-query == "": Text {
+                                        x: 0; width: parent.width; height: parent.height; vertical-alignment: center;
+                                        text: @tr("Kitaplık'ta ara…"); font-size: Theme.fs-secondary; color: Theme.text-muted; overflow: elide;
+                                    }
+                                }
+                                if lib-query != "": IconButton { tip: @tr("Filtreyi temizle");
+                                    y: 6px; width: 24px; height: 24px; icon: Icons.x;
+                                    clicked => { lib-query = ""; root.lib-view-changed(); }
+                                }
+                            }
+                        }
+                        PillButton { pill-height: Theme.ctl-chip; y: 2px; text: @tr("Tümü"); active: lib-filter == 0; clicked => { lib-filter = 0; root.lib-view-changed(); } }
+                        PillButton { pill-height: Theme.ctl-chip; y: 2px; text: @tr("Listeler"); active: lib-filter == 1; clicked => { lib-filter = 1; root.lib-view-changed(); } }
+                        PillButton { pill-height: Theme.ctl-chip; y: 2px; text: @tr("Kaydedilenler"); active: lib-filter == 2; clicked => { lib-filter = 2; root.lib-view-changed(); } }
+                        PillButton { pill-height: Theme.ctl-chip; y: 2px; text: @tr("Sanatçılar"); active: lib-filter == 3; clicked => { lib-filter = 3; root.lib-view-changed(); } }
+                        Rectangle { horizontal-stretch: 1; }
+                        if lib-filter != 3: PillButton {
+                            pill-height: Theme.ctl-chip; y: 2px;
+                            text: lib-sort == 1 ? @tr("Sırala: Ad") : lib-sort == 2 ? @tr("Sırala: Şarkı sayısı") : @tr("Sırala: Özel sıra");
+                            clicked => { lib-sort = Math.mod(lib-sort + 1, 3); root.lib-view-changed(); }
+                        }
+                    }
+                    if lib-sort == 0 && lib-filter == 0 && lib-query == "": Text {
                         text: @tr("Kartın üzerine gelince: iğne listeyi sol menüde gösterir, oklar sırasını değiştirir. Sol menüde olmayan listeler burada durur.");
                         font-size: Theme.fs-meta; color: Theme.text-secondary; wrap: word-wrap;
+                    }
+                    // Takip edilen sanatçılar
+                    if lib-shelves.length > 0 && (lib-filter == 0 || lib-filter == 3): ShelfRow {
+                        shelf: lib-shelves[0]; now-key: has-now ? now.key : ""; wide: true;
+                        open(i) => { root.lib-open-artist(i); }
+                        page-changed(p) => { root.shelf-page-changed(4, 0, p); }
+                    }
+                    if lib-filter == 3 && lib-shelves.length == 0: Text {
+                        text: lib-query != "" ? @tr("“{}” ile eşleşen yok", lib-query) : @tr("Henüz takip ettiğin sanatçı yok. Bir sanatçı sayfasında \"Takip et\"e bas.");
+                        font-size: Theme.fs-body; color: Theme.text-muted; wrap: word-wrap;
+                    }
+                    if lib-filter == 2 && lib-count == 0 && lib-query == "": Text {
+                        text: @tr("Henüz kaydettiğin albüm ya da liste yok. Bir albüm sayfasında yer imi düğmesine bas.");
+                        font-size: Theme.fs-body; color: Theme.text-muted; wrap: word-wrap;
+                    }
+                    if lib-filter != 3 && lib-count == 0 && lib-query != "": Text {
+                        text: @tr("“{}” ile eşleşen yok", lib-query);
+                        font-size: Theme.fs-body; color: Theme.text-muted; wrap: word-wrap;
                     }
                     // 9:16 kartlar; sütun sayısı genişliğe göre (en az 168 px).
                     lib-grid := Rectangle {
@@ -2461,10 +2536,11 @@ export component AppWindow inherits Window {
                         property <int> cols: Math.max(2, Math.floor((self.width + gap) / (168px + gap)));
                         property <length> cw: (self.width - gap * (cols - 1)) / cols;
                         property <length> ch: cw * 16 / 9;
-                        property <int> total: playlists.length + 1;
-                        height: Math.ceil(total / cols) * (ch + gap) - gap;
-                        // Beğendiklerim: hep ilk kart, taşınmaz
-                        Rectangle {
+                        property <int> total: lib-count;
+                        visible: lib-filter != 3 && total > 0;
+                        height: self.visible ? Math.ceil(total / cols) * (ch + gap) - gap : 0px;
+                        // Beğendiklerim: hep ilk kart, taşınmaz (süzgeç/arama dışında kalırsa gizlenir)
+                        if lib-show-liked: Rectangle {
                             x: 0; y: 0; width: lib-grid.cw; height: lib-grid.ch;
                             border-radius: Theme.r-lg;
                             background: @linear-gradient(160deg, #3B1F5E 0%, #1B1433 60%, #0E0B1A 100%);
@@ -2485,7 +2561,8 @@ export component AppWindow inherits Window {
                             }
                         }
                         for p[i] in playlists: Rectangle {
-                            property <int> slot: i + 1;
+                            property <int> slot: lib-slots.length > i ? lib-slots[i] : i + 1;
+                            visible: self.slot >= 0;
                             x: Math.mod(slot, lib-grid.cols) * (lib-grid.cw + lib-grid.gap);
                             y: Math.floor(slot / lib-grid.cols) * (lib-grid.ch + lib-grid.gap);
                             width: lib-grid.cw; height: lib-grid.ch;
@@ -2524,18 +2601,18 @@ export component AppWindow inherits Window {
                                 opacity: hot ? 1 : 0; visible: self.opacity > 0.01;
                                 animate opacity { duration: Theme.micro; }
                                 Rectangle {
-                                    width: 30px; border-radius: 15px; background: mv-l.has-hover ? #1F2230 : #090A0Dcc; opacity: i > 0 ? 1 : 0.4;
-                                    mv-l := TouchArea { enabled: i > 0; mouse-cursor: pointer; clicked => { root.pl-move(i, i - 1); } }
+                                    width: 30px; border-radius: 15px; background: mv-l.has-hover ? #1F2230 : #090A0Dcc; opacity: i > 0 && lib-arranged ? 1 : 0.4;
+                                    mv-l := TouchArea { enabled: i > 0 && lib-arranged; mouse-cursor: pointer; clicked => { root.pl-move(i, i - 1); } }
                                     Icon { width: 14px; height: 14px; commands: Icons.chevron-left; stroke: #EDEEF2; }
                                 }
                                 Rectangle {
-                                    width: 30px; border-radius: 15px; background: mv-r.has-hover ? #1F2230 : #090A0Dcc; opacity: i < playlists.length - 1 ? 1 : 0.4;
-                                    mv-r := TouchArea { enabled: i < playlists.length - 1; mouse-cursor: pointer; clicked => { root.pl-move(i, i + 1); } }
+                                    width: 30px; border-radius: 15px; background: mv-r.has-hover ? #1F2230 : #090A0Dcc; opacity: i < playlists.length - 1 && lib-arranged ? 1 : 0.4;
+                                    mv-r := TouchArea { enabled: i < playlists.length - 1 && lib-arranged; mouse-cursor: pointer; clicked => { root.pl-move(i, i + 1); } }
                                     Icon { width: 14px; height: 14px; commands: Icons.chevron-right; stroke: #EDEEF2; }
                                 }
                                 Rectangle {
-                                    width: 30px; border-radius: 15px; background: mv-t.has-hover ? #1F2230 : #090A0Dcc; opacity: i > 0 ? 1 : 0.4;
-                                    mv-t := TouchArea { enabled: i > 0; mouse-cursor: pointer; clicked => { root.pl-move(i, 0); } }
+                                    width: 30px; border-radius: 15px; background: mv-t.has-hover ? #1F2230 : #090A0Dcc; opacity: i > 0 && lib-arranged ? 1 : 0.4;
+                                    mv-t := TouchArea { enabled: i > 0 && lib-arranged; mouse-cursor: pointer; clicked => { root.pl-move(i, 0); } }
                                     Icon { width: 14px; height: 14px; commands: Icons.list-start; stroke: #EDEEF2; }
                                 }
                                 Rectangle {
@@ -2840,6 +2917,7 @@ export component AppWindow inherits Window {
                             PillButton { text: @tr("Çal"); primary: true; enabled: artist-tracks.length > 0; clicked => { root.play-artist(0); } }
                             ActionButton { icon: Icons.shuffle; tip: @tr("Karıştır"); enabled: artist-tracks.length > 0; clicked => { root.shuffle-artist(); } }
                             PillButton { text: radio-busy ? @tr("Radyo hazırlanıyor…") : @tr("Sanatçı radyosu"); enabled: artist-tracks.length > 0 && !radio-busy; clicked => { root.radio-artist(); } }
+                            PillButton { text: artist-followed ? @tr("Takip ediliyor") : @tr("Takip et"); active: artist-followed; enabled: !artist-loading; clicked => { root.toggle-follow(); } }
                         }
                     }
                 }

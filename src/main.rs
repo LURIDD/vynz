@@ -102,6 +102,9 @@ struct State {
     search_kinds_done: std::collections::HashSet<i32>,
     /// Açık albümün sanatçısı (ad, kanal kimliği; kimlik yoksa adla aranır).
     coll_artist: Option<(String, String)>,
+    /// Takip edilen sanatçılar (follows.json) ve Kitaplık'ta şu an görünenler (aramaya göre).
+    follows: Vec<Card>,
+    lib_artists: Vec<Card>,
     requested: HashSet<String>,
     toast_timer: Timer,
     /// Son yıkıcı işlemin tersi; bildirim görünür kaldıkça "Geri al" ile uygulanır.
@@ -1135,6 +1138,21 @@ fn sync_visible_art(ui: &AppWindow) {
     );
 
     // 2. Arama (sonuç satırları + arama rafları + en iyi sonuç)
+    // Kitaplık: takip edilen sanatçılar rafı
+    apply_shelf_windows(
+        &ui.get_lib_shelves(),
+        4,
+        main_visible && view == "library",
+        0.0,
+        900.0,
+        fw,
+        120.0,
+        None,
+        None,
+        &mut active_keys,
+        &mut want_keys,
+        &mut dropped,
+    );
     let search_active = main_visible && view == "search";
     let res = ui.get_results();
     let res_range = if search_active { row_window(fy, fh, 220.0, 56.0, res.row_count(), 10, 18) } else { 0..0 };
@@ -1415,6 +1433,12 @@ fn for_art_models(ui: &AppWindow, mut rows: impl FnMut(&ModelRc<Track>), mut car
         }
     }
     cards(&ui.get_browse_cards());
+    let ls = ui.get_lib_shelves();
+    for i in 0..ls.row_count() {
+        if let Some(s) = ls.row_data(i) {
+            cards(&s.cards);
+        }
+    }
     let ss = ui.get_search_shelves();
     for i in 0..ss.row_count() {
         if let Some(s) = ss.row_data(i) {
@@ -1473,6 +1497,14 @@ fn update_active_art_models(ui: &AppWindow, key: &str, img: &Image) {
                 }
             }
             "liked" => update_rows(&ui.get_liked_tracks(), key, img),
+            "library" => {
+                let ls = ui.get_lib_shelves();
+                for i in 0..ls.row_count() {
+                    if let Some(s) = ls.row_data(i) {
+                        update_cards(&s.cards, key, img);
+                    }
+                }
+            }
             "playlist" => update_rows(&ui.get_playlist_tracks(), key, img),
             "downloads" => update_rows(&ui.get_dl_tracks(), key, img),
             "history" => {
@@ -5476,6 +5508,7 @@ fn open_artist_by_name(ui: &AppWindow, name: &str, vid: &str) {
 
 /// Sanatçı sayfası: afiş, popüler şarkılar, albümler, single'lar, benzer sanatçılar, hakkında.
 fn open_artist(ui: &AppWindow, c: Card) {
+    ui.set_artist_followed(with_state(|st| st.follows.iter().any(|f| f.key == c.key)));
     ui.set_artist_name(c.title.as_str().into());
     ui.set_artist_sub("".into());
     ui.set_artist_desc("".into());
@@ -5940,6 +5973,102 @@ const RECENT_SEARCHES_MAX: usize = 8;
 
 fn recent_searches_path() -> std::path::PathBuf {
     paths::data_dir().join("search_history.json")
+}
+
+fn follows_path() -> std::path::PathBuf {
+    paths::data_dir().join("follows.json")
+}
+
+fn load_follows() -> Vec<Card> {
+    std::fs::read(follows_path()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+}
+
+fn save_follows(list: &[Card]) {
+    let _ = std::fs::create_dir_all(paths::data_dir());
+    let tmp = follows_path().with_extension("json.tmp");
+    if std::fs::write(&tmp, serde_json::to_vec(list).unwrap_or_default()).is_ok() {
+        let _ = std::fs::rename(&tmp, follows_path());
+    }
+}
+
+/// Sanatçı sayfasındaki "Takip et": açık sanatçıyı ekler ya da çıkarır.
+fn toggle_follow(ui: &AppWindow) {
+    let r = with_state(|st| {
+        let c = st.artist.as_ref()?.0.clone();
+        if c.key.is_empty() {
+            return None;
+        }
+        let on = if let Some(pos) = st.follows.iter().position(|f| f.key == c.key) {
+            st.follows.remove(pos);
+            false
+        } else {
+            let mut f = c.clone();
+            f.kind = "artist".into();
+            f.sub = String::new();
+            st.follows.insert(0, f);
+            true
+        };
+        save_follows(&st.follows);
+        Some((on, c.title))
+    });
+    if let Some((on, name)) = r {
+        ui.set_artist_followed(on);
+        refresh_lib_view(ui);
+        toast_library(ui, &if on { tr!("{} takip ediliyor", name) } else { tr!("{} takipten çıkarıldı", name) });
+    }
+}
+
+/// Kitaplık: arama, süzgeç ve sıralamaya göre kart konumları (-1 gizli) ve sanatçı rafı.
+fn refresh_lib_view(ui: &AppWindow) {
+    let q = ui.get_lib_query().to_string().to_lowercase();
+    let q = q.trim();
+    let f = ui.get_lib_filter();
+    let sort = ui.get_lib_sort();
+    let (slots, count, show_liked, artists) = with_state(|st| {
+        let liked = tr!("Beğendiklerim").to_lowercase();
+        let show_liked = (f == 0 || f == 1) && (q.is_empty() || liked.contains(q));
+        let mut idx: Vec<usize> = (0..st.playlists.len())
+            .filter(|&i| {
+                let p = &st.playlists[i];
+                let saved = p.origin.starts_with("ytm:");
+                let kind_ok = match f {
+                    0 => true,
+                    1 => !saved,
+                    2 => saved,
+                    _ => false,
+                };
+                kind_ok && (q.is_empty() || p.name.to_lowercase().contains(q))
+            })
+            .collect();
+        match sort {
+            1 => idx.sort_by_key(|&i| st.playlists[i].name.to_lowercase()),
+            2 => idx.sort_by_key(|&i| std::cmp::Reverse(st.playlists[i].tracks.len())),
+            _ => {}
+        }
+        let base = show_liked as i32;
+        let mut slots = vec![-1; st.playlists.len()];
+        for (pos, &i) in idx.iter().enumerate() {
+            slots[i] = base + pos as i32;
+        }
+        let artists: Vec<Card> = st.follows.iter().filter(|a| q.is_empty() || a.title.to_lowercase().contains(q)).cloned().collect();
+        st.lib_artists = artists.clone();
+        (slots, idx.len() as i32 + base, show_liked, artists)
+    });
+    ui.set_lib_slots(ModelRc::new(VecModel::from(slots)));
+    ui.set_lib_count(count);
+    ui.set_lib_show_liked(show_liked);
+    let shelves: Vec<Shelf> = if artists.is_empty() {
+        Vec::new()
+    } else {
+        vec![Shelf {
+            title: tr!("Takip ettiğin sanatçılar").into(),
+            items: model_of(&[]),
+            cards: cards_of(&artists),
+            style: 3,
+            fresh: ModelRc::new(VecModel::from(Vec::<bool>::new())),
+        }]
+    };
+    ui.set_lib_shelves(ModelRc::new(VecModel::from(shelves)));
 }
 
 fn load_recent_searches() -> Vec<String> {
@@ -6581,6 +6710,7 @@ fn refresh_playlists_ui_only(ui: &AppWindow) {
     ui.set_hidden_playlists((infos.len() - side.len()) as i32);
     ui.set_side_playlists(ModelRc::new(VecModel::from(side)));
     ui.set_playlists(ModelRc::new(VecModel::from(infos)));
+    refresh_lib_view(ui);
 }
 
 fn refresh_playlists(ui: &AppWindow) {
@@ -8054,6 +8184,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             search_seq: 0,
             search_kinds_done: Default::default(),
             coll_artist: None,
+            follows: load_follows(),
+            lib_artists: Vec::new(),
             requested: HashSet::new(),
             toast_timer: Timer::default(),
             undo: None,
@@ -8525,6 +8657,31 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         move || {
             if let Some(ui) = weak.upgrade() {
                 share_collection(&ui);
+            }
+        }
+    });
+    ui.on_toggle_follow({
+        let weak = weak.clone();
+        move || {
+            if let Some(ui) = weak.upgrade() {
+                toggle_follow(&ui);
+            }
+        }
+    });
+    ui.on_lib_view_changed({
+        let weak = weak.clone();
+        move || {
+            if let Some(ui) = weak.upgrade() {
+                refresh_lib_view(&ui);
+            }
+        }
+    });
+    ui.on_lib_open_artist({
+        let weak = weak.clone();
+        move |i| {
+            let Some(ui) = weak.upgrade() else { return };
+            if let Some(c) = with_state(|st| st.lib_artists.get(i as usize).cloned()) {
+                open_card(&ui, c);
             }
         }
     });
