@@ -2502,8 +2502,17 @@ export component AppWindow inherits Window {
                         PillButton { pill-height: Theme.ctl-chip; y: 2px; text: @tr("Kaydedilenler"); active: lib-filter == 2; clicked => { lib-filter = 2; root.lib-view-changed(); } }
                         PillButton { pill-height: Theme.ctl-chip; y: 2px; text: @tr("Sanatçılar"); active: lib-filter == 3; clicked => { lib-filter = 3; root.lib-view-changed(); } }
                         Rectangle { horizontal-stretch: 1; }
-                        if lib-filter != 3: PillButton {
+                        if lib-filter != 3 && !narrow: PillButton {
                             pill-height: Theme.ctl-chip; y: 2px;
+                            text: lib-sort == 1 ? @tr("Sırala: Ad") : lib-sort == 2 ? @tr("Sırala: Şarkı sayısı") : @tr("Sırala: Özel sıra");
+                            clicked => { lib-sort = Math.mod(lib-sort + 1, 3); root.lib-view-changed(); }
+                        }
+                    }
+                    // Dar pencerede sıralama alt satıra iner (sağ kenardan taşıyordu).
+                    if lib-filter != 3 && narrow: HorizontalLayout {
+                        alignment: start;
+                        PillButton {
+                            pill-height: Theme.ctl-chip;
                             text: lib-sort == 1 ? @tr("Sırala: Ad") : lib-sort == 2 ? @tr("Sırala: Şarkı sayısı") : @tr("Sırala: Özel sıra");
                             clicked => { lib-sort = Math.mod(lib-sort + 1, 3); root.lib-view-changed(); }
                         }
