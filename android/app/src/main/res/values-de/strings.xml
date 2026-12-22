@@ -420,4 +420,7 @@
     <string name="tour_follow_text">Folge einem Künstler auf seiner Seite, dann erscheint er in einem eigenen Regal in der Bibliothek.</string>
     <string name="tour_mix_title">Ein frischerer Mix</string>
     <string name="tour_mix_text">Ein Drittel deines Mixes stammt von Künstlern, die du noch nicht kennst, und er beginnt jeden Tag an einer anderen Stelle.</string>
+    <string name="settings_privacy">Datenschutz</string>
+    <string name="settings_anon_ping">Anonymer Nutzungszähler</string>
+    <string name="settings_anon_ping_note">Zählt einmal am Tag nur die App-Version und das Betriebssystem; sendet weder deinen Hörverlauf noch persönliche Daten.</string>
 </resources>

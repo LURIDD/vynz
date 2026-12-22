@@ -435,4 +435,7 @@
     <string name="tour_follow_text">Sigue a un artista desde su página y aparecerá en su propia estantería en la Biblioteca.</string>
     <string name="tour_mix_title">Una mezcla más fresca</string>
     <string name="tour_mix_text">Un tercio de tu mezcla viene de artistas que aún no conoces, y empieza desde un punto distinto cada día.</string>
+    <string name="settings_privacy">Privacidad</string>
+    <string name="settings_anon_ping">Contador de uso anónimo</string>
+    <string name="settings_anon_ping_note">Una vez al día cuenta solo la versión de la app y el sistema operativo; no envía tu historial de escucha ni datos personales.</string>
 </resources>

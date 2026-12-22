@@ -468,4 +468,7 @@
     <string name="tour_follow_text">Sanatçıyı sayfasından takip et; Kitaplık\'ta kendi rafında görünür.</string>
     <string name="tour_mix_title">Daha taze bir karışım</string>
     <string name="tour_mix_text">Karışımının üçte biri yeni tanışacağın sanatçılardan gelir ve her gün başka bir yerden başlar.</string>
+    <string name="settings_privacy">Gizlilik</string>
+    <string name="settings_anon_ping">Anonim kullanım sayacı</string>
+    <string name="settings_anon_ping_note">Günde bir kez yalnız uygulama sürümü ve işletim sistemini sayar; müzik geçmişi veya kişisel veri göndermez.</string>
 </resources>

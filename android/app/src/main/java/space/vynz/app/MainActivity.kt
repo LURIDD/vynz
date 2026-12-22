@@ -143,6 +143,7 @@ class MainActivity : ComponentActivity() {
         RecentSearches.init(this); Follows.init(this); t("recent")
         AppLocale.init(this); t("locale")
         Cloud.init(this); t("cloud")
+        Ping.onceDaily(this)
         YtmAccount.init(this); t("ytm")
         Downloads.init(this); t("downloads")
         UpdateChecker.init(this); t("update")

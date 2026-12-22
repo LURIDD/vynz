@@ -10119,7 +10119,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
         });
     }
-    sync::ping_once_daily(ui.get_anon_ping());
+    // Anonim günlük sayım yalnız gerçek kurulumlardan: geliştirme derlemeleri (test kopyaları dahil),
+    // depodaki target/ altından çalışan derlemeler ve VYNZ_NO_PING=1 ile açılanlar saymaz.
+    let counted = !cfg!(debug_assertions) && !updater::is_dev_build() && std::env::var_os("VYNZ_NO_PING").is_none();
+    sync::ping_once_daily(ui.get_anon_ping() && counted);
     ui.on_sync_login({
         let weak = weak.clone();
         move |provider| {

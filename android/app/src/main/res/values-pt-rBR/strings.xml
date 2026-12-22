@@ -483,4 +483,7 @@
     <string name="tour_follow_text">Siga um artista pela página dele e ele aparece em uma prateleira própria na Biblioteca.</string>
     <string name="tour_mix_title">Um mix mais fresco</string>
     <string name="tour_mix_text">Um terço do seu mix vem de artistas que você ainda não conhece, e ele começa de um ponto diferente a cada dia.</string>
+    <string name="settings_privacy">Privacidade</string>
+    <string name="settings_anon_ping">Contador de uso anônimo</string>
+    <string name="settings_anon_ping_note">Uma vez por dia conta apenas a versão do app e o sistema operacional; não envia seu histórico de músicas nem dados pessoais.</string>
 </resources>

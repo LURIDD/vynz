@@ -80,6 +80,9 @@ object AppPrefs {
     /** Söz ekranında ±0,5 sn kaydırma düğmelerini her zaman göster (varsayılan kapalı). */
     var lyricOffsetButtons by mutableStateOf(false)
         private set
+    /** Anonim günlük kurulum sayacı (varsayılan açık, masaüstüyle aynı). */
+    var anonPing by mutableStateOf(true)
+        private set
 
     @Synchronized
     fun init(context: Context) {
@@ -90,6 +93,7 @@ object AppPrefs {
         contentLang = p.getString("content_lang", "").orEmpty()
         translateTo = p.getString("translate_to", "").orEmpty()
         lyricOffsetButtons = p.getBoolean("lyric_offset_buttons", false)
+        anonPing = p.getBoolean("anon_ping", true)
         setDataSaver(dataSaver)
     }
 
@@ -112,6 +116,11 @@ object AppPrefs {
     fun updateLyricOffsetButtons(on: Boolean) {
         lyricOffsetButtons = on
         prefs?.edit()?.putBoolean("lyric_offset_buttons", on)?.apply()
+    }
+
+    fun updateAnonPing(on: Boolean) {
+        anonPing = on
+        prefs?.edit()?.putBoolean("anon_ping", on)?.apply()
     }
 
     /** Çeviri hedefi: ayar ya da etkin uygulama/sistem dili. */
@@ -371,6 +380,15 @@ fun SettingsScreen(list: LazyListState, actions: Actions, pad: PaddingValues, on
             ) { AppPrefs.updateContentLang(it) }
         }
         item { SettingChoice(stringResource(R.string.settings_translate_language), contentLangOptions, AppPrefs.translateTo) { AppPrefs.updateTranslateTo(it) } }
+        item { SectionTitle(stringResource(R.string.settings_privacy)) }
+        item {
+            SettingChoice(
+                stringResource(R.string.settings_anon_ping),
+                listOf(true to stringResource(R.string.action_on), false to stringResource(R.string.action_off)),
+                AppPrefs.anonPing,
+                note = stringResource(R.string.settings_anon_ping_note),
+            ) { AppPrefs.updateAnonPing(it) }
+        }
         item { SectionTitle(stringResource(R.string.settings_about)) }
         if (BuildConfig.UPDATE_CHECK) {
             update?.let { u ->

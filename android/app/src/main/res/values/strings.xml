@@ -470,4 +470,7 @@
     <string name="tour_follow_text">Follow an artist from their page and they appear on their own shelf in Library.</string>
     <string name="tour_mix_title">A fresher mix</string>
     <string name="tour_mix_text">A third of your mix comes from artists you have not met yet, and it starts from a different place every day.</string>
+    <string name="settings_privacy">Privacy</string>
+    <string name="settings_anon_ping">Anonymous usage counter</string>
+    <string name="settings_anon_ping_note">Once a day it counts only the app version and the operating system; it does not send your listening history or personal data.</string>
 </resources>
