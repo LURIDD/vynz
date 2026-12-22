@@ -36,6 +36,29 @@ export global Theme {
     out property <length> fs-title: 28px;     // sayfa başlığı
     out property <length> fs-display: 40px;   // detay sayfası başlığı
     out property <length> fs-hero: 56px;      // Ana Sayfa kahramanı, sanatçı adı
+    // Boşluk ölçeği (denetim 3.1, iki platformda aynı): 2·4·8·12·16·20·24·32·40·48·64.
+    // İlişkiler: sayfa kenarı 36, bölüm başlığı → içerik 16, bölüm → bölüm 40,
+    // kart dolgusu 16 (küçük kart 12), satır içi kapak → metin 12, başlık → alt yazı 2.
+    out property <length> sp-hair: 2px;
+    out property <length> sp-1: 4px;
+    out property <length> sp-2: 8px;
+    out property <length> sp-3: 12px;
+    out property <length> sp-4: 16px;
+    out property <length> sp-5: 20px;
+    out property <length> sp-6: 24px;
+    out property <length> sp-8: 32px;
+    out property <length> sp-10: 40px;
+    out property <length> sp-12: 48px;
+    out property <length> sp-16: 64px;
+    out property <length> page-pad: 36px;
+    // Kontrol yükseklikleri: satır içi 28, çip 32, simge düğme 36, eylem hapı 40.
+    out property <length> ctl-inline: 28px;
+    out property <length> ctl-chip: 32px;
+    out property <length> ctl-icon: 36px;
+    out property <length> ctl-action: 40px;
+    // Yarıçap: rozet 6 · satır/menü/≤48 kapak 10 · kart 14 · büyük kart/diyalog 20 · vitrin 26.
+    // İç içe kural: dış = iç + dolgu (vitrin 10 + 16 = 26, Kitaplık kartı 8 + 12 = 20).
+    out property <length> r-xs: 6px;
     out property <length> r-sm: 10px;
     out property <length> r-md: 14px;
     out property <length> r-lg: 20px;
