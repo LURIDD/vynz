@@ -7553,6 +7553,25 @@ fn apply_settings(ui: &AppWindow) {
     refresh_usage(ui);
 }
 
+/// Dokunulan satır zaten çalan şarkıysa baştan başlatma: yanlışlıkla dokunuş müziği bölmesin.
+/// Duraklatılmışsa kaldığı yerden sürer. Yüklenirken ya da şarkı bitmişken false döner ki
+/// dokunuş yeniden denemeye yarasın.
+fn tap_current(ui: &AppWindow, t: Option<&TrackInfo>) -> bool {
+    let Some(t) = t else { return false };
+    if !ui.get_has_now() || ui.get_now().key != t.key().as_str() || (ui.get_buffering() && ui.get_position() < 1.0) {
+        return false;
+    }
+    if ui.get_playing() {
+        return true;
+    }
+    let (pos, dur) = (ui.get_position(), ui.get_duration());
+    if dur > 0.0 && pos >= dur - 1.5 {
+        return false;
+    }
+    ui.invoke_toggle_play();
+    true
+}
+
 /// Ana sayfa rafının dinleme kaydındaki adı.
 fn shelf_src(s: &Section) -> &'static str {
     match s.style {
@@ -8365,6 +8384,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     play_list(&ui, list, 0, src);
                 }
             } else if let Some(t) = list.get(i as usize).cloned() {
+                if tap_current(&ui, Some(&t)) {
+                    return;
+                }
                 // Tekil şarkı tıklaması: hemen çal ve o şarkının radyosunu başlat
                 play_list(&ui, vec![t.clone()], 0, src);
                 start_radio(&ui, t);
@@ -8377,6 +8399,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let Some(ui) = weak.upgrade() else { return };
             remember_search(&ui, &ui.get_last_query());
             if let Some(t) = with_state(|st| st.results.get(i as usize).cloned()) {
+                if tap_current(&ui, Some(&t)) {
+                    return;
+                }
                 play_list(&ui, vec![t.clone()], 0, "search");
                 start_radio(&ui, t);
             }
@@ -8386,6 +8411,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let weak = weak.clone();
         move |i| {
             if let Some(ui) = weak.upgrade() {
+                if tap_current(&ui, with_state(|st| st.queue.get(i as usize).cloned()).as_ref()) {
+                    return;
+                }
                 play_index(&ui, i as usize);
             }
         }
@@ -8545,6 +8573,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let Some(ui) = weak.upgrade() else { return };
             let list = with_state(|st| st.prof_tracks.clone());
             if !list.is_empty() {
+                if tap_current(&ui, list.get(i as usize)) {
+                    return;
+                }
                 play_list(&ui, list, i as usize, "profile");
             }
         }
@@ -8614,6 +8645,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             remember_search(&ui, &ui.get_last_query());
             match with_state(|st| st.top.clone()) {
                 Some(Top::Song(t)) => {
+                    if tap_current(&ui, Some(&t)) {
+                        return;
+                    }
                     play_list(&ui, vec![t.clone()], 0, "search");
                     start_radio(&ui, t);
                 }
@@ -8658,6 +8692,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let Some(ui) = weak.upgrade() else { return };
             if let Some(list) = with_state(|st| st.coll.as_ref().map(|c| c.1.clone())) {
                 if !list.is_empty() {
+                    if i >= 0 && tap_current(&ui, list.get(i as usize)) {
+                        return;
+                    }
                     play_list(&ui, list, i.max(0) as usize, "collection");
                 }
             }
@@ -8669,6 +8706,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let Some(ui) = weak.upgrade() else { return };
             let list = with_state(|st| st.artist.as_ref().map(|a| a.1.clone())).unwrap_or_default();
             if !list.is_empty() {
+                if i >= 0 && tap_current(&ui, list.get(i as usize)) {
+                    return;
+                }
                 play_list(&ui, list, i.max(0) as usize, "artist");
             }
         }
@@ -9188,13 +9228,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         move |j| {
             let Some(ui) = weak.upgrade() else { return };
             let (list, real_i) = with_state(|st| {
-                let real = st.pl_visible.get(j as usize).copied().unwrap_or(j as usize);
+                let row = j.max(0) as usize;
+                let real = st.pl_visible.get(row).copied().unwrap_or(row);
                 let list = st.current_pl.and_then(|i| st.playlists.get(i)).map(|p| p.tracks.clone());
                 (list, real)
             });
             if let Some(list) = list {
                 if !list.is_empty() {
                     let idx = real_i.min(list.len() - 1);
+                    if j >= 0 && tap_current(&ui, list.get(idx)) {
+                        return;
+                    }
                     play_list(&ui, list, idx, "playlist");
                 }
             }
@@ -9325,6 +9369,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 return;
             }
             let mut start = i.max(0) as usize;
+            if i >= 0 && !shuffle && tap_current(&ui, list.get(start)) {
+                return;
+            }
             if shuffle {
                 let mut seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(1);
                 for k in (1..list.len()).rev() {
@@ -9377,6 +9424,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let list = HISTORY_LIST.with(|h| h.borrow().clone());
             if !list.is_empty() {
                 let idx = (i.max(0) as usize).min(list.len() - 1);
+                if tap_current(&ui, list.get(idx)) {
+                    return;
+                }
                 play_list(&ui, list, idx, "history");
             }
         }
@@ -9387,7 +9437,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let Some(ui) = weak.upgrade() else { return };
             let list = with_state(|st| st.history.likes.clone());
             if !list.is_empty() {
-                play_list(&ui, list, i as usize, "liked");
+                if i >= 0 && tap_current(&ui, list.get(i as usize)) {
+                    return;
+                }
+                play_list(&ui, list, i.max(0) as usize, "liked");
             }
         }
     });

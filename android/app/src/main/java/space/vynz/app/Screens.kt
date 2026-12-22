@@ -104,7 +104,10 @@ import space.vynz.ffi.quickPicks
 
 /** Ekranlar arası paylaşılan eylemler. */
 class Actions(
-    /** Listeyi sırayla (ya da karışık) çal: albüm, liste, sanatçı, kitaplık. */
+    /**
+     * Listeyi sırayla (ya da karışık) çal: albüm, liste, sanatçı, kitaplık. İkinci değer dokunulan
+     * satır; -1 "Çal" düğmesidir (çalan şarkı listenin başında olsa da liste baştan başlar).
+     */
     val play: (List<Track>, Int, Boolean) -> Unit,
     /** Tek şarkı seçimi: şarkı + radyosu (arama, ana sayfa şarkı kartı). */
     val playOne: (Track) -> Unit,
@@ -1349,11 +1352,11 @@ fun DetailScreen(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                BigPill(R.drawable.ic_play, stringResource(R.string.library_play_all), primary = true, modifier = Modifier.weight(1f)) { actions.play(page.tracks, 0, false) }
+                                BigPill(R.drawable.ic_play, stringResource(R.string.library_play_all), primary = true, modifier = Modifier.weight(1f)) { actions.play(page.tracks, -1, false) }
                                 BigPill(R.drawable.ic_shuffle, stringResource(R.string.action_shuffle), modifier = Modifier.weight(1f)) { actions.play(page.tracks, 0, true) }
                                 if (artist) {
                                     // Masaüstündeki "Radyo": sanatçının ilk şarkısından radyo.
-                                    CircleIcon(R.drawable.ic_radio, stringResource(R.string.library_artist_radio), size = 48.dp, iconSize = 19.dp, tint = VynzColors.Text) { actions.playOne(page.tracks.first()) }
+                                    CircleIcon(R.drawable.ic_radio, stringResource(R.string.library_artist_radio), size = 48.dp, iconSize = 19.dp, tint = VynzColors.Text) { actions.play(page.tracks.take(1), -1, false) }
                                     // Takip et: Kitaplık'taki "Takip ettiğin sanatçılar" rafına ekler.
                                     val follows by Follows.list.collectAsState()
                                     val followed = follows.any { it.key == card.key }

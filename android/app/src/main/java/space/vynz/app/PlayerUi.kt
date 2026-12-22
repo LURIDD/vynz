@@ -138,6 +138,18 @@ fun MediaController.playTracks(tracks: List<Track>, start: Int = 0, shuffle: Boo
     play()
 }
 
+/**
+ * Dokunulan satır zaten çalan parçaysa baştan başlatma: yanlışlıkla dokunuş müziği bölmesin.
+ * Duraklatılmışsa kaldığı yerden sürer. Parça bitmişse ya da hata aldıysa false döner ki
+ * dokunuş yeniden denemeye yarasın.
+ */
+fun MediaController.tapCurrent(id: String?): Boolean {
+    if (id == null || currentMediaItem?.mediaId != id) return false
+    if (playbackState == Player.STATE_IDLE || playbackState == Player.STATE_ENDED) return false
+    if (!playWhenReady) play()
+    return true
+}
+
 val MediaMetadata.titleText get() = title?.toString() ?: ""
 val MediaMetadata.artistText get() = artist?.toString() ?: ""
 

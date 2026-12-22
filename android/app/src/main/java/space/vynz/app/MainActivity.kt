@@ -398,8 +398,13 @@ fun App(controller: MediaController?, openNowPlayingTick: Int = 0, openDownloads
     val stack = stacks[tab].orEmpty()
     var menu by remember { mutableStateOf<MenuTarget?>(null) }
     val actions = Actions(
-        play = { tracks, start, shuffle -> controller?.playTracks(tracks, start, shuffle) },
-        playOne = { t -> controller?.playWithRadio(t) },
+        play = { tracks, start, shuffle ->
+            controller?.let { c ->
+                val tapped = if (shuffle) null else tracks.getOrNull(start)?.id
+                if (!c.tapCurrent(tapped)) c.playTracks(tracks, start, shuffle)
+            }
+        },
+        playOne = { t -> controller?.let { c -> if (!c.tapCurrent(t.id)) c.playWithRadio(t) } },
         menu = { t, qi -> menu = MenuTarget(t, qi) },
         menuIn = { t, name -> menu = MenuTarget(t, null, name) },
         open = { card -> stacks[tab] = stacks[tab].orEmpty() + card },

@@ -751,7 +751,9 @@ fun QueueSheet(
                 p.upNext.firstOrNull()?.let { (i, item) ->
                     item(key = "c$i-${item.mediaId}") {
                         val t = item.toTrack()
-                        TrackRow(t, playing = true, active = p.playing, onLongClick = { onMenu(MenuTarget(t, i)) }) { p.c.seekTo(i, 0) }
+                        TrackRow(t, playing = true, active = p.playing, onLongClick = { onMenu(MenuTarget(t, i)) }) {
+                            if (!p.c.tapCurrent(item.mediaId)) p.c.seekTo(i, 0)
+                        }
                     }
                 }
                 items(shown, key = { keyOf(it) }) { entry ->

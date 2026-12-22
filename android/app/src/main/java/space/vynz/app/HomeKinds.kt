@@ -638,7 +638,7 @@ private fun DuoMixCard(shelf: Shelf, isDiscover: Boolean, actions: Actions, modi
                     .size(48.dp)
                     .clip(CircleShape)
                     .clickable(role = Role.Button, onClickLabel = stringResource(R.string.mix_play, displayTitle)) {
-                        actions.play(shelf.tracks, 0, false)
+                        actions.play(shelf.tracks, -1, false)
                     },
                 contentAlignment = Alignment.TopEnd,
             ) {
