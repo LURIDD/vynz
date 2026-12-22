@@ -647,7 +647,7 @@ private fun UpdateBanner(info: UpdateInfo) {
         )
         Box(
             Modifier
-                .size(36.dp)
+                .size(48.dp)
                 .clip(CircleShape)
                 .clickable(role = Role.Button) { UpdateChecker.dismissBanner(context, info.version) },
             contentAlignment = Alignment.Center,
@@ -809,11 +809,11 @@ private fun TopResultCard(t: space.vynz.ffi.SearchTop, actions: Actions, hideKey
             Text(sub, fontSize = 12.5.sp, color = VynzColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
         }
         Spacer(Modifier.width(10.dp))
+        // Dokunma alanı 48 dp, görünen daire 42 dp.
         Box(
             Modifier
-                .size(42.dp)
+                .size(48.dp)
                 .clip(CircleShape)
-                .background(accent)
                 .clickable(role = Role.Button, onClickLabel = stringResource(R.string.action_play)) {
                     hideKeyboard()
                     when {
@@ -824,7 +824,9 @@ private fun TopResultCard(t: space.vynz.ffi.SearchTop, actions: Actions, hideKey
                 },
             contentAlignment = Alignment.Center,
         ) {
-            Icon(painterResource(R.drawable.ic_play), contentDescription = stringResource(R.string.mix_play, title), tint = VynzColors.OnPrimary, modifier = Modifier.size(17.dp))
+            Box(Modifier.size(42.dp).clip(CircleShape).background(accent), contentAlignment = Alignment.Center) {
+                Icon(painterResource(R.drawable.ic_play), contentDescription = stringResource(R.string.mix_play, title), tint = VynzColors.OnPrimary, modifier = Modifier.size(17.dp))
+            }
         }
     }
 }
@@ -869,7 +871,7 @@ private fun SearchBox(model: SearchModel, hideKeyboard: () -> Unit) {
         }
         if (model.query.isNotEmpty()) {
             Box(
-                Modifier.size(44.dp).clip(CircleShape).clickable(role = Role.Button) { model.updateQuery("") },
+                Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button) { model.updateQuery("") },
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(painterResource(R.drawable.ic_close), contentDescription = stringResource(R.string.search_clear), tint = VynzColors.TextMuted, modifier = Modifier.size(16.dp))

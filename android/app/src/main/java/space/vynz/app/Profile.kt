@@ -166,7 +166,7 @@ fun HomeTopBar(actions: Actions) {
             actions.open(Card("history", "", historyLabel, "", ""))
         }
         Spacer(Modifier.width(8.dp))
-        Box(Modifier.size(44.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = profileLabel) { actions.open(Card("profile", "", profileLabel, "", "")) }, contentAlignment = Alignment.Center) {
+        Box(Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = profileLabel) { actions.open(Card("profile", "", profileLabel, "", "")) }, contentAlignment = Alignment.Center) {
             Avatar(name, 36.dp)
         }
     }

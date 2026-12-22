@@ -335,8 +335,11 @@ fun NowPlaying(p: PlayerUi, sheet: PlayerSheet, onMenu: (MenuTarget) -> Unit, on
                             )
                         }
                     }
+                    // Düğmeler 48 dp dokunma alanında: görünen aralık 10 dp; sağdaki dairenin
+                    // görünen kenarı eskisi gibi tablanın iç kenarına oturur (5 dp dışa kaydırma).
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        Modifier.offset(x = 5.dp),
+                        horizontalArrangement = Arrangement.spacedBy(0.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         DeckHeartButton(current)
@@ -418,21 +421,29 @@ private fun DeckCircleAction(
     enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
+    // Dokunma alanı 48 dp; görünen daire 38 dp (CircleIcon kalıbı).
     Box(
         Modifier
-            .size(38.dp)
+            .size(48.dp)
             .clip(CircleShape)
-            .background(background)
-            .border(1.dp, border, CircleShape)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            painterResource(icon),
-            contentDescription = description,
-            tint = if (enabled) tint else tint.copy(alpha = 0.4f),
-            modifier = Modifier.size(18.dp),
-        )
+        Box(
+            Modifier
+                .size(38.dp)
+                .clip(CircleShape)
+                .background(background)
+                .border(1.dp, border, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painterResource(icon),
+                contentDescription = description,
+                tint = if (enabled) tint else tint.copy(alpha = 0.4f),
+                modifier = Modifier.size(18.dp),
+            )
+        }
     }
 }
 

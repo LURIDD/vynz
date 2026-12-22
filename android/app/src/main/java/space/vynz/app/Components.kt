@@ -274,11 +274,11 @@ private fun Tile(
                     EqBars()
                 }
             } else if (onPlay != null) {
+                // Dokunma alanı 48 dp; görünen 32 dp daire eskisi gibi köşeden 8 dp içeride.
                 Box(
                     Modifier
                         .align(Alignment.BottomEnd)
-                        .padding(4.dp)
-                        .size(40.dp)
+                        .size(48.dp)
                         .clip(CircleShape)
                         .clickable(role = Role.Button, onClick = onPlay),
                     contentAlignment = Alignment.Center,
@@ -330,7 +330,7 @@ fun HeartButton(t: Track?, modifier: Modifier = Modifier, circle: Boolean = fals
         ) { t?.let(Library::toggleLike) }
     } else {
         Box(
-            modifier.size(44.dp).clip(CircleShape).clickable(enabled = t != null, role = Role.Button) { t?.let(Library::toggleLike) },
+            modifier.size(48.dp).clip(CircleShape).clickable(enabled = t != null, role = Role.Button) { t?.let(Library::toggleLike) },
             contentAlignment = Alignment.Center,
         ) {
             Icon(painterResource(icon), contentDescription = desc, tint = accent, modifier = Modifier.size(20.dp))
@@ -415,11 +415,12 @@ fun MiniPlayer(p: PlayerUi, sheet: PlayerSheet, onClose: () -> Unit, onOpen: () 
             )
             .clickable(onClickLabel = stringResource(R.string.now_playing_open_mini), onClick = onOpen),
     ) {
-        Row(Modifier.padding(start = 8.dp, end = 6.dp, top = 8.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        // Kalp ve oynat düğmeleri 48 dp: dikey dolgu 2 dp azaldı, mini oynatıcı yüksekliği aynı.
+        Row(Modifier.padding(start = 8.dp, end = 4.dp, top = 6.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             SwipeTrack(p, sheet, Modifier.weight(1f))
             HeartButton(p.c.currentMediaItem?.toTrack())
             Box(
-                Modifier.size(44.dp).clip(CircleShape).clickable(role = Role.Button, onClick = { p.toggle() }),
+                Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = { p.toggle() }),
                 contentAlignment = Alignment.Center,
             ) {
                 Box(Modifier.size(32.dp).clip(CircleShape).background(VynzColors.Text), contentAlignment = Alignment.Center) {

@@ -632,9 +632,10 @@ private fun DuoMixCard(shelf: Shelf, isDiscover: Boolean, actions: Actions, modi
             verticalAlignment = Alignment.Top,
         ) {
             Cover(thumb, 48.dp, shape = RoundedCornerShape(12.dp))
+            // Dokunma alanı 48 dp; görünen 34 dp daire sağ üst köşede kalır.
             Box(
                 Modifier
-                    .size(38.dp)
+                    .size(48.dp)
                     .clip(CircleShape)
                     .clickable(role = Role.Button, onClickLabel = stringResource(R.string.mix_play, displayTitle)) {
                         actions.play(shelf.tracks, 0, false)
