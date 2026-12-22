@@ -91,6 +91,7 @@ import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animate
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -429,15 +430,18 @@ private fun Portrait(p: PlayerUi, model: LyricsModel, track: Track?, offset: Flo
     // Üst satırdan (kapak/başlık) aşağı sürükleyince sözler parmağı izler; bırakınca eşik
     // geçildiyse bir seviye geri (çalan şarkı ekranı) döner. Söz listesinin kaydırması ayrı.
     val scope = rememberCoroutineScope()
-    val drag = remember { Animatable(0f) }
+    // Sürükleme konumu eşzamanlı tutulur. Eskiden her adım ayrı coroutine'de Animatable.snapTo
+    // çağırıyordu: bırakınca başlayan geri dönüş animasyonunu sırada bekleyen snapTo iptal
+    // ediyor, sözler yarı aşağıda kalıyordu (kısa sürüklemede ara sıra).
+    var drag by remember { mutableFloatStateOf(0f) }
     var height by remember { mutableFloatStateOf(1f) }
     Column(
         Modifier
             .fillMaxSize()
             .onSizeChanged { height = it.height.toFloat().coerceAtLeast(1f) }
             .graphicsLayer {
-                translationY = drag.value
-                alpha = 1f - (drag.value / height).coerceIn(0f, 1f) * 0.5f
+                translationY = drag
+                alpha = 1f - (drag / height).coerceIn(0f, 1f) * 0.5f
             },
     ) {
         Row(
@@ -446,10 +450,11 @@ private fun Portrait(p: PlayerUi, model: LyricsModel, track: Track?, offset: Flo
                 .windowInsetsPadding(safe.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
                 .padding(start = 20.dp, end = 20.dp, top = 6.dp)
                 .draggable(
-                    state = rememberDraggableState { d -> scope.launch { drag.snapTo((drag.value + d).coerceAtLeast(0f)) } },
+                    state = rememberDraggableState { d -> drag = (drag + d).coerceAtLeast(0f) },
                     orientation = Orientation.Vertical,
                     onDragStopped = { v ->
-                        if (drag.value > height * 0.25f || v > 1200f) onClose() else drag.animateTo(0f, spring(dampingRatio = 0.8f))
+                        if (drag > height * 0.25f || v > 1200f) onClose()
+                        else animate(drag, 0f, animationSpec = spring(dampingRatio = 0.8f)) { x, _ -> drag = x }
                     },
                 ),
             verticalAlignment = Alignment.CenterVertically,
