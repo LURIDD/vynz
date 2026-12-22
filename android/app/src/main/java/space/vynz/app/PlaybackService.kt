@@ -710,7 +710,10 @@ class PlaybackService : MediaSessionService() {
      */
     override fun onTaskRemoved(rootIntent: android.content.Intent?) {
         val p = session?.player
-        if (p == null || !isPlaybackOngoing || p.mediaItemCount == 0) {
+        // isPlaybackOngoing burada kullanılmaz: Media3 duraklatmadan sonra da hizmeti 10 dk ön
+        // planda tutar ve bu süre boyunca true döner (Waydroid'de görüldü). Oynatıcının kendi
+        // durumuna bakılır.
+        if (p == null || !p.playWhenReady || p.mediaItemCount == 0) {
             p?.let(::saveSession)
             pauseAllPlayersAndStopSelf()
         }
