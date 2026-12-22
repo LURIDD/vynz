@@ -38,6 +38,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -131,6 +132,13 @@ object Taste {
 fun WelcomeScreen(onDone: () -> Unit) {
     val context = LocalContext.current
     var step by remember { mutableIntStateOf(0) }
+    // Bulut hesabına zaten girilmişse hesap adımı (3) hiç gösterilmez: adım sayısı 2'ye iner,
+    // 2'den sonra doğrudan "Hazırsın"a geçilir. Giriş karşılama sürerken tamamlanırsa
+    // (ör. tarayıcıdan dönüş) hesap adımı da kendiliğinden geçer.
+    val logged = Cloud.account.collectAsState().value != null
+    val steps = if (logged) 2 else 3
+    val next = { step = if (step >= steps) 4 else step + 1 }
+    LaunchedEffect(logged, step) { if (logged && step == 3) step = 4 }
     BackHandler(enabled = step in 2..3) { step -= 1 }
     Box(Modifier.fillMaxSize()) {
         AmbientBackground(Accent.Default, strength = if (step == 2) Taste.ambientStrength * 1.2f else 0.7f)
@@ -140,7 +148,7 @@ fun WelcomeScreen(onDone: () -> Unit) {
             label = "welcome",
         ) { s ->
             Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
-                if (s in 1..3) Progress(s)
+                if (s in 1..3) Progress(s, steps)
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     when (s) {
                         0 -> Intro { step = 1 }
@@ -159,9 +167,9 @@ fun WelcomeScreen(onDone: () -> Unit) {
                         s == 1 && Taste.genres.isNotEmpty() -> stringResource(R.string.welcome_continue_count, Taste.genres.size)
                         else -> stringResource(R.string.welcome_continue)
                     },
-                    onSkip = { step += 1 },
+                    onSkip = next,
                     onBack = { step -= 1 },
-                    onNext = { step += 1 },
+                    onNext = next,
                 )
                 if (s == 3) BottomBar(showBack = true, nextLabel = null, onSkip = { step = 4 }, onBack = { step -= 1 }, onNext = {})
             }
@@ -170,9 +178,9 @@ fun WelcomeScreen(onDone: () -> Unit) {
 }
 
 @Composable
-private fun Progress(step: Int) {
+private fun Progress(step: Int, steps: Int) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        for (k in 1..3) {
+        for (k in 1..steps) {
             val c by animateColorAsState(
                 when {
                     k < step -> Color.White.copy(alpha = 0.35f)
