@@ -183,14 +183,14 @@ fun TrackRow(
             Spacer(Modifier.width(8.dp))
         } else {
             Box {
-                Cover(t.thumb, 44.dp, shape = RoundedCornerShape(9.dp))
+                Cover(t.thumb, 44.dp, shape = RoundedCornerShape(8.dp))
                 if (playing) {
-                    Box(Modifier.size(44.dp).clip(RoundedCornerShape(9.dp)).background(Color(0x94090A0D)), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(44.dp).clip(RoundedCornerShape(8.dp)).background(Color(0x94090A0D)), contentAlignment = Alignment.Center) {
                         EqBars(animate = active)
                     }
                 }
             }
-            Spacer(Modifier.width(11.dp))
+            Spacer(Modifier.width(12.dp))
         }
         Column(Modifier.weight(1f)) {
             Text(
@@ -205,7 +205,7 @@ fun TrackRow(
                 listOf(t.artist, t.album).filter { it.isNotEmpty() }.joinToString(" · "),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                fontSize = 12.sp,
+                fontSize = 13.sp,
                 color = VynzColors.TextSecondary,
                 modifier = Modifier.padding(top = 2.dp),
             )
@@ -374,7 +374,7 @@ fun ErrorBox(message: String, onRetry: () -> Unit) {
 fun MiniPlayer(p: PlayerUi, sheet: PlayerSheet, onClose: () -> Unit, onOpen: () -> Unit) {
     if (!p.hasItem) return
     val accent = LocalAccent.current
-    val shape = RoundedCornerShape(18.dp)
+    val shape = RoundedCornerShape(22.dp)
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
     val dismiss = remember { Animatable(0f) }

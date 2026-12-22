@@ -672,7 +672,7 @@ private fun UpdateBanner(info: UpdateInfo) {
 fun ScreenTitle(text: String) {
     Text(
         text,
-        Modifier.padding(start = 18.dp, top = 12.dp, end = 16.dp, bottom = 6.dp),
+        Modifier.padding(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 6.dp),
         style = MaterialTheme.typography.headlineMedium,
     )
 }
@@ -1233,7 +1233,7 @@ fun YtmCard(actions: Actions, onLogin: () -> Unit) {
 
 @Composable
 fun Hint(text: String) {
-    Text(text, Modifier.padding(horizontal = 18.dp, vertical = 4.dp), style = MaterialTheme.typography.bodyMedium, color = VynzColors.TextMuted)
+    Text(text, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.bodyMedium, color = VynzColors.TextMuted)
 }
 
 // ---------------------------------------------------------------- detay
@@ -1353,12 +1353,12 @@ fun DetailScreen(
                                 BigPill(R.drawable.ic_shuffle, stringResource(R.string.action_shuffle), modifier = Modifier.weight(1f)) { actions.play(page.tracks, 0, true) }
                                 if (artist) {
                                     // Masaüstündeki "Radyo": sanatçının ilk şarkısından radyo.
-                                    CircleIcon(R.drawable.ic_radio, stringResource(R.string.library_artist_radio), size = 44.dp, iconSize = 19.dp, tint = VynzColors.Text) { actions.playOne(page.tracks.first()) }
+                                    CircleIcon(R.drawable.ic_radio, stringResource(R.string.library_artist_radio), size = 48.dp, iconSize = 19.dp, tint = VynzColors.Text) { actions.playOne(page.tracks.first()) }
                                 } else {
                                     val downloadsTitle = stringResource(R.string.downloads_title)
                                     DownloadAllButton(page.tracks) { actions.open(Card("downloads", "downloads", downloadsTitle, "", "")) }
                                     ShareLinks.collection(card.kind, card.key)?.let { link ->
-                                        CircleIcon(R.drawable.ic_share, stringResource(R.string.action_share), size = 44.dp, iconSize = 18.dp, tint = VynzColors.Text) { context.shareText(link) }
+                                        CircleIcon(R.drawable.ic_share, stringResource(R.string.action_share), size = 48.dp, iconSize = 18.dp, tint = VynzColors.Text) { context.shareText(link) }
                                     }
                                 }
                             }
@@ -1463,7 +1463,7 @@ private fun BigPill(icon: Int, label: String, modifier: Modifier = Modifier, pri
     val shape = RoundedCornerShape(999.dp)
     Row(
         modifier
-            .height(46.dp)
+            .height(48.dp)
             .clip(shape)
             .background(if (primary) VynzColors.Text else VynzColors.Surface2)
             .border(1.dp, if (primary) Color.Transparent else Color(0x1FFFFFFF), shape)
@@ -1547,7 +1547,7 @@ private fun ArtistHeader(thumb: String, title: String, sub: String) {
                     drawRect(Brush.verticalGradient(0.3f to Color.Black, 1f to Color.Transparent), blendMode = BlendMode.DstIn)
                 },
         )
-        Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 18.dp, vertical = 8.dp)) {
+        Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 16.dp, vertical = 8.dp)) {
             Text(title, style = MaterialTheme.typography.displaySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (sub.isNotEmpty()) Text(sub, fontSize = 13.sp, color = VynzColors.TextSecondary)
         }

@@ -143,11 +143,11 @@ internal fun ListRow(
             )
             Spacer(Modifier.width(6.dp))
         }
-        Cover(thumb, 46.dp, shape = if (circle) CircleShape else RoundedCornerShape(9.dp))
-        Spacer(Modifier.width(11.dp))
+        Cover(thumb, 44.dp, shape = if (circle) CircleShape else RoundedCornerShape(8.dp))
+        Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (playing) VynzColors.Live else VynzColors.Text)
-            if (sub.isNotEmpty()) Text(sub, fontSize = 12.sp, color = VynzColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (sub.isNotEmpty()) Text(sub, fontSize = 13.sp, color = VynzColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (playing) EqBars(Modifier.padding(start = 8.dp, end = 6.dp))
     }
@@ -536,7 +536,7 @@ fun PersonalMixCards(mixes: List<Shelf>, actions: Actions) {
             .fillMaxWidth()
             .padding(start = 16.dp, end = 16.dp, top = 14.dp)
             .height(IntrinsicSize.Max),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         pair.forEachIndexed { idx, shelf ->
             DuoMixCard(
@@ -623,7 +623,7 @@ private fun DuoMixCard(shelf: Shelf, isDiscover: Boolean, actions: Actions, modi
             )
             .border(1.dp, tint.copy(alpha = if (isDiscover) 0.24f else 0.25f), shape)
             .clickable(onClickLabel = stringResource(R.string.mix_open_list, displayTitle), onClick = openList)
-            .padding(13.dp),
+            .padding(12.dp),
         verticalArrangement = Arrangement.Top,
     ) {
         Row(
@@ -631,7 +631,7 @@ private fun DuoMixCard(shelf: Shelf, isDiscover: Boolean, actions: Actions, modi
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.Top,
         ) {
-            Cover(thumb, 48.dp, shape = RoundedCornerShape(12.dp))
+            Cover(thumb, 48.dp, shape = RoundedCornerShape(8.dp))
             // Dokunma alanı 48 dp; görünen 34 dp daire sağ üst köşede kalır.
             Box(
                 Modifier
@@ -672,7 +672,7 @@ private fun DuoMixCard(shelf: Shelf, isDiscover: Boolean, actions: Actions, modi
             Text(
                 displayTitle,
                 fontFamily = VynzFonts.Display,
-                fontSize = 14.sp,
+                fontSize = 16.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = (-0.02).em,
                 maxLines = 1,
@@ -682,8 +682,8 @@ private fun DuoMixCard(shelf: Shelf, isDiscover: Boolean, actions: Actions, modi
             )
             Text(
                 sub,
-                fontSize = 12.sp,
-                lineHeight = 15.sp,
+                fontSize = 13.sp,
+                lineHeight = 17.sp,
                 color = VynzColors.TextSecondary,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,

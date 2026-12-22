@@ -95,7 +95,7 @@ fun LibraryScreen(list: LazyListState, actions: Actions, pad: PaddingValues, onY
     val cells: List<LibraryCell> = listOf(LibraryCell.Liked, LibraryCell.Downloads) + arranged.map { LibraryCell.Saved(it) }
     LazyColumn(state = list, contentPadding = pad, modifier = Modifier.fillMaxSize()) {
         item {
-            Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 16.dp, top = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(stringResource(R.string.library_title), style = MaterialTheme.typography.headlineMedium)
                     Text(pluralStringResource(R.plurals.playlist_count, lists.size, lists.size), fontSize = 13.sp, color = VynzColors.TextMuted)
@@ -106,7 +106,7 @@ fun LibraryScreen(list: LazyListState, actions: Actions, pad: PaddingValues, onY
         items(cells.chunked(2), key = { row -> row.joinToString("|") { it.key } }) { row ->
             // Aynı satırdaki kartlar aynı boyda (uzun başlıklı kart satırı belirler).
             Row(
-                Modifier.fillMaxWidth().height(IntrinsicSize.Max).padding(horizontal = 12.dp, vertical = 6.dp),
+                Modifier.fillMaxWidth().height(IntrinsicSize.Max).padding(horizontal = 16.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 row.forEach { cell ->
@@ -167,7 +167,7 @@ private fun SourceTag(text: String, uiString: Boolean = false) {
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun CardShell(tint: Color, onLong: (() -> Unit)?, onClick: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
-    val shape = RoundedCornerShape(18.dp)
+    val shape = RoundedCornerShape(20.dp)
     val longLabel = onLong?.let { stringResource(R.string.library_list_options) }
     Column(
         Modifier
@@ -176,7 +176,8 @@ private fun CardShell(tint: Color, onLong: (() -> Unit)?, onClick: () -> Unit, c
             .background(Brush.verticalGradient(listOf(tint.copy(alpha = 0.55f), tint.copy(alpha = 0.18f))))
             .border(1.dp, VynzColors.Border, shape)
             .combinedClickable(onLongClick = onLong, onLongClickLabel = longLabel, onClick = onClick)
-            .padding(10.dp),
+            // İç içe yarıçap: kapak 8 + dolgu 12 = kart 20.
+            .padding(12.dp),
     ) { content() }
 }
 
@@ -191,9 +192,9 @@ private fun ListCard(l: SavedList, pinned: Boolean, onLong: () -> Unit, onClick:
                 Mosaic(l.tracks.take(4).map { it.thumb })
             } else if (art == null || art == "") {
                 // Boş liste: addan türeyen kapak (oluştururken önizlemede görülenle aynı).
-                NameCover(l.name, Modifier.fillMaxWidth().aspectRatio(1f), RoundedCornerShape(12.dp), 56)
+                NameCover(l.name, Modifier.fillMaxWidth().aspectRatio(1f), RoundedCornerShape(8.dp), 56)
             } else {
-                Cover(art, Dp.Unspecified, Modifier.fillMaxWidth().aspectRatio(1f), RoundedCornerShape(12.dp))
+                Cover(art, Dp.Unspecified, Modifier.fillMaxWidth().aspectRatio(1f), RoundedCornerShape(8.dp))
             }
             if (pinned) {
                 Box(
@@ -214,7 +215,7 @@ private fun ListCard(l: SavedList, pinned: Boolean, onLong: () -> Unit, onClick:
 private fun LikedCard(likes: List<Track>, onClick: () -> Unit) {
     val accent = rememberAccent(LIKED_COVER)
     CardShell(accent.dark, null, onClick) {
-        Cover(LIKED_COVER, Dp.Unspecified, Modifier.fillMaxWidth().aspectRatio(1f), RoundedCornerShape(12.dp))
+        Cover(LIKED_COVER, Dp.Unspecified, Modifier.fillMaxWidth().aspectRatio(1f), RoundedCornerShape(8.dp))
         Spacer(Modifier.height(8.dp))
         Spacer(Modifier.weight(1f))
         SourceTag(stringResource(R.string.app_name))
@@ -232,10 +233,10 @@ private fun DownloadsCard(downloaded: List<DownloadedTrack>, queueCount: Int, to
         if (downloaded.size >= 4) {
             Mosaic(downloaded.take(4).map { it.track.thumb })
         } else if (first != null && first.thumb.isNotEmpty()) {
-            Cover(first.thumb, Dp.Unspecified, Modifier.fillMaxWidth().aspectRatio(1f), RoundedCornerShape(12.dp))
+            Cover(first.thumb, Dp.Unspecified, Modifier.fillMaxWidth().aspectRatio(1f), RoundedCornerShape(8.dp))
         } else {
             Box(
-                Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(12.dp)).background(VynzColors.Raised),
+                Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(8.dp)).background(VynzColors.Raised),
                 contentAlignment = Alignment.Center,
             ) { Icon(painterResource(R.drawable.ic_download), contentDescription = null, tint = VynzColors.TextMuted, modifier = Modifier.size(44.dp)) }
         }
@@ -255,7 +256,7 @@ private fun DownloadsCard(downloaded: List<DownloadedTrack>, queueCount: Int, to
 /** Kapağı olmayan listede ilk dört şarkının kapağı. */
 @Composable
 private fun Mosaic(thumbs: List<String>) {
-    Column(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(12.dp))) {
+    Column(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(8.dp))) {
         thumbs.chunked(2).forEach { row ->
             Row(Modifier.weight(1f)) {
                 row.forEach { Cover(it, Dp.Unspecified, Modifier.weight(1f).fillMaxSize(), RoundedCornerShape(0.dp)) }
@@ -540,13 +541,13 @@ fun AddToListSheet(t: Track, onDismiss: () -> Unit) {
                         .padding(horizontal = 20.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Cover(LIKED_COVER, 44.dp, shape = RoundedCornerShape(10.dp))
+                    Cover(LIKED_COVER, 44.dp, shape = RoundedCornerShape(8.dp))
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(stringResource(R.string.library_liked_songs), maxLines = 1, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                        Text(stringResource(R.string.library_liked_songs), maxLines = 1, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                         Text(
                             if (liked) stringResource(R.string.library_already_in_list) else pluralStringResource(R.plurals.song_count, likesCount, likesCount),
-                            fontSize = 12.sp,
+                            fontSize = 13.sp,
                             color = VynzColors.TextSecondary,
                         )
                     }
@@ -565,13 +566,13 @@ fun AddToListSheet(t: Track, onDismiss: () -> Unit) {
                         .padding(horizontal = 20.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Cover(Playlists.cover(l.image) ?: l.tracks.firstOrNull()?.thumb, 44.dp, shape = RoundedCornerShape(10.dp))
+                    Cover(Playlists.cover(l.image) ?: l.tracks.firstOrNull()?.thumb, 44.dp, shape = RoundedCornerShape(8.dp))
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(l.name, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                        Text(l.name, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                         Text(
                             if (has) stringResource(R.string.library_already_in_list) else pluralStringResource(R.plurals.song_count, l.tracks.size, l.tracks.size),
-                            fontSize = 12.sp,
+                            fontSize = 13.sp,
                             color = VynzColors.TextSecondary,
                         )
                     }

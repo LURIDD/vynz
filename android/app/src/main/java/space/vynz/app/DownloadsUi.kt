@@ -156,7 +156,7 @@ fun DownloadAllButton(tracks: List<Track>, onShow: () -> Unit) {
                 all -> stringResource(R.string.downloads_badge_desc)
                 else -> stringResource(R.string.downloads_download_all)
             },
-            size = 44.dp,
+            size = 48.dp,
             iconSize = 18.dp,
             tint = if (all || pct != null) accent else VynzColors.Text,
         ) {

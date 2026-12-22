@@ -142,7 +142,8 @@ fun NowPlaying(p: PlayerUi, sheet: PlayerSheet, onMenu: (MenuTarget) -> Unit, on
             coverOffset.snapTo(0f)
         }
     }
-    val deckShape = RoundedCornerShape(28.dp)
+    // İç içe yarıçap: sıradaki kartı 16 + dolgu 16 = tabla 32.
+    val deckShape = RoundedCornerShape(32.dp)
     val deckBrush = remember(accent) {
         Brush.verticalGradient(
             0f to lerp(accent.sheetColor(), accent.color, 0.14f).copy(alpha = 0.86f),
@@ -539,11 +540,11 @@ private fun UpNextBar(p: PlayerUi, onOpen: () -> Unit) {
                 },
             )
             .clickable(onClickLabel = stringResource(R.string.stage_open_queue), onClick = onOpen)
-            .padding(start = 10.dp, end = 12.dp, top = 9.dp, bottom = 9.dp),
+            .padding(start = 8.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (next != null) {
-            Cover(next.thumb, 42.dp, modifier = Modifier.border(1.dp, Color(0x1AFFFFFF), RoundedCornerShape(10.dp)), shape = RoundedCornerShape(10.dp))
+            Cover(next.thumb, 44.dp, modifier = Modifier.border(1.dp, Color(0x1AFFFFFF), RoundedCornerShape(8.dp)), shape = RoundedCornerShape(8.dp))
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text(stringResource(R.string.now_playing_up_next_label), fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.08.em, color = accent.color)
@@ -699,7 +700,7 @@ fun QueueSheet(
         Box(Modifier.fillMaxWidth().fillMaxHeight(0.84f)) {
         Column(Modifier.fillMaxSize()) {
             val upcoming = p.upNext.drop(1)
-            Row(Modifier.fillMaxWidth().height(48.dp).padding(start = 18.dp, end = 10.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().height(48.dp).padding(start = 16.dp, end = 10.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.queue_title), style = androidx.compose.material3.MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
                 if (upcoming.isNotEmpty()) {
                     Box(
