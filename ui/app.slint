@@ -4781,7 +4781,7 @@ export component AppWindow inherits Window {
                 height: Theme.player-height;
                 HorizontalLayout {
                     spacing: tight ? 10px : 12px;
-                    alignment: start;
+                    // Metin sütunu kalan yeri doldurur: kalp şarkı adının uzunluğuna göre kaymaz.
                     Cover {
                         width: tight ? 40px : 44px; height: self.width;
                         y: (Theme.player-height - self.height) / 2;
