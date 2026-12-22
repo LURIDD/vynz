@@ -1224,11 +1224,29 @@ export component AppWindow inherits Window {
     callback play-result(int);
     callback play-queue(int);
     callback search(string);
+    callback search-tab-changed(int);
+    callback clear-recent-searches();
+    /// Arama kutusuna yazıp arar (son aramalar, öneriler).
+    callback run-query(string);
+    in property <[string]> recent-searches;
+    in-out property <[string]> search-suggestions;
+    /// Kutudaki anlık metin (öneriler eski metne ait mi diye bakılır).
+    in-out property <string> search-typed;
+    /// Kutu boşken (ya da henüz arama yokken) sonuçlar yerine son aramalar görünür.
+    property <bool> search-blank: last-query == "" || search-typed == "";
     callback seek(float);
     callback set-volume(float);
     callback toggle-play();
     callback next();
     callback prev();
+
+    run-query(q) => {
+        search-input.text = q;
+        search-typed = q;
+        search-suggestions = [];
+        root.go("search");
+        root.search(q);
+    }
 
     // Klavye kısayolları: odak arama kutusundayken yalnız Esc/Ctrl+K dinlenir.
     keys := FocusScope {
@@ -1385,6 +1403,10 @@ export component AppWindow inherits Window {
                             color: Theme.text-primary;
                             single-line: true;
                             edited => { root.search-edited(self.text); }
+                            // Boş kutuya odaklanınca arama sayfası son aramalarla açılır.
+                            changed has-focus => {
+                                if (self.has-focus && self.text == "" && recent-searches.length > 0 && view != "search") { root.go("search"); }
+                            }
                             accepted => {
                                 if (self.text != "") {
                                     root.go("search");
@@ -1537,21 +1559,42 @@ export component AppWindow inherits Window {
                         }
                         if searching: Text { text: @tr("Aranıyor…"); vertical-alignment: center; font-size: Theme.fs-secondary; color: Theme.text-secondary; }
                     }
-                    if last-query == "": Text {
-                        text: @tr("Yazmaya başla; durduğunda sonuçlar gelir. Ctrl+K ya da / ile buraya, Esc ile geri.");
-                        font-size: Theme.fs-body; color: Theme.text-secondary;
+                    if search-blank: VerticalLayout {
+                        spacing: 22px;
+                        Text {
+                            text: @tr("Yazmaya başla; durduğunda sonuçlar gelir. Ctrl+K ya da / ile buraya, Esc ile geri.");
+                            font-size: Theme.fs-body; color: Theme.text-secondary; wrap: word-wrap;
+                        }
+                        if recent-searches.length > 0: VerticalLayout {
+                            spacing: 6px;
+                            HorizontalLayout {
+                                spacing: 10px;
+                                Text { text: @tr("Son aramalar"); vertical-alignment: center; font-family: Theme.display; font-size: Theme.fs-lead; font-weight: 700; color: Theme.text-primary; horizontal-stretch: 1; }
+                                PillButton { pill-height: 30px; text: @tr("Temizle"); clicked => { root.clear-recent-searches(); } }
+                            }
+                            for q in recent-searches: Rectangle {
+                                height: 40px; border-radius: Theme.r-sm;
+                                background: rq-ta.has-hover ? Theme.surface-1 : transparent;
+                                rq-ta := TouchArea { mouse-cursor: pointer; clicked => { root.run-query(q); } }
+                                HorizontalLayout {
+                                    padding-left: 10px; padding-right: 10px; spacing: 12px;
+                                    Icon { width: 16px; height: 16px; y: 12px; commands: Icons.search; stroke: Theme.text-muted; }
+                                    Text { text: q; vertical-alignment: center; font-size: Theme.fs-body; color: Theme.text-primary; overflow: elide; horizontal-stretch: 1; }
+                                }
+                            }
+                        }
                     }
 
                     // Kategori sekmeleri + kaynak filtresi (dar modda iki satıra bölünür)
-                    if last-query != "" && !narrow: HorizontalLayout {
+                    if !search-blank && !narrow: HorizontalLayout {
                         spacing: 8px;
                         HorizontalLayout {
                             spacing: 6px; horizontal-stretch: 1; alignment: start;
                             PillButton { pill-height: 30px; text: @tr("Tümü"); active: search-tab == 0; clicked => { search-tab = 0; } }
-                            PillButton { pill-height: 30px; text: @tr("Şarkılar"); active: search-tab == 1; clicked => { search-tab = 1; } }
-                            PillButton { pill-height: 30px; text: @tr("Albümler"); active: search-tab == 2; clicked => { search-tab = 2; } }
-                            PillButton { pill-height: 30px; text: @tr("Sanatçılar"); active: search-tab == 3; clicked => { search-tab = 3; } }
-                            PillButton { pill-height: 30px; text: @tr("Listeler"); active: search-tab == 4; clicked => { search-tab = 4; } }
+                            PillButton { pill-height: 30px; text: @tr("Şarkılar"); active: search-tab == 1; clicked => { search-tab = 1; root.search-tab-changed(1); } }
+                            PillButton { pill-height: 30px; text: @tr("Albümler"); active: search-tab == 2; clicked => { search-tab = 2; root.search-tab-changed(2); } }
+                            PillButton { pill-height: 30px; text: @tr("Sanatçılar"); active: search-tab == 3; clicked => { search-tab = 3; root.search-tab-changed(3); } }
+                            PillButton { pill-height: 30px; text: @tr("Listeler"); active: search-tab == 4; clicked => { search-tab = 4; root.search-tab-changed(4); } }
                         }
                         if search-tab <= 1: HorizontalLayout {
                             spacing: 6px; alignment: end;
@@ -1561,15 +1604,15 @@ export component AppWindow inherits Window {
                             PillButton { pill-height: 28px; text: @tr("SC"); active: source-filter == 1; clicked => { source-filter = 1; } }
                         }
                     }
-                    if last-query != "" && narrow: VerticalLayout {
+                    if !search-blank && narrow: VerticalLayout {
                         spacing: 8px;
                         HorizontalLayout {
                             spacing: 6px; alignment: start;
                             PillButton { pill-height: 30px; text: @tr("Tümü"); active: search-tab == 0; clicked => { search-tab = 0; } }
-                            PillButton { pill-height: 30px; text: @tr("Şarkılar"); active: search-tab == 1; clicked => { search-tab = 1; } }
-                            PillButton { pill-height: 30px; text: @tr("Albümler"); active: search-tab == 2; clicked => { search-tab = 2; } }
-                            PillButton { pill-height: 30px; text: @tr("Sanatçılar"); active: search-tab == 3; clicked => { search-tab = 3; } }
-                            PillButton { pill-height: 30px; text: @tr("Listeler"); active: search-tab == 4; clicked => { search-tab = 4; } }
+                            PillButton { pill-height: 30px; text: @tr("Şarkılar"); active: search-tab == 1; clicked => { search-tab = 1; root.search-tab-changed(1); } }
+                            PillButton { pill-height: 30px; text: @tr("Albümler"); active: search-tab == 2; clicked => { search-tab = 2; root.search-tab-changed(2); } }
+                            PillButton { pill-height: 30px; text: @tr("Sanatçılar"); active: search-tab == 3; clicked => { search-tab = 3; root.search-tab-changed(3); } }
+                            PillButton { pill-height: 30px; text: @tr("Listeler"); active: search-tab == 4; clicked => { search-tab = 4; root.search-tab-changed(4); } }
                         }
                         if search-tab <= 1: HorizontalLayout {
                             spacing: 6px; alignment: start;
@@ -1580,8 +1623,18 @@ export component AppWindow inherits Window {
                         }
                     }
 
+                    // Yazarken YouTube Music önerileri
+                    if !search-blank && search-suggestions.length > 0: Rectangle {
+                        height: 32px; clip: true;
+                        HorizontalLayout {
+                            spacing: 6px; alignment: start;
+                            Text { text: @tr("Öneriler"); vertical-alignment: center; font-size: Theme.fs-meta; color: Theme.text-muted; }
+                            for sg in search-suggestions: PillButton { pill-height: 30px; text: sg; clicked => { root.run-query(sg); } }
+                        }
+                    }
+
                     // GENİŞ PENCERE (>= 1150px) & Tümü: Solda %41 Katalog (2'li kartlar), Sağda %59 En İyi Sonuç + Şarkılar
-                    if last-query != "" && search-wide && search-tab == 0: srow := HorizontalLayout {
+                    if !search-blank && search-wide && search-tab == 0: srow := HorizontalLayout {
                         spacing: 28px;
                         // Sol sütun: Sanatçılar, Albümler, Listeler (kompakt 2'li kart ızgarası).
                         // Genişlik sabit: uzun şarkı adları esneme payını yiyip kartları eziyordu.
@@ -1697,7 +1750,7 @@ export component AppWindow inherits Window {
                     }
 
                     // DAR PENCERE (< 1150px) veya Şarkılar sekmesi: En İyi Sonuç + Şarkılar EN ÜSTTE
-                    if last-query != "" && (!search-wide || search-tab == 1) && (search-tab == 0 || search-tab == 1): VerticalLayout {
+                    if !search-blank && (!search-wide || search-tab == 1) && (search-tab == 0 || search-tab == 1): VerticalLayout {
                         spacing: 22px;
                         if has-top: Rectangle {
                             height: 104px; border-radius: Theme.r-lg;
@@ -1764,7 +1817,7 @@ export component AppWindow inherits Window {
                     }
 
                     // Dar pencerede (Tümü) veya kategori sekmelerinde (Albümler=2, Sanatçılar=3, Listeler=4) raflar
-                    if last-query != "" && ((!search-wide && search-tab == 0) || search-tab >= 2): VerticalLayout {
+                    if !search-blank && ((!search-wide && search-tab == 0) || search-tab >= 2): VerticalLayout {
                         spacing: 28px;
                         for sh[si] in search-shelves: Rectangle {
                             property <bool> show-sh: search-tab == 0

@@ -103,6 +103,12 @@ msgstr "Searching…"
 msgid "Yazmaya başla; durduğunda sonuçlar gelir. Ctrl+K ya da / ile buraya, Esc ile geri."
 msgstr "Start typing; results appear when you pause. Ctrl+K or / to jump here, Esc to go back."
 
+msgid "Son aramalar"
+msgstr "Recent searches"
+
+msgid "Temizle"
+msgstr "Clear"
+
 msgid "Tümü"
 msgstr "All"
 
@@ -129,6 +135,9 @@ msgstr "YTM"
 
 msgid "SC"
 msgstr "SC"
+
+msgid "Öneriler"
+msgstr "Suggestions"
 
 msgid "En iyi sonuç"
 msgstr "Top result"
@@ -204,9 +213,6 @@ msgstr "Also clear listening history"
 
 msgid "Tamamen sıfırdan başla: öneri profiliyle birlikte dinleme geçmişi ve istatistikler silinir. Beğendiklerin korunur; 8 sn içinde geri alınabilir."
 msgstr "Start completely fresh: your listening history and stats are deleted along with the recommendation profile. Liked songs are kept; you can undo within 8 s."
-
-msgid "Temizle"
-msgstr "Clear"
 
 msgid "Evet, hepsini sil"
 msgstr "Yes, delete everything"

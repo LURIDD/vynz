@@ -98,6 +98,8 @@ struct State {
     /// Bu parça için önbellek adresi atılıp yeniden çözüldü (bir kez)
     refreshed: bool,
     search_seq: u64,
+    /// Bu sorgu için süzgeçli araması yapılmış sekmeler (2 albüm, 3 sanatçı, 4 liste).
+    search_kinds_done: std::collections::HashSet<i32>,
     requested: HashSet<String>,
     toast_timer: Timer,
     /// Son yıkıcı işlemin tersi; bildirim görünür kaldıkça "Geri al" ile uygulanır.
@@ -5706,6 +5708,7 @@ fn top_key(t: &Top) -> String {
 fn search(ui: &AppWindow, query: String) {
     let (seq, resolver, sc) = with_state(|st| {
         st.search_seq += 1;
+        st.search_kinds_done.clear();
         (st.search_seq, st.resolver.clone(), provider(st, Source::SoundCloud))
     });
     ui.set_searching(true);
@@ -5766,9 +5769,11 @@ fn search(ui: &AppWindow, query: String) {
             if let Some(t) = &top {
                 ui.set_search_top(top_ui(t));
             }
-            let sh: Vec<Shelf> = shelves.iter().map(|s| Shelf { title: shelf_title(&s.title).into(), items: model_of(&s.items), cards: cards_of(&s.cards), style: s.style, fresh: ModelRc::new(VecModel::from(s.fresh.clone())) }).collect();
-            ui.set_search_shelves(ModelRc::new(VecModel::from(sh)));
+            set_search_shelves_ui(&ui, &shelves);
             schedule_visible_art(&ui);
+            if ui.get_search_tab() >= 2 {
+                search_tab(&ui, ui.get_search_tab());
+            }
         });
     }));
     // SoundCloud arkadan (yavaş, ~3-5 sn): gelince listeye eklenir.
@@ -5794,9 +5799,132 @@ fn search(ui: &AppWindow, query: String) {
     }
 }
 
+fn set_search_shelves_ui(ui: &AppWindow, shelves: &[Section]) {
+    let sh: Vec<Shelf> = shelves.iter().map(|s| Shelf { title: shelf_title(&s.title).into(), items: model_of(&s.items), cards: cards_of(&s.cards), style: s.style, fresh: ModelRc::new(VecModel::from(s.fresh.clone())) }).collect();
+    ui.set_search_shelves(ModelRc::new(VecModel::from(sh)));
+}
+
+/// İçerik dili için YouTube Music istemcisi (hl, gl arayüz dilinden).
+fn core_client() -> vynz_core::innertube::Client {
+    let (hl, gl) = match i18n::lang() {
+        "tr" => ("tr", "TR"),
+        "pt_BR" => ("pt", "BR"),
+        _ => ("en", "US"),
+    };
+    vynz_core::innertube::Client::new(hl, gl)
+}
+
+/// Albümler / Sanatçılar / Listeler sekmesi: o türde ayrı, süzgeçli arama (eskiden yalnız
+/// karışık sonuçtaki birkaç kart süzülüyordu). Her sorgu ve tür için bir kez.
+fn search_tab(ui: &AppWindow, tab: i32) {
+    let (kind, title, style) = match tab {
+        2 => ("album", "Albümler", 2),
+        3 => ("artist", "Sanatçılar", 3),
+        4 => ("playlist", "Listeler", 2),
+        _ => return,
+    };
+    let q = ui.get_last_query().to_string();
+    if q.is_empty() || ui.get_searching() {
+        return;
+    }
+    let seq = with_state(|st| {
+        if !st.search_kinds_done.insert(tab) {
+            return None;
+        }
+        Some(st.search_seq)
+    });
+    let Some(seq) = seq else { return };
+    ui.set_searching(true);
+    let weak = ui.as_weak();
+    thread::spawn(move || {
+        let r = core_client().search_kind(&q, kind);
+        let _ = weak.upgrade_in_event_loop(move |ui| {
+            if with_state(|st| st.search_seq) != seq {
+                return;
+            }
+            ui.set_searching(false);
+            let cards: Vec<Card> = match r {
+                Ok(c) => c.into_iter().map(|mut c| {
+                    c.thumb = sources::ytm::big_thumb(&c.thumb);
+                    c
+                }).collect(),
+                Err(e) => {
+                    with_state(|st| st.search_kinds_done.remove(&tab));
+                    toast(&ui, &tr!("Arama hatası: {}", e));
+                    return;
+                }
+            };
+            if cards.is_empty() {
+                return;
+            }
+            let shelves = with_state(|st| {
+                let sec = Section { title: title.into(), items: Vec::new(), cards, style, ..Default::default() };
+                match st.search_shelves.iter_mut().find(|s| s.title == title) {
+                    Some(s) => *s = sec,
+                    None => st.search_shelves.push(sec),
+                }
+                st.search_shelves.clone()
+            });
+            SHELF_PAGES.with(|m| m.borrow_mut().retain(|&(g, _), _| g != 1));
+            set_search_shelves_ui(&ui, &shelves);
+            schedule_visible_art(&ui);
+        });
+    });
+}
+
+const RECENT_SEARCHES_MAX: usize = 8;
+
+fn recent_searches_path() -> std::path::PathBuf {
+    paths::data_dir().join("search_history.json")
+}
+
+fn load_recent_searches() -> Vec<String> {
+    std::fs::read(recent_searches_path()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+}
+
+fn save_recent_searches(ui: &AppWindow, list: &[String]) {
+    let _ = std::fs::create_dir_all(paths::data_dir());
+    let _ = std::fs::write(recent_searches_path(), serde_json::to_vec(list).unwrap_or_default());
+    let m: Vec<slint::SharedString> = list.iter().map(|s| s.as_str().into()).collect();
+    ui.set_recent_searches(ModelRc::new(VecModel::from(m)));
+}
+
+/// Son aramalara ekle: yalnız bilinçli aramalar (Enter, öneri, sonuca dokunma); yazarken
+/// yapılan ara aramalar ("sez", "sezen a") kaydedilmez.
+fn remember_search(ui: &AppWindow, q: &str) {
+    let q = q.trim();
+    if q.chars().count() < 2 {
+        return;
+    }
+    let mut list = load_recent_searches();
+    list.retain(|x| !x.eq_ignore_ascii_case(q));
+    list.insert(0, q.to_string());
+    list.truncate(RECENT_SEARCHES_MAX);
+    save_recent_searches(ui, &list);
+}
+
+/// Yazarken öneriler (YouTube Music tamamlaması), aramadan bağımsız.
+fn fetch_suggestions(ui: &AppWindow, q: String) {
+    let weak = ui.as_weak();
+    thread::spawn(move || {
+        let list = core_client().search_suggestions(&q).unwrap_or_default();
+        let _ = weak.upgrade_in_event_loop(move |ui| {
+            if ui.get_search_typed() != q.as_str() {
+                return;
+            }
+            let m: Vec<slint::SharedString> = list.iter().filter(|s| !s.eq_ignore_ascii_case(q.trim())).take(6).map(|s| s.as_str().into()).collect();
+            ui.set_search_suggestions(ModelRc::new(VecModel::from(m)));
+        });
+    });
+}
+
 /// Yazarken: 380 ms duraklayınca ara.
 fn search_edited(ui: &AppWindow, text: String) {
     let q = text.trim().to_string();
+    ui.set_search_typed(text.as_str().into());
+    if q.chars().count() < 2 {
+        ui.set_search_suggestions(ModelRc::default());
+    }
     let weak = ui.as_weak();
     with_state(|st| {
         if q.chars().count() < 2 {
@@ -5805,6 +5933,7 @@ fn search_edited(ui: &AppWindow, text: String) {
         }
         st.search_timer.start(TimerMode::SingleShot, Duration::from_millis(380), move || {
             let Some(ui) = weak.upgrade() else { return };
+            fetch_suggestions(&ui, text.clone());
             if ui.get_last_query() == q.as_str() {
                 return;
             }
@@ -7859,6 +7988,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             fail_streak: 0,
             refreshed: false,
             search_seq: 0,
+            search_kinds_done: Default::default(),
             requested: HashSet::new(),
             toast_timer: Timer::default(),
             undo: None,
@@ -7997,6 +8127,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let weak = weak.clone();
         move |i| {
             let Some(ui) = weak.upgrade() else { return };
+            remember_search(&ui, &ui.get_last_query());
             if let Some(t) = with_state(|st| st.results.get(i as usize).cloned()) {
                 play_list(&ui, vec![t.clone()], 0);
                 start_radio(&ui, t);
@@ -8032,10 +8163,31 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     open_shared(&ui, t);
                     return;
                 }
+                remember_search(&ui, &q);
                 search(&ui, q.trim().to_string());
             }
         }
     });
+    ui.on_search_tab_changed({
+        let weak = weak.clone();
+        move |tab| {
+            if let Some(ui) = weak.upgrade() {
+                search_tab(&ui, tab);
+            }
+        }
+    });
+    ui.on_clear_recent_searches({
+        let weak = weak.clone();
+        move || {
+            if let Some(ui) = weak.upgrade() {
+                save_recent_searches(&ui, &[]);
+            }
+        }
+    });
+    {
+        let m: Vec<slint::SharedString> = load_recent_searches().iter().map(|s| s.as_str().into()).collect();
+        ui.set_recent_searches(ModelRc::new(VecModel::from(m)));
+    }
     ui.on_toggle_play({
         let weak = weak.clone();
         move || {
@@ -8208,6 +8360,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let weak = weak.clone();
         move || {
             let Some(ui) = weak.upgrade() else { return };
+            remember_search(&ui, &ui.get_last_query());
             match with_state(|st| st.top.clone()) {
                 Some(Top::Song(t)) => {
                     play_list(&ui, vec![t.clone()], 0);
@@ -8222,6 +8375,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let weak = weak.clone();
         move |si, i| {
             let Some(ui) = weak.upgrade() else { return };
+            remember_search(&ui, &ui.get_last_query());
             let c = with_state(|st| st.search_shelves.get(si as usize).and_then(|s| s.cards.get(i as usize)).cloned());
             if let Some(c) = c {
                 open_card(&ui, c);
