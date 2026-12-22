@@ -1151,7 +1151,14 @@ private fun splitGlowLines(measurer: TextMeasurer, lay: TextLayoutResult): List<
             density = input.density,
             fontFamilyResolver = input.fontFamilyResolver,
         )
-        GlowLine(line, Offset(lay.getLineLeft(i) - line.getLineLeft(0), lay.getLineBaseline(i) - line.firstBaseline))
+        // Yatay hizayı satır kenarından değil, satırın ilk görünür harfinden al. getLineLeft
+        // son satıra (sürüme göre) ayrı bir dolgu ekleyebiliyor; sağdan sola sarılmış sözde
+        // parlama son satırı kayık, üst üste iki yazı gibi çiziyordu.
+        val k = (start until end).firstOrNull { !input.text[it].isWhitespace() } ?: start
+        val a = lay.getBoundingBox(k)
+        val b = line.getBoundingBox(k - start)
+        val dx = if (rtl) a.right - b.right else a.left - b.left
+        GlowLine(line, Offset(dx, lay.getLineBaseline(i) - line.firstBaseline))
     }
 }
 
