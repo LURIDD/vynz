@@ -777,8 +777,8 @@ msgstr "Fim da música"
 msgid "Liste silinsin mi?"
 msgstr "Excluir a playlist?"
 
-msgid "“{}” ({} şarkı) kütüphaneden kaldırılacak. Bu işlem geri alınamaz."
-msgstr "“{}” ({} músicas) será removida da biblioteca. Isso não pode ser desfeito."
+msgid "“{}” ({} şarkı) kütüphaneden kaldırılacak. Fikrini değiştirirsen hemen ardından çıkan “Geri al” ile geri getirebilirsin."
+msgstr "“{}” ({} músicas) será removida da biblioteca. Mudou de ideia? Use “Desfazer” logo em seguida para recuperá-la."
 
 msgid "Vazgeç"
 msgstr "Cancelar"
@@ -1332,6 +1332,33 @@ msgstr "Você pode mudar isso quando quiser em Configurações → Aparência."
 msgid "Devam"
 msgstr "Continuar"
 
+msgid "Müziğin, senin düzeninde."
+msgstr "Sua música, do seu jeito."
+
+msgid "Müzik zevkini seç"
+msgstr "Escolha seu gosto musical"
+
+msgid "Seçtiğin türler ilk karışımını ve Ana Sayfa önerilerini şekillendirir."
+msgstr "Os gêneros que você escolher moldam sua primeira mixagem e as recomendações do Início."
+
+msgid "Ana Sayfa'da ve söz ekranında arka planın çalan şarkıya nasıl tepki vereceğini belirle."
+msgstr "Escolha como o fundo do Início e da tela de letras reage ao que está tocando."
+
+msgid "İsteğe bağlı"
+msgstr "Opcional"
+
+msgid "Beğenilerin, listelerin ve geçmişin telefonla eşitlenir; format sonrası kaybolmaz."
+msgstr "Suas curtidas, playlists e histórico sincronizam com o celular e não se perdem ao reinstalar."
+
+msgid "Hesap açmadan da tüm müzik ve senkron söz özelliklerini sınırsız kullanırsın."
+msgstr "Sem conta, você ainda tem todas as músicas e letras sincronizadas, sem limites."
+
+msgid "Hazırsın."
+msgstr "Tudo pronto."
+
+msgid "Devam ({})"
+msgstr "Continuar ({})"
+
 msgid "YENİLİKLER"
 msgstr "NOVIDADES"
 
@@ -1850,6 +1877,15 @@ msgstr "Capa da playlist atualizada"
 
 msgid "Özel kapak kaldırıldı"
 msgstr "Capa personalizada removida"
+
+msgid "Liste adı boş olamaz"
+msgstr "O nome da playlist não pode ficar vazio"
+
+msgid "Bu ad Vynz'e ayrılmış, başka bir ad seç"
+msgstr "Este nome é reservado pelo Vynz, escolha outro"
+
+msgid "Bu adda bir liste zaten var"
+msgstr "Já existe uma playlist com este nome"
 
 msgid "'{}' oluşturuldu"
 msgstr "'{}' criada"

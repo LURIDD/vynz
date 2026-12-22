@@ -777,8 +777,8 @@ msgstr "End of song"
 msgid "Liste silinsin mi?"
 msgstr "Delete the playlist?"
 
-msgid "“{}” ({} şarkı) kütüphaneden kaldırılacak. Bu işlem geri alınamaz."
-msgstr "“{}” ({} songs) will be removed from your library. This can't be undone."
+msgid "“{}” ({} şarkı) kütüphaneden kaldırılacak. Fikrini değiştirirsen hemen ardından çıkan “Geri al” ile geri getirebilirsin."
+msgstr "“{}” ({} songs) will be removed from your library. Changed your mind? Use “Undo” right after to bring it back."
 
 msgid "Vazgeç"
 msgstr "Cancel"
@@ -1332,6 +1332,33 @@ msgstr "You can change this anytime in Settings → Appearance."
 msgid "Devam"
 msgstr "Continue"
 
+msgid "Müziğin, senin düzeninde."
+msgstr "Your music, your way."
+
+msgid "Müzik zevkini seç"
+msgstr "Pick your music taste"
+
+msgid "Seçtiğin türler ilk karışımını ve Ana Sayfa önerilerini şekillendirir."
+msgstr "The genres you pick shape your first mix and your Home recommendations."
+
+msgid "Ana Sayfa'da ve söz ekranında arka planın çalan şarkıya nasıl tepki vereceğini belirle."
+msgstr "Choose how the backdrop on Home and the lyrics screen reacts to what's playing."
+
+msgid "İsteğe bağlı"
+msgstr "Optional"
+
+msgid "Beğenilerin, listelerin ve geçmişin telefonla eşitlenir; format sonrası kaybolmaz."
+msgstr "Your likes, playlists and history sync with your phone and survive a reinstall."
+
+msgid "Hesap açmadan da tüm müzik ve senkron söz özelliklerini sınırsız kullanırsın."
+msgstr "Without an account you still get all music and synced lyrics, no limits."
+
+msgid "Hazırsın."
+msgstr "You're all set."
+
+msgid "Devam ({})"
+msgstr "Continue ({})"
+
 msgid "YENİLİKLER"
 msgstr "WHAT'S NEW"
 
@@ -1850,6 +1877,15 @@ msgstr "Playlist cover updated"
 
 msgid "Özel kapak kaldırıldı"
 msgstr "Custom cover removed"
+
+msgid "Liste adı boş olamaz"
+msgstr "Playlist name can't be empty"
+
+msgid "Bu ad Vynz'e ayrılmış, başka bir ad seç"
+msgstr "This name is reserved by Vynz, pick another one"
+
+msgid "Bu adda bir liste zaten var"
+msgstr "A playlist with this name already exists"
 
 msgid "'{}' oluşturuldu"
 msgstr "Created '{}'"
