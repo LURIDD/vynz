@@ -5338,10 +5338,19 @@ fn load_home_with(ui: &AppWindow, from_cache: bool) {
         // Bağlantı yokken eldeki dolu sayfa (ve önbelleği) eksik sonuçla ezilmez.
         let offline = data.external.is_empty() && data.explore.is_empty() && errors.iter().any(|e| is_net_error(e));
         let keep = offline && home_cache().exists();
-        if !offline && (!data.personal.is_empty() || !data.external.is_empty()) {
-            let _ = std::fs::write(home_cache(), serde_json::to_vec(&data).unwrap_or_default());
-        }
         let _ = weak.upgrade_in_event_loop(move |ui| {
+            let mut data = data;
+            // Keşfet isteği tek başına düşerse (zaman aşımı/hata) raflar sessizce kayboluyordu:
+            // son başarılı keşfet verisi yerinde kalsın.
+            if data.explore.is_empty() {
+                data.explore = with_state(|st| st.home.explore.clone());
+                if !data.explore.is_empty() {
+                    dbg("keşfet gelmedi, önceki raflar korunuyor");
+                }
+            }
+            if !offline && (!data.personal.is_empty() || !data.external.is_empty()) {
+                let _ = std::fs::write(home_cache(), serde_json::to_vec(&data).unwrap_or_default());
+            }
             let empty = data.external.is_empty() && data.explore.is_empty();
             if !keep {
                 show_home(&ui, data);
@@ -7137,6 +7146,12 @@ fn apply_settings(ui: &AppWindow) {
             // yenilenir, YouTube Music içerik dili çözücü yeniden açılınca.
             ui.set_greeting(greeting().into());
             refresh_taste_summary(ui);
+            // Raf başlıkları ve kart metinleri Rust'ta kurulur: eldeki veriden yeniden diz ki
+            // "Önerileri yenile"ye basmadan yeni dile geçsin.
+            let home = with_state(|st| st.home.clone());
+            if !(home.personal.is_empty() && home.external.is_empty() && home.explore.is_empty()) {
+                show_home(ui, home);
+            }
             toast(ui, &tr!("Dil değişti; bazı bölümler yeniden açılınca tamamen güncellenir"));
         }
     }

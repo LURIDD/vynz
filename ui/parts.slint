@@ -901,11 +901,13 @@ export component ConfirmPill inherits HorizontalLayout {
     in property <length> pill-height: 32px;
     in property <bool> enabled: true;
     callback confirmed;
-    property <bool> armed;
+    // Onay bekleniyor (ikinci tıklama siler); yanındaki öğeler yer açmak için buna bakabilir.
+    out property <bool> armed;
     PillButton {
         pill-height: root.pill-height;
         text: root.armed ? root.confirm-text : root.text;
-        primary: root.armed;
+        // İkinci tıklama veri siler: yıkıcı renk
+        danger: root.armed;
         enabled: root.enabled;
         clicked => {
             if (root.armed) { root.armed = false; root.confirmed(); } else { root.armed = true; }

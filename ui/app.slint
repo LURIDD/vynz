@@ -4397,9 +4397,10 @@ export component AppWindow inherits Window {
             HorizontalLayout {
                 spacing: 6px; alignment: start;
                 PillButton { pill-height: 30px; text: radio-busy ? @tr("Radyo…") : @tr("Radyo başlat"); enabled: has-now && !radio-busy; clicked => { root.radio-from-current(); } }
-                ConfirmPill { pill-height: 30px; text: @tr("Temizle"); confirm-text: @tr("Kuyruk silinsin mi?"); enabled: queue.length > 1; confirmed => { root.queue-clear(); } }
+                q-clear := ConfirmPill { pill-height: 30px; text: @tr("Temizle"); confirm-text: @tr("Kuyruk silinsin mi?"); enabled: queue.length > 1; confirmed => { root.queue-clear(); } }
                 Rectangle { horizontal-stretch: 1; }
-                if queue.length > 1: Text { text: @tr("Sıralamak için sürükle"); font-size: 11px; color: Theme.text-muted; vertical-alignment: center; }
+                // Onay metni uzunken ipucu satırı taşırıyordu: onay sırasında gizle.
+                if queue.length > 1 && !q-clear.armed: Text { text: @tr("Sıralamak için sürükle"); font-size: 11px; color: Theme.text-muted; vertical-alignment: center; }
             }
             if queue.length == 0: Text { text: @tr("Kuyruk boş."); font-size: 13px; color: Theme.text-secondary; }
             // Flickable değil: Flickable basılı sürüklemeyi kendine alıp satır sürüklemesini bozuyor.
