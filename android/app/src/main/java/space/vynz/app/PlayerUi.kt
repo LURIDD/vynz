@@ -61,6 +61,11 @@ class PlayerUi(val c: MediaController) {
 
     fun toggle() = if (c.isPlaying) c.pause() else c.play()
 
+    /** Oynatıcıyı kapat: çalma durur, sıra boşalır, bildirim kalkar (hizmette CLOSE komutu). */
+    fun close() {
+        c.sendCustomCommand(PlaybackService.CLOSE_COMMAND, android.os.Bundle.EMPTY)
+    }
+
     fun cycleRepeat() {
         c.repeatMode = when (c.repeatMode) {
             Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL

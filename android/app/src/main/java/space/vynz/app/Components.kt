@@ -353,21 +353,57 @@ fun ErrorBox(message: String, onRetry: () -> Unit) {
     }
 }
 
-/** Yüzen mini oynatıcı (Atmosfer .a-mini-player). Dokununca tam ekran açılır. */
+/**
+ * Yüzen mini oynatıcı (Atmosfer .a-mini-player). Dokununca ya da yukarı sürükleyince tam ekran
+ * açılır; aşağı kaydırınca oynatıcı kapanır (çalma durur, sıra boşalır).
+ */
 @Composable
-fun MiniPlayer(p: PlayerUi, sheet: PlayerSheet, onOpen: () -> Unit) {
+fun MiniPlayer(p: PlayerUi, sheet: PlayerSheet, onClose: () -> Unit, onOpen: () -> Unit) {
     if (!p.hasItem) return
     val accent = LocalAccent.current
     val shape = RoundedCornerShape(18.dp)
+    val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val dismiss = remember { Animatable(0f) }
+    val dismissAt = with(density) { 56.dp.toPx() }
+    val closeLabel = stringResource(R.string.player_close)
     Box(
         Modifier
             .fillMaxWidth()
+            .graphicsLayer {
+                translationY = dismiss.value
+                alpha = 1f - (dismiss.value / (dismissAt * 2f)).coerceIn(0f, 0.85f)
+            }
+            .semantics { customActions = listOf(CustomAccessibilityAction(closeLabel) { onClose(); true }) }
             .shadow(14.dp, shape, ambientColor = Color.Black, spotColor = Color.Black)
             .clip(shape)
             .background(Color(0xF213151C))
             .background(accent.color.copy(alpha = 0.06f))
             .border(1.dp, Color(0x1CFFFFFF), shape)
-            .sheetDrag(sheet)
+            // Yukarı: çekmece açılır (sheetDrag ile aynı). Çekmece kapalıyken aşağı: kapatma.
+            .draggable(
+                state = rememberDraggableState { dy ->
+                    if (sheet.progress.value == 0f && (dismiss.value > 0f || dy > 0f)) {
+                        scope.launch { dismiss.snapTo((dismiss.value + dy).coerceAtLeast(0f)) }
+                    } else {
+                        sheet.drag(dy)
+                    }
+                },
+                orientation = Orientation.Vertical,
+                onDragStarted = { sheet.dragStart() },
+                onDragStopped = { v ->
+                    if (dismiss.value > 0f) {
+                        if (dismiss.value > dismissAt || v > 1600f) {
+                            dismiss.animateTo(dismissAt * 2.5f, tween(160))
+                            onClose()
+                        } else {
+                            dismiss.animateTo(0f, spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessMediumLow))
+                        }
+                    } else {
+                        sheet.settle(v)
+                    }
+                },
+            )
             .clickable(onClickLabel = stringResource(R.string.now_playing_open_mini), onClick = onOpen),
     ) {
         Row(Modifier.padding(start = 8.dp, end = 6.dp, top = 8.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {

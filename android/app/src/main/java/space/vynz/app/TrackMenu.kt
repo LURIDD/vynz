@@ -50,6 +50,8 @@ fun TrackMenu(
     onSearchArtist: (String) -> Unit,
     onAddToList: (Track) -> Unit,
     onSleepTimer: (() -> Unit)? = null,
+    /** Yalnız çalan şarkı menüsünde: oynatıcıyı tamamen kapat. */
+    onClosePlayer: (() -> Unit)? = null,
     onUndo: ((String, () -> Unit) -> Unit)? = null,
     /** Geri alınabilir silme: ileti, geri al, süre dolunca kesinleştir (dosya silme). */
     onUndoCommit: ((String, () -> Unit, () -> Unit) -> Unit)? = null,
@@ -192,6 +194,12 @@ fun TrackMenu(
                 Item(R.drawable.ic_sleep, label) {
                     onDismiss()
                     onSleepTimer()
+                }
+            }
+            if (target.fromNowPlaying && onClosePlayer != null) {
+                Item(R.drawable.ic_close, stringResource(R.string.player_close)) {
+                    onDismiss()
+                    onClosePlayer()
                 }
             }
             val qi = target.queueIndex

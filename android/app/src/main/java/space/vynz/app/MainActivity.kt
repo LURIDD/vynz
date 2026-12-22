@@ -539,7 +539,7 @@ fun App(controller: MediaController?, openNowPlayingTick: Int = 0, openDownloads
                             enter = fadeIn(tween(220)) + slideInVertically(tween(220)) { it / 2 },
                             exit = fadeOut(tween(180)) + slideOutVertically(tween(180)) { it / 2 },
                         ) {
-                            if (player != null) MiniPlayer(player, sheet) { hideKeyboard(); sheet.open() }
+                            if (player != null) MiniPlayer(player, sheet, onClose = { player.close() }) { hideKeyboard(); sheet.open() }
                         }
                         if (!imeVisible) {
                             NavPill(tab, { pager.currentPage + pager.currentPageOffsetFraction }) { t ->
@@ -624,6 +624,12 @@ fun App(controller: MediaController?, openNowPlayingTick: Int = 0, openDownloads
                     },
                     onAddToList = { t -> addToList = t },
                     onSleepTimer = { sleepTimerOpen = true },
+                    onClosePlayer = {
+                        closeLyrics()
+                        queueOpen = false
+                        sheet.close()
+                        player?.close()
+                    },
                     onUndo = { msg, undo -> showUndo(msg, undo) },
                     onUndoCommit = { msg, undo, commit -> showUndo(msg, undo, commit) },
                 ) { menu = null }
