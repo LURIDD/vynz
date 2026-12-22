@@ -666,6 +666,11 @@ export component AppWindow inherits Window {
     property <bool> compact: root.width < 1100px;
     property <bool> narrow: root.width < 1000px;
     property <bool> tight: root.width < 840px;
+    // Sayfa başlığı seviyeleri (tek kural, dar pencerede birlikte küçülür):
+    // üst seviye sayfa (Kitaplık, Geçmiş, Arama) · detay sayfası (liste, albüm, profil) · kahraman/sanatçı.
+    out property <length> h-title: tight ? 24px : Theme.fs-title;
+    out property <length> h-display: tight ? 28px : narrow ? 32px : Theme.fs-display;
+    out property <length> h-hero: tight ? 32px : narrow ? 40px : Theme.fs-hero;
     property <bool> player-more-pop: false;
     property <length> sidebar-w: compact ? 64px : 196px;
     property <length> page-pad: narrow ? 24px : 36px;
@@ -1523,7 +1528,7 @@ export component AppWindow inherits Window {
                         }
                         Text {
                             text: has-now ? now.title : has-mix ? @tr("Senin için karışım hazır") : @tr("Ne dinlemek istersin?");
-                            font-family: Theme.display; font-size: tight ? Theme.fs-title : narrow ? Theme.fs-display : Theme.fs-hero; font-weight: 800;
+                            font-family: Theme.display; font-size: root.h-hero; font-weight: 800;
                             letter-spacing: tight ? -1.2px : -2.4px; color: Theme.text-primary;
                             overflow: elide;
                         }
@@ -1572,7 +1577,7 @@ export component AppWindow inherits Window {
                         spacing: 12px;
                         Text {
                             text: last-query == "" ? @tr("Ara") : "“" + last-query + "”";
-                            font-family: Theme.display; font-size: Theme.fs-display; font-weight: 800; letter-spacing: -1.4px;
+                            font-family: Theme.display; font-size: root.h-title; font-weight: 800; letter-spacing: -0.8px;
                             color: Theme.text-primary; overflow: elide; horizontal-stretch: 1;
                         }
                         if searching: Text { text: @tr("Aranıyor…"); vertical-alignment: center; font-size: Theme.fs-secondary; color: Theme.text-secondary; }
@@ -1860,7 +1865,7 @@ export component AppWindow inherits Window {
                     VerticalLayout {
                         spacing: 4px;
                         Text { text: @tr("Frekans & Profil"); font-size: Theme.fs-meta; font-weight: 700; color: Theme.accent; }
-                        Text { text: @tr("Dinleme profilin"); font-family: Theme.display; font-size: tight ? Theme.fs-title : narrow ? Theme.fs-display : Theme.fs-display; font-weight: 800; letter-spacing: -1.6px; color: Theme.text-primary; overflow: elide; }
+                        Text { text: @tr("Dinleme profilin"); font-family: Theme.display; font-size: root.h-display; font-weight: 800; letter-spacing: -1.4px; color: Theme.text-primary; overflow: elide; }
                         Text { text: prof-peak; font-size: Theme.fs-body; color: Theme.text-secondary; overflow: elide; }
                     }
                     // Özet kartları: genişte tek satır (5 kart), dar modda 2 + 3 sarmalanır
@@ -1983,7 +1988,7 @@ export component AppWindow inherits Window {
                     spacing: 20px;
                     VerticalLayout {
                         spacing: 6px;
-                        Text { text: @tr("Liste Aktarma"); font-family: Theme.display; font-size: Theme.fs-display; font-weight: 800; letter-spacing: -1.6px; color: Theme.text-primary; }
+                        Text { text: @tr("Liste Aktarma"); font-family: Theme.display; font-size: root.h-title; font-weight: 800; letter-spacing: -0.8px; color: Theme.text-primary; }
                         Text {
                             text: @tr("Spotify, YouTube Music ya da SoundCloud liste bağlantısını yapıştır. Spotify şarkıları YouTube Music'te (bulunamazsa SoundCloud'da) eşleştirilir.");
                             font-size: Theme.fs-body; color: Theme.text-secondary; wrap: word-wrap;
@@ -2145,7 +2150,7 @@ export component AppWindow inherits Window {
                                 }
                                 if !pl-rename-open: Text {
                                     text: playlists[current-playlist].name;
-                                    font-family: Theme.display; font-size: tight ? Theme.fs-title : narrow ? Theme.fs-title : Theme.fs-display; font-weight: 800; letter-spacing: -1.4px;
+                                    font-family: Theme.display; font-size: root.h-display; font-weight: 800; letter-spacing: -1.4px;
                                     color: Theme.text-primary; overflow: elide;
                                 }
                                 if pl-rename-open: HorizontalLayout {
@@ -2368,7 +2373,7 @@ export component AppWindow inherits Window {
                             VerticalLayout {
                                 horizontal-stretch: 1; min-width: 0px; alignment: end; spacing: 8px;
                                 Text { text: @tr("ÇEVRİMDIŞI"); font-size: Theme.fs-caption; font-weight: 800; letter-spacing: 0.8px; color: Theme.accent; }
-                                Text { text: @tr("İndirilenler"); font-family: Theme.display; font-size: tight ? Theme.fs-title : narrow ? Theme.fs-title : Theme.fs-display; font-weight: 800; letter-spacing: -1.4px; color: Theme.text-primary; overflow: elide; }
+                                Text { text: @tr("İndirilenler"); font-family: Theme.display; font-size: root.h-display; font-weight: 800; letter-spacing: -1.4px; color: Theme.text-primary; overflow: elide; }
                                 Text { text: @tr("{n} şarkı" | "{n} şarkı" % dl-count) + (dl-size != "" ? " · " + dl-size : "") + @tr(" · internet olmadan da çalar"); font-family: Theme.mono; font-size: Theme.fs-secondary; color: Theme.text-secondary; overflow: elide; }
                                 Rectangle { height: 4px; }
                                 HorizontalLayout {
@@ -2425,7 +2430,7 @@ export component AppWindow inherits Window {
                         spacing: 10px;
                         VerticalLayout {
                             horizontal-stretch: 1; spacing: 4px; alignment: center;
-                            Text { text: @tr("Kitaplık"); font-family: Theme.display; font-size: Theme.fs-title; font-weight: 800; letter-spacing: -0.8px; color: Theme.text-primary; }
+                            Text { text: @tr("Kitaplık"); font-family: Theme.display; font-size: root.h-title; font-weight: 800; letter-spacing: -0.8px; color: Theme.text-primary; }
                             Text {
                                 text: hidden-playlists > 0
                                     ? @tr("{} liste · {} tanesi kenar çubuğunda", playlists.length, playlists.length - hidden-playlists)
@@ -2573,7 +2578,7 @@ export component AppWindow inherits Window {
                                 Text { text: @tr("KÜTÜPHANE"); font-size: Theme.fs-caption; font-weight: 800; letter-spacing: 0.8px; color: Theme.accent; }
                                 Text {
                                     text: @tr("Beğendiklerim");
-                                    font-family: Theme.display; font-size: tight ? Theme.fs-title : narrow ? Theme.fs-title : Theme.fs-display; font-weight: 800; letter-spacing: -1.4px;
+                                    font-family: Theme.display; font-size: root.h-display; font-weight: 800; letter-spacing: -1.4px;
                                     color: Theme.text-primary; overflow: elide;
                                 }
                                 Text {
@@ -2611,7 +2616,7 @@ export component AppWindow inherits Window {
                     spacing: 20px;
                     VerticalLayout {
                         spacing: 4px;
-                        Text { text: @tr("Geçmiş"); font-family: Theme.display; font-size: Theme.fs-display; font-weight: 800; letter-spacing: -1.4px; color: Theme.text-primary; }
+                        Text { text: @tr("Geçmiş"); font-family: Theme.display; font-size: root.h-title; font-weight: 800; letter-spacing: -0.8px; color: Theme.text-primary; }
                         Text {
                             text: history-count > 0 ? @tr("Son {n} dinleme" | "Son {n} dinleme" % history-count) : "";
                             font-family: Theme.mono; font-size: Theme.fs-secondary; color: Theme.text-secondary;
@@ -2702,7 +2707,7 @@ export component AppWindow inherits Window {
                                         Text { text: coll-kind == 1 ? @tr("Albüm") : coll-kind == 2 ? @tr("Sanatçı") : @tr("Liste"); font-size: Theme.fs-caption; font-weight: 800; letter-spacing: 0.8px; color: Theme.accent; }
                                         Text {
                                             text: coll-title;
-                                            font-family: Theme.display; font-size: tight || narrow ? Theme.fs-title : Theme.fs-display; font-weight: 800; letter-spacing: -1.4px;
+                                            font-family: Theme.display; font-size: root.h-display; font-weight: 800; letter-spacing: -1.4px;
                                             color: Theme.text-primary; overflow: elide;
                                         }
                                         HorizontalLayout {
@@ -2764,7 +2769,7 @@ export component AppWindow inherits Window {
                                     IconButton { tip: @tr("Geri"); icon: Icons.chevron-left; tint: Theme.text-primary; clicked => { root.sheet-back(); } }
                                     Text { text: @tr("Ruh hâli ve türler"); vertical-alignment: center; font-size: Theme.fs-meta; font-weight: 700; color: Theme.accent; }
                                 }
-                                Text { text: browse-title; font-family: Theme.display; font-size: Theme.fs-display; font-weight: 800; letter-spacing: -1.6px; color: Theme.text-primary; }
+                                Text { text: browse-title; font-family: Theme.display; font-size: root.h-display; font-weight: 800; letter-spacing: -1.4px; color: Theme.text-primary; }
                             }
                             if coll-loading: Text { text: @tr("Listeler getiriliyor…"); font-size: Theme.fs-body; color: Theme.text-secondary; }
                             bgrid := Rectangle {
@@ -2817,7 +2822,7 @@ export component AppWindow inherits Window {
                         y: parent.height - self.height - 30px;
                         spacing: 6px;
                         Text { text: @tr("Sanatçı"); font-size: Theme.fs-meta; font-weight: 700; color: Theme.accent; }
-                        Text { text: artist-name; font-family: Theme.display; font-size: Theme.fs-hero; font-weight: 800; letter-spacing: -2.4px; color: Theme.text-primary; overflow: elide; }
+                        Text { text: artist-name; font-family: Theme.display; font-size: root.h-hero; font-weight: 800; letter-spacing: -2.2px; color: Theme.text-primary; overflow: elide; }
                         Text { text: artist-loading ? @tr("Yükleniyor…") : artist-sub; font-size: Theme.fs-body; color: Theme.text-secondary; }
                         Rectangle { height: 10px; }
                         HorizontalLayout {
