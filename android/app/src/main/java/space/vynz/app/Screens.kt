@@ -941,7 +941,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.searchStart(model: Se
 
 /** Yatay kaydırılan seçim/öneri yongaları. */
 @Composable
-private fun ChipRow(items: List<String>, selected: Int = -1, onClick: (String) -> Unit) {
+internal fun ChipRow(items: List<String>, selected: Int = -1, onClick: (String) -> Unit) {
     androidx.compose.foundation.lazy.LazyRow(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1354,9 +1354,44 @@ fun DetailScreen(
                                 if (artist) {
                                     // Masaüstündeki "Radyo": sanatçının ilk şarkısından radyo.
                                     CircleIcon(R.drawable.ic_radio, stringResource(R.string.library_artist_radio), size = 48.dp, iconSize = 19.dp, tint = VynzColors.Text) { actions.playOne(page.tracks.first()) }
+                                    // Takip et: Kitaplık'taki "Takip ettiğin sanatçılar" rafına ekler.
+                                    val follows by Follows.list.collectAsState()
+                                    val followed = follows.any { it.key == card.key }
+                                    val artistName = page.title.ifEmpty { card.title }
+                                    val followedMsg = stringResource(R.string.artist_followed, artistName)
+                                    val unfollowedMsg = stringResource(R.string.artist_unfollowed, artistName)
+                                    CircleIcon(
+                                        if (followed) R.drawable.ic_user_check else R.drawable.ic_user_plus,
+                                        stringResource(if (followed) R.string.artist_following else R.string.artist_follow),
+                                        size = 48.dp, iconSize = 18.dp, tint = if (followed) VynzColors.Live else VynzColors.Text,
+                                    ) {
+                                        val target = Card("artist", card.key, artistName, "", page.thumb.ifEmpty { card.thumb })
+                                        val on = Follows.toggle(target)
+                                        actions.undo(if (on) followedMsg else unfollowedMsg, { Follows.toggle(target) }, {})
+                                    }
                                 } else {
                                     val downloadsTitle = stringResource(R.string.downloads_title)
                                     DownloadAllButton(page.tracks) { actions.open(Card("downloads", "downloads", downloadsTitle, "", "")) }
+                                    // YouTube Music albümü/listesi: Kitaplık'a kaydet (masaüstüyle aynı origin, bulutla eşleşir).
+                                    if (!local) {
+                                        val origin = "ytm:" + card.key
+                                        val savedAs = lists.firstOrNull { Playlists.savedName(origin) == it.name }
+                                        val listTitle = page.title.ifEmpty { card.title }
+                                        val savedMsg = stringResource(R.string.library_saved_collection, listTitle)
+                                        val updatedMsg = stringResource(R.string.library_saved_collection_updated, listTitle)
+                                        CircleIcon(
+                                            if (savedAs != null) R.drawable.ic_bookmark_filled else R.drawable.ic_bookmark,
+                                            stringResource(R.string.library_save_collection), size = 48.dp, iconSize = 18.dp,
+                                            tint = if (savedAs != null) VynzColors.Live else VynzColors.Text,
+                                        ) {
+                                            if (Playlists.saveCollection(listTitle, origin, page.tracks)) {
+                                                val name = Playlists.savedName(origin)
+                                                actions.undo(savedMsg, { name?.let { Playlists.delete(it) } }, {})
+                                            } else {
+                                                android.widget.Toast.makeText(context, updatedMsg, android.widget.Toast.LENGTH_SHORT).show()
+                                            }
+                                        }
+                                    }
                                     ShareLinks.collection(card.kind, card.key)?.let { link ->
                                         CircleIcon(R.drawable.ic_share, stringResource(R.string.action_share), size = 48.dp, iconSize = 18.dp, tint = VynzColors.Text) { context.shareText(link) }
                                     }

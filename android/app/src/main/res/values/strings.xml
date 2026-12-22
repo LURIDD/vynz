@@ -433,4 +433,24 @@
     <string name="search_recent_remove">Remove from recent searches</string>
     <string name="search_browse_genres">Browse genres</string>
     <string name="search_no_results">No results. Try spelling it another way.</string>
+    <string name="library_save_collection">Save to Library</string>
+    <string name="library_saved_collection">“%1$s” saved to Library</string>
+    <string name="library_saved_collection_updated">“%1$s” was already in Library, updated</string>
+    <string name="artist_follow">Follow</string>
+    <string name="artist_following">Following</string>
+    <string name="artist_followed">Following %1$s</string>
+    <string name="artist_unfollowed">Unfollowed %1$s</string>
+    <string name="library_filter_all">All</string>
+    <string name="library_filter_lists">Playlists</string>
+    <string name="library_filter_saved">Saved</string>
+    <string name="library_filter_artists">Artists</string>
+    <string name="library_search">Search in Library</string>
+    <string name="library_sort_custom">Custom order</string>
+    <string name="library_sort_count">Most songs</string>
+    <string name="library_sort_name">Name</string>
+    <string name="library_sort">Sort</string>
+    <string name="library_no_match">Nothing matches “%1$s”</string>
+    <string name="library_artists_followed">Artists you follow</string>
+    <string name="library_no_artists">No followed artists yet. Tap Follow on an artist page.</string>
+    <string name="library_no_saved">No saved albums or playlists yet. Tap the bookmark on an album page.</string>
 </resources>

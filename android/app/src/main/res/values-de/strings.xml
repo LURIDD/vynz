@@ -383,4 +383,24 @@
     <string name="menu_go_album">Zum Album</string>
     <string name="home_empty">Gerade keine Empfehlungen.</string>
     <string name="home_refresh_failed">Aktualisieren fehlgeschlagen. Gespeicherte Regale werden angezeigt.</string>
+    <string name="library_save_collection">In Mediathek speichern</string>
+    <string name="library_saved_collection">„%1$s“ in Mediathek gespeichert</string>
+    <string name="library_saved_collection_updated">„%1$s“ war schon in der Mediathek, aktualisiert</string>
+    <string name="artist_follow">Folgen</string>
+    <string name="artist_following">Folge ich</string>
+    <string name="artist_followed">Du folgst %1$s</string>
+    <string name="artist_unfollowed">%1$s entfolgt</string>
+    <string name="library_filter_all">Alle</string>
+    <string name="library_filter_lists">Playlists</string>
+    <string name="library_filter_saved">Gespeichert</string>
+    <string name="library_filter_artists">Künstler</string>
+    <string name="library_search">In Mediathek suchen</string>
+    <string name="library_sort_custom">Eigene Reihenfolge</string>
+    <string name="library_sort_count">Meiste Titel</string>
+    <string name="library_sort_name">Name</string>
+    <string name="library_sort">Sortieren</string>
+    <string name="library_no_match">Nichts passt zu „%1$s“</string>
+    <string name="library_artists_followed">Künstler, denen du folgst</string>
+    <string name="library_no_artists">Du folgst noch keinen Künstlern. Tippe auf einer Künstlerseite auf Folgen.</string>
+    <string name="library_no_saved">Noch keine gespeicherten Alben oder Playlists. Tippe auf einer Albumseite auf das Lesezeichen.</string>
 </resources>

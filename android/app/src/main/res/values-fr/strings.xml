@@ -398,4 +398,24 @@
     <string name="menu_go_album">Aller à l\'album</string>
     <string name="home_empty">Aucune recommandation pour le moment.</string>
     <string name="home_refresh_failed">Actualisation impossible. Affichage des rayons enregistrés.</string>
+    <string name="library_save_collection">Enregistrer dans la bibliothèque</string>
+    <string name="library_saved_collection">« %1$s » enregistré dans la bibliothèque</string>
+    <string name="library_saved_collection_updated">« %1$s » était déjà dans la bibliothèque, mis à jour</string>
+    <string name="artist_follow">Suivre</string>
+    <string name="artist_following">Abonné</string>
+    <string name="artist_followed">Vous suivez %1$s</string>
+    <string name="artist_unfollowed">Vous ne suivez plus %1$s</string>
+    <string name="library_filter_all">Tout</string>
+    <string name="library_filter_lists">Playlists</string>
+    <string name="library_filter_saved">Enregistrés</string>
+    <string name="library_filter_artists">Artistes</string>
+    <string name="library_search">Rechercher dans la bibliothèque</string>
+    <string name="library_sort_custom">Ordre personnalisé</string>
+    <string name="library_sort_count">Plus de titres</string>
+    <string name="library_sort_name">Nom</string>
+    <string name="library_sort">Trier</string>
+    <string name="library_no_match">Aucun résultat pour « %1$s »</string>
+    <string name="library_artists_followed">Artistes que vous suivez</string>
+    <string name="library_no_artists">Aucun artiste suivi. Touchez Suivre sur la page d\'un artiste.</string>
+    <string name="library_no_saved">Aucun album ou playlist enregistré. Touchez le signet sur la page d\'un album.</string>
 </resources>

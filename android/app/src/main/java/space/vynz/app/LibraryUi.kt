@@ -49,6 +49,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -92,7 +94,32 @@ fun LibraryScreen(list: LazyListState, actions: Actions, pad: PaddingValues, onY
     val arranged = remember(lists, pinned, order) { Playlists.arranged(lists, pinned, order) }
     var creating by remember { mutableStateOf(false) }
     var menuFor by remember { mutableStateOf<SavedList?>(null) }
-    val cells: List<LibraryCell> = listOf(LibraryCell.Liked, LibraryCell.Downloads) + arranged.map { LibraryCell.Saved(it) }
+    val follows by Follows.list.collectAsState()
+    // Arama, süzgeç (0 tümü, 1 listeler, 2 kaydedilenler, 3 sanatçılar) ve sıralama (0 özel, 1 ad, 2 şarkı sayısı).
+    var query by rememberSaveable { mutableStateOf("") }
+    var filter by rememberSaveable { mutableIntStateOf(0) }
+    var sort by rememberSaveable { mutableIntStateOf(0) }
+    val q = query.trim()
+    fun hit(name: String) = q.isEmpty() || name.contains(q, ignoreCase = true)
+    val likedTitle = stringResource(R.string.library_liked_songs)
+    val downloadsTitle = stringResource(R.string.downloads_title)
+    val shown = arranged.filter { l ->
+        val saved = l.origin.startsWith("ytm:")
+        val kindOk = when (filter) { 0 -> true; 1 -> !saved; 2 -> saved; else -> false }
+        kindOk && hit(l.name)
+    }.let { ls ->
+        when (sort) {
+            1 -> ls.sortedBy { it.name.lowercase() }
+            2 -> ls.sortedByDescending { it.tracks.size }
+            else -> ls
+        }
+    }
+    val cells: List<LibraryCell> = buildList {
+        if ((filter == 0 || filter == 1) && hit(likedTitle)) add(LibraryCell.Liked)
+        if (filter == 0 && hit(downloadsTitle)) add(LibraryCell.Downloads)
+        shown.forEach { add(LibraryCell.Saved(it)) }
+    }
+    val artists = if (filter == 0 || filter == 3) follows.filter { hit(it.title) } else emptyList()
     LazyColumn(state = list, contentPadding = pad, modifier = Modifier.fillMaxSize()) {
         item {
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -102,6 +129,53 @@ fun LibraryScreen(list: LazyListState, actions: Actions, pad: PaddingValues, onY
                 }
                 SmallPill(R.drawable.ic_plus, stringResource(R.string.library_new_playlist), primary = true) { creating = true }
             }
+        }
+        item {
+            LibrarySearchField(query) { query = it }
+        }
+        item {
+            val labels = listOf(
+                stringResource(R.string.library_filter_all), stringResource(R.string.library_filter_lists),
+                stringResource(R.string.library_filter_saved), stringResource(R.string.library_filter_artists),
+            )
+            // Sıralama tek çip: dokundukça Özel sıra → Ad → Şarkı sayısı (masaüstündeki gibi).
+            val sortLabels = listOf(
+                stringResource(R.string.library_sort_custom), stringResource(R.string.library_sort_name), stringResource(R.string.library_sort_count),
+            )
+            val sortChip = stringResource(R.string.library_sort) + ": " + sortLabels[sort]
+            ChipRow(if (filter != 3) labels + sortChip else labels, filter) { label ->
+                if (label == sortChip) sort = (sort + 1) % 3 else filter = labels.indexOf(label).coerceAtLeast(0)
+            }
+        }
+        if (artists.isNotEmpty()) {
+            item { SectionTitle(stringResource(R.string.library_artists_followed)) }
+            item {
+                androidx.compose.foundation.lazy.LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    items(artists.size, key = { artists[it].key }) { i ->
+                        val a = artists[i]
+                        Column(
+                            Modifier.width(96.dp).clip(RoundedCornerShape(14.dp)).clickable(role = Role.Button) { actions.open(a) }.padding(vertical = 4.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Cover(a.thumb, 88.dp, shape = CircleShape)
+                            Text(a.title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
+                        }
+                    }
+                }
+            }
+        }
+        val empty = when {
+            filter == 3 && artists.isEmpty() && q.isEmpty() -> R.string.library_no_artists
+            filter == 2 && cells.isEmpty() && q.isEmpty() -> R.string.library_no_saved
+            else -> 0
+        }
+        if (empty != 0) item {
+            Text(stringResource(empty), fontSize = 14.sp, color = VynzColors.TextMuted, modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
+        } else if (q.isNotEmpty() && cells.isEmpty() && artists.isEmpty()) item {
+            Text(stringResource(R.string.library_no_match, q), fontSize = 14.sp, color = VynzColors.TextMuted, modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
         }
         items(cells.chunked(2), key = { row -> row.joinToString("|") { it.key } }) { row ->
             // Aynı satırdaki kartlar aynı boyda (uzun başlıklı kart satırı belirler).
@@ -113,11 +187,9 @@ fun LibraryScreen(list: LazyListState, actions: Actions, pad: PaddingValues, onY
                     Box(Modifier.weight(1f).fillMaxHeight()) {
                         when (cell) {
                             LibraryCell.Liked -> {
-                                val likedTitle = stringResource(R.string.library_liked_songs)
                                 LikedCard(likes) { actions.open(Card("liked", "likes", likedTitle, "", "")) }
                             }
                             LibraryCell.Downloads -> {
-                                val downloadsTitle = stringResource(R.string.downloads_title)
                                 DownloadsCard(downloaded, downloadQueue.size, downloadBytes) {
                                     actions.open(Card("downloads", "downloads", downloadsTitle, "", ""))
                                 }
@@ -138,6 +210,32 @@ fun LibraryScreen(list: LazyListState, actions: Actions, pad: PaddingValues, onY
     if (creating) NewListDialog(onDismiss = { creating = false }) { name -> Playlists.create(name) }
     menuFor?.let { l ->
         ListMenu(l, l.name in pinned, arranged.map { it.name }) { menuFor = null }
+    }
+}
+
+@Composable
+private fun LibrarySearchField(value: String, onChange: (String) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).height(44.dp)
+            .clip(RoundedCornerShape(22.dp)).background(VynzColors.Raised).padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(painterResource(R.drawable.ic_search), null, tint = VynzColors.TextMuted, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(10.dp))
+        Box(Modifier.weight(1f)) {
+            if (value.isEmpty()) Text(stringResource(R.string.library_search), fontSize = 14.sp, color = VynzColors.TextMuted, maxLines = 1)
+            androidx.compose.foundation.text.BasicTextField(
+                value = value, onValueChange = onChange, singleLine = true,
+                textStyle = androidx.compose.ui.text.TextStyle(fontFamily = VynzFonts.Body, fontSize = 14.sp, color = VynzColors.Text),
+                cursorBrush = androidx.compose.ui.graphics.SolidColor(LocalAccent.current.color),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        if (value.isNotEmpty()) {
+            Box(Modifier.size(32.dp).clip(CircleShape).clickable(role = Role.Button) { onChange("") }, contentAlignment = Alignment.Center) {
+                Icon(painterResource(R.drawable.ic_close), stringResource(R.string.action_clear), tint = VynzColors.TextSecondary, modifier = Modifier.size(16.dp))
+            }
+        }
     }
 }
 
@@ -188,8 +286,10 @@ private fun ListCard(l: SavedList, pinned: Boolean, onLong: () -> Unit, onClick:
     val accent = rememberAccent(file?.absolutePath ?: l.tracks.firstOrNull()?.thumb)
     CardShell(accent.dark, onLong, onClick) {
         Box {
-            if (file == null && l.tracks.size >= 4) {
-                Mosaic(l.tracks.take(4).map { it.thumb })
+            // Kolaj yalnız 4 farklı kapak varsa: albümde hepsi aynı kapak, tek kapak gösterilir.
+            val distinct = l.tracks.map { it.thumb }.filter { it.isNotEmpty() }.distinct()
+            if (file == null && distinct.size >= 4) {
+                Mosaic(distinct.take(4))
             } else if (art == null || art == "") {
                 // Boş liste: addan türeyen kapak (oluştururken önizlemede görülenle aynı).
                 NameCover(l.name, Modifier.fillMaxWidth().aspectRatio(1f), RoundedCornerShape(8.dp), 56)

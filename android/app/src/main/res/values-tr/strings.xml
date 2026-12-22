@@ -431,4 +431,24 @@
     <string name="search_recent_remove">Son aramalardan kaldır</string>
     <string name="search_browse_genres">Türlere göz at</string>
     <string name="search_no_results">Sonuç bulunamadı. Başka bir şekilde yazmayı dene.</string>
+    <string name="library_save_collection">Kitaplık\'a kaydet</string>
+    <string name="library_saved_collection">“%1$s” Kitaplık\'a kaydedildi</string>
+    <string name="library_saved_collection_updated">“%1$s” zaten Kitaplık\'taydı, güncellendi</string>
+    <string name="artist_follow">Takip et</string>
+    <string name="artist_following">Takip ediliyor</string>
+    <string name="artist_followed">%1$s takip ediliyor</string>
+    <string name="artist_unfollowed">%1$s takipten çıkarıldı</string>
+    <string name="library_filter_all">Tümü</string>
+    <string name="library_filter_lists">Listeler</string>
+    <string name="library_filter_saved">Kaydedilenler</string>
+    <string name="library_filter_artists">Sanatçılar</string>
+    <string name="library_search">Kitaplık\'ta ara</string>
+    <string name="library_sort_custom">Özel sıra</string>
+    <string name="library_sort_count">Şarkı sayısı</string>
+    <string name="library_sort_name">Ad</string>
+    <string name="library_sort">Sırala</string>
+    <string name="library_no_match">“%1$s” ile eşleşen yok</string>
+    <string name="library_artists_followed">Takip ettiğin sanatçılar</string>
+    <string name="library_no_artists">Henüz takip ettiğin sanatçı yok. Bir sanatçı sayfasında Takip et\'e dokun.</string>
+    <string name="library_no_saved">Henüz kaydettiğin albüm ya da liste yok. Bir albüm sayfasında yer imine dokun.</string>
 </resources>

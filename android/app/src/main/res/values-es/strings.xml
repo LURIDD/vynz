@@ -398,4 +398,24 @@
     <string name="menu_go_album">Ir al álbum</string>
     <string name="home_empty">No hay recomendaciones por ahora.</string>
     <string name="home_refresh_failed">No se pudo actualizar. Se muestran los estantes guardados.</string>
+    <string name="library_save_collection">Guardar en Biblioteca</string>
+    <string name="library_saved_collection">«%1$s» guardado en Biblioteca</string>
+    <string name="library_saved_collection_updated">«%1$s» ya estaba en Biblioteca, actualizado</string>
+    <string name="artist_follow">Seguir</string>
+    <string name="artist_following">Siguiendo</string>
+    <string name="artist_followed">Siguiendo a %1$s</string>
+    <string name="artist_unfollowed">Dejaste de seguir a %1$s</string>
+    <string name="library_filter_all">Todo</string>
+    <string name="library_filter_lists">Listas</string>
+    <string name="library_filter_saved">Guardados</string>
+    <string name="library_filter_artists">Artistas</string>
+    <string name="library_search">Buscar en Biblioteca</string>
+    <string name="library_sort_custom">Orden personalizado</string>
+    <string name="library_sort_count">Más canciones</string>
+    <string name="library_sort_name">Nombre</string>
+    <string name="library_sort">Ordenar</string>
+    <string name="library_no_match">Nada coincide con «%1$s»</string>
+    <string name="library_artists_followed">Artistas que sigues</string>
+    <string name="library_no_artists">Aún no sigues a ningún artista. Toca Seguir en la página de un artista.</string>
+    <string name="library_no_saved">Aún no hay álbumes ni listas guardados. Toca el marcador en la página de un álbum.</string>
 </resources>

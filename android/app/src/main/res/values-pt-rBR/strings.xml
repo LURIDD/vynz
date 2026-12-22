@@ -446,4 +446,24 @@
     <string name="search_recent_remove">Remover das pesquisas recentes</string>
     <string name="search_browse_genres">Explorar gêneros</string>
     <string name="search_no_results">Nenhum resultado. Tente escrever de outro jeito.</string>
+    <string name="library_save_collection">Salvar na Biblioteca</string>
+    <string name="library_saved_collection">“%1$s” salvo na Biblioteca</string>
+    <string name="library_saved_collection_updated">“%1$s” já estava na Biblioteca, atualizado</string>
+    <string name="artist_follow">Seguir</string>
+    <string name="artist_following">Seguindo</string>
+    <string name="artist_followed">Seguindo %1$s</string>
+    <string name="artist_unfollowed">Você deixou de seguir %1$s</string>
+    <string name="library_filter_all">Tudo</string>
+    <string name="library_filter_lists">Playlists</string>
+    <string name="library_filter_saved">Salvos</string>
+    <string name="library_filter_artists">Artistas</string>
+    <string name="library_search">Pesquisar na Biblioteca</string>
+    <string name="library_sort_custom">Ordem personalizada</string>
+    <string name="library_sort_count">Mais músicas</string>
+    <string name="library_sort_name">Nome</string>
+    <string name="library_sort">Ordenar</string>
+    <string name="library_no_match">Nada corresponde a “%1$s”</string>
+    <string name="library_artists_followed">Artistas que você segue</string>
+    <string name="library_no_artists">Você ainda não segue nenhum artista. Toque em Seguir na página de um artista.</string>
+    <string name="library_no_saved">Nenhum álbum ou playlist salvo ainda. Toque no marcador na página de um álbum.</string>
 </resources>

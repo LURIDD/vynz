@@ -139,7 +139,7 @@ class MainActivity : ComponentActivity() {
         UiPrefs.init(this); t("uiprefs")
         AppPrefs.init(this); t("appprefs")
         Taste.init(this); t("taste")
-        RecentSearches.init(this); t("recent")
+        RecentSearches.init(this); Follows.init(this); t("recent")
         AppLocale.init(this); t("locale")
         Cloud.init(this); t("cloud")
         YtmAccount.init(this); t("ytm")
@@ -191,18 +191,27 @@ class MainActivity : ComponentActivity() {
         Toast.makeText(this, getString(msg), Toast.LENGTH_LONG).show()
     }
 
+    private var controllerFuture: com.google.common.util.concurrent.ListenableFuture<MediaController>? = null
+
     override fun onStart() {
         super.onStart()
         Downloads.appVisible = true
         DownloadService.clearSummary(this)
-        val token = SessionToken(this, ComponentName(this, PlaybackService::class.java))
-        val future = MediaController.Builder(this, token).buildAsync()
-        future.addListener({ controller = future.get() }, ContextCompat.getMainExecutor(this))
+        // Uygulama bağlamıyla bağlanır: aktivite yok edildikten sonra çalışan ertelenmiş release,
+        // aktivitenin servis kaydı silindiği için "Service not registered" ile çöküyordu.
+        val token = SessionToken(applicationContext, ComponentName(applicationContext, PlaybackService::class.java))
+        val future = MediaController.Builder(applicationContext, token).buildAsync()
+        controllerFuture = future
+        future.addListener({
+            // onStop bu future'ı bıraktıysa geç gelen denetleyici hemen kapatılır.
+            if (controllerFuture === future) controller = runCatching { future.get() }.getOrNull()
+        }, ContextCompat.getMainExecutor(this))
     }
 
     override fun onStop() {
         Downloads.appVisible = false
-        controller?.release()
+        controllerFuture?.let { MediaController.releaseFuture(it) }
+        controllerFuture = null
         controller = null
         super.onStop()
     }

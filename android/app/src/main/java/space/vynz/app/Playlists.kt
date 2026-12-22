@@ -123,6 +123,42 @@ object Playlists {
         return true
     }
 
+    /** Kaynak anahtarı: masaüstü `library::origin_key` ile aynı (ytm:/yt: öneki fark etmez). */
+    private fun originKey(o: String) = o.trim().removePrefix("ytm:").removePrefix("yt:")
+
+    fun savedName(origin: String): String? {
+        val k = originKey(origin)
+        if (k.isEmpty()) return null
+        return _lists.value.firstOrNull { originKey(it.origin) == k }?.name
+    }
+
+    /**
+     * YouTube Music albümünü ya da listesini Kitaplık'a kaydeder (masaüstündeki "Kitaplık'a kaydet").
+     * Aynı kaynaktan kayıt varsa şarkıları güncellenir. Dönüş: true yeni, false güncellendi.
+     */
+    @Synchronized
+    fun saveCollection(name: String, origin: String, tracks: List<Track>): Boolean {
+        val k = originKey(origin)
+        val arr = JSONArray().also { a -> tracks.forEach { a.put(it.desktopJson()) } }
+        for (i in 0 until raw.length()) {
+            val o = raw.optJSONObject(i) ?: continue
+            if (k.isNotEmpty() && originKey(o.optString("origin")) == k) {
+                o.put("tracks", arr)
+                save()
+                return false
+            }
+        }
+        var n = name.trim().ifEmpty { "YouTube Music" }
+        if (exists(n) || isReserved(n)) {
+            var i = 2
+            while (exists("$n ($i)")) i++
+            n = "$n ($i)"
+        }
+        raw.put(JSONObject().put("name", n).put("origin", "ytm:$k").put("tracks", arr))
+        save()
+        return true
+    }
+
     @Synchronized
     fun delete(name: String) {
         val a = JSONArray()
