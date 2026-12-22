@@ -205,7 +205,7 @@ private fun ListCard(l: SavedList, pinned: Boolean, onLong: () -> Unit, onClick:
         Spacer(Modifier.height(8.dp))
         Spacer(Modifier.weight(1f))
         SourceTag(l.source)
-        Text(l.name, maxLines = 2, overflow = TextOverflow.Ellipsis, fontFamily = VynzFonts.Display, fontSize = 15.sp, fontWeight = FontWeight.Bold, lineHeight = 19.sp, modifier = Modifier.padding(top = 6.dp))
+        Text(l.name, maxLines = 2, overflow = TextOverflow.Ellipsis, fontFamily = VynzFonts.Display, fontSize = 16.sp, fontWeight = FontWeight.Bold, lineHeight = 19.sp, modifier = Modifier.padding(top = 6.dp))
         Text(pluralStringResource(R.plurals.song_count, l.tracks.size, l.tracks.size), fontSize = 12.sp, color = VynzColors.TextSecondary, modifier = Modifier.padding(top = 2.dp))
     }
 }
@@ -218,7 +218,7 @@ private fun LikedCard(likes: List<Track>, onClick: () -> Unit) {
         Spacer(Modifier.height(8.dp))
         Spacer(Modifier.weight(1f))
         SourceTag(stringResource(R.string.app_name))
-        Text(stringResource(R.string.library_liked_songs), maxLines = 2, fontFamily = VynzFonts.Display, fontSize = 15.sp, fontWeight = FontWeight.Bold, lineHeight = 19.sp, modifier = Modifier.padding(top = 6.dp))
+        Text(stringResource(R.string.library_liked_songs), maxLines = 2, fontFamily = VynzFonts.Display, fontSize = 16.sp, fontWeight = FontWeight.Bold, lineHeight = 19.sp, modifier = Modifier.padding(top = 6.dp))
         Text(pluralStringResource(R.plurals.song_count, likes.size, likes.size), fontSize = 12.sp, color = VynzColors.TextSecondary, modifier = Modifier.padding(top = 2.dp))
     }
 }
@@ -242,7 +242,7 @@ private fun DownloadsCard(downloaded: List<DownloadedTrack>, queueCount: Int, to
         Spacer(Modifier.height(8.dp))
         Spacer(Modifier.weight(1f))
         SourceTag(stringResource(R.string.downloads_offline_tag), uiString = true)
-        Text(stringResource(R.string.downloads_title), maxLines = 2, fontFamily = VynzFonts.Display, fontSize = 15.sp, fontWeight = FontWeight.Bold, lineHeight = 19.sp, modifier = Modifier.padding(top = 6.dp))
+        Text(stringResource(R.string.downloads_title), maxLines = 2, fontFamily = VynzFonts.Display, fontSize = 16.sp, fontWeight = FontWeight.Bold, lineHeight = 19.sp, modifier = Modifier.padding(top = 6.dp))
         val sub = when {
             queueCount > 0 -> pluralStringResource(R.plurals.downloads_active_count, queueCount, queueCount)
             totalBytes > 0L -> "${pluralStringResource(R.plurals.song_count, downloaded.size, downloaded.size)} · ${formatBytes(context, totalBytes)}"
@@ -543,7 +543,7 @@ fun AddToListSheet(t: Track, onDismiss: () -> Unit) {
                     Cover(LIKED_COVER, 44.dp, shape = RoundedCornerShape(10.dp))
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(stringResource(R.string.library_liked_songs), maxLines = 1, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        Text(stringResource(R.string.library_liked_songs), maxLines = 1, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                         Text(
                             if (liked) stringResource(R.string.library_already_in_list) else pluralStringResource(R.plurals.song_count, likesCount, likesCount),
                             fontSize = 12.sp,
@@ -568,7 +568,7 @@ fun AddToListSheet(t: Track, onDismiss: () -> Unit) {
                     Cover(Playlists.cover(l.image) ?: l.tracks.firstOrNull()?.thumb, 44.dp, shape = RoundedCornerShape(10.dp))
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(l.name, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        Text(l.name, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                         Text(
                             if (has) stringResource(R.string.library_already_in_list) else pluralStringResource(R.plurals.song_count, l.tracks.size, l.tracks.size),
                             fontSize = 12.sp,

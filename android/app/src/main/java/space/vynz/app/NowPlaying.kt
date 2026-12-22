@@ -546,7 +546,7 @@ private fun UpNextBar(p: PlayerUi, onOpen: () -> Unit) {
             Cover(next.thumb, 42.dp, modifier = Modifier.border(1.dp, Color(0x1AFFFFFF), RoundedCornerShape(10.dp)), shape = RoundedCornerShape(10.dp))
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.now_playing_up_next_label), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.08.em, color = accent.color)
+                Text(stringResource(R.string.now_playing_up_next_label), fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.08.em, color = accent.color)
                 Text(next.title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(next.artist, fontSize = 12.sp, color = VynzColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }

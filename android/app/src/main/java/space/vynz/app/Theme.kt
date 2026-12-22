@@ -107,18 +107,18 @@ private fun body(size: Int, weight: FontWeight = FontWeight.Normal, line: Float 
 private fun display(size: Int, weight: FontWeight = FontWeight.Bold) =
     TextStyle(fontFamily = VynzFonts.Display, fontSize = size.sp, fontWeight = weight, lineHeight = (size * 1.25f).sp, letterSpacing = (-0.02).em)
 
-/** En küçük yazı 12 sp. */
+/** Ölçek 12·13·14·16·20·24·28·34; en küçük yazı 12 sp. */
 private val typography = Typography(
-    displayLarge = display(40),
+    displayLarge = display(34),
     displayMedium = display(34),
     displaySmall = display(28),
-    headlineLarge = display(26),
+    headlineLarge = display(28),
     headlineMedium = display(24),
-    headlineSmall = display(21),
-    titleLarge = display(18),
+    headlineSmall = display(20),
+    titleLarge = display(20),
     titleMedium = display(16, FontWeight.SemiBold),
     titleSmall = display(14, FontWeight.SemiBold),
-    bodyLarge = body(15, FontWeight.Medium),
+    bodyLarge = body(16, FontWeight.Medium),
     bodyMedium = body(14),
     bodySmall = body(12),
     labelLarge = body(14, FontWeight.SemiBold),

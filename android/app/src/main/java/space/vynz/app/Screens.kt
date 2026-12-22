@@ -582,7 +582,7 @@ private fun QuickPickCell(
                 // Keşif kutusu: tanıdık kapakların arasında neden durduğunu söyleyen sakin rozet.
                 Text(
                     stringResource(R.string.home_badge_new),
-                    fontSize = 9.5.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = LocalAccent.current.color,
                     modifier = Modifier
@@ -605,7 +605,7 @@ private fun QuickPickCell(
         )
         Text(
             track.artist,
-            fontSize = 10.5.sp,
+            fontSize = 12.sp,
             color = VynzColors.TextMuted,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -910,7 +910,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.searchStart(model: Se
             ) {
                 Icon(painterResource(R.drawable.ic_history), null, Modifier.size(18.dp), tint = VynzColors.TextMuted)
                 Spacer(Modifier.width(14.dp))
-                Text(q, fontSize = 15.sp, color = VynzColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Text(q, fontSize = 16.sp, color = VynzColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 Box(
                     Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button) { RecentSearches.remove(q) },
                     contentAlignment = Alignment.Center,
@@ -1018,8 +1018,8 @@ private fun TopResultCard(t: space.vynz.ffi.SearchTop, actions: Actions, hideKey
         Cover(thumb, 64.dp, shape = if (artist) CircleShape else RoundedCornerShape(14.dp))
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, fontFamily = VynzFonts.Display, fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(sub, fontSize = 12.5.sp, color = VynzColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
+            Text(title, fontFamily = VynzFonts.Display, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(sub, fontSize = 13.sp, color = VynzColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
         }
         Spacer(Modifier.width(10.dp))
         // Dokunma alanı 48 dp, görünen daire 42 dp.
@@ -1070,12 +1070,12 @@ private fun SearchBox(model: SearchModel, hideKeyboard: () -> Unit) {
         Icon(painterResource(R.drawable.ic_search), contentDescription = null, tint = VynzColors.TextSecondary, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(10.dp))
         Box(Modifier.weight(1f).padding(vertical = 14.dp)) {
-            if (model.query.isEmpty()) Text(stringResource(R.string.search_placeholder), fontSize = 15.sp, color = VynzColors.TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (model.query.isEmpty()) Text(stringResource(R.string.search_placeholder), fontSize = 16.sp, color = VynzColors.TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             BasicTextField(
                 value = model.query,
                 onValueChange = { model.updateQuery(it) },
                 singleLine = true,
-                textStyle = TextStyle(fontFamily = VynzFonts.Body, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = VynzColors.Text),
+                textStyle = TextStyle(fontFamily = VynzFonts.Body, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = VynzColors.Text),
                 cursorBrush = SolidColor(LocalAccent.current.color),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { hideKeyboard(); model.submit() }),
@@ -1134,7 +1134,9 @@ fun AccountCard() {
             }
         }
         Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        // Dar ekranda ikinci düğme kesilmesin: sığmazsa alta geçer.
+        @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (account == null) {
                 SmallPill(R.drawable.ic_cloud, stringResource(R.string.cloud_sign_in_google), primary = true) { Cloud.login(context, "google") }
                 SmallPill(R.drawable.ic_cloud, stringResource(R.string.cloud_sign_in_discord)) { Cloud.login(context, "discord") }
@@ -1506,7 +1508,7 @@ private fun CollectionHeader(
             // Albüm sanatçısı: dokununca sanatçı sayfası.
             Text(
                 artist,
-                fontSize = 15.sp, fontWeight = FontWeight.Bold, color = VynzColors.Text, textAlign = TextAlign.Center,
+                fontSize = 16.sp, fontWeight = FontWeight.Bold, color = VynzColors.Text, textAlign = TextAlign.Center,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 2.dp).clip(RoundedCornerShape(8.dp))
                     .then(if (onArtist != null) Modifier.clickable(role = Role.Button, onClick = onArtist) else Modifier)

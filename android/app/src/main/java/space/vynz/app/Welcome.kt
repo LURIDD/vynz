@@ -244,7 +244,7 @@ private fun TasteStep() {
                         .clickable(role = Role.Checkbox) { Taste.toggle(g.first) }
                         .padding(12.dp),
                 ) {
-                    Text(stringResource(g.second), fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.Bold, color = VynzColors.Text, modifier = Modifier.padding(end = 28.dp))
+                    Text(stringResource(g.second), fontSize = 16.sp, lineHeight = 19.sp, fontWeight = FontWeight.Bold, color = VynzColors.Text, modifier = Modifier.padding(end = 28.dp))
                     Box(
                         Modifier.align(Alignment.TopEnd).size(22.dp).clip(CircleShape)
                             .background(if (selected) VynzColors.Text else Color.Transparent)
@@ -299,7 +299,7 @@ private fun AccountStep(onLogin: (String) -> Unit, onSkip: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(stringResource(R.string.welcome_optional), fontSize = 12.sp, color = VynzColors.TextMuted)
-            Text(stringResource(R.string.welcome_account_title), fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, color = VynzColors.Text)
+            Text(stringResource(R.string.welcome_account_title), fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, color = VynzColors.Text)
             Text(stringResource(R.string.welcome_account_sub), fontSize = 14.sp, lineHeight = 20.sp, color = VynzColors.TextSecondary)
             Spacer(Modifier.height(4.dp))
             AccountButton(stringResource(R.string.welcome_login_discord)) { onLogin("discord") }
@@ -316,7 +316,7 @@ private fun AccountButton(text: String, onClick: () -> Unit) {
         Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(24.dp)).background(Color.White.copy(alpha = 0.07f))
             .border(1.dp, VynzColors.Border, RoundedCornerShape(24.dp)).clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
-    ) { Text(text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = VynzColors.Text) }
+    ) { Text(text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = VynzColors.Text) }
 }
 
 @Composable
@@ -331,7 +331,7 @@ private fun Ready(onDone: () -> Unit) {
 private fun BottomBar(showBack: Boolean, nextLabel: String?, onSkip: () -> Unit, onBack: () -> Unit, onNext: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.height(48.dp).clip(RoundedCornerShape(24.dp)).clickable(role = Role.Button, onClick = onSkip).padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
-            Text(stringResource(R.string.welcome_skip), fontSize = 15.sp, color = VynzColors.TextSecondary)
+            Text(stringResource(R.string.welcome_skip), fontSize = 16.sp, color = VynzColors.TextSecondary)
         }
         Spacer(Modifier.weight(1f))
         if (showBack) {
@@ -339,7 +339,7 @@ private fun BottomBar(showBack: Boolean, nextLabel: String?, onSkip: () -> Unit,
                 Modifier.height(48.dp).clip(RoundedCornerShape(24.dp)).background(Color.White.copy(alpha = 0.07f))
                     .clickable(role = Role.Button, onClick = onBack).padding(horizontal = 20.dp),
                 contentAlignment = Alignment.Center,
-            ) { Text(stringResource(R.string.welcome_back), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = VynzColors.Text) }
+            ) { Text(stringResource(R.string.welcome_back), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = VynzColors.Text) }
             Spacer(Modifier.width(10.dp))
         }
         if (nextLabel != null) {
@@ -347,7 +347,7 @@ private fun BottomBar(showBack: Boolean, nextLabel: String?, onSkip: () -> Unit,
                 Modifier.height(48.dp).clip(RoundedCornerShape(24.dp)).background(VynzColors.Text)
                     .clickable(role = Role.Button, onClick = onNext).padding(horizontal = 28.dp),
                 contentAlignment = Alignment.Center,
-            ) { Text(nextLabel, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.Black) }
+            ) { Text(nextLabel, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.Black) }
         }
     }
 }

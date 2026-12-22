@@ -508,11 +508,11 @@ private fun Portrait(p: PlayerUi, model: LyricsModel, track: Track?, offset: Flo
                         }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(clock(p.position), fontFamily = VynzFonts.Mono, fontSize = 11.5.sp, color = VynzColors.TextMuted)
+                        Text(clock(p.position), fontFamily = VynzFonts.Mono, fontSize = 12.sp, color = VynzColors.TextMuted)
                         Spacer(Modifier.width(10.dp))
                         Scrubber(p, Modifier.weight(1f), trackHeight = 3.dp)
                         Spacer(Modifier.width(10.dp))
-                        Text(clock(p.duration), fontFamily = VynzFonts.Mono, fontSize = 11.5.sp, color = VynzColors.TextMuted)
+                        Text(clock(p.duration), fontFamily = VynzFonts.Mono, fontSize = 12.sp, color = VynzColors.TextMuted)
                     }
                     Spacer(Modifier.height(6.dp))
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -594,8 +594,8 @@ private fun Landscape(p: PlayerUi, model: LyricsModel, track: Track?, offset: Fl
             Column(Modifier.fillMaxWidth()) {
                 Scrubber(p, Modifier.fillMaxWidth(), trackHeight = 3.dp)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(clock(p.position), fontFamily = VynzFonts.Mono, fontSize = 11.sp, color = VynzColors.TextMuted)
-                    Text(clock(p.duration), fontFamily = VynzFonts.Mono, fontSize = 11.sp, color = VynzColors.TextMuted)
+                    Text(clock(p.position), fontFamily = VynzFonts.Mono, fontSize = 12.sp, color = VynzColors.TextMuted)
+                    Text(clock(p.duration), fontFamily = VynzFonts.Mono, fontSize = 12.sp, color = VynzColors.TextMuted)
                 }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -649,7 +649,7 @@ private fun GhostTool(icon: Int, label: String, active: Color? = null, modifier:
     ) {
         Icon(painterResource(icon), contentDescription = label, tint = tint, modifier = Modifier.size(19.dp))
         Spacer(Modifier.height(3.dp))
-        Text(label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -720,7 +720,7 @@ private fun OffsetControl(trackId: String, offset: Float) {
         Text(
             stepMinus,
             fontFamily = VynzFonts.Mono,
-            fontSize = 11.5.sp,
+            fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,
             color = VynzColors.TextSecondary,
             modifier = Modifier
@@ -730,7 +730,7 @@ private fun OffsetControl(trackId: String, offset: Float) {
         Text(
             label,
             fontFamily = VynzFonts.Mono,
-            fontSize = 11.5.sp,
+            fontSize = 12.sp,
             fontWeight = FontWeight.Bold,
             color = if (active) accent else VynzColors.TextMuted,
             modifier = Modifier
@@ -743,7 +743,7 @@ private fun OffsetControl(trackId: String, offset: Float) {
         Text(
             stepPlus,
             fontFamily = VynzFonts.Mono,
-            fontSize = 11.5.sp,
+            fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,
             color = VynzColors.TextSecondary,
             modifier = Modifier
@@ -823,7 +823,7 @@ private fun Stage(p: PlayerUi, model: LyricsModel, track: Track?, offset: Float,
 
 @Composable
 private fun Message(text: String) {
-    Text(text, fontSize = 15.sp, color = VynzColors.TextSecondary, textAlign = TextAlign.Center, modifier = Modifier.padding(16.dp))
+    Text(text, fontSize = 16.sp, color = VynzColors.TextSecondary, textAlign = TextAlign.Center, modifier = Modifier.padding(16.dp))
 }
 
 @Composable
