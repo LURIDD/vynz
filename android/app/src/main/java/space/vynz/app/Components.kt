@@ -345,6 +345,15 @@ fun Loading(modifier: Modifier = Modifier) {
     }
 }
 
+/** Boş durum: sönük ileti ve "Yeniden dene". */
+@Composable
+fun EmptyBox(message: String, onRetry: () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(message, color = VynzColors.TextSecondary, style = MaterialTheme.typography.bodyMedium, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        TextButton(onClick = onRetry) { Text(stringResource(R.string.action_retry), color = VynzColors.Text) }
+    }
+}
+
 @Composable
 fun ErrorBox(message: String, onRetry: () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {

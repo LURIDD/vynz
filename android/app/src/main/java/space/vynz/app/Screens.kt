@@ -37,6 +37,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.foundation.gestures.snapping.SnapPosition
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -148,6 +151,48 @@ class HomeModel(private val ytm: Ytm, private val scope: CoroutineScope, dir: ja
 
     val canLoadMore get() = cont != null && !loading && error == null && !stale
 
+    /** En az bir yükleme denemesi bitti (boş durum ancak bundan sonra gösterilir). */
+    var attempted by mutableStateOf(false)
+        private set
+    /** Aşağı çekerek yenileme sürüyor. */
+    var refreshing by mutableStateOf(false)
+        private set
+    /** Her yenilemede artar: hızlı erişim anlık görüntüsü atılıp yeniden hesaplanır. */
+    var refreshTick by mutableStateOf(0)
+        private set
+
+    /**
+     * Aşağı çekerek yenileme (masaüstündeki "Önerileri yenile"): ekrandaki raflar kalır, taze
+     * akış gelince yerini alır; kişisel karışımlar ve hızlı erişim yeniden üretilir. Ağ hatasında
+     * raflar varsa yerinde kalır ve `onFailed` çağrılır, yoksa hata kutusu görünür.
+     */
+    fun refresh(onFailed: () -> Unit) {
+        if (refreshing || loading) return
+        refreshing = true
+        error = null
+        scope.launch {
+            try {
+                val f = withContext(Dispatchers.IO) { ytm.homeCached(homeCache) }
+                val charts = withContext(Dispatchers.IO) {
+                    val country = java.util.Locale.getDefault().country.takeIf { it.length == 2 } ?: "TR"
+                    runCatching { ytm.chartsCached(country, chartsCache) }.getOrDefault(emptyList())
+                }
+                shelves.clear()
+                shelves.addAll(insertCharts(f.shelves, charts))
+                cont = f.cont
+                stale = false
+                cacheTried = true
+                refreshTick++
+                refreshPersonal(f.shelves.firstOrNull { it.tracks.isNotEmpty() }?.tracks.orEmpty())
+            } catch (e: Exception) {
+                android.util.Log.w("VynzHome", "ana sayfa yenilenemedi", e)
+                if (shelves.isEmpty()) error = e.message ?: e.toString() else onFailed()
+            } finally {
+                refreshing = false
+            }
+        }
+    }
+
     /** Oturum değişince ana sayfayı baştan yükler; eski hesabın önbelleği silinir. */
     fun reload() {
         java.io.File(homeCache).delete()
@@ -210,6 +255,7 @@ class HomeModel(private val ytm: Ytm, private val scope: CoroutineScope, dir: ja
                 if (!stale) error = e.message ?: e.toString()
             } finally {
                 loading = false
+                attempted = true
             }
         }
     }
@@ -291,11 +337,17 @@ fun HomeScreen(
             .filter { it.tracks.isNotEmpty() || it.cards.isNotEmpty() }
     }
     val quickFile = remember(activity) { activity?.filesDir?.let { java.io.File(it, "quick-picks.json") } }
+    var handledRefresh by remember { mutableStateOf(model.refreshTick) }
     val picks by produceState(
         initialValue = emptyList<QuickPickItem>(),
-        plays.size, likes, disTracks, disArtists, visiblePersonal, visibleShelves,
+        plays.size, likes, disTracks, disArtists, visiblePersonal, visibleShelves, model.refreshTick,
     ) {
         value = withContext(Dispatchers.IO) {
+            // Yenilemeden sonra eski anlık görüntü atılır: seçimler baştan hesaplanır.
+            if (model.refreshTick != handledRefresh) {
+                quickFile?.delete()
+                handledRefresh = model.refreshTick
+            }
             val out = quickPicks(
                 QuickPicksInput(
                     historyLines = History.lines(),
@@ -312,6 +364,27 @@ fun HomeScreen(
             out.picks
         }
     }
+    val context = LocalContext.current
+    val refreshState = rememberPullToRefreshState()
+    PullToRefreshBox(
+        isRefreshing = model.refreshing,
+        onRefresh = {
+            model.refresh {
+                android.widget.Toast.makeText(context, context.getString(R.string.home_refresh_failed), android.widget.Toast.LENGTH_SHORT).show()
+            }
+        },
+        state = refreshState,
+        modifier = Modifier.fillMaxSize(),
+        indicator = {
+            PullToRefreshDefaults.Indicator(
+                state = refreshState,
+                isRefreshing = model.refreshing,
+                containerColor = VynzColors.Floating,
+                color = LocalAccent.current.color,
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = pad.calculateTopPadding()),
+            )
+        },
+    ) {
     LazyColumn(state = list, contentPadding = pad, modifier = Modifier.fillMaxSize()) {
         item(key = "top_bar") { HomeTopBar(actions) }
         val activeUpdate = if (BuildConfig.UPDATE_CHECK) update?.takeIf { it.version != dismissedUpdate } else null
@@ -360,8 +433,14 @@ fun HomeScreen(
                 model.loading && model.shelves.isEmpty() -> SkeletonShelves()
                 model.loading && !model.stale -> Loading()
                 model.error != null -> ErrorBox(stringResource(R.string.home_load_error)) { model.load() }
+                // Yüklendi ama gösterilecek raf yok (hepsi "önerme" ile süzüldü ya da boş geldi).
+                !model.refreshing && model.shelves.isNotEmpty() && visibleShelves.isEmpty() && visiblePersonal.isEmpty() ->
+                    EmptyBox(stringResource(R.string.home_empty)) { model.refresh {} }
+                model.attempted && !model.loading && !model.refreshing && model.shelves.isEmpty() ->
+                    EmptyBox(stringResource(R.string.home_empty)) { model.load() }
             }
         }
+    }
     }
 }
 
