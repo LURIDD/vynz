@@ -418,4 +418,21 @@
     <string name="library_artists_followed">Artistes que vous suivez</string>
     <string name="library_no_artists">Aucun artiste suivi. Touchez Suivre sur la page d\'un artiste.</string>
     <string name="library_no_saved">Aucun album ou playlist enregistré. Touchez le signet sur la page d\'un album.</string>
+    <string name="tour_label">NOUVEAUTÉS</string>
+    <string name="tour_title">Vynz 0.4</string>
+    <string name="tour_sub">Nouvelle recherche, une file modifiable et une Bibliothèque bien rangée.</string>
+    <string name="tour_counter" formatted="true">%1$d / %2$d</string>
+    <string name="tour_done">Profitez-en.</string>
+    <string name="tour_start">Commencer</string>
+    <string name="tour_close">Fermer</string>
+    <string name="tour_search_title">Nouvelle recherche</string>
+    <string name="tour_search_text">Des suggestions pendant la saisie, vos recherches récentes et une grille de genres. Les onglets Albums, Artistes et Playlists cherchent ce type.</string>
+    <string name="tour_queue_title">Modifiez la file</string>
+    <string name="tour_queue_text">Balayez un titre pour le retirer, faites-le glisser ailleurs ou videz la file. Tout peut être annulé.</string>
+    <string name="tour_library_title">Une Bibliothèque rangée</string>
+    <string name="tour_library_text">Enregistrez albums et playlists avec le signet, cherchez par nom et triez comme vous voulez.</string>
+    <string name="tour_follow_title">Suivez des artistes</string>
+    <string name="tour_follow_text">Suivez un artiste depuis sa page et il apparaît sur sa propre étagère dans la Bibliothèque.</string>
+    <string name="tour_mix_title">Un mix plus frais</string>
+    <string name="tour_mix_text">Un tiers de votre mix vient d\'artistes que vous ne connaissez pas encore, et il commence chaque jour à un autre endroit.</string>
 </resources>

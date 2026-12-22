@@ -451,4 +451,21 @@
     <string name="library_artists_followed">Takip ettiğin sanatçılar</string>
     <string name="library_no_artists">Henüz takip ettiğin sanatçı yok. Bir sanatçı sayfasında Takip et\'e dokun.</string>
     <string name="library_no_saved">Henüz kaydettiğin albüm ya da liste yok. Bir albüm sayfasında yer imine dokun.</string>
+    <string name="tour_label">YENİLİKLER</string>
+    <string name="tour_title">Vynz 0.4</string>
+    <string name="tour_sub">Yeni arama, düzenlenebilen kuyruk ve düzenli bir Kitaplık.</string>
+    <string name="tour_counter" formatted="true">%1$d / %2$d</string>
+    <string name="tour_done">Keyfini çıkar.</string>
+    <string name="tour_start">Başla</string>
+    <string name="tour_close">Kapat</string>
+    <string name="tour_search_title">Yeni arama</string>
+    <string name="tour_search_text">Yazarken öneriler, son aramaların ve tür ızgarası. Albümler, Sanatçılar ve Listeler sekmeleri o türde arar.</string>
+    <string name="tour_queue_title">Kuyruğu düzenle</string>
+    <string name="tour_queue_text">Şarkıyı yana kaydırarak çıkar, sürükleyerek yerini değiştir ya da kuyruğu temizle. Hepsi geri alınabilir.</string>
+    <string name="tour_library_title">Kitaplık\'ta düzen</string>
+    <string name="tour_library_text">Albüm ve listeleri yer imi düğmesiyle kaydet, ada göre ara, istediğin gibi sırala.</string>
+    <string name="tour_follow_title">Sanatçı takibi</string>
+    <string name="tour_follow_text">Sanatçıyı sayfasından takip et; Kitaplık\'ta kendi rafında görünür.</string>
+    <string name="tour_mix_title">Daha taze bir karışım</string>
+    <string name="tour_mix_text">Karışımının üçte biri yeni tanışacağın sanatçılardan gelir ve her gün başka bir yerden başlar.</string>
 </resources>

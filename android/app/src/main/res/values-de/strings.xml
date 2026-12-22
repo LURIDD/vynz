@@ -403,4 +403,21 @@
     <string name="library_artists_followed">Künstler, denen du folgst</string>
     <string name="library_no_artists">Du folgst noch keinen Künstlern. Tippe auf einer Künstlerseite auf Folgen.</string>
     <string name="library_no_saved">Noch keine gespeicherten Alben oder Playlists. Tippe auf einer Albumseite auf das Lesezeichen.</string>
+    <string name="tour_label">NEUIGKEITEN</string>
+    <string name="tour_title">Vynz 0.4</string>
+    <string name="tour_sub">Neue Suche, eine bearbeitbare Warteschlange und eine aufgeräumte Bibliothek.</string>
+    <string name="tour_counter" formatted="true">%1$d / %2$d</string>
+    <string name="tour_done">Viel Spaß.</string>
+    <string name="tour_start">Los geht\'s</string>
+    <string name="tour_close">Schließen</string>
+    <string name="tour_search_title">Neue Suche</string>
+    <string name="tour_search_text">Vorschläge beim Tippen, deine letzten Suchen und ein Genre-Raster. Die Tabs Alben, Künstler und Playlists suchen genau diesen Typ.</string>
+    <string name="tour_queue_title">Warteschlange bearbeiten</string>
+    <string name="tour_queue_text">Wische einen Song weg, ziehe ihn an eine neue Stelle oder leere die Warteschlange. Alles lässt sich rückgängig machen.</string>
+    <string name="tour_library_title">Aufgeräumte Bibliothek</string>
+    <string name="tour_library_text">Speichere Alben und Playlists mit dem Lesezeichen, suche nach Namen und sortiere, wie du willst.</string>
+    <string name="tour_follow_title">Künstlern folgen</string>
+    <string name="tour_follow_text">Folge einem Künstler auf seiner Seite, dann erscheint er in einem eigenen Regal in der Bibliothek.</string>
+    <string name="tour_mix_title">Ein frischerer Mix</string>
+    <string name="tour_mix_text">Ein Drittel deines Mixes stammt von Künstlern, die du noch nicht kennst, und er beginnt jeden Tag an einer anderen Stelle.</string>
 </resources>

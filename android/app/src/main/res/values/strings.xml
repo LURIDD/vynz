@@ -453,4 +453,21 @@
     <string name="library_artists_followed">Artists you follow</string>
     <string name="library_no_artists">No followed artists yet. Tap Follow on an artist page.</string>
     <string name="library_no_saved">No saved albums or playlists yet. Tap the bookmark on an album page.</string>
+    <string name="tour_label">WHAT\'S NEW</string>
+    <string name="tour_title">Vynz 0.4</string>
+    <string name="tour_sub">New search, an editable queue and a tidy Library.</string>
+    <string name="tour_counter" formatted="true">%1$d / %2$d</string>
+    <string name="tour_done">Enjoy.</string>
+    <string name="tour_start">Start</string>
+    <string name="tour_close">Close</string>
+    <string name="tour_search_title">New search</string>
+    <string name="tour_search_text">Suggestions as you type, your recent searches and a genre grid. The Albums, Artists and Playlists tabs search that type.</string>
+    <string name="tour_queue_title">Edit your queue</string>
+    <string name="tour_queue_text">Swipe a song away, drag it to a new place or clear the queue. All of it can be undone.</string>
+    <string name="tour_library_title">A tidy Library</string>
+    <string name="tour_library_text">Save albums and playlists with the bookmark button, search by name and sort the way you like.</string>
+    <string name="tour_follow_title">Follow artists</string>
+    <string name="tour_follow_text">Follow an artist from their page and they appear on their own shelf in Library.</string>
+    <string name="tour_mix_title">A fresher mix</string>
+    <string name="tour_mix_text">A third of your mix comes from artists you have not met yet, and it starts from a different place every day.</string>
 </resources>

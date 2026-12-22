@@ -388,3 +388,157 @@ object RecentSearches {
         prefs?.edit()?.putString("recent", list.joinToString("\n"))?.apply()
     }
 }
+
+/**
+ * Orta/büyük sürüm tanıtımı: karşılamanın dilinde açılış, her yenilik için bir kart, kısa kapanış.
+ * Kartlar sürüme bağlı: [TOUR_MINOR] uygulamanın sürümüyle eşleşmezse tanıtım hiç gösterilmez,
+ * yeni sürümde kartlar yenilenene kadar eski kartlar yanlışlıkla çıkmaz.
+ */
+private const val TOUR_MINOR = "0.4"
+
+private class TourCard(val icon: Int, val title: Int, val text: Int)
+
+private val TOUR_CARDS = listOf(
+    TourCard(R.drawable.ic_search, R.string.tour_search_title, R.string.tour_search_text),
+    TourCard(R.drawable.ic_queue, R.string.tour_queue_title, R.string.tour_queue_text),
+    TourCard(R.drawable.ic_library, R.string.tour_library_title, R.string.tour_library_text),
+    TourCard(R.drawable.ic_user_plus, R.string.tour_follow_title, R.string.tour_follow_text),
+    TourCard(R.drawable.ic_zap, R.string.tour_mix_title, R.string.tour_mix_text),
+)
+
+/** "0.4.2" → "0.4"; okunamıyorsa null. */
+internal fun minorOf(v: String): String? {
+    val p = v.trim().removePrefix("v").split('.', '-')
+    if (p.size < 2 || p[0].toIntOrNull() == null || p[1].toIntOrNull() == null) return null
+    return "${p[0].toInt()}.${p[1].toInt()}"
+}
+
+/** Orta/büyük güncelleme mi: ilk iki sayıdan biri değişti ya da önceki sürüm bilinmiyor. */
+internal fun isFeatureUpdate(last: String, cur: String): Boolean {
+    val a = minorOf(last) ?: return true
+    val b = minorOf(cur) ?: return true
+    return a != b
+}
+
+/** Son görülen sürüm (prefs "app"). Yeni kurulumda karşılama, güncellemede tanıtım. */
+object SeenVersion {
+    private const val KEY = "last_seen_version"
+
+    /** Tanıtım gösterilmeli mi; gösterilmeyecekse sürüm hemen görüldü sayılır. */
+    fun shouldShowTour(context: Context, firstRun: Boolean): Boolean {
+        val prefs = context.getSharedPreferences("app", Context.MODE_PRIVATE)
+        val last = prefs.getString(KEY, "").orEmpty()
+        val cur = BuildConfig.VERSION_NAME
+        val show = !firstRun && last != cur && isFeatureUpdate(last, cur) && minorOf(cur) == TOUR_MINOR
+        if (!show) markSeen(context)
+        return show
+    }
+
+    fun markSeen(context: Context) {
+        context.getSharedPreferences("app", Context.MODE_PRIVATE).edit().putString(KEY, BuildConfig.VERSION_NAME).apply()
+    }
+}
+
+@Composable
+fun TourScreen(onDone: () -> Unit) {
+    val context = LocalContext.current
+    val n = TOUR_CARDS.size
+    var step by remember { mutableIntStateOf(0) }
+    val close = { SeenVersion.markSeen(context); onDone() }
+    val next = { step = (step + 1).coerceAtMost(n + 1) }
+    BackHandler { if (step in 2..n) step -= 1 else close() }
+    Box(Modifier.fillMaxSize()) {
+        AmbientBackground(Accent.Default, strength = 0.8f)
+        AnimatedContent(
+            targetState = step,
+            transitionSpec = { (fadeIn(tween(380)) + slideInVertically(tween(380)) { it / 30 }) togetherWith fadeOut(tween(180)) },
+            label = "tour",
+        ) { s ->
+            Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+                if (s in 1..n) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.weight(1f)) { Progress(s, n) }
+                        Box(
+                            Modifier.padding(end = 8.dp).size(48.dp).clip(CircleShape)
+                                .clickable(role = Role.Button, onClickLabel = stringResource(R.string.tour_close), onClick = close),
+                            contentAlignment = Alignment.Center,
+                        ) { Icon(painterResource(R.drawable.ic_close), stringResource(R.string.tour_close), Modifier.size(20.dp), tint = VynzColors.TextSecondary) }
+                    }
+                }
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    when (s) {
+                        0 -> TourIntro(next)
+                        in 1..n -> TourCardView(TOUR_CARDS[s - 1], s, n)
+                        else -> TourOutro(close)
+                    }
+                }
+                if (s in 1..n) BottomBar(
+                    showBack = s >= 2,
+                    nextLabel = stringResource(if (s == n) R.string.tour_start else R.string.welcome_continue),
+                    onSkip = next,
+                    onBack = { step -= 1 },
+                    onNext = next,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TourIntro(onNext: () -> Unit) {
+    LaunchedEffect(Unit) { delay(3200); onNext() }
+    var shown by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { shown = true }
+    val a by animateFloatAsState(if (shown) 1f else 0f, tween(900), label = "tourIntro")
+    Column(
+        Modifier.fillMaxSize().alpha(a).clickable(interactionSource = null, indication = null, onClick = onNext),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(stringResource(R.string.tour_label), fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 2.sp, color = VynzColors.Live)
+        Spacer(Modifier.height(16.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(56.dp).clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.05f)), contentAlignment = Alignment.Center) {
+                Icon(painterResource(R.drawable.ic_logo), null, Modifier.size(32.dp), tint = Color.Unspecified)
+            }
+            Spacer(Modifier.width(14.dp))
+            Text(stringResource(R.string.tour_title), fontSize = 40.sp, fontWeight = FontWeight.ExtraBold, color = VynzColors.Text)
+        }
+        Spacer(Modifier.height(18.dp))
+        Text(
+            stringResource(R.string.tour_sub),
+            fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold, color = VynzColors.Text.copy(alpha = 0.8f),
+            textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 32.dp),
+        )
+    }
+}
+
+@Composable
+private fun TourCardView(card: TourCard, index: Int, total: Int) {
+    Column(
+        Modifier.fillMaxSize().padding(horizontal = 28.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            Modifier.size(104.dp).clip(RoundedCornerShape(30.dp))
+                .background(Brush.linearGradient(listOf(VynzColors.Live.copy(alpha = 0.30f), Color.White.copy(alpha = 0.03f))))
+                .border(1.dp, VynzColors.Live.copy(alpha = 0.35f), RoundedCornerShape(30.dp)),
+            contentAlignment = Alignment.Center,
+        ) { Icon(painterResource(card.icon), null, Modifier.size(46.dp), tint = VynzColors.Text) }
+        Spacer(Modifier.height(22.dp))
+        Text(stringResource(R.string.tour_counter, index, total), fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, color = VynzColors.TextMuted)
+        Spacer(Modifier.height(12.dp))
+        Text(stringResource(card.title), fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.ExtraBold, color = VynzColors.Text, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(12.dp))
+        Text(stringResource(card.text), fontSize = 16.sp, lineHeight = 23.sp, color = VynzColors.TextSecondary, textAlign = TextAlign.Center)
+    }
+}
+
+@Composable
+private fun TourOutro(onDone: () -> Unit) {
+    LaunchedEffect(Unit) { delay(1500); onDone() }
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Text(stringResource(R.string.tour_done), fontSize = 40.sp, fontWeight = FontWeight.ExtraBold, color = VynzColors.Text)
+    }
+}

@@ -466,4 +466,21 @@
     <string name="library_artists_followed">Artistas que você segue</string>
     <string name="library_no_artists">Você ainda não segue nenhum artista. Toque em Seguir na página de um artista.</string>
     <string name="library_no_saved">Nenhum álbum ou playlist salvo ainda. Toque no marcador na página de um álbum.</string>
+    <string name="tour_label">NOVIDADES</string>
+    <string name="tour_title">Vynz 0.4</string>
+    <string name="tour_sub">Nova busca, uma fila editável e uma Biblioteca organizada.</string>
+    <string name="tour_counter" formatted="true">%1$d / %2$d</string>
+    <string name="tour_done">Aproveite.</string>
+    <string name="tour_start">Começar</string>
+    <string name="tour_close">Fechar</string>
+    <string name="tour_search_title">Nova busca</string>
+    <string name="tour_search_text">Sugestões enquanto você digita, suas buscas recentes e uma grade de gêneros. As abas Álbuns, Artistas e Playlists buscam desse tipo.</string>
+    <string name="tour_queue_title">Edite sua fila</string>
+    <string name="tour_queue_text">Deslize uma música para removê-la, arraste para mudar de lugar ou limpe a fila. Tudo pode ser desfeito.</string>
+    <string name="tour_library_title">Uma Biblioteca organizada</string>
+    <string name="tour_library_text">Salve álbuns e playlists com o botão de marcador, busque pelo nome e ordene como quiser.</string>
+    <string name="tour_follow_title">Siga artistas</string>
+    <string name="tour_follow_text">Siga um artista pela página dele e ele aparece em uma prateleira própria na Biblioteca.</string>
+    <string name="tour_mix_title">Um mix mais fresco</string>
+    <string name="tour_mix_text">Um terço do seu mix vem de artistas que você ainda não conhece, e ele começa de um ponto diferente a cada dia.</string>
 </resources>

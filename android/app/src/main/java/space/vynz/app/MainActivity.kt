@@ -61,6 +61,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -162,12 +163,17 @@ class MainActivity : ComponentActivity() {
         }
         // İlk açılış: geçmiş ve beğeni yokken karşılama akışı (Taste.done kalıcı).
         val firstRun = !Taste.done && History.lines().isEmpty() && Library.likes.value.isEmpty()
+        // Güncellemeden sonraki ilk açılış: orta/büyük sürümde yenilikler tanıtımı (yeni kurulumda
+        // karşılama gösterilir, sürüm doğrudan görüldü sayılır).
+        val tour = SeenVersion.shouldShowTour(this, firstRun)
         setContent {
             VynzTheme {
-                var welcome by remember { mutableStateOf(firstRun) }
+                var welcome by rememberSaveable { mutableStateOf(firstRun) }
+                var showTour by rememberSaveable { mutableStateOf(tour) }
                 Box(Modifier.fillMaxSize()) {
                     App(controller, openNowPlayingTick, openDownloadsTick)
                     if (welcome) WelcomeScreen { welcome = false }
+                    else if (showTour) TourScreen { showTour = false }
                 }
             }
         }
