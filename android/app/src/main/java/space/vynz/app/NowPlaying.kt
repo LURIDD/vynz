@@ -685,7 +685,16 @@ fun QueueSheet(p: PlayerUi, onMenu: (MenuTarget) -> Unit, onDismiss: () -> Unit)
             val listState = androidx.compose.foundation.lazy.rememberLazyListState(
                 initialFirstVisibleItemIndex = (p.played.size - 1).coerceAtLeast(0),
             )
-            LazyColumn(Modifier.fillMaxWidth().weight(1f).navigationBarsPadding(), state = listState) {
+            // Yatay sürükleme listede tüketilir: satır dokunması iptal olur. Eskiden satırı yana
+            // kaydırmak (kaydırarak silme alışkanlığı) dokunma sayılıp o şarkıya atlıyordu.
+            LazyColumn(
+                Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .navigationBarsPadding()
+                    .draggable(rememberDraggableState { }, Orientation.Horizontal),
+                state = listState,
+            ) {
                 items(p.played, key = { (i, it) -> "$i-${it.mediaId}" }) { (i, item) ->
                     val t = item.toTrack()
                     Box(Modifier.alpha(0.5f)) {
