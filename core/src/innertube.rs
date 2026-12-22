@@ -20,6 +20,10 @@ const CLIENT_VERSION: &str = "1.20261118.01.00";
 const UA: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:140.0) Gecko/20100101 Firefox/140.0";
 /// ytmusicapi `filter="songs"` arama parametresi.
 const PARAMS_SONGS: &str = "EgWKAQIIAWoMEA4QChADEAQQCRAF";
+/// ytmusicapi `filter="albums"`, `"artists"`, `"community_playlists"` arama parametreleri.
+const PARAMS_ALBUMS: &str = "EgWKAQIYAWoMEA4QChADEAQQCRAF";
+const PARAMS_ARTISTS: &str = "EgWKAQIgAWoMEA4QChADEAQQCRAF";
+const PARAMS_PLAYLISTS: &str = "EgeKAQQoAEABagwQDhAKEAMQBBAJEAU%3D";
 /// ytmusicapi `get_watch_playlist(radio=True)` parametresi.
 const PARAMS_RADIO: &str = "wAEB";
 /// Kapak boyu (piksel); arama sonucu 60/120 px gelir, büyütülmüş adres istenir.
@@ -337,6 +341,24 @@ impl Client {
         Ok(parse_search_cards(&self.post("search", "", json!({ "query": query }))?))
     }
 
+    /// Türe göre süzülmüş arama: "album", "artist" ya da "playlist" kartları.
+    pub fn search_kind(&self, query: &str, kind: &str) -> Result<Vec<Card>> {
+        let params = match kind {
+            "album" => PARAMS_ALBUMS,
+            "artist" => PARAMS_ARTISTS,
+            "playlist" => PARAMS_PLAYLISTS,
+            _ => return self.search_cards(query),
+        };
+        let v = self.post("search", "", json!({ "query": query, "params": params }))?;
+        Ok(parse_search_cards(&v).into_iter().filter(|c| c.kind == kind).collect())
+    }
+
+    /// Yazarken arama önerileri (YouTube Music'in kendi tamamlaması).
+    pub fn search_suggestions(&self, input: &str) -> Result<Vec<String>> {
+        let v = self.post("music/get_search_suggestions", "", json!({ "input": input }))?;
+        Ok(parse_suggestions(&v))
+    }
+
     /// Tek istekte en iyi sonuç ve kartlar.
     pub fn search_top(&self, query: &str) -> Result<(Option<TopResult>, Vec<Card>)> {
         let v = self.post("search", "", json!({ "query": query }))?;
@@ -359,6 +381,21 @@ pub fn parse_search_songs(v: &Value) -> Vec<TrackInfo> {
     for tab in arr(&v["contents"]["tabbedSearchResultsRenderer"]["tabs"]) {
         for sec in arr(&tab["tabRenderer"]["content"]["sectionListRenderer"]["contents"]) {
             out.extend(arr(&sec["musicShelfRenderer"]["contents"]).iter().filter_map(|it| list_item_track(&it["musicResponsiveListItemRenderer"])));
+        }
+    }
+    out
+}
+
+/// `get_search_suggestions` yanıtındaki metin önerileri (ilk bölüm; sonraki bölümler hazır sonuç kartları).
+pub fn parse_suggestions(v: &Value) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for sec in arr(&v["contents"]) {
+        for it in arr(&sec["searchSuggestionsSectionRenderer"]["contents"]) {
+            let r = if it["searchSuggestionRenderer"].is_object() { &it["searchSuggestionRenderer"] } else { &it["historySuggestionRenderer"] };
+            let t = text(&r["suggestion"]);
+            if !t.is_empty() && !out.contains(&t) {
+                out.push(t);
+            }
         }
     }
     out
@@ -824,6 +861,20 @@ fn best_thumb(thumbs: &Value) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    #[ignore]
+    fn live_search_kind_and_suggestions() {
+        let c = super::Client::new("tr", "TR");
+        let s = c.search_suggestions("sezen ak").unwrap();
+        eprintln!("öneriler: {s:?}");
+        assert!(!s.is_empty());
+        for k in ["album", "artist", "playlist"] {
+            let cards = c.search_kind("sezen aksu", k).unwrap();
+            eprintln!("{k}: {}", cards.iter().take(4).map(|c| c.title.as_str()).collect::<Vec<_>>().join(" | "));
+            assert!(cards.len() >= 3, "{k}");
+        }
+    }
+
     use super::*;
 
     #[test]
