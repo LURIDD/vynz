@@ -1398,6 +1398,18 @@ msgstr "Continue ({})"
 msgid "YENİLİKLER"
 msgstr "WHAT'S NEW"
 
+msgid "{} / {}"
+msgstr "{} / {}"
+
+msgid "Keyfini çıkar."
+msgstr "Enjoy."
+
+msgid "Tüm notlar"
+msgstr "All notes"
+
+msgid "Başla"
+msgstr "Start"
+
 msgid "Görünümü dene"
 msgstr "Try the look"
 

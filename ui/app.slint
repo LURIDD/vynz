@@ -350,6 +350,12 @@ export struct TopResult {
 }
 
 // Yenilikler penceresi satırı: kind 0 özet paragraf, 1 başlık, 2 madde
+export struct TourCard {
+    icon: string,
+    title: string,
+    text: string,
+}
+
 export struct NewsRow {
     kind: int,
     title: string,
@@ -828,6 +834,13 @@ export component AppWindow inherits Window {
     // Yenilikler penceresi (güncelleme sonrası ilk açılış + Ayarlar)
     in property <[NewsRow]> news-rows;
     in-out property <bool> news-open: false;
+    // Orta/büyük güncelleme tanıtımı: 0 açılış, 1..n kartlar, n+1 kapanış.
+    in-out property <bool> tour-open: false;
+    in-out property <int> tour-step: 0;
+    in property <string> tour-title;
+    in property <string> tour-sub;
+    in property <[TourCard]> tour-cards;
+    callback tour-closed(bool);
     in property <string> news-version;
     callback news-closed();
     callback news-try-look();
@@ -1295,6 +1308,7 @@ export component AppWindow inherits Window {
         if (e.modifiers.control && (e.text == "z" || e.text == "Z") && toast-undo) { root.undo(); return accept; }
         if (e.text == Key.Escape) {
             if (news-open) { news-open = false; root.news-closed(); return accept; }
+            if (tour-open) { tour-open = false; root.tour-closed(false); return accept; }
             // Karşılama sırasında Esc ve kısayollar arkadaki sayfaya gitmesin
             if (welcome-open) { return accept; }
             if (welcome-login-open) { welcome-login-open = false; root.welcome-login-dismiss(); return accept; }
@@ -6727,6 +6741,167 @@ export component AppWindow inherits Window {
                     if (welcome-step == 2) { root.settings-changed(); }
                     wel.next();
                 }
+            }
+        }
+    }
+
+    // ---------- Güncelleme tanıtımı (orta/büyük sürüm) ----------
+    // Karşılamanın sinematik dili: açılış, her yenilik için bir kart, kısa kapanış.
+    // "Atla" yalnız o anki adımı geçer; sağ üstteki çarpı tanıtımı kapatır.
+    if tour-open: tour := Rectangle {
+        x: 0; y: 0; width: root.width; height: root.height;
+        background: @radial-gradient(circle, #15131F 0%, #0B0B10 55%, #060609 100%);
+        TouchArea { }
+        property <length> pad: root.width < 900px ? 28px : 64px;
+        property <int> n: tour-cards.length;
+        function next() { tour-step = Math.min(tour-step + 1, n + 1); }
+        pure function icon-of(name: string) -> string {
+            return name == "search" ? Icons.search
+                : name == "list-music" ? Icons.list-music
+                : name == "user" ? Icons.user
+                : name == "focus" ? Icons.focus
+                : name == "heart" ? Icons.heart
+                : name == "mic" ? Icons.mic
+                : name == "download" ? Icons.download
+                : name == "radio" ? Icons.radio
+                : name == "disc" ? Icons.disc
+                : name == "music" ? Icons.music
+                : name == "sliders" ? Icons.sliders
+                : name == "type" ? Icons.type
+                : Icons.sparkles;
+        }
+
+        // Arkada yavaşça soluyan vurgu ışığı
+        Rectangle {
+            property <float> breathe: 0;
+            init => { self.breathe = 1; }
+            animate breathe { duration: 2600ms; easing: ease-in-out; iteration-count: -1; direction: alternate; }
+            width: Math.min(root.width, root.height) * 0.9; height: self.width;
+            x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2 - 40px;
+            border-radius: self.width / 2;
+            background: @radial-gradient(circle, Theme.accent.with-alpha(0.10 + 0.05 * self.breathe) 0%, transparent 65%);
+        }
+
+        // 0: açılış
+        if tour-step == 0: Rectangle {
+            property <float> a: 0;
+            init => { self.a = 1; }
+            animate a { duration: 900ms; easing: ease-out; }
+            Timer { interval: 3200ms; running: true; triggered => { tour.next(); } }
+            TouchArea { clicked => { tour.next(); } }
+            VerticalLayout {
+                alignment: center; spacing: 18px;
+                Text {
+                    text: @tr("YENİLİKLER");
+                    horizontal-alignment: center; font-size: Theme.fs-caption; font-weight: 800; letter-spacing: 2px; color: Theme.accent;
+                }
+                HorizontalLayout {
+                    alignment: center; spacing: 16px;
+                    Rectangle {
+                        width: 64px; height: 64px; border-radius: 18px; background: #FFFFFF0D;
+                        border-width: 1px; border-color: Theme.border;
+                        Image { width: 36px; height: 36px; source: @image-url("../design/logo/vynz-icon.svg"); }
+                    }
+                    Text { text: tour-title; font-family: Theme.display; font-size: root.h-hero; font-weight: 800; letter-spacing: -2.2px; color: Theme.text-primary; vertical-alignment: center; }
+                }
+                HorizontalLayout {
+                    alignment: center;
+                    Text {
+                        text: tour-sub; width: Math.min(560px, root.width - 56px);
+                        horizontal-alignment: center; wrap: word-wrap;
+                        font-family: Theme.display; font-size: Theme.fs-title; font-weight: 700; letter-spacing: -0.6px;
+                        color: Theme.text-primary.with-alpha(0.8);
+                    }
+                }
+                opacity: parent.a;
+                y: (1 - parent.a) * 16px;
+            }
+        }
+
+        // 1..n: ilerleme
+        if tour-step >= 1 && tour-step <= n: HorizontalLayout {
+            x: pad; y: 28px; width: parent.width - pad * 2 - 48px; height: 4px; spacing: 6px;
+            for k in n: Rectangle {
+                border-radius: 2px;
+                background: k + 1 < tour-step ? #FFFFFF59 : k + 1 == tour-step ? Theme.text-primary : #FFFFFF14;
+                animate background { duration: 300ms; }
+            }
+        }
+        if tour-step <= n: IconButton {
+            x: parent.width - pad - 34px + 8px; y: 12px;
+            tip: @tr("Kapat"); icon: Icons.x;
+            clicked => { tour-open = false; root.tour-closed(false); }
+        }
+
+        // 1..n: kartlar
+        for card[i] in tour-cards: Rectangle {
+            x: 0; y: 0; width: parent.width; height: parent.height;
+            if i + 1 == tour-step: VerticalLayout {
+                property <float> a: 0; init => { self.a = 1; } animate a { duration: 420ms; easing: ease-out; }
+                opacity: self.a;
+                y: 56px + (1 - self.a) * 18px; height: parent.height - 56px - 92px;
+                alignment: center; spacing: 22px;
+                HorizontalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: 104px; height: 104px; border-radius: 30px;
+                        background: @linear-gradient(140deg, Theme.accent.with-alpha(0.30) 0%, #FFFFFF08 80%);
+                        border-width: 1px; border-color: Theme.accent.with-alpha(0.35);
+                        drop-shadow-blur: 40px; drop-shadow-color: Theme.accent.with-alpha(0.30);
+                        Icon {
+                            width: 48px; height: 48px; stroke-width: 1.6px;
+                            commands: tour.icon-of(card.icon); stroke: Theme.text-primary;
+                        }
+                    }
+                }
+                Text {
+                    text: @tr("{} / {}", i + 1, n);
+                    horizontal-alignment: center; font-size: Theme.fs-meta; font-weight: 700; letter-spacing: 1px; color: Theme.text-muted;
+                }
+                Text {
+                    text: card.title;
+                    horizontal-alignment: center; font-family: Theme.display; font-size: root.h-display; font-weight: 800;
+                    letter-spacing: -1.4px; color: Theme.text-primary; wrap: word-wrap;
+                }
+                HorizontalLayout {
+                    alignment: center;
+                    Text {
+                        text: card.text; width: Math.min(560px, root.width - 56px);
+                        horizontal-alignment: center; wrap: word-wrap;
+                        font-size: Theme.fs-body; color: Theme.text-secondary;
+                    }
+                }
+            }
+        }
+
+        // n+1: kapanış, kendiliğinden kapanır
+        if tour-step == n + 1: Rectangle {
+            property <float> a: 0;
+            init => { self.a = 1; }
+            animate a { duration: 600ms; easing: ease-out; }
+            Timer { interval: 1500ms; running: true; triggered => { tour-open = false; root.tour-closed(false); } }
+            Text {
+                text: @tr("Keyfini çıkar.");
+                font-family: Theme.display; font-size: Theme.fs-hero; font-weight: 800; letter-spacing: -2px;
+                color: Theme.text-primary; opacity: parent.a;
+                y: (parent.height - self.preferred-height) / 2 + (1 - parent.a) * 16px;
+            }
+        }
+
+        // Alt düğmeler
+        if tour-step >= 1 && tour-step <= n: HorizontalLayout {
+            x: pad; y: parent.height - 76px; width: parent.width - pad * 2; height: 44px; spacing: 10px;
+            PillButton { pill-height: 40px; text: @tr("Atla"); clicked => { tour.next(); } }
+            if tour-step == n: PillButton {
+                pill-height: 40px; text: @tr("Tüm notlar");
+                clicked => { tour-open = false; root.tour-closed(true); }
+            }
+            Rectangle { horizontal-stretch: 1; }
+            if tour-step >= 2: PillButton { pill-height: 40px; text: @tr("Geri"); clicked => { tour-step -= 1; } }
+            PillButton {
+                pill-height: 40px; primary: true;
+                text: tour-step == n ? @tr("Başla") : @tr("Devam");
+                clicked => { tour.next(); }
             }
         }
     }

@@ -4406,7 +4406,7 @@ fn mark_login_prompt_done() {
 /// İsteğe bağlı bulut girişi penceresini, başka bir açılış penceresiyle çakışmıyorsa
 /// ve kullanıcı henüz giriş yapmamış / geçmemişse tek seferlik açar.
 fn maybe_show_welcome_login(ui: &AppWindow) {
-    if ui.get_welcome_open() || ui.get_tastes_open() || ui.get_news_open() || ui.get_settings_open() || ui.get_welcome_login_open() {
+    if ui.get_welcome_open() || ui.get_tastes_open() || ui.get_news_open() || ui.get_tour_open() || ui.get_settings_open() || ui.get_welcome_login_open() {
         return;
     }
     if sync::load_account().is_some() {
@@ -7754,6 +7754,56 @@ fn notes() -> &'static str {
     }
 }
 const CUR_VERSION: &str = env!("CARGO_PKG_VERSION");
+const TOUR_TR: &str = include_str!(concat!(env!("OUT_DIR"), "/tour_tr.md"));
+const TOUR_EN: &str = include_str!(concat!(env!("OUT_DIR"), "/tour_en.md"));
+const TOUR_PT_BR: &str = include_str!(concat!(env!("OUT_DIR"), "/tour_pt_BR.md"));
+
+fn tour_text() -> &'static str {
+    let pick = |x: &'static str| (!x.trim().is_empty()).then_some(x);
+    match i18n::lang() {
+        "tr" => TOUR_TR,
+        "pt_BR" => pick(TOUR_PT_BR).or(pick(TOUR_EN)).unwrap_or(TOUR_TR),
+        _ => pick(TOUR_EN).unwrap_or(TOUR_TR),
+    }
+}
+
+/// Tanıtım dosyası: "# Başlık", bir alt yazı satırı, sonra "- simge | başlık | metin" kartları.
+fn parse_tour(md: &str) -> Option<(String, String, Vec<TourCard>)> {
+    let mut title = String::new();
+    let mut sub = String::new();
+    let mut cards = Vec::new();
+    for raw in md.lines() {
+        let line = raw.trim();
+        if line.is_empty() {
+            continue;
+        }
+        if let Some(h) = line.strip_prefix("# ") {
+            title = clean_md(h.trim());
+        } else if let Some(c) = line.strip_prefix("- ") {
+            let mut parts = c.splitn(3, '|').map(str::trim);
+            if let (Some(icon), Some(t), Some(text)) = (parts.next(), parts.next(), parts.next()) {
+                cards.push(TourCard { icon: icon.into(), title: clean_md(t).into(), text: clean_md(text).into() });
+            }
+        } else if sub.is_empty() {
+            sub = clean_md(line);
+        }
+    }
+    (!title.is_empty() && !cards.is_empty()).then_some((title, sub, cards))
+}
+
+/// "0.6.3" → (0, 6). Orta/büyük güncelleme: ilk iki sayıdan biri değişti.
+fn minor_of(v: &str) -> Option<(u32, u32)> {
+    let mut it = v.trim().trim_start_matches('v').split('.');
+    Some((it.next()?.parse().ok()?, it.next()?.split('-').next()?.parse().ok()?))
+}
+
+fn is_feature_update(last: &str, cur: &str) -> bool {
+    match (minor_of(last), minor_of(cur)) {
+        (Some(a), Some(b)) => a != b,
+        // Sürüm kaydı olmayan eski kurulum: güncelleme sayılır.
+        _ => true,
+    }
+}
 
 fn clean_md(s: &str) -> String {
     s.replace("**", "").replace('`', "")
@@ -8901,6 +8951,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         move || {
             if let Some(ui) = weak.upgrade() {
                 check_update(&ui, true);
+            }
+        }
+    });
+    ui.on_tour_closed({
+        let weak = weak.clone();
+        move |show_notes| {
+            if let Some(ui) = weak.upgrade() {
+                ui.set_tour_open(false);
+                if show_notes {
+                    // Notlar kapanınca news-closed işaretler.
+                    ui.set_news_open(true);
+                } else {
+                    mark_news_seen();
+                    maybe_show_welcome_login(&ui);
+                }
             }
         }
     });
@@ -10563,6 +10628,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     ui.set_news_rows(ModelRc::new(VecModel::from(parse_news(notes()))));
     if std::env::var("VYNZ_SHOW_NEWS").is_ok_and(|v| v == "1") {
         ui.set_news_open(true);
+    } else if std::env::var("VYNZ_SHOW_TOUR").is_ok_and(|v| v == "1") {
+        if let Some((title, sub, cards)) = parse_tour(tour_text()) {
+            ui.set_tour_title(title.into());
+            ui.set_tour_sub(sub.into());
+            ui.set_tour_cards(ModelRc::new(VecModel::from(cards)));
+            ui.set_tour_open(true);
+        }
     } else {
         let show_news = with_state(|st| {
             let last = st.settings.last_seen_version.as_str();
@@ -10579,7 +10651,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
         });
         if show_news && !ui.get_tastes_open() && !ui.get_welcome_open() {
-            ui.set_news_open(true);
+            let last = with_state(|st| st.settings.last_seen_version.clone());
+            match parse_tour(tour_text()).filter(|_| is_feature_update(&last, CUR_VERSION)) {
+                Some((title, sub, cards)) => {
+                    ui.set_tour_title(title.into());
+                    ui.set_tour_sub(sub.into());
+                    ui.set_tour_cards(ModelRc::new(VecModel::from(cards)));
+                    ui.set_tour_step(0);
+                    ui.set_tour_open(true);
+                }
+                None => ui.set_news_open(true),
+            }
         }
     }
     if shared.is_none() {
@@ -10880,5 +10962,37 @@ mod dl_tests {
         assert_eq!(list_dl_state([3.0, 3.0].into_iter()), 3.0);
         assert_eq!(list_dl_state([3.0, 1.0, 1.0, 1.0].into_iter()), 1.25);
         assert_eq!(list_dl_state([1.0].into_iter()), 1.0, "sırada");
+    }
+}
+
+#[cfg(test)]
+mod tour_tests {
+    use super::*;
+
+    #[test]
+    fn only_minor_and_major_updates_get_the_tour() {
+        assert!(is_feature_update("0.6.0", "0.7.0"));
+        assert!(is_feature_update("0.6.3", "0.7.0"));
+        assert!(is_feature_update("0.9.2", "1.0.0"));
+        assert!(!is_feature_update("0.7.0", "0.7.1"));
+        assert!(!is_feature_update("v0.7.0", "0.7.0"));
+        assert!(!is_feature_update("0.7.0-beta.1", "0.7.0"));
+        // Kaydı olmayan ya da bozuk eski sürüm: güncelleme sayılır.
+        assert!(is_feature_update("", "0.7.0"));
+        assert!(is_feature_update("x", "0.7.0"));
+    }
+
+    #[test]
+    fn tour_file_parses_cards_and_rejects_empty() {
+        let md = "# Vynz 0.7\nAlt yazı.\n\n- search | Yeni **arama** | Metin | ayraçlı\n- bozuk satır\n";
+        let (title, sub, cards) = parse_tour(md).unwrap();
+        assert_eq!((title.as_str(), sub.as_str()), ("Vynz 0.7", "Alt yazı."));
+        assert_eq!(cards.len(), 1);
+        assert_eq!(cards[0].title.as_str(), "Yeni arama");
+        assert_eq!(cards[0].text.as_str(), "Metin | ayraçlı");
+        assert!(parse_tour("").is_none());
+        assert!(parse_tour("# Başlık\nyalnız alt yazı").is_none());
+        // Gömülü dosyalar geçerli olmalı.
+        assert!(parse_tour(TOUR_TR).is_some() && parse_tour(TOUR_EN).is_some());
     }
 }

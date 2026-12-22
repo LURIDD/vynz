@@ -18,6 +18,14 @@ fn main() {
         let out = std::path::Path::new(&out_dir).join(format!("notes_{lang}.md"));
         std::fs::write(out, text).expect("sürüm notu yazılamadı");
     }
+    // Orta/büyük sürüm tanıtımı (notes/tour/vX.Y.Z.md, çevirileri notes/tour/<dil>/): isteğe bağlı,
+    // yoksa boş gömülür ve uygulama yalnız "Yenilikler" penceresini gösterir.
+    for (lang, src) in [("tr", format!("notes/tour/v{ver}.md")), ("en", format!("notes/tour/en/v{ver}.md")), ("pt_BR", format!("notes/tour/pt_BR/v{ver}.md"))] {
+        println!("cargo:rerun-if-changed={src}");
+        let text = std::fs::read_to_string(&src).unwrap_or_default();
+        std::fs::write(std::path::Path::new(&out_dir).join(format!("tour_{lang}.md")), text).expect("tanıtım yazılamadı");
+    }
+    println!("cargo:rerun-if-changed=notes/tour");
     #[cfg(target_os = "windows")]
     {
         let mut res = winresource::WindowsResource::new();
