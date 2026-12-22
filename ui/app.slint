@@ -794,6 +794,11 @@ export component AppWindow inherits Window {
 
     // Zevkler (ilk açılış + Ayarlar)
     in-out property <bool> tastes-open: false;
+    // İlk açılış karşılaması (tam ekran): 0 açılış, 1 zevk, 2 görünüm, 3 hesap, 4 hazırsın
+    in-out property <bool> welcome-open: false;
+    in-out property <int> taste-count: 0;
+    in-out property <int> welcome-step: 0;
+    callback welcome-finished();
     // 0: müzik zevkleri, 1: görünümünü seç
     in-out property <int> tastes-step: 0;
     in property <[TasteGenre]> taste-genres;
@@ -1233,6 +1238,8 @@ export component AppWindow inherits Window {
         if (e.modifiers.control && (e.text == "z" || e.text == "Z") && toast-undo) { root.undo(); return accept; }
         if (e.text == Key.Escape) {
             if (news-open) { news-open = false; root.news-closed(); return accept; }
+            // Karşılama sırasında Esc ve kısayollar arkadaki sayfaya gitmesin
+            if (welcome-open) { return accept; }
             if (welcome-login-open) { welcome-login-open = false; root.welcome-login-dismiss(); return accept; }
             if (yt-pl-open) { yt-pl-open = false; return accept; }
             if (create-pl-open) { create-pl-open = false; return accept; }
@@ -6254,6 +6261,224 @@ export component AppWindow inherits Window {
                             clicked => { root.settings-changed(); tastes-open = false; tastes-step = 0; }
                         }
                     }
+                }
+            }
+        }
+    }
+
+    // ---------- İlk açılış karşılaması ----------
+    // Önizleme: ~/Projeler/vynz-tasarim/karsilama. Atla yalnız o anki adımı geçer.
+    if welcome-open: Rectangle {
+        x: 0; y: 0; width: root.width; height: root.height;
+        background: @radial-gradient(circle, #15131F 0%, #0B0B10 55%, #060609 100%);
+        TouchArea { }
+        property <length> pad: root.width < 900px ? 28px : 64px;
+
+        // 0: açılış
+        if welcome-step == 0: Rectangle {
+            property <float> a: 0;
+            init => { self.a = 1; }
+            animate a { duration: 900ms; easing: ease-out; }
+            Timer { interval: 2800ms; running: true; triggered => { welcome-step = 1; } }
+            VerticalLayout {
+                alignment: center; spacing: 22px;
+                HorizontalLayout {
+                    alignment: center; spacing: 14px;
+                    Rectangle {
+                        width: 56px; height: 56px; border-radius: 16px; background: #FFFFFF0D;
+                        border-width: 1px; border-color: Theme.border;
+                        Image { width: 32px; height: 32px; source: @image-url("../design/logo/vynz-icon.svg"); }
+                    }
+                    Text { text: "vynz"; font-family: Theme.display; font-size: Theme.fs-display; font-weight: 800; letter-spacing: -1.2px; color: Theme.text-primary; vertical-alignment: center; }
+                }
+                Text {
+                    text: @tr("Müziğin, senin düzeninde.");
+                    horizontal-alignment: center; font-family: Theme.display; font-size: Theme.fs-title; font-weight: 700;
+                    letter-spacing: -0.6px; color: Theme.text-primary.with-alpha(0.86);
+                }
+                opacity: parent.a;
+                y: (1 - parent.a) * 14px;
+            }
+        }
+
+        // 1-3: üstte üç parçalı ilerleme
+        if welcome-step >= 1 && welcome-step <= 3: HorizontalLayout {
+            x: pad; y: 28px; width: parent.width - pad * 2; height: 4px; spacing: 6px;
+            for k in 3: Rectangle {
+                border-radius: 2px;
+                background: k + 1 < welcome-step ? #FFFFFF59 : k + 1 == welcome-step ? Theme.text-primary : #FFFFFF14;
+                animate background { duration: 300ms; }
+            }
+        }
+
+        // 1: zevk
+        if welcome-step == 1: VerticalLayout {
+            x: pad; y: 56px + (1 - self.a) * 12px; width: parent.width - pad * 2; height: parent.height - 56px - 92px;
+            // Adım açılınca hafifçe yükselip belirir
+            property <float> a: 0; init => { self.a = 1; } animate a { duration: 320ms; easing: ease-out; } opacity: self.a;
+            spacing: 18px;
+            HorizontalLayout {
+                VerticalLayout {
+                    spacing: 6px; horizontal-stretch: 1;
+                    Text { text: @tr("Müzik zevkini seç"); font-family: Theme.display; font-size: Theme.fs-display; font-weight: 800; letter-spacing: -1.2px; color: Theme.text-primary; }
+                    Text { text: @tr("Seçtiğin türler ilk karışımını ve Ana Sayfa önerilerini şekillendirir."); font-size: Theme.fs-body; color: Theme.text-secondary; wrap: word-wrap; }
+                }
+            }
+            // Kenarlık ve gölge kesilmesin: ızgaranın çevresinde boşluk payı var.
+            wg := Rectangle {
+                vertical-stretch: 1;
+                property <int> cols: root.width < 900px ? 3 : root.width < 1300px ? 4 : 5;
+                property <length> gap: 12px;
+                property <length> cw: (self.width - gap * (cols - 1)) / cols;
+                property <int> rows: Math.ceil(taste-genres.length / cols);
+                // Kart yüksekliği alanı doldurur (76-120 px); ızgara dikeyde ortalanır
+                property <length> ch: Math.clamp((self.height - gap * (rows - 1)) / Math.max(rows, 1) * 0.62, 76px, 120px);
+                property <length> top: Math.max(0px, (self.height - rows * ch - (rows - 1) * gap) / 2 - 24px);
+                for g[i] in taste-genres: Rectangle {
+                    property <color> tint: [#A78BFA, #F472B6, #FB923C, #34D399, #60A5FA, #FBBF24, #F87171, #22D3EE][Math.mod(i, 8)];
+                    x: Math.mod(i, wg.cols) * (wg.cw + wg.gap);
+                    y: wg.top + Math.floor(i / wg.cols) * (wg.ch + wg.gap);
+                    width: wg.cw; height: wg.ch;
+                    border-radius: Theme.r-md;
+                    background: @linear-gradient(135deg, tint.with-alpha(g.selected ? 0.30 : wg-ta.has-hover ? 0.18 : 0.10) 0%, #FFFFFF08 70%);
+                    border-width: g.selected ? 2px : 1px;
+                    border-color: g.selected ? Theme.text-primary.with-alpha(0.85) : Theme.border;
+                    animate background, border-color { duration: 160ms; }
+                    wg-ta := TouchArea { mouse-cursor: pointer; clicked => { root.taste-toggle-genre(g.id); } }
+                    Text {
+                        x: 16px; y: 16px; width: parent.width - 56px;
+                        text: g.label; font-size: Theme.fs-lead; font-weight: 700; color: Theme.text-primary; overflow: elide;
+                    }
+                    // Sağ altta türün rengiyle küçük soyut kapak
+                    Rectangle {
+                        x: parent.width - 52px; y: parent.height - 52px; width: 36px; height: 36px; border-radius: 8px;
+                        background: @linear-gradient(140deg, tint 0%, tint.darker(0.6) 100%);
+                        opacity: g.selected ? 1 : 0.7;
+                    }
+                    Rectangle {
+                        x: parent.width - 36px; y: 14px; width: 22px; height: 22px; border-radius: 11px;
+                        background: g.selected ? Theme.text-primary : transparent;
+                        border-width: g.selected ? 0px : 1.5px; border-color: #FFFFFF40;
+                        if g.selected: Icon { width: 12px; height: 12px; commands: Icons.check; stroke: Theme.on-primary; }
+                    }
+                }
+            }
+        }
+
+        // 2: görünüm (seçim anında uygulanır)
+        if welcome-step == 2: VerticalLayout {
+            x: pad; y: 56px + (1 - self.a) * 12px; width: parent.width - pad * 2; height: parent.height - 56px - 92px;
+            // Adım açılınca hafifçe yükselip belirir
+            property <float> a: 0; init => { self.a = 1; } animate a { duration: 320ms; easing: ease-out; } opacity: self.a;
+            spacing: 18px;
+            VerticalLayout {
+                spacing: 6px;
+                Text { text: @tr("Görünümünü seç"); font-family: Theme.display; font-size: Theme.fs-display; font-weight: 800; letter-spacing: -1.2px; color: Theme.text-primary; }
+                Text { text: @tr("Ana Sayfa'da ve söz ekranında arka planın çalan şarkıya nasıl tepki vereceğini belirle."); font-size: Theme.fs-body; color: Theme.text-secondary; wrap: word-wrap; }
+            }
+            VerticalLayout {
+                vertical-stretch: 1; alignment: center; spacing: 14px;
+                HorizontalLayout {
+                    spacing: 14px;
+                    for item in [
+                        { id: 0, name: @tr("Kapak"), desc: @tr("Çalan şarkının kapağı, bulanık ve canlı") },
+                        { id: 3, name: @tr("Sıvı kapak"), desc: @tr("Kapak renkleri akışkan katmanlarla karışır") },
+                        { id: 4, name: @tr("Hale"), desc: @tr("Kapağın arkasından taşan ışık") },
+                        { id: 1, name: @tr("Renk lekeleri"), desc: @tr("Kapak renklerinden süzülen ışık lekeleri") },
+                        { id: 2, name: @tr("Sade"), desc: @tr("Hareketsiz, tek renkli yumuşak degrade") },
+                    ]: BgStyleCard {
+                        style-id: item.id; name: item.name; desc: item.desc;
+                        selected: bg-style == item.id;
+                        blur-a: blur-a; blur-b: blur-b;
+                        blur-has-a: blur-has-a; blur-has-b: blur-has-b; blur-slot-b: blur-slot-b;
+                        has-blur: has-blur && has-now;
+                        blur2-a: blur2-a; blur2-b: blur2-b;
+                        blur2-has-a: blur2-has-a; blur2-has-b: blur2-has-b; blur2-slot-b: blur2-slot-b;
+                        has-blur2: has-blur2 && has-now;
+                        disc: fx-disc; grain: fx-grain; show-grain: bg-grain;
+                        c1: amb1; c2: amb2; c3: amb3; d1: amb-d1; d2: amb-d2; d3: amb-d3;
+                        t: amb-t; level-idx: bg-level;
+                        picked => { bg-style = item.id; root.settings-changed(); }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 8px; alignment: center;
+                    Text { text: @tr("Yoğunluk"); vertical-alignment: center; font-size: Theme.fs-secondary; font-weight: 600; color: Theme.text-secondary; }
+                    for name[i] in [@tr("Sade"), @tr("Orta"), @tr("Canlı")]: PillButton {
+                        pill-height: 32px; text: name; active: bg-level == i;
+                        clicked => { bg-level = i; root.settings-changed(); }
+                    }
+                }
+            }
+        }
+
+        // 3: isteğe bağlı hesap
+        if welcome-step == 3: VerticalLayout {
+            x: 0; y: 56px + (1 - self.a) * 12px; width: parent.width; height: parent.height - 56px - 92px;
+            // Adım açılınca hafifçe yükselip belirir
+            property <float> a: 0; init => { self.a = 1; } animate a { duration: 320ms; easing: ease-out; } opacity: self.a;
+            alignment: center;
+            HorizontalLayout {
+                alignment: center;
+                Rectangle {
+                    width: Math.min(440px, root.width - 56px); height: acc-col.preferred-height;
+                    border-radius: Theme.r-xl; background: #FFFFFF08; border-width: 1px; border-color: Theme.border;
+                    acc-col := VerticalLayout {
+                        padding: 28px; spacing: 14px;
+                        HorizontalLayout {
+                            Rectangle {
+                                width: 40px; height: 40px; border-radius: 12px; background: #FFFFFF0D;
+                                Image { width: 22px; height: 22px; source: @image-url("../design/logo/vynz-icon.svg"); }
+                            }
+                            Rectangle { horizontal-stretch: 1; }
+                            Text { text: @tr("İsteğe bağlı"); font-size: Theme.fs-meta; color: Theme.text-muted; vertical-alignment: center; }
+                        }
+                        Text { text: @tr("Vynz bulut hesabı"); font-family: Theme.display; font-size: Theme.fs-title; font-weight: 800; letter-spacing: -0.8px; color: Theme.text-primary; }
+                        Text { text: @tr("Beğenilerin, listelerin ve geçmişin telefonla eşitlenir; format sonrası kaybolmaz."); font-size: Theme.fs-body; color: Theme.text-secondary; wrap: word-wrap; }
+                        Rectangle { height: 4px; }
+                        PillButton { pill-height: 44px; text: @tr("Discord ile giriş"); clicked => { root.welcome-login-dismiss(); root.sync-login("discord"); welcome-step = 4; } }
+                        PillButton { pill-height: 44px; text: @tr("Google ile giriş"); clicked => { root.welcome-login-dismiss(); root.sync-login("google"); welcome-step = 4; } }
+                        PillButton { pill-height: 44px; text: @tr("Şimdilik geç"); clicked => { root.welcome-login-dismiss(); welcome-step = 4; } }
+                        Text { text: @tr("Hesap açmadan da tüm müzik ve senkron söz özelliklerini sınırsız kullanırsın."); font-size: Theme.fs-meta; color: Theme.text-muted; wrap: word-wrap; horizontal-alignment: center; }
+                    }
+                }
+            }
+        }
+
+        // 4: hazırsın, kendiliğinden kapanır
+        if welcome-step == 4: Rectangle {
+            property <float> a: 0;
+            init => { self.a = 1; }
+            animate a { duration: 600ms; easing: ease-out; }
+            Timer { interval: 1500ms; running: true; triggered => { welcome-open = false; root.welcome-finished(); } }
+            Text {
+                text: @tr("Hazırsın.");
+                font-family: Theme.display; font-size: Theme.fs-hero; font-weight: 800; letter-spacing: -2px;
+                color: Theme.text-primary; opacity: parent.a;
+                y: (parent.height - self.preferred-height) / 2 + (1 - parent.a) * 16px;
+            }
+        }
+
+        // Alt düğmeler
+        if welcome-step <= 3: HorizontalLayout {
+            x: pad; y: parent.height - 76px; width: parent.width - pad * 2; height: 44px; spacing: 10px;
+            PillButton {
+                pill-height: 40px; text: @tr("Atla");
+                clicked => {
+                    if (welcome-step == 1) { root.taste-skip(); }
+                    if (welcome-step == 3) { root.welcome-login-dismiss(); }
+                    welcome-step += 1;
+                }
+            }
+            Rectangle { horizontal-stretch: 1; }
+            if welcome-step >= 2: PillButton { pill-height: 40px; text: @tr("Geri"); clicked => { welcome-step -= 1; } }
+            if welcome-step != 3: PillButton {
+                pill-height: 40px; primary: true;
+                text: welcome-step == 1 && taste-count > 0 ? @tr("Devam ({})", taste-count) : @tr("Devam");
+                clicked => {
+                    if (welcome-step == 1) { root.taste-save(); }
+                    if (welcome-step == 2) { root.settings-changed(); }
+                    welcome-step += 1;
                 }
             }
         }

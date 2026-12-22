@@ -4352,7 +4352,7 @@ fn mark_login_prompt_done() {
 /// İsteğe bağlı bulut girişi penceresini, başka bir açılış penceresiyle çakışmıyorsa
 /// ve kullanıcı henüz giriş yapmamış / geçmemişse tek seferlik açar.
 fn maybe_show_welcome_login(ui: &AppWindow) {
-    if ui.get_tastes_open() || ui.get_news_open() || ui.get_settings_open() || ui.get_welcome_login_open() {
+    if ui.get_welcome_open() || ui.get_tastes_open() || ui.get_news_open() || ui.get_settings_open() || ui.get_welcome_login_open() {
         return;
     }
     if sync::load_account().is_some() {
@@ -6475,6 +6475,7 @@ fn sync_taste_genres_ui(ui: &AppWindow) {
             })
             .collect()
     });
+    ui.set_taste_count(rows.iter().filter(|g| g.selected).count() as i32);
     ui.set_taste_genres(ModelRc::new(VecModel::from(rows)));
 }
 
@@ -6531,7 +6532,23 @@ fn load_genre_samples(ui: &AppWindow, gid: String, show_in_ui: bool) {
     });
 }
 
+/// İlk açılış: tam ekran karşılama (açılış → zevk → görünüm → hesap → hazırsın).
+fn open_welcome(ui: &AppWindow) {
+    prepare_tastes(ui);
+    ui.set_welcome_step(0);
+    ui.set_welcome_open(true);
+}
+
 fn open_tastes(ui: &AppWindow) {
+    if let Some(gid) = prepare_tastes(ui) {
+        load_genre_samples(ui, gid, true);
+    }
+    ui.set_tastes_step(0);
+    ui.set_tastes_open(true);
+}
+
+/// Zevk taslağını ayarlardan kur; ilk seçili tür döner (örnek şarkılar için).
+fn prepare_tastes(ui: &AppWindow) -> Option<String> {
     let first_selected = with_state(|st| {
         st.taste_draft_genres = st.settings.taste_genres.clone();
         st.taste_draft_blocked = st.settings.blocked_genres.clone();
@@ -6544,11 +6561,7 @@ fn open_tastes(ui: &AppWindow) {
     ui.set_taste_samples(ModelRc::new(VecModel::from(Vec::<Track>::new())));
     ui.set_taste_picked(ModelRc::new(VecModel::from(Vec::<bool>::new())));
     ui.set_taste_samples_loading(false);
-    ui.set_tastes_step(0);
-    ui.set_tastes_open(true);
-    if let Some(gid) = first_selected {
-        load_genre_samples(ui, gid, true);
-    }
+    first_selected
 }
 
 fn taste_toggle_genre(ui: &AppWindow, gid: String) {
@@ -6614,7 +6627,10 @@ fn taste_save(ui: &AppWindow) {
     });
     ui.set_tastes_step(1);
     refresh_taste_summary(ui);
-    toast(ui, &tr!("Zevkler kaydedildi; ana sayfa yenileniyor…"));
+    // Karşılama sırasında arkada bildirim çıkmasın
+    if !ui.get_welcome_open() {
+        toast(ui, &tr!("Zevkler kaydedildi; ana sayfa yenileniyor…"));
+    }
     load_home(ui);
 }
 
@@ -8408,6 +8424,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
     });
+    ui.on_welcome_finished({
+        let weak = weak.clone();
+        move || {
+            if let Some(ui) = weak.upgrade() {
+                // Görünüm adımında seçilen ayarlar kalıcı olsun
+                ui.invoke_settings_changed();
+                ui.invoke_go("home".into());
+            }
+        }
+    });
     ui.on_welcome_login_dismiss(|| {
         mark_login_prompt_done();
     });
@@ -9973,7 +9999,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     // Paylaşım bağlantısıyla ilk açılışta zevk seçimi şarkının önünü kapatmasın; sonraki açılışta gelir.
     if shared.is_none() && with_state(|st| !st.settings.tastes_done && st.history.is_empty()) {
-        open_tastes(&ui);
+        open_welcome(&ui);
     }
     ui.set_news_version(CUR_VERSION.into());
     ui.set_news_rows(ModelRc::new(VecModel::from(parse_news(notes()))));
@@ -9994,7 +10020,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 last != CUR_VERSION
             }
         });
-        if show_news && !ui.get_tastes_open() {
+        if show_news && !ui.get_tastes_open() && !ui.get_welcome_open() {
             ui.set_news_open(true);
         }
     }
