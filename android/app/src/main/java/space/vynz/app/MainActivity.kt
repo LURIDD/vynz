@@ -379,6 +379,7 @@ fun App(controller: MediaController?, openNowPlayingTick: Int = 0, openDownloads
             AmbientBackground(accent)
             val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
             val bottom = with(density) { dockHeight.toDp() }
+            // Tüm kaydırılabilir sayfaların ortak alt boşluğu: yüzen bölme + 8 dp nefes payı.
             val pad = PaddingValues(top = status, bottom = bottom + 8.dp)
             Box(Modifier.fillMaxSize().then(underLyrics).imePadding()) {
                 // Rafların kendi yatay kaydırması önce gelir (keepHorizontal); sayfa yalnız raf
@@ -477,10 +478,14 @@ fun App(controller: MediaController?, openNowPlayingTick: Int = 0, openDownloads
                 // Yüzen alt bölme: mini oynatıcı ve gezinme hapı. Klavye açıkken gezinme gizlenir.
                 // Üst 16 dp saydam geçiş liste dokunmasına açık kalır; altından ekranın altına
                 // kadar boşluklara dokunma/uzun basma arkadaki listeye geçmez.
+                // Bölmenin tamamı (üst geçiş, sistem gezinme çubuğu ve alt boşluk dahil) ölçülür:
+                // sayfaların alt içerik boşluğu (`pad.bottom`) bu tek değerden gelir. Eskiden yalnız
+                // iç sütun ölçülüyordu; gezinme çubuğu yüksekliği kadar son satır altta kalıyordu.
                 Box(
                     Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
+                        .onSizeChanged { dockHeight = it.height }
                         .background(Brush.verticalGradient(listOf(Color.Transparent, VynzColors.Canvas.copy(alpha = 0.75f))))
                         .padding(top = 16.dp),
                 ) {
@@ -489,8 +494,7 @@ fun App(controller: MediaController?, openNowPlayingTick: Int = 0, openDownloads
                             .fillMaxWidth()
                             .then(if (hasDock) Modifier.pointerInput(Unit) { detectTapGestures { } } else Modifier)
                             .navigationBarsPadding()
-                            .padding(start = 12.dp, end = 12.dp, bottom = 10.dp)
-                            .onSizeChanged { dockHeight = it.height },
+                            .padding(start = 12.dp, end = 12.dp, bottom = 10.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         AnimatedVisibility(
@@ -592,9 +596,7 @@ fun App(controller: MediaController?, openNowPlayingTick: Int = 0, openDownloads
                 hostState = snackbar,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
-                    .padding(horizontal = 12.dp, vertical = 12.dp)
-                    .padding(bottom = if (sheet.isOpen) 0.dp else bottom),
+                    .then(if (sheet.isOpen) Modifier.navigationBarsPadding().padding(12.dp) else Modifier.padding(horizontal = 12.dp).padding(bottom = bottom)),
             ) { data ->
                 Snackbar(
                     snackbarData = data,
