@@ -371,4 +371,16 @@
         <item quantity="other">%d şarkı indirilemedi</item>
     </plurals>
     <string name="cloud_login_unexpected">Bu giriş Vynz’den başlatılmadı ya da süresi doldu. Girişi yeniden başlat.</string>
+    <string name="downloads_cancel_all_title">Tüm indirmeler iptal edilsin mi?</string>
+    <string name="downloads_cancel_all_action">Tümünü iptal et</string>
+    <string name="downloads_keep">Devam etsin</string>
+    <string name="settings_cache_clear_title">Kapak önbelleği temizlensin mi?</string>
+    <string name="settings_cache_clear_body">Kapaklar gezinirken yeniden indirilir.</string>
+    <string name="settings_cache_cleared_toast">Önbellek temizlendi</string>
+    <string name="menu_removed_from_queue_toast">Sıradan çıkarıldı</string>
+    <string name="player_close">Oynatıcıyı kapat</string>
+    <string name="menu_go_artist">Sanatçıya git</string>
+    <string name="menu_go_album">Albüme git</string>
+    <string name="home_empty">Şu an gösterilecek öneri yok.</string>
+    <string name="home_refresh_failed">Yenilenemedi, kayıtlı raflar gösteriliyor.</string>
 </resources>

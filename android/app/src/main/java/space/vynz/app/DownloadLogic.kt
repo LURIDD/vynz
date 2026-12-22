@@ -318,6 +318,17 @@ class DownloadCoordinator {
         return wasActive to snapshot()
     }
 
+    /** Geri al: silinen kaydı eklenme zamanına göre yerine koyar (dosyası geri taşınmış olmalı). */
+    @Synchronized
+    fun reinsert(entry: DownloadedTrack): Snapshot {
+        if (downloadedList.none { it.track.id == entry.track.id }) {
+            val at = downloadedList.indexOfFirst { it.addedAt < entry.addedAt }.let { if (it < 0) downloadedList.size else it }
+            downloadedList.add(at, entry)
+        }
+        queueList.removeAll { it.id == entry.track.id }
+        return snapshot()
+    }
+
     /** Hatalı kaydı listeden kaldırır. */
     @Synchronized
     fun dismissFailed(id: String): Snapshot {

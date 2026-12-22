@@ -51,6 +51,17 @@ object Library {
         YtmAccount.rate(t.id, liked)
     }
 
+    /** Geri al: kaldırılan beğeniyi eski sırasına koyar. */
+    @Synchronized
+    fun restoreLike(t: Track, index: Int) {
+        if (isLiked(t.id)) return
+        val l = _likes.value.toMutableList()
+        l.add(index.coerceIn(0, l.size), t)
+        _likes.value = l
+        save()
+        YtmAccount.rate(t.id, true)
+    }
+
     /** Beğenilmişse kaldırır (ör. "Bunu önerme" seçildiğinde). */
     @Synchronized
     fun unlike(id: String) {

@@ -386,14 +386,21 @@ fun DialogDangerButton(label: String, onClick: () -> Unit) {
 
 /** Geri alınamaz bir işlem için onay diyaloğu: "Sil/Temizle" kırmızı, "Vazgeç" ikincil. */
 @Composable
-fun ConfirmDangerDialog(title: String, body: String?, confirmLabel: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+fun ConfirmDangerDialog(
+    title: String,
+    body: String?,
+    confirmLabel: String,
+    onDismiss: () -> Unit,
+    dismissLabel: String? = null,
+    onConfirm: () -> Unit,
+) {
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = VynzColors.Floating,
         title = { Text(title) },
         text = body?.let { b -> { Text(b, color = VynzColors.TextSecondary) } },
         confirmButton = { DialogDangerButton(confirmLabel) { onConfirm(); onDismiss() } },
-        dismissButton = { DialogSecondaryButton(stringResource(R.string.action_cancel), onDismiss) },
+        dismissButton = { DialogSecondaryButton(dismissLabel ?: stringResource(R.string.action_cancel), onDismiss) },
     )
 }
 

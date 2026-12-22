@@ -113,6 +113,11 @@ class Actions(
     val openLibrary: () -> Unit = {},
     /** Kayıtlı listedeki şarkının menüsü ("Listeden çıkar" ile). */
     val menuIn: (Track, String) -> Unit = { t, _ -> menu(t, null) },
+    /**
+     * "Geri al" çubuğu: ileti, geri alma ve süre dolunca kesinleştirme (ör. dosyayı silme).
+     * Varsayılan: çubuk yoksa hemen kesinleştirir.
+     */
+    val undo: (String, () -> Unit, () -> Unit) -> Unit = { _, _, commit -> commit() },
 )
 
 // ---------------------------------------------------------------- ana sayfa

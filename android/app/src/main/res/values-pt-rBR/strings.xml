@@ -386,4 +386,16 @@
         <item quantity="other">%d músicas falharam</item>
     </plurals>
     <string name="cloud_login_unexpected">Este login não foi iniciado pelo Vynz ou expirou. Inicie-o novamente.</string>
+    <string name="downloads_cancel_all_title">Cancelar todos os downloads?</string>
+    <string name="downloads_cancel_all_action">Cancelar tudo</string>
+    <string name="downloads_keep">Continuar</string>
+    <string name="settings_cache_clear_title">Limpar o cache de capas?</string>
+    <string name="settings_cache_clear_body">As capas serão baixadas de novo enquanto você navega.</string>
+    <string name="settings_cache_cleared_toast">Cache limpo</string>
+    <string name="menu_removed_from_queue_toast">Removida da fila</string>
+    <string name="player_close">Fechar player</string>
+    <string name="menu_go_artist">Ir para o artista</string>
+    <string name="menu_go_album">Ir para o álbum</string>
+    <string name="home_empty">Nenhuma recomendação no momento.</string>
+    <string name="home_refresh_failed">Não foi possível atualizar. Mostrando as prateleiras salvas.</string>
 </resources>

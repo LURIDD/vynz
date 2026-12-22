@@ -35,6 +35,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -201,6 +203,16 @@ fun DownloadsScreen(list: LazyListState, actions: Actions, pad: PaddingValues, o
     val totalBytes by Downloads.totalBytes.collectAsState()
     val tracks = downloaded.map { it.track }
     val accent = LocalAccent.current.color
+    var confirmCancelAll by remember { mutableStateOf(false) }
+    if (confirmCancelAll) {
+        ConfirmDangerDialog(
+            title = stringResource(R.string.downloads_cancel_all_title),
+            body = pluralStringResource(R.plurals.song_count, queue.size, queue.size),
+            confirmLabel = stringResource(R.string.downloads_cancel_all_action),
+            dismissLabel = stringResource(R.string.downloads_keep),
+            onDismiss = { confirmCancelAll = false },
+        ) { Downloads.cancelAll() }
+    }
 
     LazyColumn(
         state = list,
@@ -283,7 +295,7 @@ fun DownloadsScreen(list: LazyListState, actions: Actions, pad: PaddingValues, o
             item(key = "sec-active") {
                 SectionTitle(stringResource(R.string.downloads_in_progress)) {
                     SmallPill(R.drawable.ic_close, stringResource(R.string.action_cancel)) {
-                        Downloads.cancelAll()
+                        confirmCancelAll = true
                     }
                 }
             }
@@ -333,8 +345,9 @@ fun DownloadsScreen(list: LazyListState, actions: Actions, pad: PaddingValues, o
                         border = Color.Transparent,
                         modifier = Modifier.padding(end = 6.dp),
                     ) {
-                        Downloads.remove(d.track.id)
-                        Toast.makeText(context, resources.getString(R.string.downloads_removed_toast), Toast.LENGTH_SHORT).show()
+                        // Geri alınabilir: dosya "Geri al" süresi dolunca silinir.
+                        val pending = Downloads.removeUndoable(d.track.id)
+                        if (pending != null) actions.undo(resources.getString(R.string.downloads_removed_toast), pending.undo, pending.commit)
                     }
                 }
             }

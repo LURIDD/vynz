@@ -495,6 +495,7 @@ private fun <T> SettingChoice(title: String, options: List<Pair<T, String>>, sel
 private fun CacheRow(context: Context) {
     val scope = rememberCoroutineScope()
     var size by remember { mutableLongStateOf(-1L) }
+    var confirm by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { size = withContext(Dispatchers.IO) { SingletonImageLoader.get(context).diskCache?.size ?: 0L } }
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
@@ -506,7 +507,15 @@ private fun CacheRow(context: Context) {
                 color = VynzColors.TextMuted,
             )
         }
-        SmallPill(R.drawable.ic_trash, stringResource(R.string.action_clear)) {
+        SmallPill(R.drawable.ic_trash, stringResource(R.string.action_clear)) { confirm = true }
+    }
+    if (confirm) {
+        ConfirmDangerDialog(
+            title = stringResource(R.string.settings_cache_clear_title),
+            body = stringResource(R.string.settings_cache_clear_body),
+            confirmLabel = stringResource(R.string.action_clear),
+            onDismiss = { confirm = false },
+        ) {
             scope.launch {
                 withContext(Dispatchers.IO) {
                     val loader = SingletonImageLoader.get(context)
@@ -514,6 +523,7 @@ private fun CacheRow(context: Context) {
                     loader.memoryCache?.clear()
                 }
                 size = 0L
+                android.widget.Toast.makeText(context, context.getString(R.string.settings_cache_cleared_toast), android.widget.Toast.LENGTH_SHORT).show()
             }
         }
     }

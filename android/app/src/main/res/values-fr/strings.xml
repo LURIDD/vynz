@@ -386,4 +386,16 @@
         <item quantity="other">%d titres en échec</item>
     </plurals>
     <string name="cloud_login_unexpected">Cette connexion n’a pas été lancée depuis Vynz ou a expiré. Veuillez la relancer.</string>
+    <string name="downloads_cancel_all_title">Annuler tous les téléchargements ?</string>
+    <string name="downloads_cancel_all_action">Tout annuler</string>
+    <string name="downloads_keep">Continuer</string>
+    <string name="settings_cache_clear_title">Vider le cache des pochettes ?</string>
+    <string name="settings_cache_clear_body">Les pochettes seront retéléchargées pendant la navigation.</string>
+    <string name="settings_cache_cleared_toast">Cache vidé</string>
+    <string name="menu_removed_from_queue_toast">Retiré de la file</string>
+    <string name="player_close">Fermer le lecteur</string>
+    <string name="menu_go_artist">Aller à l\'artiste</string>
+    <string name="menu_go_album">Aller à l\'album</string>
+    <string name="home_empty">Aucune recommandation pour le moment.</string>
+    <string name="home_refresh_failed">Actualisation impossible. Affichage des rayons enregistrés.</string>
 </resources>

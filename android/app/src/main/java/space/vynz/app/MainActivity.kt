@@ -281,7 +281,9 @@ fun App(controller: MediaController?, openNowPlayingTick: Int = 0, openDownloads
     var addToList by remember { mutableStateOf<Track?>(null) }
     var sleepTimerOpen by remember { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
-    fun showUndo(msg: String, undo: () -> Unit) {
+    // Geri al çubuğu. Yeni çubuk eskisini kapatır: eskisi "süresi doldu" sayılır ve
+    // kesinleşir (onExpire), yani üst üste iki silmede ilki geri alınamaz hâle gelir.
+    fun showUndo(msg: String, undo: () -> Unit, onExpire: () -> Unit) {
         scope.launch {
             snackbar.currentSnackbarData?.dismiss()
             val res = snackbar.showSnackbar(
@@ -289,9 +291,10 @@ fun App(controller: MediaController?, openNowPlayingTick: Int = 0, openDownloads
                 actionLabel = resources.getString(R.string.action_undo),
                 duration = SnackbarDuration.Short,
             )
-            if (res == SnackbarResult.ActionPerformed) undo()
+            if (res == SnackbarResult.ActionPerformed) undo() else onExpire()
         }
     }
+    fun showUndo(msg: String, undo: () -> Unit) = showUndo(msg, undo) {}
     // Çalma hizmetinin uyarıları (bağlantı yok, şarkı atlandı vb.) alttaki çubukta görünür.
     LaunchedEffect(Unit) {
         PlaybackService.notices.collect { msg ->
@@ -384,6 +387,7 @@ fun App(controller: MediaController?, openNowPlayingTick: Int = 0, openDownloads
             stacks[Tab.Library] = emptyList()
             goTab(Tab.Library)
         },
+        undo = { msg, undo, commit -> showUndo(msg, undo, commit) },
     )
 
     var handledDownloadsTick by remember { mutableIntStateOf(0) }
@@ -620,7 +624,8 @@ fun App(controller: MediaController?, openNowPlayingTick: Int = 0, openDownloads
                     },
                     onAddToList = { t -> addToList = t },
                     onSleepTimer = { sleepTimerOpen = true },
-                    onUndo = ::showUndo,
+                    onUndo = { msg, undo -> showUndo(msg, undo) },
+                    onUndoCommit = { msg, undo, commit -> showUndo(msg, undo, commit) },
                 ) { menu = null }
             }
             addToList?.let { t -> AddToListSheet(t) { addToList = null } }

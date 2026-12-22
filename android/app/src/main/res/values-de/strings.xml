@@ -371,4 +371,16 @@
         <item quantity="other">%d Titel fehlgeschlagen</item>
     </plurals>
     <string name="cloud_login_unexpected">Diese Anmeldung wurde nicht in Vynz gestartet oder ist abgelaufen. Bitte starte sie erneut.</string>
+    <string name="downloads_cancel_all_title">Alle Downloads abbrechen?</string>
+    <string name="downloads_cancel_all_action">Alle abbrechen</string>
+    <string name="downloads_keep">Weiter laden</string>
+    <string name="settings_cache_clear_title">Cover-Cache leeren?</string>
+    <string name="settings_cache_clear_body">Cover werden beim Stöbern erneut geladen.</string>
+    <string name="settings_cache_cleared_toast">Cache geleert</string>
+    <string name="menu_removed_from_queue_toast">Aus der Warteschlange entfernt</string>
+    <string name="player_close">Player schließen</string>
+    <string name="menu_go_artist">Zum Künstler</string>
+    <string name="menu_go_album">Zum Album</string>
+    <string name="home_empty">Gerade keine Empfehlungen.</string>
+    <string name="home_refresh_failed">Aktualisieren fehlgeschlagen. Gespeicherte Regale werden angezeigt.</string>
 </resources>

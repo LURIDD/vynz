@@ -168,6 +168,32 @@ object Playlists {
         return true
     }
 
+    /** Şarkının listedeki sırası; yoksa -1 (geri alma için). */
+    @Synchronized
+    fun indexOf(name: String, id: String): Int {
+        val tracks = find(name)?.optJSONArray("tracks") ?: return -1
+        for (i in 0 until tracks.length()) if (tracks.optJSONObject(i)?.isYtm(id) == true) return i
+        return -1
+    }
+
+    /** Geri al: çıkarılan şarkıyı eski sırasına koyar. */
+    @Synchronized
+    fun insert(name: String, t: Track, index: Int): Boolean {
+        val o = find(name) ?: return false
+        val old = o.optJSONArray("tracks") ?: JSONArray()
+        for (i in 0 until old.length()) if (old.optJSONObject(i)?.isYtm(t.id) == true) return false
+        val at = index.coerceIn(0, old.length())
+        val a = JSONArray()
+        for (i in 0 until old.length()) {
+            if (i == at) a.put(t.desktopJson())
+            a.put(old.opt(i))
+        }
+        if (at == old.length()) a.put(t.desktopJson())
+        o.put("tracks", a)
+        save()
+        return true
+    }
+
     @Synchronized
     fun remove(name: String, id: String) {
         val o = find(name) ?: return

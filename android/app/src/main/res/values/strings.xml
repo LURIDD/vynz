@@ -373,4 +373,16 @@
         <item quantity="other">%d songs failed</item>
     </plurals>
     <string name="cloud_login_unexpected">This sign-in wasn’t started from Vynz or has expired. Please start it again.</string>
+    <string name="downloads_cancel_all_title">Cancel all downloads?</string>
+    <string name="downloads_cancel_all_action">Cancel all</string>
+    <string name="downloads_keep">Keep</string>
+    <string name="settings_cache_clear_title">Clear cover cache?</string>
+    <string name="settings_cache_clear_body">Covers will be downloaded again as you browse.</string>
+    <string name="settings_cache_cleared_toast">Cache cleared</string>
+    <string name="menu_removed_from_queue_toast">Removed from queue</string>
+    <string name="player_close">Close player</string>
+    <string name="menu_go_artist">Go to artist</string>
+    <string name="menu_go_album">Go to album</string>
+    <string name="home_empty">No recommendations right now.</string>
+    <string name="home_refresh_failed">Couldn\'t refresh. Showing saved shelves.</string>
 </resources>

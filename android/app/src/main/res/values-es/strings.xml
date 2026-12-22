@@ -386,4 +386,16 @@
         <item quantity="other">%d canciones fallaron</item>
     </plurals>
     <string name="cloud_login_unexpected">Este inicio de sesión no se inició desde Vynz o ha caducado. Vuelve a iniciarlo.</string>
+    <string name="downloads_cancel_all_title">¿Cancelar todas las descargas?</string>
+    <string name="downloads_cancel_all_action">Cancelar todo</string>
+    <string name="downloads_keep">Continuar</string>
+    <string name="settings_cache_clear_title">¿Borrar la caché de portadas?</string>
+    <string name="settings_cache_clear_body">Las portadas se volverán a descargar al navegar.</string>
+    <string name="settings_cache_cleared_toast">Caché borrada</string>
+    <string name="menu_removed_from_queue_toast">Quitada de la cola</string>
+    <string name="player_close">Cerrar reproductor</string>
+    <string name="menu_go_artist">Ir al artista</string>
+    <string name="menu_go_album">Ir al álbum</string>
+    <string name="home_empty">No hay recomendaciones por ahora.</string>
+    <string name="home_refresh_failed">No se pudo actualizar. Se muestran los estantes guardados.</string>
 </resources>
