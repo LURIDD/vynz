@@ -1,5 +1,7 @@
 package space.vynz.app
 
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -37,6 +39,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.foundation.gestures.snapping.SnapPosition
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -113,6 +118,11 @@ class Actions(
     val openLibrary: () -> Unit = {},
     /** Kayıtlı listedeki şarkının menüsü ("Listeden çıkar" ile). */
     val menuIn: (Track, String) -> Unit = { t, _ -> menu(t, null) },
+    /**
+     * "Geri al" çubuğu: ileti, geri alma ve süre dolunca kesinleştirme (ör. dosyayı silme).
+     * Varsayılan: çubuk yoksa hemen kesinleştirir.
+     */
+    val undo: (String, () -> Unit, () -> Unit) -> Unit = { _, _, commit -> commit() },
 )
 
 // ---------------------------------------------------------------- ana sayfa
@@ -142,6 +152,48 @@ class HomeModel(private val ytm: Ytm, private val scope: CoroutineScope, dir: ja
     private var personalJob: kotlinx.coroutines.Job? = null
 
     val canLoadMore get() = cont != null && !loading && error == null && !stale
+
+    /** En az bir yükleme denemesi bitti (boş durum ancak bundan sonra gösterilir). */
+    var attempted by mutableStateOf(false)
+        private set
+    /** Aşağı çekerek yenileme sürüyor. */
+    var refreshing by mutableStateOf(false)
+        private set
+    /** Her yenilemede artar: hızlı erişim anlık görüntüsü atılıp yeniden hesaplanır. */
+    var refreshTick by mutableStateOf(0)
+        private set
+
+    /**
+     * Aşağı çekerek yenileme (masaüstündeki "Önerileri yenile"): ekrandaki raflar kalır, taze
+     * akış gelince yerini alır; kişisel karışımlar ve hızlı erişim yeniden üretilir. Ağ hatasında
+     * raflar varsa yerinde kalır ve `onFailed` çağrılır, yoksa hata kutusu görünür.
+     */
+    fun refresh(onFailed: () -> Unit) {
+        if (refreshing || loading) return
+        refreshing = true
+        error = null
+        scope.launch {
+            try {
+                val f = withContext(Dispatchers.IO) { ytm.homeCached(homeCache) }
+                val charts = withContext(Dispatchers.IO) {
+                    val country = java.util.Locale.getDefault().country.takeIf { it.length == 2 } ?: "TR"
+                    runCatching { ytm.chartsCached(country, chartsCache) }.getOrDefault(emptyList())
+                }
+                shelves.clear()
+                shelves.addAll(insertCharts(f.shelves, charts))
+                cont = f.cont
+                stale = false
+                cacheTried = true
+                refreshTick++
+                refreshPersonal(f.shelves.firstOrNull { it.tracks.isNotEmpty() }?.tracks.orEmpty())
+            } catch (e: Exception) {
+                android.util.Log.w("VynzHome", "ana sayfa yenilenemedi", e)
+                if (shelves.isEmpty()) error = e.message ?: e.toString() else onFailed()
+            } finally {
+                refreshing = false
+            }
+        }
+    }
 
     /** Oturum değişince ana sayfayı baştan yükler; eski hesabın önbelleği silinir. */
     fun reload() {
@@ -205,6 +257,7 @@ class HomeModel(private val ytm: Ytm, private val scope: CoroutineScope, dir: ja
                 if (!stale) error = e.message ?: e.toString()
             } finally {
                 loading = false
+                attempted = true
             }
         }
     }
@@ -214,13 +267,17 @@ class HomeModel(private val ytm: Ytm, private val scope: CoroutineScope, dir: ja
         personalJob = scope.launch {
             try {
                 val mixes = withContext(Dispatchers.IO) {
+                    // Geçmiş henüz boşsa karşılamada seçilen türler ilk karışımın tohumu olur.
+                    val seeded = if (History.lines().isEmpty() && Taste.genres.isNotEmpty()) {
+                        Taste.seedQueries().take(4).flatMap { q -> runCatching { ytm.searchSongs(q).take(6) }.getOrDefault(emptyList()) } + fallback
+                    } else fallback
                     ytm.personalMixes(
                         PersonalMixesInput(
                             historyLines = History.lines(),
                             likes = Library.likes.value,
                             dislikesTracks = Dislikes.tracks.value,
                             dislikesArtists = Dislikes.artists.value,
-                            fallbackTracks = fallback,
+                            fallbackTracks = seeded,
                             cache = personalCache,
                         )
                     )
@@ -286,11 +343,17 @@ fun HomeScreen(
             .filter { it.tracks.isNotEmpty() || it.cards.isNotEmpty() }
     }
     val quickFile = remember(activity) { activity?.filesDir?.let { java.io.File(it, "quick-picks.json") } }
+    var handledRefresh by remember { mutableStateOf(model.refreshTick) }
     val picks by produceState(
         initialValue = emptyList<QuickPickItem>(),
-        plays.size, likes, disTracks, disArtists, visiblePersonal, visibleShelves,
+        plays.size, likes, disTracks, disArtists, visiblePersonal, visibleShelves, model.refreshTick,
     ) {
         value = withContext(Dispatchers.IO) {
+            // Yenilemeden sonra eski anlık görüntü atılır: seçimler baştan hesaplanır.
+            if (model.refreshTick != handledRefresh) {
+                quickFile?.delete()
+                handledRefresh = model.refreshTick
+            }
             val out = quickPicks(
                 QuickPicksInput(
                     historyLines = History.lines(),
@@ -307,6 +370,27 @@ fun HomeScreen(
             out.picks
         }
     }
+    val context = LocalContext.current
+    val refreshState = rememberPullToRefreshState()
+    PullToRefreshBox(
+        isRefreshing = model.refreshing,
+        onRefresh = {
+            model.refresh {
+                android.widget.Toast.makeText(context, context.getString(R.string.home_refresh_failed), android.widget.Toast.LENGTH_SHORT).show()
+            }
+        },
+        state = refreshState,
+        modifier = Modifier.fillMaxSize(),
+        indicator = {
+            PullToRefreshDefaults.Indicator(
+                state = refreshState,
+                isRefreshing = model.refreshing,
+                containerColor = VynzColors.Floating,
+                color = LocalAccent.current.color,
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = pad.calculateTopPadding()),
+            )
+        },
+    ) {
     LazyColumn(state = list, contentPadding = pad, modifier = Modifier.fillMaxSize()) {
         item(key = "top_bar") { HomeTopBar(actions) }
         val activeUpdate = if (BuildConfig.UPDATE_CHECK) update?.takeIf { it.version != dismissedUpdate } else null
@@ -355,8 +439,14 @@ fun HomeScreen(
                 model.loading && model.shelves.isEmpty() -> SkeletonShelves()
                 model.loading && !model.stale -> Loading()
                 model.error != null -> ErrorBox(stringResource(R.string.home_load_error)) { model.load() }
+                // Yüklendi ama gösterilecek raf yok (hepsi "önerme" ile süzüldü ya da boş geldi).
+                !model.refreshing && model.shelves.isNotEmpty() && visibleShelves.isEmpty() && visiblePersonal.isEmpty() ->
+                    EmptyBox(stringResource(R.string.home_empty)) { model.refresh {} }
+                model.attempted && !model.loading && !model.refreshing && model.shelves.isEmpty() ->
+                    EmptyBox(stringResource(R.string.home_empty)) { model.load() }
             }
         }
+    }
     }
 }
 
@@ -492,7 +582,7 @@ private fun QuickPickCell(
                 // Keşif kutusu: tanıdık kapakların arasında neden durduğunu söyleyen sakin rozet.
                 Text(
                     stringResource(R.string.home_badge_new),
-                    fontSize = 9.5.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = LocalAccent.current.color,
                     modifier = Modifier
@@ -515,7 +605,7 @@ private fun QuickPickCell(
         )
         Text(
             track.artist,
-            fontSize = 10.5.sp,
+            fontSize = 12.sp,
             color = VynzColors.TextMuted,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -563,7 +653,7 @@ private fun UpdateBanner(info: UpdateInfo) {
         )
         Box(
             Modifier
-                .size(36.dp)
+                .size(48.dp)
                 .clip(CircleShape)
                 .clickable(role = Role.Button) { UpdateChecker.dismissBanner(context, info.version) },
             contentAlignment = Alignment.Center,
@@ -582,7 +672,7 @@ private fun UpdateBanner(info: UpdateInfo) {
 fun ScreenTitle(text: String) {
     Text(
         text,
-        Modifier.padding(start = 18.dp, top = 12.dp, end = 16.dp, bottom = 6.dp),
+        Modifier.padding(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 6.dp),
         style = MaterialTheme.typography.headlineMedium,
     )
 }
@@ -609,14 +699,86 @@ class SearchModel(private val ytm: Ytm, private val scope: CoroutineScope) {
         private set
     var error by mutableStateOf<String?>(null)
         private set
+    /** Yazarken YouTube Music önerileri. */
+    var suggestions by mutableStateOf<List<String>>(emptyList())
+        private set
+    /** 0 Tümü, 1 Şarkılar, 2 Albümler, 3 Sanatçılar, 4 Listeler. */
+    var tab by mutableIntStateOf(0)
+        private set
+    /** Seçili türdeki süzgeçli arama sonucu (sekme 2-4). */
+    var kindCards by mutableStateOf<List<Card>>(emptyList())
+        private set
+    var kindBusy by mutableStateOf(false)
+        private set
+    private var kindJob: kotlinx.coroutines.Job? = null
+    private var kindKey = ""
+    private var suggestJob: kotlinx.coroutines.Job? = null
 
     fun updateQuery(q: String) {
         query = q
         live?.cancel()
+        suggestJob?.cancel()
+        if (q.isBlank()) {
+            // Temizlenince eski sonuçlar kalmasın: boş ekran son aramaları gösterir.
+            job?.cancel()
+            busy = false
+            lastQuery = ""
+            results = emptyList(); cards = emptyList(); top = null; error = null
+            kindCards = emptyList(); kindKey = ""
+            suggestions = emptyList()
+            return
+        }
+        if (q.trim().length >= 2) {
+            suggestJob = scope.launch {
+                kotlinx.coroutines.delay(200)
+                val list = withContext(Dispatchers.IO) { runCatching { ytm.searchSuggestions(q.trim()) }.onFailure { android.util.Log.w("VynzSearch", "öneriler alınamadı", it) }.getOrDefault(emptyList()) }
+                if (query == q) suggestions = list.filterNot { it.equals(q.trim(), ignoreCase = true) }.take(6)
+            }
+        }
         if (AppPrefs.dataSaver || q.trim().length < 2) return
         live = scope.launch {
             kotlinx.coroutines.delay(LIVE_SEARCH_DELAY_MS)
             search()
+        }
+    }
+
+    /** Son arama ya da öneri seçimi: kutuya yazar, arar, son aramalara ekler. */
+    fun run(q: String) {
+        query = q
+        submit()
+    }
+
+    /** Bilinçli arama (ara tuşu, öneri, son arama): öneriler kapanır, son aramalara eklenir. */
+    fun submit() {
+        live?.cancel(); suggestJob?.cancel()
+        suggestions = emptyList()
+        RecentSearches.add(query)
+        search()
+    }
+
+    fun selectTab(t: Int) {
+        tab = t
+        if (t >= 2) loadKind()
+    }
+
+    private fun loadKind() {
+        val q = lastQuery
+        val kind = when (tab) { 2 -> "album"; 3 -> "artist"; 4 -> "playlist"; else -> return }
+        if (q.isEmpty() || kindKey == "$kind:$q") return
+        kindJob?.cancel()
+        kindCards = emptyList()
+        kindBusy = true
+        kindJob = scope.launch {
+            try {
+                kindCards = withContext(Dispatchers.IO) { ytm.searchKind(q, kind) }
+                kindKey = "$kind:$q"
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.w("VynzSearch", "tür araması yapılamadı", e)
+            } finally {
+                if (kindJob == coroutineContext[kotlinx.coroutines.Job]) kindBusy = false
+            }
         }
     }
 
@@ -640,6 +802,7 @@ class SearchModel(private val ytm: Ytm, private val scope: CoroutineScope) {
                 top = t?.takeIf { it.card != null || it.track != null }
                 // En iyi sonuç kartı rafta yinelenmesin.
                 cards = t?.cards.orEmpty().filterNot { c -> t?.card?.let { it.kind == c.kind && it.key == c.key } == true }
+                if (tab >= 2) loadKind()
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -657,34 +820,168 @@ private const val LIVE_SEARCH_DELAY_MS = 450L
 
 @Composable
 fun SearchScreen(model: SearchModel, list: LazyListState, actions: Actions, pad: PaddingValues, hideKeyboard: () -> Unit) {
+    // Sonuca dokunmak aramayı bilinçli sayar: son aramalara eklenir (yazarken ara sorgular eklenmez).
+    val remember = { RecentSearches.add(model.query) }
+    val acts = Actions(
+        { l, i, sh -> remember(); actions.play(l, i, sh) },
+        { remember(); actions.playOne(it) },
+        actions.menu,
+        { remember(); hideKeyboard(); actions.open(it) },
+        { remember(); actions.playCard(it) },
+        actions.currentId,
+    )
+    val blank = model.query.isBlank()
     LazyColumn(state = list, contentPadding = pad, modifier = Modifier.fillMaxSize()) {
         item { SearchBox(model, hideKeyboard) }
+        if (blank) {
+            searchStart(model, hideKeyboard)
+            return@LazyColumn
+        }
+        item {
+            val labels = listOf(R.string.search_tab_all, R.string.search_songs, R.string.search_tab_albums, R.string.search_tab_artists, R.string.search_tab_playlists).map { stringResource(it) }
+            ChipRow(labels, selected = model.tab) { model.selectTab(labels.indexOf(it)) }
+        }
+        if (model.suggestions.isNotEmpty()) item {
+            ChipRow(model.suggestions) { hideKeyboard(); model.run(it) }
+        }
         item {
             when {
-                model.busy -> Loading()
+                model.busy && model.results.isEmpty() -> Loading()
+                model.busy -> androidx.compose.material3.LinearProgressIndicator(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(2.dp),
+                    color = LocalAccent.current.color, trackColor = Color.Transparent,
+                )
                 model.error != null -> ErrorBox(stringResource(R.string.search_error)) { model.search(force = true) }
             }
         }
-        if (!model.busy) {
-            // Tasarımdaki sıra: önce birkaç şarkı, sonra kartlar, sonra kalan şarkılar (kartlar 20 şarkının altında kaybolmasın).
-            val head = model.results.take(SEARCH_HEAD)
-            val rest = model.results.drop(SEARCH_HEAD)
-            model.top?.let { t ->
-                item { SectionTitle(stringResource(R.string.search_top_result)) }
-                item { TopResultCard(t, actions, hideKeyboard) }
+        val idle = !model.busy && model.error == null
+        if (model.tab >= 2) {
+            if (model.kindBusy) item { Loading() }
+            else if (idle && model.kindCards.isEmpty()) item { NoResults() }
+            items(model.kindCards, key = { "${it.kind}:${it.key}" }) { c -> SearchCardRow(c) { acts.open(c) } }
+            return@LazyColumn
+        }
+        if (idle && model.results.isEmpty() && model.top == null && model.cards.isEmpty()) {
+            item { NoResults() }
+            return@LazyColumn
+        }
+        if (model.tab == 1) {
+            songs(model.results, acts, hideKeyboard)
+            return@LazyColumn
+        }
+        // Tasarımdaki sıra: önce birkaç şarkı, sonra kartlar, sonra kalan şarkılar (kartlar 20 şarkının altında kaybolmasın).
+        val head = model.results.take(SEARCH_HEAD)
+        val rest = model.results.drop(SEARCH_HEAD)
+        model.top?.let { t ->
+            item { SectionTitle(stringResource(R.string.search_top_result)) }
+            item { TopResultCard(t, acts, hideKeyboard) }
+        }
+        if (head.isNotEmpty()) item { SectionTitle(stringResource(R.string.search_songs)) }
+        songs(head, acts, hideKeyboard)
+        if (model.cards.isNotEmpty()) {
+            item {
+                ShelfRow(
+                    Shelf(title = stringResource(R.string.search_cards_title), tracks = emptyList(), cards = model.cards, rows = 0u, ranked = false),
+                    acts,
+                )
             }
-            if (head.isNotEmpty()) item { SectionTitle(stringResource(R.string.search_songs)) }
-            songs(head, actions, hideKeyboard)
-            if (model.cards.isNotEmpty()) {
-                item {
-                    ShelfRow(
-                        Shelf(title = stringResource(R.string.search_cards_title), tracks = emptyList(), cards = model.cards, rows = 0u, ranked = false),
-                        Actions(actions.play, actions.playOne, actions.menu, { hideKeyboard(); actions.open(it) }, actions.playCard, actions.currentId),
-                    )
+            if (rest.isNotEmpty()) item { SectionTitle(stringResource(R.string.search_other_songs)) }
+        }
+        songs(rest, acts, hideKeyboard)
+    }
+}
+
+/** Boş arama: son aramalar ve türler. */
+private fun androidx.compose.foundation.lazy.LazyListScope.searchStart(model: SearchModel, hideKeyboard: () -> Unit) {
+    val recent = RecentSearches.list
+    if (recent.isNotEmpty()) {
+        item {
+            SectionTitle(stringResource(R.string.search_recent)) {
+                Box(
+                    Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(20.dp)).clickable(role = Role.Button) { RecentSearches.clear() }.padding(horizontal = 12.dp),
+                    contentAlignment = Alignment.Center,
+                ) { Text(stringResource(R.string.queue_clear), fontSize = 13.sp, color = VynzColors.TextSecondary) }
+            }
+        }
+        items(recent, key = { "r:$it" }) { q ->
+            Row(
+                Modifier.fillMaxWidth().clickable { hideKeyboard(); model.run(q) }.padding(start = 16.dp, end = 4.dp).heightIn(min = 48.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(painterResource(R.drawable.ic_history), null, Modifier.size(18.dp), tint = VynzColors.TextMuted)
+                Spacer(Modifier.width(14.dp))
+                Text(q, fontSize = 16.sp, color = VynzColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Box(
+                    Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button) { RecentSearches.remove(q) },
+                    contentAlignment = Alignment.Center,
+                ) { Icon(painterResource(R.drawable.ic_close), stringResource(R.string.search_recent_remove), Modifier.size(14.dp), tint = VynzColors.TextMuted) }
+            }
+        }
+    }
+    item { SectionTitle(stringResource(R.string.search_browse_genres)) }
+    item {
+        val names = GENRES.map { stringResource(it.second) }
+        Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            names.indices.chunked(2).forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    row.forEach { i ->
+                        Box(
+                            Modifier.weight(1f).height(56.dp).clip(RoundedCornerShape(14.dp)).background(VynzColors.Surface1)
+                                .border(1.dp, VynzColors.Border, RoundedCornerShape(14.dp))
+                                .clickable { hideKeyboard(); model.run(names[i]) }.padding(horizontal = 14.dp),
+                            contentAlignment = Alignment.CenterStart,
+                        ) { Text(names[i], fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = VynzColors.Text, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+                    }
+                    if (row.size == 1) Spacer(Modifier.weight(1f))
                 }
-                if (rest.isNotEmpty()) item { SectionTitle(stringResource(R.string.search_other_songs)) }
             }
-            songs(rest, actions, hideKeyboard)
+        }
+    }
+}
+
+/** Yatay kaydırılan seçim/öneri yongaları. */
+@Composable
+internal fun ChipRow(items: List<String>, selected: Int = -1, onClick: (String) -> Unit) {
+    androidx.compose.foundation.lazy.LazyRow(
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        items(items.size) { i ->
+            val on = i == selected
+            Box(
+                Modifier.height(36.dp).clip(RoundedCornerShape(18.dp))
+                    .background(if (on) VynzColors.Text else VynzColors.Surface2)
+                    .clickable(role = Role.Button) { onClick(items[i]) }
+                    .padding(horizontal = 14.dp),
+                contentAlignment = Alignment.Center,
+            ) { Text(items[i], fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (on) VynzColors.OnPrimary else VynzColors.Text, maxLines = 1) }
+        }
+    }
+}
+
+@Composable
+private fun NoResults() {
+    Text(
+        stringResource(R.string.search_no_results),
+        fontSize = 14.sp, color = VynzColors.TextSecondary,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 24.dp),
+    )
+}
+
+/** Albüm / sanatçı / liste sonucu satırı (sekme sonuçları). */
+@Composable
+private fun SearchCardRow(c: Card, onClick: () -> Unit) {
+    val artist = c.kind == "artist"
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp).clip(RoundedCornerShape(13.dp))
+            .clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Cover(c.thumb, 56.dp, shape = if (artist) CircleShape else RoundedCornerShape(10.dp))
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(c.title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = VynzColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(c.sub, fontSize = 12.sp, color = VynzColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
         }
     }
 }
@@ -721,15 +1018,15 @@ private fun TopResultCard(t: space.vynz.ffi.SearchTop, actions: Actions, hideKey
         Cover(thumb, 64.dp, shape = if (artist) CircleShape else RoundedCornerShape(14.dp))
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, fontFamily = VynzFonts.Display, fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(sub, fontSize = 12.5.sp, color = VynzColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
+            Text(title, fontFamily = VynzFonts.Display, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(sub, fontSize = 13.sp, color = VynzColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp))
         }
         Spacer(Modifier.width(10.dp))
+        // Dokunma alanı 48 dp, görünen daire 42 dp.
         Box(
             Modifier
-                .size(42.dp)
+                .size(48.dp)
                 .clip(CircleShape)
-                .background(accent)
                 .clickable(role = Role.Button, onClickLabel = stringResource(R.string.action_play)) {
                     hideKeyboard()
                     when {
@@ -740,7 +1037,9 @@ private fun TopResultCard(t: space.vynz.ffi.SearchTop, actions: Actions, hideKey
                 },
             contentAlignment = Alignment.Center,
         ) {
-            Icon(painterResource(R.drawable.ic_play), contentDescription = stringResource(R.string.mix_play, title), tint = VynzColors.OnPrimary, modifier = Modifier.size(17.dp))
+            Box(Modifier.size(42.dp).clip(CircleShape).background(accent), contentAlignment = Alignment.Center) {
+                Icon(painterResource(R.drawable.ic_play), contentDescription = stringResource(R.string.mix_play, title), tint = VynzColors.OnPrimary, modifier = Modifier.size(17.dp))
+            }
         }
     }
 }
@@ -771,21 +1070,21 @@ private fun SearchBox(model: SearchModel, hideKeyboard: () -> Unit) {
         Icon(painterResource(R.drawable.ic_search), contentDescription = null, tint = VynzColors.TextSecondary, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(10.dp))
         Box(Modifier.weight(1f).padding(vertical = 14.dp)) {
-            if (model.query.isEmpty()) Text(stringResource(R.string.search_placeholder), fontSize = 15.sp, color = VynzColors.TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (model.query.isEmpty()) Text(stringResource(R.string.search_placeholder), fontSize = 16.sp, color = VynzColors.TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             BasicTextField(
                 value = model.query,
                 onValueChange = { model.updateQuery(it) },
                 singleLine = true,
-                textStyle = TextStyle(fontFamily = VynzFonts.Body, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = VynzColors.Text),
+                textStyle = TextStyle(fontFamily = VynzFonts.Body, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = VynzColors.Text),
                 cursorBrush = SolidColor(LocalAccent.current.color),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { hideKeyboard(); model.search() }),
+                keyboardActions = KeyboardActions(onSearch = { hideKeyboard(); model.submit() }),
                 modifier = Modifier.fillMaxWidth(),
             )
         }
         if (model.query.isNotEmpty()) {
             Box(
-                Modifier.size(44.dp).clip(CircleShape).clickable(role = Role.Button) { model.updateQuery("") },
+                Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button) { model.updateQuery("") },
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(painterResource(R.drawable.ic_close), contentDescription = stringResource(R.string.search_clear), tint = VynzColors.TextMuted, modifier = Modifier.size(16.dp))
@@ -835,7 +1134,9 @@ fun AccountCard() {
             }
         }
         Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        // Dar ekranda ikinci düğme kesilmesin: sığmazsa alta geçer.
+        @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (account == null) {
                 SmallPill(R.drawable.ic_cloud, stringResource(R.string.cloud_sign_in_google), primary = true) { Cloud.login(context, "google") }
                 SmallPill(R.drawable.ic_cloud, stringResource(R.string.cloud_sign_in_discord)) { Cloud.login(context, "discord") }
@@ -858,24 +1159,20 @@ fun AccountCard() {
         }
     }
     if (confirmDelete) {
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = { confirmDelete = false },
-            title = { Text(stringResource(R.string.cloud_delete_confirm_title)) },
-            text = { Text(stringResource(R.string.cloud_delete_confirm_body)) },
-            confirmButton = {
-                androidx.compose.material3.TextButton(onClick = {
-                    confirmDelete = false
-                    Cloud.deleteAccount { err ->
-                        android.widget.Toast.makeText(
-                            context,
-                            resources.getString(if (err != null) R.string.cloud_delete_failed else R.string.cloud_deleted),
-                            android.widget.Toast.LENGTH_SHORT,
-                        ).show()
-                    }
-                }) { Text(stringResource(R.string.action_delete)) }
-            },
-            dismissButton = { androidx.compose.material3.TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.action_cancel)) } },
-        )
+        ConfirmDangerDialog(
+            title = stringResource(R.string.cloud_delete_confirm_title),
+            body = stringResource(R.string.cloud_delete_confirm_body),
+            confirmLabel = stringResource(R.string.action_delete),
+            onDismiss = { confirmDelete = false },
+        ) {
+            Cloud.deleteAccount { err ->
+                android.widget.Toast.makeText(
+                    context,
+                    resources.getString(if (err != null) R.string.cloud_delete_failed else R.string.cloud_deleted),
+                    android.widget.Toast.LENGTH_SHORT,
+                ).show()
+            }
+        }
     }
 }
 
@@ -936,7 +1233,7 @@ fun YtmCard(actions: Actions, onLogin: () -> Unit) {
 
 @Composable
 fun Hint(text: String) {
-    Text(text, Modifier.padding(horizontal = 18.dp, vertical = 4.dp), style = MaterialTheme.typography.bodyMedium, color = VynzColors.TextMuted)
+    Text(text, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.bodyMedium, color = VynzColors.TextMuted)
 }
 
 // ---------------------------------------------------------------- detay
@@ -997,6 +1294,7 @@ fun DetailScreen(
     pad: PaddingValues,
     onBack: () -> Unit,
     onRename: (String) -> Unit = {},
+    onArtist: ((Track) -> Unit)? = null,
 ) {
     val id = card.kind + ":" + card.key
     // Kayıtlı listeler ve beğeniler ağdan değil, telefondaki kayıttan canlı gelir.
@@ -1027,11 +1325,23 @@ fun DetailScreen(
                 val thumb = page?.thumb?.ifEmpty { null } ?: card.thumb
                 val title = page?.title?.ifEmpty { null } ?: card.title
                 if (artist) ArtistHeader(thumb, title, page?.sub ?: "")
-                else CollectionHeader(thumb, title, page?.sub?.ifEmpty { null } ?: card.sub, pad)
+                else {
+                    val first = page?.tracks?.firstOrNull()
+                    val total = page?.tracks?.sumOf { it.duration.toDouble() }?.toLong() ?: 0L
+                    CollectionHeader(
+                        thumb, title, page?.sub?.ifEmpty { null } ?: card.sub, pad,
+                        artist = if (album) first?.artist?.ifEmpty { null } else null,
+                        onArtist = if (album && first != null && onArtist != null) ({ onArtist(first) }) else null,
+                        // Albüm alt yazısı sayı ve süreyi zaten verir; listelerde sayı alt yazıda, süre eklenir.
+                        meta = page?.tracks?.takeIf { it.isNotEmpty() && !album }?.let { totalDuration(total) },
+                    )
+                }
             }
             when {
                 page != null -> {
-                    if (page.tracks.isEmpty() && local) item { Hint(stringResource(R.string.library_empty_list_hint)) }
+                    if (page.tracks.isEmpty() && local) item {
+                        Hint(stringResource(if (card.kind == "liked") R.string.library_empty_liked_hint else R.string.library_empty_list_hint))
+                    }
                     if (page.tracks.isNotEmpty()) {
                         item {
                             Row(
@@ -1043,12 +1353,47 @@ fun DetailScreen(
                                 BigPill(R.drawable.ic_shuffle, stringResource(R.string.action_shuffle), modifier = Modifier.weight(1f)) { actions.play(page.tracks, 0, true) }
                                 if (artist) {
                                     // Masaüstündeki "Radyo": sanatçının ilk şarkısından radyo.
-                                    CircleIcon(R.drawable.ic_radio, stringResource(R.string.library_artist_radio), size = 44.dp, iconSize = 19.dp, tint = VynzColors.Text) { actions.playOne(page.tracks.first()) }
+                                    CircleIcon(R.drawable.ic_radio, stringResource(R.string.library_artist_radio), size = 48.dp, iconSize = 19.dp, tint = VynzColors.Text) { actions.playOne(page.tracks.first()) }
+                                    // Takip et: Kitaplık'taki "Takip ettiğin sanatçılar" rafına ekler.
+                                    val follows by Follows.list.collectAsState()
+                                    val followed = follows.any { it.key == card.key }
+                                    val artistName = page.title.ifEmpty { card.title }
+                                    val followedMsg = stringResource(R.string.artist_followed, artistName)
+                                    val unfollowedMsg = stringResource(R.string.artist_unfollowed, artistName)
+                                    CircleIcon(
+                                        if (followed) R.drawable.ic_user_check else R.drawable.ic_user_plus,
+                                        stringResource(if (followed) R.string.artist_following else R.string.artist_follow),
+                                        size = 48.dp, iconSize = 18.dp, tint = if (followed) VynzColors.Live else VynzColors.Text,
+                                    ) {
+                                        val target = Card("artist", card.key, artistName, "", page.thumb.ifEmpty { card.thumb })
+                                        val on = Follows.toggle(target)
+                                        actions.undo(if (on) followedMsg else unfollowedMsg, { Follows.toggle(target) }, {})
+                                    }
                                 } else {
                                     val downloadsTitle = stringResource(R.string.downloads_title)
                                     DownloadAllButton(page.tracks) { actions.open(Card("downloads", "downloads", downloadsTitle, "", "")) }
+                                    // YouTube Music albümü/listesi: Kitaplık'a kaydet (masaüstüyle aynı origin, bulutla eşleşir).
+                                    if (!local) {
+                                        val origin = "ytm:" + card.key
+                                        val savedAs = lists.firstOrNull { Playlists.savedName(origin) == it.name }
+                                        val listTitle = page.title.ifEmpty { card.title }
+                                        val savedMsg = stringResource(R.string.library_saved_collection, listTitle)
+                                        val updatedMsg = stringResource(R.string.library_saved_collection_updated, listTitle)
+                                        CircleIcon(
+                                            if (savedAs != null) R.drawable.ic_bookmark_filled else R.drawable.ic_bookmark,
+                                            stringResource(R.string.library_save_collection), size = 48.dp, iconSize = 18.dp,
+                                            tint = if (savedAs != null) VynzColors.Live else VynzColors.Text,
+                                        ) {
+                                            if (Playlists.saveCollection(listTitle, origin, page.tracks)) {
+                                                val name = Playlists.savedName(origin)
+                                                actions.undo(savedMsg, { name?.let { Playlists.delete(it) } }, {})
+                                            } else {
+                                                android.widget.Toast.makeText(context, updatedMsg, android.widget.Toast.LENGTH_SHORT).show()
+                                            }
+                                        }
+                                    }
                                     ShareLinks.collection(card.kind, card.key)?.let { link ->
-                                        CircleIcon(R.drawable.ic_share, stringResource(R.string.action_share), size = 44.dp, iconSize = 18.dp, tint = VynzColors.Text) { context.shareText(link) }
+                                        CircleIcon(R.drawable.ic_share, stringResource(R.string.action_share), size = 48.dp, iconSize = 18.dp, tint = VynzColors.Text) { context.shareText(link) }
                                     }
                                 }
                             }
@@ -1133,21 +1478,16 @@ fun DetailScreen(
         }
     }
     if (confirmDelete && savedList != null) {
-        AlertDialog(
-            onDismissRequest = { confirmDelete = false },
-            containerColor = VynzColors.Floating,
-            title = { Text(stringResource(R.string.library_delete_confirm_title, savedList.name)) },
-            text = { Text(stringResource(R.string.library_delete_confirm_body)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    Playlists.delete(savedList.name)
-                    android.widget.Toast.makeText(context, resources.getString(R.string.library_deleted_toast), android.widget.Toast.LENGTH_SHORT).show()
-                    confirmDelete = false
-                    onBack()
-                }) { Text(stringResource(R.string.action_delete)) }
-            },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.action_cancel)) } },
-        )
+        ConfirmDangerDialog(
+            title = stringResource(R.string.library_delete_confirm_title, savedList.name),
+            body = stringResource(R.string.library_delete_confirm_body),
+            confirmLabel = stringResource(R.string.action_delete),
+            onDismiss = { confirmDelete = false },
+        ) {
+            Playlists.delete(savedList.name)
+            android.widget.Toast.makeText(context, resources.getString(R.string.library_deleted_toast), android.widget.Toast.LENGTH_SHORT).show()
+            onBack()
+        }
     }
 }
 
@@ -1158,7 +1498,7 @@ private fun BigPill(icon: Int, label: String, modifier: Modifier = Modifier, pri
     val shape = RoundedCornerShape(999.dp)
     Row(
         modifier
-            .height(46.dp)
+            .height(48.dp)
             .clip(shape)
             .background(if (primary) VynzColors.Text else VynzColors.Surface2)
             .border(1.dp, if (primary) Color.Transparent else Color(0x1FFFFFFF), shape)
@@ -1174,7 +1514,15 @@ private fun BigPill(icon: Int, label: String, modifier: Modifier = Modifier, pri
 }
 
 @Composable
-private fun CollectionHeader(thumb: String, title: String, sub: String, pad: PaddingValues) {
+private fun CollectionHeader(
+    thumb: String,
+    title: String,
+    sub: String,
+    pad: PaddingValues,
+    artist: String? = null,
+    onArtist: (() -> Unit)? = null,
+    meta: String? = null,
+) {
     val accent = LocalAccent.current
     val shape = RoundedCornerShape(20.dp)
     Column(
@@ -1191,11 +1539,31 @@ private fun CollectionHeader(thumb: String, title: String, sub: String, pad: Pad
         )
         Spacer(Modifier.height(16.dp))
         Text(title, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis)
-        if (sub.isNotEmpty()) {
-            Spacer(Modifier.height(4.dp))
-            Text(sub, fontSize = 13.sp, color = VynzColors.TextSecondary, textAlign = TextAlign.Center)
+        if (artist != null) {
+            // Albüm sanatçısı: dokununca sanatçı sayfası.
+            Text(
+                artist,
+                fontSize = 16.sp, fontWeight = FontWeight.Bold, color = VynzColors.Text, textAlign = TextAlign.Center,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 2.dp).clip(RoundedCornerShape(8.dp))
+                    .then(if (onArtist != null) Modifier.clickable(role = Role.Button, onClick = onArtist) else Modifier)
+                    .padding(horizontal = 8.dp, vertical = 10.dp),
+            )
+        }
+        val line = listOf(sub.takeIf { artist == null || !it.contains(artist) } ?: sub.replace(artist ?: "", "").trim(' ', '•', '·'), meta.orEmpty()).filter { it.isNotEmpty() }.joinToString(" · ")
+        if (line.isNotEmpty()) {
+            Spacer(Modifier.height(if (artist != null) 0.dp else 4.dp))
+            Text(line, fontSize = 13.sp, color = VynzColors.TextSecondary, textAlign = TextAlign.Center)
         }
     }
+}
+
+/** Toplam süre: "1 sa 5 dk" ya da "42 dk". */
+@Composable
+private fun totalDuration(seconds: Long): String {
+    val h = seconds / 3600
+    val m = (seconds % 3600 + 30) / 60
+    return if (h > 0) stringResource(R.string.duration_hours_minutes, h, m) else stringResource(R.string.duration_minutes, m.coerceAtLeast(1))
 }
 
 @Composable
@@ -1214,7 +1582,7 @@ private fun ArtistHeader(thumb: String, title: String, sub: String) {
                     drawRect(Brush.verticalGradient(0.3f to Color.Black, 1f to Color.Transparent), blendMode = BlendMode.DstIn)
                 },
         )
-        Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 18.dp, vertical = 8.dp)) {
+        Column(Modifier.align(Alignment.BottomStart).padding(horizontal = 16.dp, vertical = 8.dp)) {
             Text(title, style = MaterialTheme.typography.displaySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (sub.isNotEmpty()) Text(sub, fontSize = 13.sp, color = VynzColors.TextSecondary)
         }

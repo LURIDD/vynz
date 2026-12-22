@@ -10,6 +10,7 @@ abstract class BuildRust : DefaultTask() {
     @get:InputFiles abstract val sources: ConfigurableFileCollection
     @get:InputFile abstract val script: RegularFileProperty
     @get:Input abstract val profile: Property<String>
+    @get:Input abstract val abis: ListProperty<String>
     @get:OutputDirectory abstract val jniOut: DirectoryProperty
     @get:OutputDirectory abstract val kotlinOut: DirectoryProperty
     @get:Inject abstract val exec: ExecOperations
@@ -24,11 +25,15 @@ abstract class BuildRust : DefaultTask() {
                 jniOut.get().asFile.absolutePath,
                 kotlinOut.get().asFile.absolutePath,
                 profile.get(),
+                *abis.get().toTypedArray(),
             )
         }
     }
 }
 
+// Geliştirme kısayolu: -PvynzAbis=x86_64 yalnız o ABI'yi derler (ör. Waydroid). Verilmezse ikisi de.
+val devAbis = project.findProperty("vynzAbis")?.toString()?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }
+    ?: listOf("arm64-v8a", "x86_64")
 val repoRoot = rootProject.layout.projectDirectory.dir("..")
 val buildRust = tasks.register<BuildRust>("buildRust") {
     sources.from(
@@ -41,6 +46,7 @@ val buildRust = tasks.register<BuildRust>("buildRust") {
     )
     script.set(rootProject.layout.projectDirectory.file("build-rust.sh"))
     profile.set("release")
+    abis.set(devAbis)
     jniOut.set(layout.buildDirectory.dir("rust/jniLibs"))
     kotlinOut.set(layout.buildDirectory.dir("rust/kotlin"))
 }
@@ -58,7 +64,7 @@ android {
         targetSdk = 36
         versionCode = 3
         versionName = "0.3.0-beta.1"
-        ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+        ndk { abiFilters += devAbis }
         val updateCheck = project.findProperty("vynzUpdateCheck")?.toString()?.toBooleanStrictOrNull() ?: true
         buildConfigField("boolean", "UPDATE_CHECK", updateCheck.toString())
     }

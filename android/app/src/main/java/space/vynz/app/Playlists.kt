@@ -102,12 +102,59 @@ object Playlists {
 
     fun exists(name: String) = _lists.value.any { it.name.equals(name.trim(), ignoreCase = true) }
 
+    /**
+     * Beğendiklerim'in her dildeki adı: kullanıcı listesine verilirse Kitaplık'ta iki aynı adlı
+     * kart oluşuyordu. Karşılaştırma büyük/küçük harf ve baş/son boşluk duyarsız.
+     */
+    private val RESERVED = listOf("Liked Songs", "Beğendiklerim", "Lieblingstitel", "Tus Me gusta", "Titres aimés", "Curtidas")
+
+    fun isReserved(name: String): Boolean {
+        val n = name.trim()
+        return RESERVED.any { it.equals(n, ignoreCase = true) }
+    }
+
     @Synchronized
     fun create(name: String, first: Track? = null): Boolean {
         val n = name.trim()
-        if (n.isEmpty() || exists(n)) return false
+        if (n.isEmpty() || exists(n) || isReserved(n)) return false
         val o = JSONObject().put("name", n).put("origin", "").put("tracks", JSONArray().also { a -> first?.let { a.put(it.desktopJson()) } })
         raw.put(o)
+        save()
+        return true
+    }
+
+    /** Kaynak anahtarı: masaüstü `library::origin_key` ile aynı (ytm:/yt: öneki fark etmez). */
+    private fun originKey(o: String) = o.trim().removePrefix("ytm:").removePrefix("yt:")
+
+    fun savedName(origin: String): String? {
+        val k = originKey(origin)
+        if (k.isEmpty()) return null
+        return _lists.value.firstOrNull { originKey(it.origin) == k }?.name
+    }
+
+    /**
+     * YouTube Music albümünü ya da listesini Kitaplık'a kaydeder (masaüstündeki "Kitaplık'a kaydet").
+     * Aynı kaynaktan kayıt varsa şarkıları güncellenir. Dönüş: true yeni, false güncellendi.
+     */
+    @Synchronized
+    fun saveCollection(name: String, origin: String, tracks: List<Track>): Boolean {
+        val k = originKey(origin)
+        val arr = JSONArray().also { a -> tracks.forEach { a.put(it.desktopJson()) } }
+        for (i in 0 until raw.length()) {
+            val o = raw.optJSONObject(i) ?: continue
+            if (k.isNotEmpty() && originKey(o.optString("origin")) == k) {
+                o.put("tracks", arr)
+                save()
+                return false
+            }
+        }
+        var n = name.trim().ifEmpty { "YouTube Music" }
+        if (exists(n) || isReserved(n)) {
+            var i = 2
+            while (exists("$n ($i)")) i++
+            n = "$n ($i)"
+        }
+        raw.put(JSONObject().put("name", n).put("origin", "ytm:$k").put("tracks", arr))
         save()
         return true
     }
@@ -127,7 +174,7 @@ object Playlists {
     @Synchronized
     fun rename(oldName: String, newName: String): Boolean {
         val n = newName.trim()
-        if (n.isEmpty()) return false
+        if (n.isEmpty() || isReserved(n)) return false
         if (_lists.value.any { it.name != oldName && it.name.equals(n, ignoreCase = true) }) return false
         val o = find(oldName) ?: return false
         if (oldName == n) return true
@@ -153,6 +200,32 @@ object Playlists {
         val tracks = o.optJSONArray("tracks") ?: JSONArray().also { o.put("tracks", it) }
         for (i in 0 until tracks.length()) if (tracks.optJSONObject(i)?.isYtm(t.id) == true) return false
         tracks.put(t.desktopJson())
+        save()
+        return true
+    }
+
+    /** Şarkının listedeki sırası; yoksa -1 (geri alma için). */
+    @Synchronized
+    fun indexOf(name: String, id: String): Int {
+        val tracks = find(name)?.optJSONArray("tracks") ?: return -1
+        for (i in 0 until tracks.length()) if (tracks.optJSONObject(i)?.isYtm(id) == true) return i
+        return -1
+    }
+
+    /** Geri al: çıkarılan şarkıyı eski sırasına koyar. */
+    @Synchronized
+    fun insert(name: String, t: Track, index: Int): Boolean {
+        val o = find(name) ?: return false
+        val old = o.optJSONArray("tracks") ?: JSONArray()
+        for (i in 0 until old.length()) if (old.optJSONObject(i)?.isYtm(t.id) == true) return false
+        val at = index.coerceIn(0, old.length())
+        val a = JSONArray()
+        for (i in 0 until old.length()) {
+            if (i == at) a.put(t.desktopJson())
+            a.put(old.opt(i))
+        }
+        if (at == old.length()) a.put(t.desktopJson())
+        o.put("tracks", a)
         save()
         return true
     }

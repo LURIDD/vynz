@@ -161,6 +161,8 @@ fun TrackRow(
     index: Int? = null,
     active: Boolean = true,
     onLongClick: (() -> Unit)? = null,
+    background: Color = Color.Transparent,
+    trailing: (@Composable () -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     Row(
@@ -168,7 +170,7 @@ fun TrackRow(
             .fillMaxWidth()
             .padding(horizontal = 8.dp, vertical = 2.dp)
             .clip(RoundedCornerShape(13.dp))
-            .background(if (playing) VynzColors.LiveBg else Color.Transparent)
+            .background(if (playing) VynzColors.LiveBg else background)
             .combinedClickable(onLongClick = onLongClick, onClick = onClick)
             .padding(horizontal = 8.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -181,14 +183,14 @@ fun TrackRow(
             Spacer(Modifier.width(8.dp))
         } else {
             Box {
-                Cover(t.thumb, 44.dp, shape = RoundedCornerShape(9.dp))
+                Cover(t.thumb, 44.dp, shape = RoundedCornerShape(8.dp))
                 if (playing) {
-                    Box(Modifier.size(44.dp).clip(RoundedCornerShape(9.dp)).background(Color(0x94090A0D)), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(44.dp).clip(RoundedCornerShape(8.dp)).background(Color(0x94090A0D)), contentAlignment = Alignment.Center) {
                         EqBars(animate = active)
                     }
                 }
             }
-            Spacer(Modifier.width(11.dp))
+            Spacer(Modifier.width(12.dp))
         }
         Column(Modifier.weight(1f)) {
             Text(
@@ -203,7 +205,7 @@ fun TrackRow(
                 listOf(t.artist, t.album).filter { it.isNotEmpty() }.joinToString(" · "),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                fontSize = 12.sp,
+                fontSize = 13.sp,
                 color = VynzColors.TextSecondary,
                 modifier = Modifier.padding(top = 2.dp),
             )
@@ -214,13 +216,15 @@ fun TrackRow(
             Spacer(Modifier.width(4.dp))
             Text(clock(t.duration), fontFamily = VynzFonts.Mono, fontSize = 12.sp, color = if (playing) VynzColors.Live else VynzColors.TextMuted)
         }
+        trailing?.invoke()
     }
 }
 
 @Composable
 fun SectionTitle(text: String, modifier: Modifier = Modifier, action: (@Composable () -> Unit)? = null) {
-    Row(modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 18.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(text, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    // Üst 20: önceki bölümün alt boşluğuyla birlikte bölüm → bölüm ≈ 32; alt 12: başlık → içerik.
+    Row(modifier.fillMaxWidth().padding(start = Space.page, end = Space.s2, top = Space.s5, bottom = Space.s3), verticalAlignment = Alignment.CenterVertically) {
+        Text(text, Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         action?.invoke()
     }
 }
@@ -274,11 +278,11 @@ private fun Tile(
                     EqBars()
                 }
             } else if (onPlay != null) {
+                // Dokunma alanı 48 dp; görünen 32 dp daire eskisi gibi köşeden 8 dp içeride.
                 Box(
                     Modifier
                         .align(Alignment.BottomEnd)
-                        .padding(4.dp)
-                        .size(40.dp)
+                        .size(48.dp)
                         .clip(CircleShape)
                         .clickable(role = Role.Button, onClick = onPlay),
                     contentAlignment = Alignment.Center,
@@ -312,6 +316,7 @@ private val TILE = 138.dp
 @Composable
 fun HeartButton(t: Track?, modifier: Modifier = Modifier, circle: Boolean = false) {
     val likes by Library.likes.collectAsState()
+    val removedMsg = stringResource(R.string.library_removed_from_liked)
     val liked = t != null && likes.any { it.id == t.id }
     val accent = LocalAccent.current.color
     val desc = stringResource(if (liked) R.string.action_unlike else R.string.action_like)
@@ -327,10 +332,10 @@ fun HeartButton(t: Track?, modifier: Modifier = Modifier, circle: Boolean = fals
             background = accent.copy(alpha = 0.16f),
             border = accent.copy(alpha = 0.3f),
             enabled = t != null,
-        ) { t?.let(Library::toggleLike) }
+        ) { t?.let { Library.heartTap(it, removedMsg) } }
     } else {
         Box(
-            modifier.size(44.dp).clip(CircleShape).clickable(enabled = t != null, role = Role.Button) { t?.let(Library::toggleLike) },
+            modifier.size(48.dp).clip(CircleShape).clickable(enabled = t != null, role = Role.Button) { t?.let { Library.heartTap(it, removedMsg) } },
             contentAlignment = Alignment.Center,
         ) {
             Icon(painterResource(icon), contentDescription = desc, tint = accent, modifier = Modifier.size(20.dp))
@@ -345,6 +350,15 @@ fun Loading(modifier: Modifier = Modifier) {
     }
 }
 
+/** Boş durum: sönük ileti ve "Yeniden dene". */
+@Composable
+fun EmptyBox(message: String, onRetry: () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(message, color = VynzColors.TextSecondary, style = MaterialTheme.typography.bodyMedium, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        TextButton(onClick = onRetry) { Text(stringResource(R.string.action_retry), color = VynzColors.Text) }
+    }
+}
+
 @Composable
 fun ErrorBox(message: String, onRetry: () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -353,28 +367,65 @@ fun ErrorBox(message: String, onRetry: () -> Unit) {
     }
 }
 
-/** Yüzen mini oynatıcı (Atmosfer .a-mini-player). Dokununca tam ekran açılır. */
+/**
+ * Yüzen mini oynatıcı (Atmosfer .a-mini-player). Dokununca ya da yukarı sürükleyince tam ekran
+ * açılır; aşağı kaydırınca oynatıcı kapanır (çalma durur, sıra boşalır).
+ */
 @Composable
-fun MiniPlayer(p: PlayerUi, sheet: PlayerSheet, onOpen: () -> Unit) {
+fun MiniPlayer(p: PlayerUi, sheet: PlayerSheet, onClose: () -> Unit, onOpen: () -> Unit) {
     if (!p.hasItem) return
     val accent = LocalAccent.current
-    val shape = RoundedCornerShape(18.dp)
+    val shape = RoundedCornerShape(22.dp)
+    val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val dismiss = remember { Animatable(0f) }
+    val dismissAt = with(density) { 56.dp.toPx() }
+    val closeLabel = stringResource(R.string.player_close)
     Box(
         Modifier
             .fillMaxWidth()
+            .graphicsLayer {
+                translationY = dismiss.value
+                alpha = 1f - (dismiss.value / (dismissAt * 2f)).coerceIn(0f, 0.85f)
+            }
+            .semantics { customActions = listOf(CustomAccessibilityAction(closeLabel) { onClose(); true }) }
             .shadow(14.dp, shape, ambientColor = Color.Black, spotColor = Color.Black)
             .clip(shape)
             .background(Color(0xF213151C))
             .background(accent.color.copy(alpha = 0.06f))
             .border(1.dp, Color(0x1CFFFFFF), shape)
-            .sheetDrag(sheet)
+            // Yukarı: çekmece açılır (sheetDrag ile aynı). Çekmece kapalıyken aşağı: kapatma.
+            .draggable(
+                state = rememberDraggableState { dy ->
+                    if (sheet.progress.value == 0f && (dismiss.value > 0f || dy > 0f)) {
+                        scope.launch { dismiss.snapTo((dismiss.value + dy).coerceAtLeast(0f)) }
+                    } else {
+                        sheet.drag(dy)
+                    }
+                },
+                orientation = Orientation.Vertical,
+                onDragStarted = { sheet.dragStart() },
+                onDragStopped = { v ->
+                    if (dismiss.value > 0f) {
+                        if (dismiss.value > dismissAt || v > 1600f) {
+                            dismiss.animateTo(dismissAt * 2.5f, tween(160))
+                            onClose()
+                        } else {
+                            dismiss.animateTo(0f, spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessMediumLow))
+                        }
+                    } else {
+                        sheet.settle(v)
+                    }
+                },
+            )
             .clickable(onClickLabel = stringResource(R.string.now_playing_open_mini), onClick = onOpen),
     ) {
-        Row(Modifier.padding(start = 8.dp, end = 6.dp, top = 8.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        // Kalp ve oynat düğmeleri 48 dp: dikey dolgu 2 dp azaldı, mini oynatıcı yüksekliği aynı.
+        Row(Modifier.padding(start = 8.dp, end = 4.dp, top = 6.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             SwipeTrack(p, sheet, Modifier.weight(1f))
             HeartButton(p.c.currentMediaItem?.toTrack())
             Box(
-                Modifier.size(44.dp).clip(CircleShape).clickable(role = Role.Button, onClick = { p.toggle() }),
+                Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = { p.toggle() }),
                 contentAlignment = Alignment.Center,
             ) {
                 Box(Modifier.size(32.dp).clip(CircleShape).background(VynzColors.Text), contentAlignment = Alignment.Center) {

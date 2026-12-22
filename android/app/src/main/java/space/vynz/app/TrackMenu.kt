@@ -50,7 +50,15 @@ fun TrackMenu(
     onSearchArtist: (String) -> Unit,
     onAddToList: (Track) -> Unit,
     onSleepTimer: (() -> Unit)? = null,
+    /** Sanatçı sayfasına git (şarkı, asıl sanatçı adı); null ise öğe görünmez. */
+    onGoArtist: ((Track, String) -> Unit)? = null,
+    /** Albüm sayfasına git (şarkı, asıl sanatçı adı); null ise öğe görünmez. */
+    onGoAlbum: ((Track, String) -> Unit)? = null,
+    /** Yalnız çalan şarkı menüsünde: oynatıcıyı tamamen kapat. */
+    onClosePlayer: (() -> Unit)? = null,
     onUndo: ((String, () -> Unit) -> Unit)? = null,
+    /** Geri alınabilir silme: ileti, geri al, süre dolunca kesinleştir (dosya silme). */
+    onUndoCommit: ((String, () -> Unit, () -> Unit) -> Unit)? = null,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -59,6 +67,15 @@ fun TrackMenu(
     fun done(msg: String? = null) {
         msg?.let { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
         onDismiss()
+    }
+    /** Geri al çubuğuyla bitir; çubuk yoksa eski davranış (bildirim). */
+    fun doneUndo(msg: String, undo: () -> Unit) {
+        if (onUndo != null) {
+            onUndo(msg, undo)
+            onDismiss()
+        } else {
+            done(msg)
+        }
     }
     val accent = LocalAccent.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
@@ -85,8 +102,14 @@ fun TrackMenu(
             }
             val liked = Library.isLiked(t.id)
             Item(if (liked) R.drawable.ic_heart_filled else R.drawable.ic_heart, stringResource(if (liked) R.string.action_unlike else R.string.action_like)) {
-                Library.toggleLike(t)
-                done(resources.getString(if (liked) R.string.library_removed_from_liked else R.string.library_added_to_liked))
+                if (liked) {
+                    val at = Library.likes.value.indexOfFirst { it.id == t.id }
+                    Library.toggleLike(t)
+                    doneUndo(resources.getString(R.string.library_removed_from_liked)) { Library.restoreLike(t, at) }
+                } else {
+                    Library.toggleLike(t)
+                    done(resources.getString(R.string.library_added_to_liked))
+                }
             }
             val downloadedIds by Downloads.downloadedIds.collectAsState()
             val queue by Downloads.queue.collectAsState()
@@ -94,8 +117,15 @@ fun TrackMenu(
             val isQueued = queue.any { it.id == t.id }
             when {
                 isDownloaded -> Item(R.drawable.ic_downloaded, stringResource(R.string.downloads_remove_one)) {
-                    Downloads.remove(t.id)
-                    done(resources.getString(R.string.downloads_removed_toast))
+                    val pending = Downloads.removeUndoable(t.id)
+                    val msg = resources.getString(R.string.downloads_removed_toast)
+                    if (pending != null && onUndoCommit != null) {
+                        onUndoCommit(msg, pending.undo, pending.commit)
+                        onDismiss()
+                    } else {
+                        pending?.commit?.invoke()
+                        done(msg)
+                    }
                 }
                 isQueued -> Item(R.drawable.ic_close, stringResource(R.string.downloads_cancel_one)) {
                     Downloads.cancel(t.id)
@@ -114,9 +144,15 @@ fun TrackMenu(
             }
             Item(R.drawable.ic_list_plus, stringResource(R.string.library_add_to_list)) { onDismiss(); onAddToList(t) }
             target.playlist?.let { name ->
-                Item(R.drawable.ic_close, stringResource(R.string.menu_remove_from_list)) { Playlists.remove(name, t.id); done(resources.getString(R.string.library_removed_from_list, name)) }
+                Item(R.drawable.ic_close, stringResource(R.string.menu_remove_from_list)) {
+                    val at = Playlists.indexOf(name, t.id)
+                    Playlists.remove(name, t.id)
+                    doneUndo(resources.getString(R.string.library_removed_from_list, name)) { if (at >= 0) Playlists.insert(name, t, at) }
+                }
             }
             val artist = t.artist.split(",", " & ", " ve ").first().trim()
+            if (artist.isNotEmpty() && onGoArtist != null) Item(R.drawable.ic_user, stringResource(R.string.menu_go_artist)) { onGoArtist(t, artist); done() }
+            if (t.album.isNotEmpty() && onGoAlbum != null) Item(R.drawable.ic_library, stringResource(R.string.menu_go_album)) { onGoAlbum(t, artist); done() }
             if (artist.isNotEmpty()) Item(R.drawable.ic_search, stringResource(R.string.menu_search_artist)) { onSearchArtist(artist); done() }
             Item(R.drawable.ic_ban, stringResource(R.string.menu_dislike_track)) {
                 val wasLiked = Library.isLiked(t.id)
@@ -166,9 +202,21 @@ fun TrackMenu(
                     onSleepTimer()
                 }
             }
+            if (target.fromNowPlaying && onClosePlayer != null) {
+                Item(R.drawable.ic_close, stringResource(R.string.player_close)) {
+                    onDismiss()
+                    onClosePlayer()
+                }
+            }
             val qi = target.queueIndex
             if (c != null && qi != null && qi != c.currentMediaItemIndex) {
-                Item(R.drawable.ic_close, stringResource(R.string.menu_remove_from_queue)) { c.removeMediaItem(qi); done() }
+                Item(R.drawable.ic_close, stringResource(R.string.menu_remove_from_queue)) {
+                    val item = c.getMediaItemAt(qi)
+                    c.removeMediaItem(qi)
+                    doneUndo(resources.getString(R.string.menu_removed_from_queue_toast)) {
+                        c.addMediaItem(qi.coerceAtMost(c.mediaItemCount), item)
+                    }
+                }
             }
         }
     }

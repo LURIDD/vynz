@@ -365,6 +365,7 @@ class PlaybackService : MediaSessionService() {
                                 .buildUpon()
                                 .add(LIKE_COMMAND)
                                 .add(START_RADIO_COMMAND)
+                                .add(CLOSE_COMMAND)
                                 .build(),
                         )
                         .setMediaButtonPreferences(likeButtons(player))
@@ -379,6 +380,10 @@ class PlaybackService : MediaSessionService() {
                     if (customCommand.customAction == LIKE_ACTION) {
                         player.currentMediaItem?.toTrack()?.let { Library.toggleLike(it) }
                         session.setMediaButtonPreferences(likeButtons(player))
+                        return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
+                    }
+                    if (customCommand.customAction == CLOSE_ACTION) {
+                        closePlayer(player)
                         return Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
                     }
                     if (customCommand.customAction == START_RADIO_ACTION) {
@@ -418,7 +423,10 @@ class PlaybackService : MediaSessionService() {
         scope.launch { AppLocale.tag.collect { session?.setMediaButtonPreferences(likeButtons(player)) } }
     }
 
-    /** Beğen düğmesi: kalp dolu/boş; önceki/sonraki düğmeleri sistemde kalır. */
+    /**
+     * Bildirim düğmeleri: beğen (kalp dolu/boş) ve oynatıcıyı kapat. Önceki/sonraki düğmeleri
+     * sistemde kalır.
+     */
     private fun likeButtons(player: Player): List<CommandButton> {
         val id = player.currentMediaItem?.mediaId ?: return emptyList()
         val liked = Library.isLiked(id)
@@ -428,7 +436,25 @@ class PlaybackService : MediaSessionService() {
                 .setSessionCommand(LIKE_COMMAND)
                 .setSlots(CommandButton.SLOT_FORWARD_SECONDARY, CommandButton.SLOT_OVERFLOW)
                 .build(),
+            CommandButton.Builder(CommandButton.ICON_STOP)
+                .setDisplayName(tr(R.string.player_close))
+                .setSessionCommand(CLOSE_COMMAND)
+                .setSlots(CommandButton.SLOT_BACK_SECONDARY, CommandButton.SLOT_OVERFLOW)
+                .build(),
         )
+    }
+
+    /**
+     * Oynatıcıyı tamamen kapatır: çalma durur, sıra boşalır (mini oynatıcı gizlenir), boş oturum
+     * kaydedilir ve hizmet bildirimiyle birlikte kapanır. Arayüz bağlıysa hizmet bağlantı
+     * kopunca biter; yeniden çalınca Media3 onu yeniden ön plana alır.
+     */
+    private fun closePlayer(player: Player) {
+        SleepTimer.cancel()
+        player.stop()
+        player.clearMediaItems()
+        saveSession(player)
+        pauseAllPlayersAndStopSelf()
     }
 
     private var retryMediaId: String? = null
@@ -675,10 +701,22 @@ class PlaybackService : MediaSessionService() {
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
 
-    /** Kullanıcı uygulamayı son uygulamalardan kaydırınca, çalmıyorsa hizmeti de kapat. */
+    /**
+     * Uygulama son uygulamalardan kaydırılınca: çalmıyorsa (duraklatılmış, sıra boş, hata) hizmet
+     * ve bildirim kapanır. Çalıyorsa müzik sürer (Spotify gibi; kullanıcı arka planda dinlemek
+     * için uygulamayı kapatıyor olabilir); durdurmak için bildirimde "Oynatıcıyı kapat" düğmesi,
+     * uygulamada mini oynatıcıyı aşağı kaydırma ya da oynatıcı menüsünde "Oynatıcıyı kapat" var.
+     * Duraklatılınca bildirim ön plandan çıkar ve kaydırılarak kapatılabilir.
+     */
     override fun onTaskRemoved(rootIntent: android.content.Intent?) {
         val p = session?.player
-        if (p == null || !p.playWhenReady || p.mediaItemCount == 0) stopSelf()
+        // isPlaybackOngoing burada kullanılmaz: Media3 duraklatmadan sonra da hizmeti 10 dk ön
+        // planda tutar ve bu süre boyunca true döner (Waydroid'de görüldü). Oynatıcının kendi
+        // durumuna bakılır.
+        if (p == null || !p.playWhenReady || p.mediaItemCount == 0) {
+            p?.let(::saveSession)
+            pauseAllPlayersAndStopSelf()
+        }
     }
 
     override fun onDestroy() {
@@ -737,6 +775,8 @@ class PlaybackService : MediaSessionService() {
         /** Çalma uyarıları (uygulama açıkken bildirim çubuğunda gösterilir). */
         val notices = kotlinx.coroutines.flow.MutableSharedFlow<String>(extraBufferCapacity = 4)
         val START_RADIO_COMMAND = SessionCommand(START_RADIO_ACTION, android.os.Bundle.EMPTY)
+        const val CLOSE_ACTION = "space.vynz.app.CLOSE"
+        val CLOSE_COMMAND = SessionCommand(CLOSE_ACTION, android.os.Bundle.EMPTY)
 
         fun uriOf(videoId: String): Uri = Uri.parse("$SCHEME:$videoId")
     }

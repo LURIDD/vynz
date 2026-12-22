@@ -51,6 +51,30 @@ object Library {
         YtmAccount.rate(t.id, liked)
     }
 
+    /** Geri al: kaldırılan beğeniyi eski sırasına koyar. */
+    @Synchronized
+    fun restoreLike(t: Track, index: Int) {
+        if (isLiked(t.id)) return
+        val l = _likes.value.toMutableList()
+        l.add(index.coerceIn(0, l.size), t)
+        _likes.value = l
+        save()
+        YtmAccount.rate(t.id, true)
+    }
+
+    /** Beğendiklerim sayfası açıkken kalple kaldırılan şarkı satırdan kaybolur: o zaman "Geri al" çıkar. */
+    @Volatile var likedPageOpen = false
+    /** Geri al çubuğu (MainActivity bağlar): ileti, geri alma. */
+    @Volatile var undoBar: ((String, () -> Unit) -> Unit)? = null
+
+    /** Kalp düğmesi: aç/kapa; Beğendiklerim açıkken kaldırma geri alınabilir. */
+    fun heartTap(t: Track, removedMsg: String) {
+        val at = _likes.value.indexOfFirst { it.id == t.id }
+        toggleLike(t)
+        val bar = undoBar
+        if (at >= 0 && likedPageOpen && bar != null) bar(removedMsg) { restoreLike(t, at) }
+    }
+
     /** Beğenilmişse kaldırır (ör. "Bunu önerme" seçildiğinde). */
     @Synchronized
     fun unlike(id: String) {

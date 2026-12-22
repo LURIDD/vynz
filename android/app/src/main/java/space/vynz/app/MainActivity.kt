@@ -138,6 +138,8 @@ class MainActivity : ComponentActivity() {
         History.init(this); t("history")
         UiPrefs.init(this); t("uiprefs")
         AppPrefs.init(this); t("appprefs")
+        Taste.init(this); t("taste")
+        RecentSearches.init(this); Follows.init(this); t("recent")
         AppLocale.init(this); t("locale")
         Cloud.init(this); t("cloud")
         YtmAccount.init(this); t("ytm")
@@ -147,12 +149,28 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) handleLogin(intent)
         handleOpenNowPlaying(intent)
         t.done()
+        // Bildirim izni yalnız bir kez sorulur: reddedilince ekran yeniden kurulduğunda (dil
+        // değişimi, döndürme) ya da sonraki açılışlarda tekrar sorulmaz. Kullanıcı isterse sistem
+        // ayarlarından açar.
+        val prefs = getSharedPreferences("app", Context.MODE_PRIVATE)
         if (Build.VERSION.SDK_INT >= 33 &&
-            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED &&
+            !prefs.getBoolean(KEY_NOTIF_ASKED, false)
         ) {
+            prefs.edit().putBoolean(KEY_NOTIF_ASKED, true).apply()
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
         }
-        setContent { VynzTheme { App(controller, openNowPlayingTick, openDownloadsTick) } }
+        // İlk açılış: geçmiş ve beğeni yokken karşılama akışı (Taste.done kalıcı).
+        val firstRun = !Taste.done && History.lines().isEmpty() && Library.likes.value.isEmpty()
+        setContent {
+            VynzTheme {
+                var welcome by remember { mutableStateOf(firstRun) }
+                Box(Modifier.fillMaxSize()) {
+                    App(controller, openNowPlayingTick, openDownloadsTick)
+                    if (welcome) WelcomeScreen { welcome = false }
+                }
+            }
+        }
     }
 
     override fun onResume() {
@@ -173,22 +191,58 @@ class MainActivity : ComponentActivity() {
         Toast.makeText(this, getString(msg), Toast.LENGTH_LONG).show()
     }
 
+    private var controllerFuture: com.google.common.util.concurrent.ListenableFuture<MediaController>? = null
+
     override fun onStart() {
         super.onStart()
         Downloads.appVisible = true
         DownloadService.clearSummary(this)
-        val token = SessionToken(this, ComponentName(this, PlaybackService::class.java))
-        val future = MediaController.Builder(this, token).buildAsync()
-        future.addListener({ controller = future.get() }, ContextCompat.getMainExecutor(this))
+        // Uygulama bağlamıyla bağlanır: aktivite yok edildikten sonra çalışan ertelenmiş release,
+        // aktivitenin servis kaydı silindiği için "Service not registered" ile çöküyordu.
+        val token = SessionToken(applicationContext, ComponentName(applicationContext, PlaybackService::class.java))
+        val future = MediaController.Builder(applicationContext, token).buildAsync()
+        controllerFuture = future
+        future.addListener({
+            // onStop bu future'ı bıraktıysa geç gelen denetleyici hemen kapatılır.
+            if (controllerFuture === future) controller = runCatching { future.get() }.getOrNull()
+        }, ContextCompat.getMainExecutor(this))
     }
 
     override fun onStop() {
         Downloads.appVisible = false
-        controller?.release()
+        controllerFuture?.let { MediaController.releaseFuture(it) }
+        controllerFuture = null
         controller = null
         super.onStop()
     }
+
+    private companion object {
+        const val KEY_NOTIF_ASKED = "notif_permission_asked"
+    }
 }
+
+/**
+ * Sekmelerin geri yığınları ekran yeniden kurulunca da korunur (dil değişimi etkinliği yeniden
+ * kurar; eskiden Ayarlar kapanıp Ana Sayfa'ya dönülüyordu). Kart alanları düz dizeye açılır.
+ */
+private val StacksSaver = androidx.compose.runtime.saveable.Saver<
+    androidx.compose.runtime.snapshots.SnapshotStateMap<Tab, List<Card>>,
+    ArrayList<String>,
+    >(
+    save = { m ->
+        ArrayList<String>().apply {
+            for ((t, l) in m) for (c in l) addAll(listOf(t.name, c.kind, c.key, c.title, c.sub, c.thumb))
+        }
+    },
+    restore = { a ->
+        mutableStateMapOf<Tab, List<Card>>().apply {
+            a.chunked(6).forEach { r ->
+                val t = Tab.entries.firstOrNull { it.name == r[0] } ?: return@forEach
+                this[t] = this[t].orEmpty() + Card(r[1], r[2], r[3], r[4], r[5])
+            }
+        }
+    },
+)
 
 enum class Tab(val labelRes: Int, val icon: Int) {
     Home(R.string.tab_home, R.drawable.ic_home),
@@ -230,7 +284,7 @@ fun App(controller: MediaController?, openNowPlayingTick: Int = 0, openDownloads
         Tab.Library to rememberLazyListState(),
     )
     // Her sekmenin kendi geri yığını: kökün üstüne açılan detay sayfaları.
-    val stacks = remember { mutableStateMapOf<Tab, List<Card>>() }
+    val stacks = androidx.compose.runtime.saveable.rememberSaveable(saver = StacksSaver) { mutableStateMapOf<Tab, List<Card>>() }
     // Sekmeler yatay sayfalar: kaydırarak ya da gezinme hapıyla geçilir.
     val pager = rememberPagerState { Tab.entries.size }
     val tab by remember { derivedStateOf { Tab.entries[pager.currentPage] } }
@@ -248,7 +302,9 @@ fun App(controller: MediaController?, openNowPlayingTick: Int = 0, openDownloads
     var addToList by remember { mutableStateOf<Track?>(null) }
     var sleepTimerOpen by remember { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
-    fun showUndo(msg: String, undo: () -> Unit) {
+    // Geri al çubuğu. Yeni çubuk eskisini kapatır: eskisi "süresi doldu" sayılır ve
+    // kesinleşir (onExpire), yani üst üste iki silmede ilki geri alınamaz hâle gelir.
+    fun showUndo(msg: String, undo: () -> Unit, onExpire: () -> Unit) {
         scope.launch {
             snackbar.currentSnackbarData?.dismiss()
             val res = snackbar.showSnackbar(
@@ -256,8 +312,14 @@ fun App(controller: MediaController?, openNowPlayingTick: Int = 0, openDownloads
                 actionLabel = resources.getString(R.string.action_undo),
                 duration = SnackbarDuration.Short,
             )
-            if (res == SnackbarResult.ActionPerformed) undo()
+            if (res == SnackbarResult.ActionPerformed) undo() else onExpire()
         }
+    }
+    fun showUndo(msg: String, undo: () -> Unit) = showUndo(msg, undo) {}
+    // Kalp düğmeleri (mini/tam oynatıcı) Beğendiklerim açıkken "Geri al" gösterebilsin.
+    SideEffect {
+        Library.undoBar = { msg, undo -> showUndo(msg, undo) }
+        Library.likedPageOpen = !queueOpen && stacks[tab].orEmpty().lastOrNull()?.kind == "liked"
     }
     // Çalma hizmetinin uyarıları (bağlantı yok, şarkı atlandı vb.) alttaki çubukta görünür.
     LaunchedEffect(Unit) {
@@ -351,7 +413,42 @@ fun App(controller: MediaController?, openNowPlayingTick: Int = 0, openDownloads
             stacks[Tab.Library] = emptyList()
             goTab(Tab.Library)
         },
+        undo = { msg, undo, commit -> showUndo(msg, undo, commit) },
     )
+
+    // Şarkıda sanatçı/albüm kimliği yok: adla aranır, eşleşen kart sayfası açılır (oynatıcı ve
+    // sözler kapanır). Bulunamazsa bildirim çıkar.
+    fun openFound(query: String, pick: (() -> List<Card>) -> Card?) {
+        scope.launch {
+            val card = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                // Arama yalnız gerekirse yapılır (kimlik bulunduysa istek atılmaz).
+                runCatching { pick { ytm.searchCards(query) } }.getOrNull()
+            }
+            if (card == null) {
+                Toast.makeText(context, resources.getString(R.string.home_page_open_error), Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+            closeLyrics()
+            queueOpen = false
+            sheet.close()
+            stacks[tab] = stacks[tab].orEmpty() + card
+        }
+    }
+
+    // Sanatçıya / Albüme git: önce şarkının kendi kaydındaki kimlik (aynı adlı başka sanatçıya
+    // gitmez); bulunamazsa (ör. SoundCloud parçası) adla aramaya düşer.
+    fun openTrackLink(t: Track, artist: String, album: Boolean) {
+        openFound(if (album) "${t.album} $artist" else artist) { cards ->
+            val links = runCatching { ytm.trackLinks(t.id, artist) }.getOrNull()
+            val id = if (album) links?.albumId else links?.artistId
+            when {
+                !id.isNullOrEmpty() && album -> Card("album", id, t.album, artist, t.thumb)
+                !id.isNullOrEmpty() -> Card("artist", id, artist, "", "")
+                album -> cards().firstOrNull { it.kind == "album" && it.title.equals(t.album, ignoreCase = true) }
+                else -> cards().filter { it.kind == "artist" }.let { a -> a.firstOrNull { it.title.equals(artist, ignoreCase = true) } ?: a.firstOrNull() }
+            }
+        }
+    }
 
     var handledDownloadsTick by remember { mutableIntStateOf(0) }
     LaunchedEffect(openDownloadsTick) {
@@ -376,9 +473,10 @@ fun App(controller: MediaController?, openNowPlayingTick: Int = 0, openDownloads
 
     CompositionLocalProvider(LocalAccent provides accent) {
         Box(Modifier.fillMaxSize().onSizeChanged { sheet.height = it.height.toFloat().coerceAtLeast(1f) }) {
-            AmbientBackground(accent)
+            AmbientBackground(accent, strength = Taste.ambientStrength)
             val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
             val bottom = with(density) { dockHeight.toDp() }
+            // Tüm kaydırılabilir sayfaların ortak alt boşluğu: yüzen bölme + 8 dp nefes payı.
             val pad = PaddingValues(top = status, bottom = bottom + 8.dp)
             Box(Modifier.fillMaxSize().then(underLyrics).imePadding()) {
                 // Rafların kendi yatay kaydırması önce gelir (keepHorizontal); sayfa yalnız raf
@@ -413,6 +511,7 @@ fun App(controller: MediaController?, openNowPlayingTick: Int = 0, openDownloads
                                 onRename = { newName ->
                                     stacks[t] = st.dropLast(1) + top.copy(key = newName, title = newName)
                                 },
+                                onArtist = { tr -> openTrackLink(tr, tr.artist.split(",", " & ").first().trim(), false) },
                             )
                         }
                     } else {
@@ -477,10 +576,14 @@ fun App(controller: MediaController?, openNowPlayingTick: Int = 0, openDownloads
                 // Yüzen alt bölme: mini oynatıcı ve gezinme hapı. Klavye açıkken gezinme gizlenir.
                 // Üst 16 dp saydam geçiş liste dokunmasına açık kalır; altından ekranın altına
                 // kadar boşluklara dokunma/uzun basma arkadaki listeye geçmez.
+                // Bölmenin tamamı (üst geçiş, sistem gezinme çubuğu ve alt boşluk dahil) ölçülür:
+                // sayfaların alt içerik boşluğu (`pad.bottom`) bu tek değerden gelir. Eskiden yalnız
+                // iç sütun ölçülüyordu; gezinme çubuğu yüksekliği kadar son satır altta kalıyordu.
                 Box(
                     Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
+                        .onSizeChanged { dockHeight = it.height }
                         .background(Brush.verticalGradient(listOf(Color.Transparent, VynzColors.Canvas.copy(alpha = 0.75f))))
                         .padding(top = 16.dp),
                 ) {
@@ -489,8 +592,7 @@ fun App(controller: MediaController?, openNowPlayingTick: Int = 0, openDownloads
                             .fillMaxWidth()
                             .then(if (hasDock) Modifier.pointerInput(Unit) { detectTapGestures { } } else Modifier)
                             .navigationBarsPadding()
-                            .padding(start = 12.dp, end = 12.dp, bottom = 10.dp)
-                            .onSizeChanged { dockHeight = it.height },
+                            .padding(start = 12.dp, end = 12.dp, bottom = 10.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         AnimatedVisibility(
@@ -498,7 +600,7 @@ fun App(controller: MediaController?, openNowPlayingTick: Int = 0, openDownloads
                             enter = fadeIn(tween(220)) + slideInVertically(tween(220)) { it / 2 },
                             exit = fadeOut(tween(180)) + slideOutVertically(tween(180)) { it / 2 },
                         ) {
-                            if (player != null) MiniPlayer(player, sheet) { hideKeyboard(); sheet.open() }
+                            if (player != null) MiniPlayer(player, sheet, onClose = { player.close() }) { hideKeyboard(); sheet.open() }
                         }
                         if (!imeVisible) {
                             NavPill(tab, { pager.currentPage + pager.currentPageOffsetFraction }) { t ->
@@ -565,7 +667,7 @@ fun App(controller: MediaController?, openNowPlayingTick: Int = 0, openDownloads
                 }
             }
             if (queueOpen && player != null) {
-                QueueSheet(player, onMenu = { m -> menu = m }) { queueOpen = false }
+                QueueSheet(player, onMenu = { m -> menu = m }, snackbar = snackbar, onUndo = { msg, undo -> showUndo(msg, undo) }) { queueOpen = false }
             }
             menu?.let { m ->
                 TrackMenu(
@@ -583,7 +685,16 @@ fun App(controller: MediaController?, openNowPlayingTick: Int = 0, openDownloads
                     },
                     onAddToList = { t -> addToList = t },
                     onSleepTimer = { sleepTimerOpen = true },
-                    onUndo = ::showUndo,
+                    onGoArtist = { t, name -> openTrackLink(t, name, album = false) },
+                    onGoAlbum = { t, name -> openTrackLink(t, name, album = true) },
+                    onClosePlayer = {
+                        closeLyrics()
+                        queueOpen = false
+                        sheet.close()
+                        player?.close()
+                    },
+                    onUndo = { msg, undo -> showUndo(msg, undo) },
+                    onUndoCommit = { msg, undo, commit -> showUndo(msg, undo, commit) },
                 ) { menu = null }
             }
             addToList?.let { t -> AddToListSheet(t) { addToList = null } }
@@ -592,9 +703,7 @@ fun App(controller: MediaController?, openNowPlayingTick: Int = 0, openDownloads
                 hostState = snackbar,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
-                    .padding(horizontal = 12.dp, vertical = 12.dp)
-                    .padding(bottom = if (sheet.isOpen) 0.dp else bottom),
+                    .then(if (sheet.isOpen) Modifier.navigationBarsPadding().padding(12.dp) else Modifier.padding(horizontal = 12.dp).padding(bottom = bottom)),
             ) { data ->
                 Snackbar(
                     snackbarData = data,

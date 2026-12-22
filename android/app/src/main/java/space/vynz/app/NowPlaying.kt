@@ -1,5 +1,9 @@
 package space.vynz.app
 
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.ui.zIndex
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
@@ -47,6 +51,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -137,7 +142,8 @@ fun NowPlaying(p: PlayerUi, sheet: PlayerSheet, onMenu: (MenuTarget) -> Unit, on
             coverOffset.snapTo(0f)
         }
     }
-    val deckShape = RoundedCornerShape(28.dp)
+    // İç içe yarıçap: sıradaki kartı 16 + dolgu 16 = tabla 32.
+    val deckShape = RoundedCornerShape(32.dp)
     val deckBrush = remember(accent) {
         Brush.verticalGradient(
             0f to lerp(accent.sheetColor(), accent.color, 0.14f).copy(alpha = 0.86f),
@@ -148,7 +154,7 @@ fun NowPlaying(p: PlayerUi, sheet: PlayerSheet, onMenu: (MenuTarget) -> Unit, on
     val deckBorder = accent.color.copy(alpha = 0.22f)
 
     Box(Modifier.fillMaxSize()) {
-        AmbientBackground(accent, strength = 1.35f)
+        AmbientBackground(accent, strength = 1.35f * Taste.ambientStrength)
         Column(
             Modifier
                 .fillMaxSize()
@@ -335,8 +341,11 @@ fun NowPlaying(p: PlayerUi, sheet: PlayerSheet, onMenu: (MenuTarget) -> Unit, on
                             )
                         }
                     }
+                    // Düğmeler 48 dp dokunma alanında: görünen aralık 10 dp; sağdaki dairenin
+                    // görünen kenarı eskisi gibi tablanın iç kenarına oturur (5 dp dışa kaydırma).
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        Modifier.offset(x = 5.dp),
+                        horizontalArrangement = Arrangement.spacedBy(0.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         DeckHeartButton(current)
@@ -418,27 +427,36 @@ private fun DeckCircleAction(
     enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
+    // Dokunma alanı 48 dp; görünen daire 38 dp (CircleIcon kalıbı).
     Box(
         Modifier
-            .size(38.dp)
+            .size(48.dp)
             .clip(CircleShape)
-            .background(background)
-            .border(1.dp, border, CircleShape)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            painterResource(icon),
-            contentDescription = description,
-            tint = if (enabled) tint else tint.copy(alpha = 0.4f),
-            modifier = Modifier.size(18.dp),
-        )
+        Box(
+            Modifier
+                .size(38.dp)
+                .clip(CircleShape)
+                .background(background)
+                .border(1.dp, border, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painterResource(icon),
+                contentDescription = description,
+                tint = if (enabled) tint else tint.copy(alpha = 0.4f),
+                modifier = Modifier.size(18.dp),
+            )
+        }
     }
 }
 
 @Composable
 private fun DeckHeartButton(t: Track?) {
     val likes by Library.likes.collectAsState()
+    val removedMsg = stringResource(R.string.library_removed_from_liked)
     val liked = t != null && likes.any { it.id == t.id }
     val accent = LocalAccent.current.color
     DeckCircleAction(
@@ -448,7 +466,7 @@ private fun DeckHeartButton(t: Track?) {
         background = accent.copy(alpha = 0.16f),
         border = accent.copy(alpha = 0.34f),
         enabled = t != null,
-    ) { t?.let(Library::toggleLike) }
+    ) { t?.let { Library.heartTap(it, removedMsg) } }
 }
 
 @Composable
@@ -522,14 +540,14 @@ private fun UpNextBar(p: PlayerUi, onOpen: () -> Unit) {
                 },
             )
             .clickable(onClickLabel = stringResource(R.string.stage_open_queue), onClick = onOpen)
-            .padding(start = 10.dp, end = 12.dp, top = 9.dp, bottom = 9.dp),
+            .padding(start = 8.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (next != null) {
-            Cover(next.thumb, 42.dp, modifier = Modifier.border(1.dp, Color(0x1AFFFFFF), RoundedCornerShape(10.dp)), shape = RoundedCornerShape(10.dp))
+            Cover(next.thumb, 44.dp, modifier = Modifier.border(1.dp, Color(0x1AFFFFFF), RoundedCornerShape(8.dp)), shape = RoundedCornerShape(8.dp))
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.now_playing_up_next_label), fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.08.em, color = accent.color)
+                Text(stringResource(R.string.now_playing_up_next_label), fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.08.em, color = accent.color)
                 Text(next.title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(next.artist, fontSize = 12.sp, color = VynzColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
@@ -656,11 +674,22 @@ fun IconTap(icon: Int, description: String, size: Dp = 22.dp, tint: Color = Vynz
     }
 }
 
-/** Çalma sırası çekmecesi: çalma sırasıyla; dokununca o parçaya geçer, uzun basınca menü. */
+/**
+ * Çalma sırası çekmecesi: çalma sırasıyla; dokununca o parçaya geçer, uzun basınca menü.
+ * Sıradakiler yana kaydırılınca çıkar (geri alınabilir), tutamaktan sürüklenince yer değiştirir
+ * (karıştırma kapalıyken; karışık sırada konum ile çalma sırası ayrıştığı için kapalı).
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun QueueSheet(p: PlayerUi, onMenu: (MenuTarget) -> Unit, onDismiss: () -> Unit) {
+fun QueueSheet(
+    p: PlayerUi,
+    onMenu: (MenuTarget) -> Unit,
+    snackbar: androidx.compose.material3.SnackbarHostState? = null,
+    onUndo: (String, () -> Unit) -> Unit = { _, _ -> },
+    onDismiss: () -> Unit,
+) {
     val accent = LocalAccent.current
+    val resources = LocalContext.current.resources
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -668,24 +697,158 @@ fun QueueSheet(p: PlayerUi, onMenu: (MenuTarget) -> Unit, onDismiss: () -> Unit)
         containerColor = accent.sheetColor(),
         scrimColor = Color.Black.copy(alpha = 0.48f),
     ) {
-        Column(Modifier.fillMaxWidth().fillMaxHeight(0.84f)) {
-            Text(stringResource(R.string.queue_title), style = androidx.compose.material3.MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 18.dp, bottom = 8.dp))
+        Box(Modifier.fillMaxWidth().fillMaxHeight(0.84f)) {
+        Column(Modifier.fillMaxSize()) {
+            val upcoming = p.upNext.drop(1)
+            Row(Modifier.fillMaxWidth().height(48.dp).padding(start = 16.dp, end = 10.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.queue_title), style = androidx.compose.material3.MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                if (upcoming.isNotEmpty()) {
+                    Box(
+                        Modifier.height(40.dp).clip(RoundedCornerShape(20.dp)).background(VynzColors.Surface2)
+                            .clickable(role = Role.Button) {
+                                val removed = upcoming.sortedBy { it.first }
+                                removed.asReversed().forEach { (i, _) -> p.c.removeMediaItem(i) }
+                                onUndo(resources.getString(R.string.queue_cleared)) {
+                                    removed.forEach { (i, item) -> p.c.addMediaItem(i.coerceAtMost(p.c.mediaItemCount), item) }
+                                }
+                            }
+                            .padding(horizontal = 16.dp),
+                        contentAlignment = Alignment.Center,
+                    ) { Text(stringResource(R.string.queue_clear), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = VynzColors.Text) }
+                }
+            }
             // Önce çalınanlar da listede kalır (soluk); açılışta çalan parça, üstünde bir önceki görünecek biçimde gelir.
             val listState = androidx.compose.foundation.lazy.rememberLazyListState(
                 initialFirstVisibleItemIndex = (p.played.size - 1).coerceAtLeast(0),
             )
-            LazyColumn(Modifier.fillMaxWidth().weight(1f).navigationBarsPadding(), state = listState) {
-                items(p.played, key = { (i, it) -> "$i-${it.mediaId}" }) { (i, item) ->
+            // Sürükleme sırasında yerel sıra gösterilir; bırakınca tek moveMediaItem ile işlenir.
+            var dragOrder by remember { mutableStateOf<List<Pair<Int, androidx.media3.common.MediaItem>>?>(null) }
+            var dragKey by remember { mutableStateOf<String?>(null) }
+            var dragOffset by remember { mutableFloatStateOf(0f) }
+            var rowHeight by remember { mutableFloatStateOf(1f) }
+            val shown = dragOrder ?: upcoming
+            val canReorder = !p.shuffle && upcoming.size > 1
+            // Liste kaydırma durumunu anahtarla saklar: her çıkarmada kuşak artar ki geri alınan
+            // satır "çıkarıldı" hâlinde dönmesin ve yeniden kaydırılabilsin.
+            var gen by remember { mutableIntStateOf(0) }
+            fun keyOf(e: Pair<Int, androidx.media3.common.MediaItem>) = "$gen/${e.first}-${e.second.mediaId}"
+            // Yatay sürükleme listede tüketilir: satır dokunması iptal olur. Eskiden satırı yana
+            // kaydırmak dokunma sayılıp o şarkıya atlıyordu; sıradakilerde artık çıkarma demek.
+            LazyColumn(
+                Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .navigationBarsPadding()
+                    .draggable(rememberDraggableState { }, Orientation.Horizontal),
+                state = listState,
+            ) {
+                items(p.played, key = { (i, it) -> "p$i-${it.mediaId}" }) { (i, item) ->
                     val t = item.toTrack()
                     Box(Modifier.alpha(0.5f)) {
                         TrackRow(t, onLongClick = { onMenu(MenuTarget(t, i)) }) { p.c.seekTo(i, 0) }
                     }
                 }
-                items(p.upNext, key = { (i, it) -> "$i-${it.mediaId}" }) { (i, item) ->
+                p.upNext.firstOrNull()?.let { (i, item) ->
+                    item(key = "c$i-${item.mediaId}") {
+                        val t = item.toTrack()
+                        TrackRow(t, playing = true, active = p.playing, onLongClick = { onMenu(MenuTarget(t, i)) }) { p.c.seekTo(i, 0) }
+                    }
+                }
+                items(shown, key = { keyOf(it) }) { entry ->
+                    val (i, item) = entry
                     val t = item.toTrack()
-                    TrackRow(t, playing = i == p.c.currentMediaItemIndex, active = p.playing, onLongClick = { onMenu(MenuTarget(t, i)) }) { p.c.seekTo(i, 0) }
+                    val k = keyOf(entry)
+                    val dragging = dragKey == k
+                    val swipe = androidx.compose.material3.rememberSwipeToDismissBoxState(
+                        confirmValueChange = { v ->
+                            if (v != androidx.compose.material3.SwipeToDismissBoxValue.Settled && dragKey == null) {
+                                p.c.removeMediaItem(i)
+                                gen++
+                                onUndo(resources.getString(R.string.menu_removed_from_queue_toast)) {
+                                    p.c.addMediaItem(i.coerceAtMost(p.c.mediaItemCount), item)
+                                }
+                                true
+                            } else false
+                        },
+                    )
+                    Box(
+                        Modifier
+                            .then(if (dragging) Modifier.zIndex(1f).graphicsLayer { translationY = dragOffset } else Modifier.animateItem())
+                            .onSizeChanged { rowHeight = it.height.toFloat().coerceAtLeast(1f) },
+                    ) {
+                        androidx.compose.material3.SwipeToDismissBox(
+                            swipe,
+                            gesturesEnabled = dragKey == null,
+                            backgroundContent = {
+                                Box(
+                                    Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 2.dp).clip(RoundedCornerShape(13.dp))
+                                        .background(VynzColors.Danger.copy(alpha = 0.22f)).padding(horizontal = 20.dp),
+                                    contentAlignment = if (swipe.dismissDirection == androidx.compose.material3.SwipeToDismissBoxValue.EndToStart) Alignment.CenterEnd else Alignment.CenterStart,
+                                ) { Icon(painterResource(R.drawable.ic_trash), null, Modifier.size(20.dp), tint = VynzColors.Text) }
+                            },
+                        ) {
+                            TrackRow(
+                                t,
+                                onLongClick = { onMenu(MenuTarget(t, i)) },
+                                background = if (dragging) VynzColors.Raised else accent.sheetColor(),
+                                trailing = if (!canReorder) null else ({
+                                    Box(
+                                        Modifier
+                                            .padding(start = 4.dp)
+                                            .size(40.dp)
+                                            .pointerInput(k) {
+                                                detectDragGestures(
+                                                    onDragStart = { dragOrder = upcoming; dragKey = k; dragOffset = 0f },
+                                                    onDrag = { change, amount ->
+                                                        change.consume()
+                                                        dragOffset += amount.y
+                                                        val list = dragOrder ?: return@detectDragGestures
+                                                        val pos = list.indexOfFirst { keyOf(it) == k }
+                                                        if (dragOffset > rowHeight / 2 && pos < list.size - 1) {
+                                                            dragOrder = list.toMutableList().apply { add(pos + 1, removeAt(pos)) }
+                                                            dragOffset -= rowHeight
+                                                        } else if (dragOffset < -rowHeight / 2 && pos > 0) {
+                                                            dragOrder = list.toMutableList().apply { add(pos - 1, removeAt(pos)) }
+                                                            dragOffset += rowHeight
+                                                        }
+                                                    },
+                                                    onDragEnd = {
+                                                        val list = dragOrder
+                                                        if (list != null) {
+                                                            val from = i
+                                                            val to = upcoming[list.indexOfFirst { keyOf(it) == k }].first
+                                                            if (from != to) p.c.moveMediaItem(from, to)
+                                                        }
+                                                        dragOrder = null; dragKey = null; dragOffset = 0f
+                                                    },
+                                                    onDragCancel = { dragOrder = null; dragKey = null; dragOffset = 0f },
+                                                )
+                                            }
+                                            .semantics { contentDescription = resources.getString(R.string.queue_reorder) },
+                                        contentAlignment = Alignment.Center,
+                                    ) { Icon(painterResource(R.drawable.ic_drag_handle), null, Modifier.size(20.dp), tint = VynzColors.TextMuted) }
+                                }),
+                            ) { p.c.seekTo(i, 0) }
+                        }
+                    }
                 }
             }
+        }
+        // Çekmece ayrı bir pencere: uygulamanın alttaki "Geri al" çubuğu bunun arkasında kalıyordu
+        // (kuyruktan çıkarınca görünmüyordu). Aynı durum burada da çizilir.
+        if (snackbar != null) {
+            androidx.compose.material3.SnackbarHost(
+                snackbar,
+                Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(12.dp),
+            ) { data ->
+                androidx.compose.material3.Snackbar(
+                    snackbarData = data,
+                    containerColor = VynzColors.Floating,
+                    contentColor = VynzColors.Text,
+                    actionColor = accent.color,
+                )
+            }
+        }
         }
     }
 }

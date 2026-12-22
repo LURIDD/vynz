@@ -81,6 +81,7 @@
     <string name="library_list_options">Opciones de la lista</string>
     <string name="library_pinned">Fijada</string>
     <string name="library_empty_list_hint">Esta lista está vacía. Usa \"Añadir a lista\" desde el menú de una canción para añadir temas.</string>
+    <string name="library_empty_liked_hint">Aún no tienes canciones que te gusten. Toca el corazón de una canción para guardarla aquí.</string>
     <string name="library_play_all">Reproducir todo</string>
     <string name="library_artist_radio">Radio del artista</string>
     <string name="library_all_songs">Todas las canciones (%d)</string>
@@ -101,6 +102,7 @@
     <string name="library_rename_label">Nuevo nombre</string>
     <string name="library_name_empty_error">Escribe un nombre</string>
     <string name="library_name_exists_error">Ya existe una lista con este nombre</string>
+    <string name="library_name_reserved_error">Este nombre está reservado para Tus Me gusta</string>
     <string name="library_add_to_list">Añadir a lista</string>
     <string name="library_already_in_list">Ya está en la lista</string>
     <string name="library_added_to_liked">Añadida a Tus Me gusta</string>
@@ -384,4 +386,36 @@
         <item quantity="other">%d canciones fallaron</item>
     </plurals>
     <string name="cloud_login_unexpected">Este inicio de sesión no se inició desde Vynz o ha caducado. Vuelve a iniciarlo.</string>
+    <string name="downloads_cancel_all_title">¿Cancelar todas las descargas?</string>
+    <string name="downloads_cancel_all_action">Cancelar todo</string>
+    <string name="downloads_keep">Continuar</string>
+    <string name="settings_cache_clear_title">¿Borrar la caché de portadas?</string>
+    <string name="settings_cache_clear_body">Las portadas se volverán a descargar al navegar.</string>
+    <string name="settings_cache_cleared_toast">Caché borrada</string>
+    <string name="menu_removed_from_queue_toast">Quitada de la cola</string>
+    <string name="player_close">Cerrar reproductor</string>
+    <string name="menu_go_artist">Ir al artista</string>
+    <string name="menu_go_album">Ir al álbum</string>
+    <string name="home_empty">No hay recomendaciones por ahora.</string>
+    <string name="home_refresh_failed">No se pudo actualizar. Se muestran los estantes guardados.</string>
+    <string name="library_save_collection">Guardar en Biblioteca</string>
+    <string name="library_saved_collection">«%1$s» guardado en Biblioteca</string>
+    <string name="library_saved_collection_updated">«%1$s» ya estaba en Biblioteca, actualizado</string>
+    <string name="artist_follow">Seguir</string>
+    <string name="artist_following">Siguiendo</string>
+    <string name="artist_followed">Siguiendo a %1$s</string>
+    <string name="artist_unfollowed">Dejaste de seguir a %1$s</string>
+    <string name="library_filter_all">Todo</string>
+    <string name="library_filter_lists">Listas</string>
+    <string name="library_filter_saved">Guardados</string>
+    <string name="library_filter_artists">Artistas</string>
+    <string name="library_search">Buscar en Biblioteca</string>
+    <string name="library_sort_custom">Orden personalizado</string>
+    <string name="library_sort_count">Más canciones</string>
+    <string name="library_sort_name">Nombre</string>
+    <string name="library_sort">Ordenar</string>
+    <string name="library_no_match">Nada coincide con «%1$s»</string>
+    <string name="library_artists_followed">Artistas que sigues</string>
+    <string name="library_no_artists">Aún no sigues a ningún artista. Toca Seguir en la página de un artista.</string>
+    <string name="library_no_saved">Aún no hay álbumes ni listas guardados. Toca el marcador en la página de un álbum.</string>
 </resources>

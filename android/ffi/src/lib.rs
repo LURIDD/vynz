@@ -65,6 +65,12 @@ impl From<TrackInfo> for Track {
 
 /// Albüm, çalma listesi ya da sanatçı kartı.
 #[derive(uniffi::Record)]
+pub struct TrackLinks {
+    pub artist_id: String,
+    pub album_id: String,
+}
+
+#[derive(uniffi::Record)]
 pub struct Card {
     /// "album" | "playlist" | "artist"
     pub kind: String,
@@ -258,6 +264,19 @@ impl Ytm {
             .map_err(fail)
     }
 
+    /// Türe göre süzgeçli arama: "album", "artist" ya da "playlist" kartları.
+    pub fn search_kind(&self, query: String, kind: String) -> Result<Vec<Card>, VynzError> {
+        self.inner
+            .search_kind(&query, &kind)
+            .map(|v| v.into_iter().map(|c| Card { kind: c.kind, key: c.key, title: c.title, sub: c.sub, thumb: c.thumb }).collect())
+            .map_err(fail)
+    }
+
+    /// Yazarken arama önerileri.
+    pub fn search_suggestions(&self, input: String) -> Result<Vec<String>, VynzError> {
+        self.inner.search_suggestions(&input).map_err(fail)
+    }
+
     pub fn home(&self) -> Result<Feed, VynzError> {
         self.inner.home().map(Feed::from).map_err(fail)
     }
@@ -295,6 +314,12 @@ impl Ytm {
 
     pub fn artist(&self, id: String) -> Result<Page, VynzError> {
         self.inner.artist(&id).map(Page::from).map_err(fail)
+    }
+
+    /// Parçanın sanatçı ve albüm kimlikleri (şarkının kendi kaydından); bulunamayan boş dize.
+    pub fn track_links(&self, video_id: String, artist: String) -> Result<TrackLinks, VynzError> {
+        let (artist_id, album_id) = self.inner.track_links(&video_id, &artist).map_err(fail)?;
+        Ok(TrackLinks { artist_id: artist_id.unwrap_or_default(), album_id: album_id.unwrap_or_default() })
     }
 
     /// Parçadan başlayan radyo sırası (parçanın kendisi hariç).

@@ -81,6 +81,7 @@
     <string name="library_list_options">Playlist-Optionen</string>
     <string name="library_pinned">Angeheftet</string>
     <string name="library_empty_list_hint">Diese Playlist ist leer. Nutze „Zur Playlist hinzufügen“ im Titelmenü, um Titel hinzuzufügen.</string>
+    <string name="library_empty_liked_hint">Noch keine Lieblingssongs. Tippe bei einem Song auf das Herz, um ihn hier zu speichern.</string>
     <string name="library_play_all">Alle abspielen</string>
     <string name="library_artist_radio">Künstlerradio</string>
     <string name="library_all_songs">Alle Titel (%d)</string>
@@ -101,6 +102,7 @@
     <string name="library_rename_label">Neuer Name</string>
     <string name="library_name_empty_error">Gib einen Namen ein</string>
     <string name="library_name_exists_error">Eine Playlist mit diesem Namen existiert bereits</string>
+    <string name="library_name_reserved_error">Dieser Name ist für Lieblingstitel reserviert</string>
     <string name="library_add_to_list">Zur Playlist hinzufügen</string>
     <string name="library_already_in_list">Bereits in der Playlist</string>
     <string name="library_added_to_liked">Zu Lieblingstiteln hinzugefügt</string>
@@ -369,4 +371,36 @@
         <item quantity="other">%d Titel fehlgeschlagen</item>
     </plurals>
     <string name="cloud_login_unexpected">Diese Anmeldung wurde nicht in Vynz gestartet oder ist abgelaufen. Bitte starte sie erneut.</string>
+    <string name="downloads_cancel_all_title">Alle Downloads abbrechen?</string>
+    <string name="downloads_cancel_all_action">Alle abbrechen</string>
+    <string name="downloads_keep">Weiter laden</string>
+    <string name="settings_cache_clear_title">Cover-Cache leeren?</string>
+    <string name="settings_cache_clear_body">Cover werden beim Stöbern erneut geladen.</string>
+    <string name="settings_cache_cleared_toast">Cache geleert</string>
+    <string name="menu_removed_from_queue_toast">Aus der Warteschlange entfernt</string>
+    <string name="player_close">Player schließen</string>
+    <string name="menu_go_artist">Zum Künstler</string>
+    <string name="menu_go_album">Zum Album</string>
+    <string name="home_empty">Gerade keine Empfehlungen.</string>
+    <string name="home_refresh_failed">Aktualisieren fehlgeschlagen. Gespeicherte Regale werden angezeigt.</string>
+    <string name="library_save_collection">In Mediathek speichern</string>
+    <string name="library_saved_collection">„%1$s“ in Mediathek gespeichert</string>
+    <string name="library_saved_collection_updated">„%1$s“ war schon in der Mediathek, aktualisiert</string>
+    <string name="artist_follow">Folgen</string>
+    <string name="artist_following">Folge ich</string>
+    <string name="artist_followed">Du folgst %1$s</string>
+    <string name="artist_unfollowed">%1$s entfolgt</string>
+    <string name="library_filter_all">Alle</string>
+    <string name="library_filter_lists">Playlists</string>
+    <string name="library_filter_saved">Gespeichert</string>
+    <string name="library_filter_artists">Künstler</string>
+    <string name="library_search">In Mediathek suchen</string>
+    <string name="library_sort_custom">Eigene Reihenfolge</string>
+    <string name="library_sort_count">Meiste Titel</string>
+    <string name="library_sort_name">Name</string>
+    <string name="library_sort">Sortieren</string>
+    <string name="library_no_match">Nichts passt zu „%1$s“</string>
+    <string name="library_artists_followed">Künstler, denen du folgst</string>
+    <string name="library_no_artists">Du folgst noch keinen Künstlern. Tippe auf einer Künstlerseite auf Folgen.</string>
+    <string name="library_no_saved">Noch keine gespeicherten Alben oder Playlists. Tippe auf einer Albumseite auf das Lesezeichen.</string>
 </resources>

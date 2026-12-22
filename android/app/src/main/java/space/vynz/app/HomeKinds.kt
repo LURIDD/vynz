@@ -143,11 +143,11 @@ internal fun ListRow(
             )
             Spacer(Modifier.width(6.dp))
         }
-        Cover(thumb, 46.dp, shape = if (circle) CircleShape else RoundedCornerShape(9.dp))
-        Spacer(Modifier.width(11.dp))
+        Cover(thumb, 44.dp, shape = if (circle) CircleShape else RoundedCornerShape(8.dp))
+        Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, color = if (playing) VynzColors.Live else VynzColors.Text)
-            if (sub.isNotEmpty()) Text(sub, fontSize = 12.sp, color = VynzColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (sub.isNotEmpty()) Text(sub, fontSize = 13.sp, color = VynzColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (playing) EqBars(Modifier.padding(start = 8.dp, end = 6.dp))
     }
@@ -176,9 +176,13 @@ fun FeaturedCard(card: Card, kicker: String, actions: Actions) {
         Cover(card.thumb, 104.dp, shape = if (artist) CircleShape else RoundedCornerShape(14.dp))
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text(localizeShelfTitle(LocalContext.current, kicker).uppercase(LocalLocale.current.platformLocale), fontFamily = VynzFonts.Mono, fontSize = 10.sp, letterSpacing = 0.09.em, color = accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // Vynz'in kendi raf adları arayüz dilinde, YouTube Music'ten gelenler içerik dilinde
+            // büyütülür (Türkçe arayüzde İngilizce "Low key vibes" -> "LOW KEY VİBES" olmasın).
+            val localized = localizeShelfTitle(LocalContext.current, kicker)
+            val caseLocale = if (localized != kicker) LocalLocale.current.platformLocale else Core.contentLocale()
+            Text(localized.uppercase(caseLocale), fontFamily = VynzFonts.Mono, fontSize = 12.sp, letterSpacing = 0.09.em, color = accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(4.dp))
-            Text(card.title, fontFamily = VynzFonts.Display, fontSize = 17.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.02).em, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 21.sp)
+            Text(card.title, fontFamily = VynzFonts.Display, fontSize = 16.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.02).em, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 21.sp)
             if (card.sub.isNotEmpty()) {
                 Text(card.sub, fontSize = 12.sp, color = VynzColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
             }
@@ -327,7 +331,7 @@ fun StageCard(
                 }
                 Text(
                     pillLabel,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
                     color = VynzColors.Live,
                     letterSpacing = 0.03.em,
@@ -350,7 +354,7 @@ fun StageCard(
                     )
                     Text(
                         stringResource(R.string.stage_queue_count, queueCount),
-                        fontSize = 11.5.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
                         color = VynzColors.TextSecondary,
                         maxLines = 1,
@@ -419,9 +423,9 @@ fun StageCard(
                     title,
                     fontFamily = VynzFonts.Display,
                     fontWeight = FontWeight.ExtraBold,
-                    fontSize = 18.sp,
+                    fontSize = 20.sp,
                     letterSpacing = (-0.025).em,
-                    lineHeight = 22.sp,
+                    lineHeight = 24.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     color = VynzColors.Text,
@@ -429,7 +433,7 @@ fun StageCard(
                 if (subtitle.isNotEmpty()) {
                     Text(
                         subtitle,
-                        fontSize = 12.5.sp,
+                        fontSize = 13.sp,
                         color = VynzColors.TextSecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -446,7 +450,7 @@ fun StageCard(
                         Text(
                             clock(position),
                             fontFamily = VynzFonts.Mono,
-                            fontSize = 10.5.sp,
+                            fontSize = 12.sp,
                             color = VynzColors.TextMuted,
                         )
                         Box(
@@ -467,7 +471,7 @@ fun StageCard(
                         Text(
                             clock(duration),
                             fontFamily = VynzFonts.Mono,
-                            fontSize = 10.5.sp,
+                            fontSize = 12.sp,
                             color = VynzColors.TextMuted,
                         )
                     }
@@ -499,7 +503,7 @@ fun StageCard(
                             }
                         }
                     },
-                    fontSize = 11.5.sp,
+                    fontSize = 12.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
@@ -532,7 +536,7 @@ fun PersonalMixCards(mixes: List<Shelf>, actions: Actions) {
             .fillMaxWidth()
             .padding(start = 16.dp, end = 16.dp, top = 14.dp)
             .height(IntrinsicSize.Max),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         pair.forEachIndexed { idx, shelf ->
             DuoMixCard(
@@ -619,7 +623,7 @@ private fun DuoMixCard(shelf: Shelf, isDiscover: Boolean, actions: Actions, modi
             )
             .border(1.dp, tint.copy(alpha = if (isDiscover) 0.24f else 0.25f), shape)
             .clickable(onClickLabel = stringResource(R.string.mix_open_list, displayTitle), onClick = openList)
-            .padding(13.dp),
+            .padding(12.dp),
         verticalArrangement = Arrangement.Top,
     ) {
         Row(
@@ -627,10 +631,11 @@ private fun DuoMixCard(shelf: Shelf, isDiscover: Boolean, actions: Actions, modi
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.Top,
         ) {
-            Cover(thumb, 48.dp, shape = RoundedCornerShape(12.dp))
+            Cover(thumb, 48.dp, shape = RoundedCornerShape(8.dp))
+            // Dokunma alanı 48 dp; görünen 34 dp daire sağ üst köşede kalır.
             Box(
                 Modifier
-                    .size(38.dp)
+                    .size(48.dp)
                     .clip(CircleShape)
                     .clickable(role = Role.Button, onClickLabel = stringResource(R.string.mix_play, displayTitle)) {
                         actions.play(shelf.tracks, 0, false)
@@ -657,7 +662,7 @@ private fun DuoMixCard(shelf: Shelf, isDiscover: Boolean, actions: Actions, modi
         Column {
             Text(
                 stringResource(if (isDiscover) R.string.mix_kicker_discover else R.string.mix_kicker_personal),
-                fontSize = 10.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 0.08.em,
                 color = if (isDiscover) VynzColors.Live else accent.copy(alpha = 0.95f),
@@ -667,7 +672,7 @@ private fun DuoMixCard(shelf: Shelf, isDiscover: Boolean, actions: Actions, modi
             Text(
                 displayTitle,
                 fontFamily = VynzFonts.Display,
-                fontSize = 14.sp,
+                fontSize = 16.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = (-0.02).em,
                 maxLines = 1,
@@ -677,8 +682,8 @@ private fun DuoMixCard(shelf: Shelf, isDiscover: Boolean, actions: Actions, modi
             )
             Text(
                 sub,
-                fontSize = 11.sp,
-                lineHeight = 15.sp,
+                fontSize = 13.sp,
+                lineHeight = 17.sp,
                 color = VynzColors.TextSecondary,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,

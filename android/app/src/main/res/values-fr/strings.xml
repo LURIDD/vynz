@@ -81,6 +81,7 @@
     <string name="library_list_options">Options de la playlist</string>
     <string name="library_pinned">Épinglée</string>
     <string name="library_empty_list_hint">Cette playlist est vide. Utilisez « Ajouter à la playlist » dans le menu d\'un titre.</string>
+    <string name="library_empty_liked_hint">Aucun titre aimé pour l\'instant. Touchez le cœur d\'un titre pour l\'ajouter ici.</string>
     <string name="library_play_all">Tout lire</string>
     <string name="library_artist_radio">Radio de l\'artiste</string>
     <string name="library_all_songs">Tous les titres (%d)</string>
@@ -101,6 +102,7 @@
     <string name="library_rename_label">Nouveau nom</string>
     <string name="library_name_empty_error">Saisissez un nom</string>
     <string name="library_name_exists_error">Une playlist portant ce nom existe déjà</string>
+    <string name="library_name_reserved_error">Ce nom est réservé aux Titres aimés</string>
     <string name="library_add_to_list">Ajouter à la playlist</string>
     <string name="library_already_in_list">Déjà dans la playlist</string>
     <string name="library_added_to_liked">Ajouté aux Titres aimés</string>
@@ -384,4 +386,36 @@
         <item quantity="other">%d titres en échec</item>
     </plurals>
     <string name="cloud_login_unexpected">Cette connexion n’a pas été lancée depuis Vynz ou a expiré. Veuillez la relancer.</string>
+    <string name="downloads_cancel_all_title">Annuler tous les téléchargements ?</string>
+    <string name="downloads_cancel_all_action">Tout annuler</string>
+    <string name="downloads_keep">Continuer</string>
+    <string name="settings_cache_clear_title">Vider le cache des pochettes ?</string>
+    <string name="settings_cache_clear_body">Les pochettes seront retéléchargées pendant la navigation.</string>
+    <string name="settings_cache_cleared_toast">Cache vidé</string>
+    <string name="menu_removed_from_queue_toast">Retiré de la file</string>
+    <string name="player_close">Fermer le lecteur</string>
+    <string name="menu_go_artist">Aller à l\'artiste</string>
+    <string name="menu_go_album">Aller à l\'album</string>
+    <string name="home_empty">Aucune recommandation pour le moment.</string>
+    <string name="home_refresh_failed">Actualisation impossible. Affichage des rayons enregistrés.</string>
+    <string name="library_save_collection">Enregistrer dans la bibliothèque</string>
+    <string name="library_saved_collection">« %1$s » enregistré dans la bibliothèque</string>
+    <string name="library_saved_collection_updated">« %1$s » était déjà dans la bibliothèque, mis à jour</string>
+    <string name="artist_follow">Suivre</string>
+    <string name="artist_following">Abonné</string>
+    <string name="artist_followed">Vous suivez %1$s</string>
+    <string name="artist_unfollowed">Vous ne suivez plus %1$s</string>
+    <string name="library_filter_all">Tout</string>
+    <string name="library_filter_lists">Playlists</string>
+    <string name="library_filter_saved">Enregistrés</string>
+    <string name="library_filter_artists">Artistes</string>
+    <string name="library_search">Rechercher dans la bibliothèque</string>
+    <string name="library_sort_custom">Ordre personnalisé</string>
+    <string name="library_sort_count">Plus de titres</string>
+    <string name="library_sort_name">Nom</string>
+    <string name="library_sort">Trier</string>
+    <string name="library_no_match">Aucun résultat pour « %1$s »</string>
+    <string name="library_artists_followed">Artistes que vous suivez</string>
+    <string name="library_no_artists">Aucun artiste suivi. Touchez Suivre sur la page d\'un artiste.</string>
+    <string name="library_no_saved">Aucun album ou playlist enregistré. Touchez le signet sur la page d\'un album.</string>
 </resources>

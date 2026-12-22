@@ -166,7 +166,7 @@ fun HomeTopBar(actions: Actions) {
             actions.open(Card("history", "", historyLabel, "", ""))
         }
         Spacer(Modifier.width(8.dp))
-        Box(Modifier.size(44.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = profileLabel) { actions.open(Card("profile", "", profileLabel, "", "")) }, contentAlignment = Alignment.Center) {
+        Box(Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = profileLabel) { actions.open(Card("profile", "", profileLabel, "", "")) }, contentAlignment = Alignment.Center) {
             Avatar(name, 36.dp)
         }
     }
@@ -285,7 +285,7 @@ fun ProfileScreen(list: LazyListState, actions: Actions, pad: PaddingValues, onY
             itemsIndexed(st.topArtists, key = { _, (a, _) -> "ta$a" }) { i, (a, n) ->
                 Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("${i + 1}", fontFamily = VynzFonts.Mono, fontSize = 13.sp, color = VynzColors.TextMuted, modifier = Modifier.width(24.dp))
-                    Text(a, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    Text(a, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                     Text(pluralStringResource(R.plurals.play_count, n, n), fontSize = 12.sp, color = VynzColors.TextMuted)
                 }
             }
@@ -340,7 +340,7 @@ fun SettingsScreen(list: LazyListState, actions: Actions, pad: PaddingValues, on
                 Icon(painterResource(R.drawable.ic_ban), contentDescription = null, tint = VynzColors.TextSecondary, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(dislikesTitle, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Text(dislikesTitle, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                     Text(
                         if (totalDisliked == 0) stringResource(R.string.settings_dislikes_empty)
                         else stringResource(
@@ -387,7 +387,7 @@ fun SettingsScreen(list: LazyListState, actions: Actions, pad: PaddingValues, on
                         Column(Modifier.weight(1f)) {
                             Text(
                                 stringResource(R.string.update_settings_title, u.version),
-                                fontSize = 15.sp,
+                                fontSize = 16.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -426,7 +426,7 @@ fun DislikesScreen(list: LazyListState, pad: PaddingValues, onBack: () -> Unit) 
                     Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(artist, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    Text(artist, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                     Spacer(Modifier.width(10.dp))
                     SmallPill(R.drawable.ic_close, undoLabel) { Dislikes.undislikeArtist(artist) }
                 }
@@ -458,7 +458,7 @@ private fun StatTile(label: String, value: String, modifier: Modifier) {
     val shape = RoundedCornerShape(16.dp)
     Column(modifier.clip(shape).background(VynzColors.Surface1).border(1.dp, VynzColors.Border, shape).padding(14.dp)) {
         Text(label, fontSize = 12.sp, color = VynzColors.TextMuted)
-        Text(value, fontFamily = VynzFonts.Display, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
+        Text(value, fontFamily = VynzFonts.Display, fontSize = 24.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
     }
 }
 
@@ -467,7 +467,7 @@ private fun StatTile(label: String, value: String, modifier: Modifier) {
 private fun <T> SettingChoice(title: String, options: List<Pair<T, String>>, selected: T, note: String? = null, onSelect: (T) -> Unit) {
     val accent = LocalAccent.current.color
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-        Text(title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
         if (note != null) Text(note, fontSize = 12.sp, color = VynzColors.TextMuted, modifier = Modifier.padding(top = 2.dp))
         androidx.compose.foundation.lazy.LazyRow(Modifier.padding(top = 8.dp).keepHorizontal(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(options, key = { it.second }) { (v, label) ->
@@ -495,10 +495,11 @@ private fun <T> SettingChoice(title: String, options: List<Pair<T, String>>, sel
 private fun CacheRow(context: Context) {
     val scope = rememberCoroutineScope()
     var size by remember { mutableLongStateOf(-1L) }
+    var confirm by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { size = withContext(Dispatchers.IO) { SingletonImageLoader.get(context).diskCache?.size ?: 0L } }
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text(stringResource(R.string.settings_cache), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text(stringResource(R.string.settings_cache), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
             Text(
                 if (size < 0) stringResource(R.string.settings_cache_calculating)
                 else String.format(AppLocale.effectiveLocale(context), stringResource(R.string.settings_cache_covers), size / 1_048_576.0),
@@ -506,7 +507,15 @@ private fun CacheRow(context: Context) {
                 color = VynzColors.TextMuted,
             )
         }
-        SmallPill(R.drawable.ic_trash, stringResource(R.string.action_clear)) {
+        SmallPill(R.drawable.ic_trash, stringResource(R.string.action_clear)) { confirm = true }
+    }
+    if (confirm) {
+        ConfirmDangerDialog(
+            title = stringResource(R.string.settings_cache_clear_title),
+            body = stringResource(R.string.settings_cache_clear_body),
+            confirmLabel = stringResource(R.string.action_clear),
+            onDismiss = { confirm = false },
+        ) {
             scope.launch {
                 withContext(Dispatchers.IO) {
                     val loader = SingletonImageLoader.get(context)
@@ -514,6 +523,7 @@ private fun CacheRow(context: Context) {
                     loader.memoryCache?.clear()
                 }
                 size = 0L
+                android.widget.Toast.makeText(context, context.getString(R.string.settings_cache_cleared_toast), android.widget.Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -539,7 +549,7 @@ private fun DownloadsClearRow(context: Context) {
     var confirm by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text(stringResource(R.string.settings_downloads_clear), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text(stringResource(R.string.settings_downloads_clear), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
             Text(
                 if (downloaded.isEmpty()) stringResource(R.string.settings_downloads_empty)
                 else "${pluralStringResource(R.plurals.song_count, downloaded.size, downloaded.size)} · ${formatBytes(context, totalBytes)}",
@@ -552,23 +562,12 @@ private fun DownloadsClearRow(context: Context) {
         }
     }
     if (confirm) {
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = { confirm = false },
-            containerColor = VynzColors.Floating,
-            title = { Text(stringResource(R.string.settings_downloads_clear_title)) },
-            text = { Text(stringResource(R.string.settings_downloads_clear_body, formatBytes(context, totalBytes))) },
-            confirmButton = {
-                androidx.compose.material3.TextButton(onClick = {
-                    Downloads.removeAll()
-                    confirm = false
-                }) { Text(stringResource(R.string.action_delete)) }
-            },
-            dismissButton = {
-                androidx.compose.material3.TextButton(onClick = { confirm = false }) {
-                    Text(stringResource(R.string.action_cancel))
-                }
-            },
-        )
+        ConfirmDangerDialog(
+            title = stringResource(R.string.settings_downloads_clear_title),
+            body = stringResource(R.string.settings_downloads_clear_body, formatBytes(context, totalBytes)),
+            confirmLabel = stringResource(R.string.action_delete),
+            onDismiss = { confirm = false },
+        ) { Downloads.removeAll() }
     }
 }
 
@@ -586,7 +585,7 @@ private fun About(context: Context) {
         stringResource(R.string.license_lrclib) to stringResource(R.string.license_community_data),
     )
     Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 6.dp)) {
-        Text("${stringResource(R.string.app_name)} $version", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        Text("${stringResource(R.string.app_name)} $version", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(8.dp))
         Text(stringResource(R.string.settings_licenses), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = VynzColors.TextSecondary)
         licenses.forEach { (what, license) ->

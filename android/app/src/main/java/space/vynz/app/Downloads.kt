@@ -54,6 +54,7 @@ object Downloads {
     private const val MAX_TRANSIENT_RETRIES = 3
     private const val MAX_BUFFER_WAIT_MS = 15_000L
     private const val PREF_WIFI_ONLY = "wifi_only"
+    private const val TRASH = ".del"
 
     private val coordinator = DownloadCoordinator()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -143,10 +144,11 @@ object Downloads {
         publish()
         if (validIndex.size != rawIndex.size) persistIndex()
 
-        // Kuyrukta olmayan artık .part dosyalarını temizle; kuyruktakiler sürdürülür.
+        // Kuyrukta olmayan artık .part dosyalarını temizle; kuyruktakiler sürdürülür. Geri alma
+        // süresi dolmadan kapanan silmelerin .del dosyaları da gider.
         val queuedSafeNames = snap.queue.mapTo(HashSet()) { "${safeDownloadId(it.id)}.part" }
         d.listFiles()?.forEach { f ->
-            if (f.isFile && f.name.endsWith(".part") && f.name !in queuedSafeNames) {
+            if (f.isFile && ((f.name.endsWith(".part") && f.name !in queuedSafeNames) || f.name.endsWith(TRASH))) {
                 f.delete()
             }
         }
@@ -282,6 +284,49 @@ object Downloads {
         wakeWorker()
     }
 
+    /**
+     * Geri alınabilir silme: kayıt hemen listeden kalkar, dosyalar `.del` uzantısıyla bekletilir.
+     * Dönen nesnenin `undo()`'su kaydı ve dosyaları geri koyar, `commit()`'i dosyaları siler.
+     * Uygulama arada kapanırsa artık `.del` dosyaları açılışta temizlenir. Kayıt yoksa düz siler.
+     */
+    fun removeUndoable(id: String): PendingRemoval? {
+        val d = dir
+        val entry = coordinator.downloadedEntry(id)
+        if (d == null || entry == null) {
+            remove(id)
+            return null
+        }
+        val safe = safeDownloadId(id)
+        val moved = listOf("audio", "jpg").mapNotNull { ext ->
+            val f = File(d, "$safe.$ext")
+            val t = File(d, "$safe.$ext$TRASH")
+            if (f.isFile && f.renameTo(t)) f to t else null
+        }
+        val (wasActive, snap) = coordinator.remove(id)
+        publish()
+        persistIndex()
+        persistQueue()
+        if (wasActive) {
+            _active.value = null
+            abortActiveConnection()
+        }
+        deletePart(id)
+        if (snap.queue.isEmpty()) _waiting.value = null
+        wakeWorker()
+        return PendingRemoval(
+            undo = {
+                moved.forEach { (orig, t) -> t.renameTo(orig) }
+                coordinator.reinsert(entry)
+                publish()
+                persistIndex()
+                persistQueue()
+            },
+            commit = { moved.forEach { (_, t) -> t.delete() } },
+        )
+    }
+
+    class PendingRemoval(val undo: () -> Unit, val commit: () -> Unit)
+
     /** Tüm indirilmiş şarkıları, kuyruğu ve hataları siler. */
     fun removeAll() {
         val (wasActive, snap) = coordinator.removeAll()
@@ -296,7 +341,7 @@ object Downloads {
         _batchTotal.value = 0
         _batchDone.value = 0
         dir?.listFiles()?.forEach { f ->
-            if (f.isFile && (f.name.endsWith(".audio") || f.name.endsWith(".part") || f.name.endsWith(".total") || f.name.endsWith(".jpg"))) {
+            if (f.isFile && (f.name.endsWith(".audio") || f.name.endsWith(".part") || f.name.endsWith(".total") || f.name.endsWith(".jpg") || f.name.endsWith(TRASH))) {
                 f.delete()
             }
         }

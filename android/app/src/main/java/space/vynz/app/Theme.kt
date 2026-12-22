@@ -15,6 +15,7 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /** Masaüstü ui/theme.slint renkleri (koyu tema) ve Atmosfer tasarımının cam yüzeyleri. */
@@ -26,8 +27,15 @@ object VynzColors {
     val Raised = Color(0xFF1A1C24)
     val Text = Color(0xFFF5F6F8)
     val TextSecondary = Color(0xA3F5F6F8)
-    val TextMuted = Color(0x61F5F6F8)
+    /**
+     * Sönük metin (süreler, sayaçlar). %52 opaklık: koyu zeminlerde (Canvas, Floating, Raised,
+     * Surface2) küçük metin için WCAG AA 4,5:1'in üstünde kalır (hesap: 5,2-5,4:1). Eski %38
+     * değeri 3,3:1 veriyordu. TextSecondary (%64, 7,7:1) ile arasındaki kademe korunur.
+     */
+    val TextMuted = Color(0x85F5F6F8)
     val OnPrimary = Canvas
+    /** Geri alınamaz eylemler (Sil, Temizle). */
+    val Danger = Color(0xFFE5484D)
     val Live = Color(0xFFA78BFA)
     val LiveBg = Color(0x26A78BFA)
     val Border = Color(0x14FFFFFF)
@@ -94,24 +102,53 @@ private val scheme = darkColorScheme(
     outlineVariant = VynzColors.Border,
 )
 
+/** Boşluk ölçeği (denetim 3.1, masaüstüyle aynı): 2·4·8·12·16·20·24·32·40·48·64.
+ *  İlişkiler: sayfa kenarı 16, bölüm başlığı → içerik 12, bölüm → bölüm 32,
+ *  kart dolgusu 12 (büyük kart 16), satır içi kapak → metin 12, başlık → alt yazı 2. */
+object Space {
+    val hair = 2.dp
+    val s1 = 4.dp
+    val s2 = 8.dp
+    val s3 = 12.dp
+    val s4 = 16.dp
+    val s5 = 20.dp
+    val s6 = 24.dp
+    val s8 = 32.dp
+    val s10 = 40.dp
+    val s12 = 48.dp
+    val s16 = 64.dp
+    val page = 16.dp
+}
+
+/** Yarıçap: rozet 6 · satır kapağı 8 · satır/menü 10 · kart 14 · büyük kart/diyalog 20 · vitrin 28.
+ *  İç içe kural: dış = iç + dolgu (Kitaplık kartı 8 + 12 = 20, tabla 16 + 16 = 32). */
+object Radius {
+    val xs = 6.dp
+    val cover = 8.dp
+    val sm = 10.dp
+    val md = 14.dp
+    val lg = 20.dp
+    val xl = 28.dp
+}
+
 private fun body(size: Int, weight: FontWeight = FontWeight.Normal, line: Float = 1.4f) =
     TextStyle(fontFamily = VynzFonts.Body, fontSize = size.sp, fontWeight = weight, lineHeight = (size * line).sp)
 
 private fun display(size: Int, weight: FontWeight = FontWeight.Bold) =
     TextStyle(fontFamily = VynzFonts.Display, fontSize = size.sp, fontWeight = weight, lineHeight = (size * 1.25f).sp, letterSpacing = (-0.02).em)
 
-/** En küçük yazı 12 sp. */
+/** Ölçek 12·13·14·16·20·24·28·34; en küçük yazı 12 sp. */
 private val typography = Typography(
-    displayLarge = display(40),
+    displayLarge = display(34),
     displayMedium = display(34),
     displaySmall = display(28),
-    headlineLarge = display(26),
+    headlineLarge = display(28),
     headlineMedium = display(24),
-    headlineSmall = display(21),
-    titleLarge = display(18),
+    headlineSmall = display(20),
+    titleLarge = display(20),
     titleMedium = display(16, FontWeight.SemiBold),
     titleSmall = display(14, FontWeight.SemiBold),
-    bodyLarge = body(15, FontWeight.Medium),
+    bodyLarge = body(16, FontWeight.Medium),
     bodyMedium = body(14),
     bodySmall = body(12),
     labelLarge = body(14, FontWeight.SemiBold),
