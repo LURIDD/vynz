@@ -15,6 +15,7 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /** Masaüstü ui/theme.slint renkleri (koyu tema) ve Atmosfer tasarımının cam yüzeyleri. */
@@ -100,6 +101,35 @@ private val scheme = darkColorScheme(
     outline = Color(0x33FFFFFF),
     outlineVariant = VynzColors.Border,
 )
+
+/** Boşluk ölçeği (denetim 3.1, masaüstüyle aynı): 2·4·8·12·16·20·24·32·40·48·64.
+ *  İlişkiler: sayfa kenarı 16, bölüm başlığı → içerik 12, bölüm → bölüm 32,
+ *  kart dolgusu 12 (büyük kart 16), satır içi kapak → metin 12, başlık → alt yazı 2. */
+object Space {
+    val hair = 2.dp
+    val s1 = 4.dp
+    val s2 = 8.dp
+    val s3 = 12.dp
+    val s4 = 16.dp
+    val s5 = 20.dp
+    val s6 = 24.dp
+    val s8 = 32.dp
+    val s10 = 40.dp
+    val s12 = 48.dp
+    val s16 = 64.dp
+    val page = 16.dp
+}
+
+/** Yarıçap: rozet 6 · satır kapağı 8 · satır/menü 10 · kart 14 · büyük kart/diyalog 20 · vitrin 28.
+ *  İç içe kural: dış = iç + dolgu (Kitaplık kartı 8 + 12 = 20, tabla 16 + 16 = 32). */
+object Radius {
+    val xs = 6.dp
+    val cover = 8.dp
+    val sm = 10.dp
+    val md = 14.dp
+    val lg = 20.dp
+    val xl = 28.dp
+}
 
 private fun body(size: Int, weight: FontWeight = FontWeight.Normal, line: Float = 1.4f) =
     TextStyle(fontFamily = VynzFonts.Body, fontSize = size.sp, fontWeight = weight, lineHeight = (size * line).sp)

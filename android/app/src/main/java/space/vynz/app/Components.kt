@@ -222,7 +222,8 @@ fun TrackRow(
 
 @Composable
 fun SectionTitle(text: String, modifier: Modifier = Modifier, action: (@Composable () -> Unit)? = null) {
-    Row(modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 18.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+    // Üst 20: önceki bölümün alt boşluğuyla birlikte bölüm → bölüm ≈ 32; alt 12: başlık → içerik.
+    Row(modifier.fillMaxWidth().padding(start = Space.page, end = Space.s2, top = Space.s5, bottom = Space.s3), verticalAlignment = Alignment.CenterVertically) {
         Text(text, Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         action?.invoke()
     }
