@@ -2286,7 +2286,7 @@ export component AppWindow inherits Window {
                                 }
                             }
                             HorizontalLayout {
-                                padding-left: 14px; padding-right: 10px; spacing: 14px;
+                                padding-left: 14px; padding-right: 14px; spacing: 14px;
                                 Rectangle {
                                     width: 24px;
                                     if has-now && t.key == now.key: EqBars { x: 0; running: playing && !buffering; }
@@ -2311,15 +2311,21 @@ export component AppWindow inherits Window {
                                     horizontal-alignment: left; vertical-alignment: center; font-size: Theme.fs-secondary; color: Theme.text-secondary;
                                 }
                                 DlBadge { state: Dl.state(t.key, Dl.rev); }
-                                Text {
-                                    width: 48px; horizontal-alignment: right; vertical-alignment: center;
-                                    text: t.duration > 0 ? Fmt.time(t.duration) : "";
-                                    font-family: Theme.mono; font-size: Theme.fs-meta; color: Theme.text-muted;
-                                }
+                                // Süre sütunu TrackRow'la aynı (52, sağ dolgu 14). Sıralama/çıkarma düğmeleri ayrı
+                                // sütun kaplamaz: hover'da sürenin üstüne biner, satır zemini altını örter.
+                                Rectangle {
+                                    width: 52px;
+                                    Text {
+                                        width: parent.width; height: parent.height; horizontal-alignment: right; vertical-alignment: center;
+                                        text: t.duration > 0 ? Fmt.time(t.duration) : "";
+                                        font-family: Theme.mono; font-size: Theme.fs-meta; color: Theme.text-muted;
+                                        opacity: pl-acts.opacity > 0.5 ? 0 : 1;
+                                    }
                                 // Hover'da beliren sıralama (↑/↓) ve çıkarma (×) düğmeleri
                                 pl-acts := HorizontalLayout {
                                     property <bool> hot-u: false;
                                     property <bool> hot-d: false;
+                                    x: parent.width - self.width; height: parent.height;
                                     spacing: 2px; alignment: end; width: 88px;
                                     opacity: (plt-ta.has-hover || self.hot-u || self.hot-d || plx-ta.has-hover) ? 1 : 0;
                                     visible: self.opacity > 0.01;
@@ -2352,6 +2358,7 @@ export component AppWindow inherits Window {
                                         plx-ta := TouchArea { mouse-cursor: pointer; clicked => { root.remove-from-playlist(i); } }
                                         Icon { width: 14px; height: 14px; commands: Icons.x; stroke: plx-ta.has-hover ? #FF6B63 : Theme.text-secondary; }
                                     }
+                                }
                                 }
                             }
                         }

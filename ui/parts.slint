@@ -1133,7 +1133,7 @@ export component TrackRow inherits Rectangle {
         if root.show-album: Text {
             horizontal-stretch: 1; min-width: 0px; preferred-width: 0px;
             text: root.track.album; overflow: elide;
-            horizontal-alignment: left; vertical-alignment: center; font-size: Theme.fs-body;
+            horizontal-alignment: left; vertical-alignment: center; font-size: Theme.fs-secondary;
             color: ta.has-hover || root.playing ? Theme.text-primary : Theme.text-secondary;
         }
         if root.show-source: Rectangle {
