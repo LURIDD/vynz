@@ -1225,6 +1225,8 @@ export component AppWindow inherits Window {
     callback play-queue(int);
     callback search(string);
     callback search-tab-changed(int);
+    /// Adın ilk harfi, büyük (liste kapak önizlemesi).
+    pure callback first-letter(string) -> string;
     callback clear-recent-searches();
     /// Arama kutusuna yazıp arar (son aramalar, öneriler).
     callback run-query(string);
@@ -5926,20 +5928,24 @@ export component AppWindow inherits Window {
         background: #00000088;
         TouchArea { clicked => { pl-pick-open = false; } }
         Rectangle {
-            width: 460px; height: Math.min(ppk-col.preferred-height, root.height - 80px);
+            width: 440px; height: Math.min(ppk-col.preferred-height, root.height - 80px);
             x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
             border-radius: Theme.r-lg; background: Theme.floating;
+            border-width: 1px; border-color: Theme.border;
             drop-shadow-blur: 40px; drop-shadow-color: #000000bb;
             clip: true;
             TouchArea { }
             ppk-col := VerticalLayout {
-                padding: 20px; spacing: 12px;
+                padding: 22px; spacing: 14px;
                 Text { text: @tr("Listeye ekle"); font-family: Theme.display; font-size: Theme.fs-section; font-weight: 800; color: Theme.text-primary; }
                 Text { text: menu-title; font-size: Theme.fs-secondary; color: Theme.text-secondary; overflow: elide; }
                 // Yeni liste: adını yaz, şarkı içine eklenerek oluşsun
                 Rectangle {
                     height: 52px; border-radius: Theme.r-sm;
                     background: ppk-new-ta.has-hover && !pl-pick-new ? Theme.surface-2 : Theme.surface-1;
+                    // Yeni liste penceresindeki alanla aynı çerçeve: hatada kırmızı, odakta vurgu.
+                    border-width: pl-pick-new ? 1px : 0px;
+                    border-color: create-pl-name != "" && root.playlist-name-error(create-pl-name, -1) != "" ? #F87171 : ppk-input.has-focus ? Theme.accent.with-alpha(0.7) : Theme.border;
                     ppk-new-ta := TouchArea { mouse-cursor: pointer; clicked => { pl-pick-new = true; ppk-input.focus(); } }
                     HorizontalLayout {
                         padding-left: 8px; padding-right: 10px; spacing: 12px;
@@ -6034,17 +6040,32 @@ export component AppWindow inherits Window {
         background: #00000088;
         TouchArea { clicked => { create-pl-open = false; } }
         Rectangle {
-            width: 380px; height: cpl-col.preferred-height;
+            width: 440px; height: cpl-col.preferred-height;
             x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
             border-radius: Theme.r-lg; background: Theme.floating;
+            border-width: 1px; border-color: Theme.border;
             drop-shadow-blur: 40px; drop-shadow-color: #000000bb;
             TouchArea { }
             cpl-col := VerticalLayout {
                 padding: 22px; spacing: 14px;
+                // Kapak önizlemesi: adın baş harfi (mobildeki pencereyle aynı dil).
+                HorizontalLayout {
+                    alignment: start;
+                    Rectangle {
+                        width: 64px; height: 64px; border-radius: 14px;
+                        background: @linear-gradient(135deg, Theme.accent 0%, Theme.accent.darker(0.55) 100%);
+                        if create-pl-name != "": Text {
+                            text: root.first-letter(create-pl-name);
+                            horizontal-alignment: center; vertical-alignment: center;
+                            font-family: Theme.display; font-size: Theme.fs-title; font-weight: 800; color: #FFFFFF;
+                        }
+                        if create-pl-name == "": Icon { width: 26px; height: 26px; commands: Icons.plus; stroke: #FFFFFF; }
+                    }
+                }
                 Text { text: @tr("Yeni çalma listesi"); font-family: Theme.display; font-size: Theme.fs-section; font-weight: 800; color: Theme.text-primary; }
                 property <string> cpl-err: root.playlist-name-error(create-pl-name, -1);
                 Rectangle {
-                    height: 40px; border-radius: Theme.r-sm; background: Theme.surface-1;
+                    height: 44px; border-radius: Theme.r-sm; background: Theme.surface-1;
                     border-width: 1px;
                     border-color: create-pl-name != "" && cpl-err != "" ? #F87171 : cpl-in.has-focus ? Theme.accent.with-alpha(0.7) : Theme.border;
                     animate border-color { duration: Theme.micro; }

@@ -8168,6 +8168,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
     });
+    ui.on_first_letter(|s| {
+        s.trim().chars().next().map(|c| if i18n::is_tr() { tr_upper(&c.to_string()) } else { c.to_uppercase().collect() }).unwrap_or_default().into()
+    });
     ui.on_search_tab_changed({
         let weak = weak.clone();
         move |tab| {
