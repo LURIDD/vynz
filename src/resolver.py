@@ -932,7 +932,9 @@ def collection(kind, key):
         tracks = [x for x in (track_of(t, th) for t in a.get("tracks") or []) if x]
         for t in tracks:
             t["album"] = t["album"] or a.get("title") or ""
-        return {"title": a.get("title") or "", "sub": names(a), "tracks": tracks}
+        art = next((x for x in (a.get("artists") or []) if x.get("id")), None) or {}
+        sub = " · ".join(x for x in [a.get("type") or "", str(a.get("year") or "")] if x)
+        return {"title": a.get("title") or "", "sub": sub, "artist": names(a), "artist_id": art.get("id") or "", "tracks": tracks}
     if kind == "artist":
         return artist_page(y, key)
     if kind == "mood":

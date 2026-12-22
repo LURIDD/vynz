@@ -100,6 +100,8 @@ struct State {
     search_seq: u64,
     /// Bu sorgu için süzgeçli araması yapılmış sekmeler (2 albüm, 3 sanatçı, 4 liste).
     search_kinds_done: std::collections::HashSet<i32>,
+    /// Açık albümün sanatçısı (ad, kanal kimliği; kimlik yoksa adla aranır).
+    coll_artist: Option<(String, String)>,
     requested: HashSet<String>,
     toast_timer: Timer,
     /// Son yıkıcı işlemin tersi; bildirim görünür kaldıkça "Geri al" ile uygulanır.
@@ -5621,6 +5623,8 @@ fn open_card(ui: &AppWindow, c: Card) {
         ui.set_coll_sub(c.sub.as_str().into());
         ui.set_coll_kind(card_kind(&c.kind));
         ui.set_coll_tracks(ModelRc::new(VecModel::from(Vec::<Track>::new())));
+        ui.set_coll_artist("".into());
+        ui.set_coll_duration("".into());
     }
     open_sheet(ui, if mood { "browse" } else { "collection" });
     let seq = with_state(|st| {
@@ -5655,6 +5659,14 @@ fn open_card(ui: &AppWindow, c: Card) {
                 if let Some(t) = d.get("title").and_then(|x| x.as_str()).filter(|t| !t.is_empty()) {
                     ui.set_coll_title(t.into());
                 }
+                let artist = d.get("artist").and_then(|x| x.as_str()).unwrap_or_default().to_string();
+                let artist_id = d.get("artist_id").and_then(|x| x.as_str()).unwrap_or_default().to_string();
+                if let Some(sub) = d.get("sub").and_then(|x| x.as_str()).filter(|_| !artist.is_empty()) {
+                    ui.set_coll_sub(sub.into());
+                }
+                ui.set_coll_artist(artist.as_str().into());
+                ui.set_coll_duration(format_total_duration(&tracks).into());
+                with_state(|st| st.coll_artist = (!artist.is_empty()).then(|| (artist.clone(), artist_id.clone())));
                 with_state(|st| {
                     for t in tracks.iter().take(2) {
                         speculate(st, t);
@@ -5909,7 +5921,7 @@ fn fetch_suggestions(ui: &AppWindow, q: String) {
     thread::spawn(move || {
         let list = core_client().search_suggestions(&q).unwrap_or_default();
         let _ = weak.upgrade_in_event_loop(move |ui| {
-            if ui.get_search_typed() != q.as_str() {
+            if ui.get_search_typed() != q.as_str() || ui.get_search_submitted() {
                 return;
             }
             let m: Vec<slint::SharedString> = list.iter().filter(|s| !s.eq_ignore_ascii_case(q.trim())).take(6).map(|s| s.as_str().into()).collect();
@@ -7989,6 +8001,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             refreshed: false,
             search_seq: 0,
             search_kinds_done: Default::default(),
+            coll_artist: None,
             requested: HashSet::new(),
             toast_timer: Timer::default(),
             undo: None,
@@ -9110,6 +9123,45 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let list = with_state(|st| st.history.likes.clone());
             if !list.is_empty() {
                 play_list(&ui, list, i as usize);
+            }
+        }
+    });
+    ui.on_coll_open_artist({
+        let weak = weak.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            if let Some((name, id)) = with_state(|st| st.coll_artist.clone()) {
+                if id.is_empty() {
+                    open_artist_by_name(&ui, &name, "");
+                } else {
+                    open_artist(&ui, Card { kind: "artist".into(), key: id, title: name, sub: String::new(), thumb: String::new() });
+                }
+            }
+        }
+    });
+    ui.on_shuffle_collection({
+        let weak = weak.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let mut list = with_state(|st| st.coll.as_ref().map(|(_, t)| t.clone()).unwrap_or_default());
+            if list.len() < 2 {
+                return;
+            }
+            let mut seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(1);
+            for i in (1..list.len()).rev() {
+                seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
+                list.swap(i, (seed as usize) % (i + 1));
+            }
+            play_list(&ui, list, 0);
+        }
+    });
+    ui.on_download_collection({
+        let weak = weak.clone();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            let tracks = with_state(|st| st.coll.as_ref().map(|(_, t)| t.clone()).unwrap_or_default());
+            if !tracks.is_empty() {
+                download_tracks(&ui, tracks);
             }
         }
     });

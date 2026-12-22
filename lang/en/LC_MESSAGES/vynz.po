@@ -415,8 +415,8 @@ msgstr "Playlist"
 msgid "Yükleniyor…"
 msgstr "Loading…"
 
-msgid "Listelerim'e kaydet"
-msgstr "Save to My Playlists"
+msgid "Kitaplık'a kaydet"
+msgstr "Save to Library"
 
 msgid "Paylaş"
 msgstr "Share"

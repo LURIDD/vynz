@@ -1159,6 +1159,12 @@ export component AppWindow inherits Window {
     in property <string> coll-title;
     in property <string> coll-sub;
     in property <int> coll-kind;
+    /// Albüm sanatçısı (bağlantı) ve toplam süre.
+    in property <string> coll-artist;
+    in property <string> coll-duration;
+    callback coll-open-artist();
+    callback shuffle-collection();
+    callback download-collection();
     in property <[Track]> coll-tracks;
     in property <bool> coll-loading;
     callback play-collection(int);
@@ -1234,6 +1240,8 @@ export component AppWindow inherits Window {
     in-out property <[string]> search-suggestions;
     /// Kutudaki anlık metin (öneriler eski metne ait mi diye bakılır).
     in-out property <string> search-typed;
+    /// Arama gönderildi (Enter / öneri / son arama): geç gelen öneriler gösterilmez.
+    in-out property <bool> search-submitted;
     /// Kutu boşken (ya da henüz arama yokken) sonuçlar yerine son aramalar görünür.
     property <bool> search-blank: last-query == "" || search-typed == "";
     callback seek(float);
@@ -1246,6 +1254,7 @@ export component AppWindow inherits Window {
         search-input.text = q;
         search-typed = q;
         search-suggestions = [];
+        search-submitted = true;
         root.go("search");
         root.search(q);
     }
@@ -1404,13 +1413,15 @@ export component AppWindow inherits Window {
                             font-size: Theme.fs-body; font-weight: 500;
                             color: Theme.text-primary;
                             single-line: true;
-                            edited => { root.search-edited(self.text); }
+                            edited => { root.search-submitted = false; root.search-edited(self.text); }
                             // Boş kutuya odaklanınca arama sayfası son aramalarla açılır.
                             changed has-focus => {
                                 if (self.has-focus && self.text == "" && recent-searches.length > 0 && view != "search") { root.go("search"); }
                             }
                             accepted => {
                                 if (self.text != "") {
+                                    root.search-submitted = true;
+                                    root.search-suggestions = [];
                                     root.go("search");
                                     root.search(self.text);
                                 }
@@ -2657,52 +2668,66 @@ export component AppWindow inherits Window {
                         // ===== Koleksiyon: liste / albüm / sanatçı =====
                         VerticalLayout {
                             spacing: 20px;
-                            if !narrow: HorizontalLayout {
-                                spacing: 16px;
-                                VerticalLayout {
-                                    horizontal-stretch: 1; min-width: 0px; spacing: 4px;
-                                    HorizontalLayout {
-                                        spacing: 8px; alignment: start;
-                                        IconButton { tip: @tr("Geri"); icon: Icons.chevron-left; tint: Theme.text-primary; clicked => { root.sheet-back(); } }
-                                        Text { text: coll-kind == 1 ? @tr("Albüm") : coll-kind == 2 ? @tr("Sanatçı") : @tr("Liste"); vertical-alignment: center; font-size: Theme.fs-meta; font-weight: 700; color: Theme.accent; }
-                                    }
-                                    Text { text: coll-title; font-family: Theme.display; font-size: Theme.fs-display; font-weight: 800; letter-spacing: -1.6px; color: Theme.text-primary; overflow: elide; }
-                                    Text { text: coll-loading ? @tr("Yükleniyor…") : coll-sub + (coll-sub != "" ? " · " : "") + @tr("{n} şarkı" | "{n} şarkı" % coll-tracks.length); font-size: Theme.fs-body; color: Theme.text-secondary; overflow: elide; }
-                                }
-                                VerticalLayout {
-                                    alignment: end;
-                                    HorizontalLayout {
-                                        spacing: 10px; alignment: end;
-                                        PillButton { text: @tr("Çal"); primary: true; enabled: coll-tracks.length > 0; clicked => { root.play-collection(0); } }
-                                        ActionButton { icon: Icons.list-plus; tip: @tr("Listelerim'e kaydet"); enabled: coll-tracks.length > 0; clicked => { root.save-collection(); } }
-                                        if coll-kind <= 1: ActionButton { icon: Icons.link; tip: @tr("Paylaş"); enabled: !coll-loading; clicked => { root.share-collection(); } }
-                                    }
-                                }
+                            // Beğendiklerim / liste sayfasıyla aynı kahraman başlık: kapak, tür, ad,
+                            // sanatçı bağlantısı, şarkı sayısı ve süre, Çal/Karıştır/İndir/Kaydet/Paylaş.
+                            HorizontalLayout {
+                                alignment: start;
+                                IconButton { tip: @tr("Geri"); icon: Icons.chevron-left; tint: Theme.text-primary; clicked => { root.sheet-back(); } }
                             }
-                            if narrow: VerticalLayout {
-                                spacing: 12px;
-                                VerticalLayout {
-                                    spacing: 4px;
-                                    HorizontalLayout {
-                                        spacing: 8px; alignment: start;
-                                        IconButton { tip: @tr("Geri"); icon: Icons.chevron-left; tint: Theme.text-primary; clicked => { root.sheet-back(); } }
-                                        Text { text: coll-kind == 1 ? @tr("Albüm") : coll-kind == 2 ? @tr("Sanatçı") : @tr("Liste"); vertical-alignment: center; font-size: Theme.fs-meta; font-weight: 700; color: Theme.accent; }
-                                    }
-                                    Text { text: coll-title; font-family: Theme.display; font-size: tight ? Theme.fs-title : Theme.fs-display; font-weight: 800; letter-spacing: -1.2px; color: Theme.text-primary; overflow: elide; }
-                                    Text { text: coll-loading ? @tr("Yükleniyor…") : coll-sub + (coll-sub != "" ? " · " : "") + @tr("{n} şarkı" | "{n} şarkı" % coll-tracks.length); font-size: Theme.fs-body; color: Theme.text-secondary; overflow: elide; }
-                                }
+                            Rectangle {
+                                border-radius: Theme.r-xl;
+                                background: @linear-gradient(180deg, Theme.accent.with-alpha(0.18) 0%, Theme.surface-1 100%);
+                                border-width: 1px; border-color: Theme.border;
                                 HorizontalLayout {
-                                    spacing: 8px; alignment: start;
-                                    PillButton { pill-height: 34px; text: @tr("Çal"); primary: true; enabled: coll-tracks.length > 0; clicked => { root.play-collection(0); } }
-                                    ActionButton { pill-height: 34px; icon: Icons.list-plus; tip: @tr("Listelerim'e kaydet"); enabled: coll-tracks.length > 0; clicked => { root.save-collection(); } }
-                                    if coll-kind <= 1: ActionButton { pill-height: 34px; icon: Icons.link; tip: @tr("Paylaş"); enabled: !coll-loading; clicked => { root.share-collection(); } }
+                                    padding: tight ? 18px : 24px; spacing: tight ? 18px : 26px;
+                                    Rectangle {
+                                        width: tight ? 120px : narrow ? 148px : 180px; height: self.width;
+                                        border-radius: coll-kind == 2 ? self.width / 2 : Theme.r-lg; clip: true;
+                                        background: Theme.surface-2;
+                                        drop-shadow-blur: 40px; drop-shadow-offset-y: 16px; drop-shadow-color: #00000099;
+                                        if coll-tracks.length > 0 && coll-tracks[0].has-art: Image {
+                                            width: parent.width; height: parent.height; source: coll-tracks[0].art; image-fit: cover;
+                                        }
+                                    }
+                                    VerticalLayout {
+                                        horizontal-stretch: 1; min-width: 0px; alignment: end; spacing: 8px;
+                                        Text { text: coll-kind == 1 ? @tr("Albüm") : coll-kind == 2 ? @tr("Sanatçı") : @tr("Liste"); font-size: Theme.fs-caption; font-weight: 800; letter-spacing: 0.8px; color: Theme.accent; }
+                                        Text {
+                                            text: coll-title;
+                                            font-family: Theme.display; font-size: tight || narrow ? Theme.fs-title : Theme.fs-display; font-weight: 800; letter-spacing: -1.4px;
+                                            color: Theme.text-primary; overflow: elide;
+                                        }
+                                        HorizontalLayout {
+                                            spacing: 6px; alignment: start;
+                                            if coll-artist != "": Text {
+                                                text: coll-artist; font-size: Theme.fs-body; font-weight: 700;
+                                                color: car-ta.has-hover ? Theme.accent : Theme.text-primary; overflow: elide;
+                                                car-ta := TouchArea { mouse-cursor: pointer; clicked => { root.coll-open-artist(); } }
+                                            }
+                                            Text {
+                                                text: coll-loading ? @tr("Yükleniyor…")
+                                                    : (coll-artist != "" ? "· " : "") + coll-sub + (coll-sub != "" ? " · " : "") + @tr("{n} şarkı" | "{n} şarkı" % coll-tracks.length) + (coll-duration != "" ? " · " + coll-duration : "");
+                                                font-size: Theme.fs-body; color: Theme.text-secondary; overflow: elide; horizontal-stretch: 1;
+                                            }
+                                        }
+                                        Rectangle { height: 4px; }
+                                        HorizontalLayout {
+                                            spacing: 10px; alignment: start;
+                                            PillButton { pill-height: tight ? 32px : 38px; text: @tr("Çal"); primary: true; enabled: coll-tracks.length > 0; clicked => { root.play-collection(0); } }
+                                            ActionButton { pill-height: tight ? 32px : 38px; icon: Icons.shuffle; tip: @tr("Karıştır"); enabled: coll-tracks.length > 1; clicked => { root.shuffle-collection(); } }
+                                            ActionButton { pill-height: tight ? 32px : 38px; icon: Icons.download; tip: @tr("Tümünü indir"); enabled: coll-tracks.length > 0; clicked => { root.download-collection(); } }
+                                            ActionButton { pill-height: tight ? 32px : 38px; icon: Icons.bookmark; tip: @tr("Kitaplık'a kaydet"); enabled: coll-tracks.length > 0; clicked => { root.save-collection(); } }
+                                            if coll-kind <= 1: ActionButton { pill-height: tight ? 32px : 38px; icon: Icons.link; tip: @tr("Paylaş"); enabled: !coll-loading; clicked => { root.share-collection(); } }
+                                        }
+                                    }
                                 }
                             }
                             VerticalLayout {
                                 spacing: 0px;
                                 for t[i] in coll-tracks: TrackRow {
                                     track: t; index: i;
-                                    show-source: !narrow; show-album: !tight;
+                                    // Albümde albüm adı ve tek kaynak rozeti her satırda yinelenmesin.
+                                    show-source: !narrow && coll-kind != 1; show-album: !tight && coll-kind != 1; show-art: coll-kind != 1;
                                     playing: has-now && t.key == now.key; is-running: playing && !buffering;
                                     clicked => { root.play-collection(i); }
                                     menu(x, y) => { menu-x = x; menu-y = y; menu-open = true; menu-kind = 4; root.menu-for(4, i, 0); }

@@ -1091,6 +1091,8 @@ export component TrackRow inherits Rectangle {
     // Kademeli sütun gizleme (binding loop olmaması için dışarıdan verilir)
     in property <bool> show-source: true;
     in property <bool> show-album: true;
+    /// Satır kapağı (albüm sayfasında hepsi aynı kapak olduğu için gizlenir).
+    in property <bool> show-art: true;
 
     HorizontalLayout {
         padding-left: 14px; padding-right: 14px; spacing: root.show-album ? 14px : 10px;
@@ -1104,7 +1106,7 @@ export component TrackRow inherits Rectangle {
                 vertical-alignment: center;
             }
         }
-        Cover {
+        if root.show-art: Cover {
             width: 40px; height: 40px; y: 8px;
             radius: 8px;
             art: root.track.art; has-art: root.track.has-art;
