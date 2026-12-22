@@ -670,7 +670,12 @@ fun IconTap(icon: Int, description: String, size: Dp = 22.dp, tint: Color = Vynz
 /** Çalma sırası çekmecesi: çalma sırasıyla; dokununca o parçaya geçer, uzun basınca menü. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun QueueSheet(p: PlayerUi, onMenu: (MenuTarget) -> Unit, onDismiss: () -> Unit) {
+fun QueueSheet(
+    p: PlayerUi,
+    onMenu: (MenuTarget) -> Unit,
+    snackbar: androidx.compose.material3.SnackbarHostState? = null,
+    onDismiss: () -> Unit,
+) {
     val accent = LocalAccent.current
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
@@ -679,7 +684,8 @@ fun QueueSheet(p: PlayerUi, onMenu: (MenuTarget) -> Unit, onDismiss: () -> Unit)
         containerColor = accent.sheetColor(),
         scrimColor = Color.Black.copy(alpha = 0.48f),
     ) {
-        Column(Modifier.fillMaxWidth().fillMaxHeight(0.84f)) {
+        Box(Modifier.fillMaxWidth().fillMaxHeight(0.84f)) {
+        Column(Modifier.fillMaxSize()) {
             Text(stringResource(R.string.queue_title), style = androidx.compose.material3.MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 18.dp, bottom = 8.dp))
             // Önce çalınanlar da listede kalır (soluk); açılışta çalan parça, üstünde bir önceki görünecek biçimde gelir.
             val listState = androidx.compose.foundation.lazy.rememberLazyListState(
@@ -706,6 +712,22 @@ fun QueueSheet(p: PlayerUi, onMenu: (MenuTarget) -> Unit, onDismiss: () -> Unit)
                     TrackRow(t, playing = i == p.c.currentMediaItemIndex, active = p.playing, onLongClick = { onMenu(MenuTarget(t, i)) }) { p.c.seekTo(i, 0) }
                 }
             }
+        }
+        // Çekmece ayrı bir pencere: uygulamanın alttaki "Geri al" çubuğu bunun arkasında kalıyordu
+        // (kuyruktan çıkarınca görünmüyordu). Aynı durum burada da çizilir.
+        if (snackbar != null) {
+            androidx.compose.material3.SnackbarHost(
+                snackbar,
+                Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(12.dp),
+            ) { data ->
+                androidx.compose.material3.Snackbar(
+                    snackbarData = data,
+                    containerColor = VynzColors.Floating,
+                    contentColor = VynzColors.Text,
+                    actionColor = accent.color,
+                )
+            }
+        }
         }
     }
 }

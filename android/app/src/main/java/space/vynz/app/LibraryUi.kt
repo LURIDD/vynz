@@ -150,9 +150,11 @@ private sealed class LibraryCell(val key: String) {
 
 /** Kaynak rozeti (VYNZ, YouTube Music, Spotify). */
 @Composable
-private fun SourceTag(text: String) {
+private fun SourceTag(text: String, uiString: Boolean = false) {
     Text(
-        text.uppercase(java.util.Locale.ROOT),
+        // Arayüz dizeleri arayüz diliyle büyütülür ("Çevrimdışı" -> "ÇEVRİMDIŞI"; ROOT ile
+        // "ÇEVRIMDIŞI" oluyordu). Marka adları (YouTube Music) ROOT ile: "MUSİC" olmasın.
+        text.uppercase(if (uiString) androidx.compose.ui.platform.LocalLocale.current.platformLocale else java.util.Locale.ROOT),
         fontSize = 12.sp,
         fontWeight = FontWeight.Bold,
         letterSpacing = 0.6.sp,
@@ -242,7 +244,7 @@ private fun DownloadsCard(downloaded: List<DownloadedTrack>, queueCount: Int, to
         }
         Spacer(Modifier.height(8.dp))
         Spacer(Modifier.weight(1f))
-        SourceTag(stringResource(R.string.downloads_offline_tag))
+        SourceTag(stringResource(R.string.downloads_offline_tag), uiString = true)
         Text(stringResource(R.string.downloads_title), maxLines = 2, fontFamily = VynzFonts.Display, fontSize = 15.sp, fontWeight = FontWeight.Bold, lineHeight = 19.sp, modifier = Modifier.padding(top = 6.dp))
         val sub = when {
             queueCount > 0 -> pluralStringResource(R.plurals.downloads_active_count, queueCount, queueCount)

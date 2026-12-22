@@ -624,7 +624,7 @@ fun App(controller: MediaController?, openNowPlayingTick: Int = 0, openDownloads
                 }
             }
             if (queueOpen && player != null) {
-                QueueSheet(player, onMenu = { m -> menu = m }) { queueOpen = false }
+                QueueSheet(player, onMenu = { m -> menu = m }, snackbar = snackbar) { queueOpen = false }
             }
             menu?.let { m ->
                 TrackMenu(
