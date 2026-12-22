@@ -1330,8 +1330,8 @@ fun DetailScreen(
                         thumb, title, page?.sub?.ifEmpty { null } ?: card.sub, pad,
                         artist = if (album) first?.artist?.ifEmpty { null } else null,
                         onArtist = if (album && first != null && onArtist != null) ({ onArtist(first) }) else null,
-                        // YouTube Music albüm alt yazısı sayıyı ve süreyi zaten verir; yoksa (liste) eklenir.
-                        meta = page?.tracks?.takeIf { it.isNotEmpty() && !album }?.let { listOf(resources.getQuantityString(R.plurals.track_count, it.size, it.size), totalDuration(total)).joinToString(" · ") },
+                        // Albüm alt yazısı sayı ve süreyi zaten verir; listelerde sayı alt yazıda, süre eklenir.
+                        meta = page?.tracks?.takeIf { it.isNotEmpty() && !album }?.let { totalDuration(total) },
                     )
                 }
             }
