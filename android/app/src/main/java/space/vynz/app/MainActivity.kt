@@ -502,6 +502,7 @@ fun App(controller: MediaController?, openNowPlayingTick: Int = 0, openDownloads
                                 onRename = { newName ->
                                     stacks[t] = st.dropLast(1) + top.copy(key = newName, title = newName)
                                 },
+                                onArtist = { tr -> openTrackLink(tr, tr.artist.split(",", " & ").first().trim(), false) },
                             )
                         }
                     } else {

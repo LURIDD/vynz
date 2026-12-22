@@ -1292,6 +1292,7 @@ fun DetailScreen(
     pad: PaddingValues,
     onBack: () -> Unit,
     onRename: (String) -> Unit = {},
+    onArtist: ((Track) -> Unit)? = null,
 ) {
     val id = card.kind + ":" + card.key
     // Kayıtlı listeler ve beğeniler ağdan değil, telefondaki kayıttan canlı gelir.
@@ -1322,7 +1323,17 @@ fun DetailScreen(
                 val thumb = page?.thumb?.ifEmpty { null } ?: card.thumb
                 val title = page?.title?.ifEmpty { null } ?: card.title
                 if (artist) ArtistHeader(thumb, title, page?.sub ?: "")
-                else CollectionHeader(thumb, title, page?.sub?.ifEmpty { null } ?: card.sub, pad)
+                else {
+                    val first = page?.tracks?.firstOrNull()
+                    val total = page?.tracks?.sumOf { it.duration.toDouble() }?.toLong() ?: 0L
+                    CollectionHeader(
+                        thumb, title, page?.sub?.ifEmpty { null } ?: card.sub, pad,
+                        artist = if (album) first?.artist?.ifEmpty { null } else null,
+                        onArtist = if (album && first != null && onArtist != null) ({ onArtist(first) }) else null,
+                        // YouTube Music albüm alt yazısı sayıyı ve süreyi zaten verir; yoksa (liste) eklenir.
+                        meta = page?.tracks?.takeIf { it.isNotEmpty() && !album }?.let { listOf(resources.getQuantityString(R.plurals.track_count, it.size, it.size), totalDuration(total)).joinToString(" · ") },
+                    )
+                }
             }
             when {
                 page != null -> {
@@ -1466,7 +1477,15 @@ private fun BigPill(icon: Int, label: String, modifier: Modifier = Modifier, pri
 }
 
 @Composable
-private fun CollectionHeader(thumb: String, title: String, sub: String, pad: PaddingValues) {
+private fun CollectionHeader(
+    thumb: String,
+    title: String,
+    sub: String,
+    pad: PaddingValues,
+    artist: String? = null,
+    onArtist: (() -> Unit)? = null,
+    meta: String? = null,
+) {
     val accent = LocalAccent.current
     val shape = RoundedCornerShape(20.dp)
     Column(
@@ -1483,11 +1502,31 @@ private fun CollectionHeader(thumb: String, title: String, sub: String, pad: Pad
         )
         Spacer(Modifier.height(16.dp))
         Text(title, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis)
-        if (sub.isNotEmpty()) {
-            Spacer(Modifier.height(4.dp))
-            Text(sub, fontSize = 13.sp, color = VynzColors.TextSecondary, textAlign = TextAlign.Center)
+        if (artist != null) {
+            // Albüm sanatçısı: dokununca sanatçı sayfası.
+            Text(
+                artist,
+                fontSize = 15.sp, fontWeight = FontWeight.Bold, color = VynzColors.Text, textAlign = TextAlign.Center,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 2.dp).clip(RoundedCornerShape(8.dp))
+                    .then(if (onArtist != null) Modifier.clickable(role = Role.Button, onClick = onArtist) else Modifier)
+                    .padding(horizontal = 8.dp, vertical = 10.dp),
+            )
+        }
+        val line = listOf(sub.takeIf { artist == null || !it.contains(artist) } ?: sub.replace(artist ?: "", "").trim(' ', '•', '·'), meta.orEmpty()).filter { it.isNotEmpty() }.joinToString(" · ")
+        if (line.isNotEmpty()) {
+            Spacer(Modifier.height(if (artist != null) 0.dp else 4.dp))
+            Text(line, fontSize = 13.sp, color = VynzColors.TextSecondary, textAlign = TextAlign.Center)
         }
     }
+}
+
+/** Toplam süre: "1 sa 5 dk" ya da "42 dk". */
+@Composable
+private fun totalDuration(seconds: Long): String {
+    val h = seconds / 3600
+    val m = (seconds % 3600 + 30) / 60
+    return if (h > 0) stringResource(R.string.duration_hours_minutes, h, m) else stringResource(R.string.duration_minutes, m.coerceAtLeast(1))
 }
 
 @Composable
