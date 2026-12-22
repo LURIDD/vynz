@@ -121,7 +121,7 @@ impl History {
         let _ = crate::paths::write_atomic(&dir().join("boosts.json"), &serde_json::to_vec_pretty(&f).unwrap_or_default());
     }
 
-    fn save_likes(&self) {
+    pub fn save_likes(&self) {
         let _ = crate::paths::write_atomic(&dir().join("likes.json"), &serde_json::to_vec_pretty(&self.likes).unwrap_or_default());
     }
 

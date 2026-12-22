@@ -678,6 +678,8 @@ enum Undo {
     Import(import::Fetched),
     ImportRow { pos: usize, row: import::Row },
     Dislike { t: TrackInfo, liked: bool },
+    /// Beğendiklerim açıkken kalple kaldırılan şarkı (satır kaybolur): eski yerine döner.
+    Unlike { pos: usize, t: TrackInfo },
     DislikeArtist(String),
     Reset {
         boosts: Vec<TrackInfo>,
@@ -763,6 +765,23 @@ fn apply_undo(ui: &AppWindow) {
                 }
             });
             refresh_import(ui);
+        }
+        Undo::Unlike { pos, t } => {
+            with_state(|st| {
+                if !st.history.is_liked(&t.key()) {
+                    st.history.toggle_like(&t);
+                    // toggle_like başa koyar; eski sırasına taşı.
+                    let it = st.history.likes.remove(0);
+                    let pos = pos.min(st.history.likes.len());
+                    st.history.likes.insert(pos, it);
+                    st.history.save_likes();
+                    yt_rate_if_enabled(st, &t, "LIKE");
+                }
+            });
+            if ui.get_has_now() && ui.get_now().key == t.key().as_str() {
+                ui.set_liked(true);
+            }
+            refresh_liked(ui);
         }
         Undo::Dislike { t, liked } => {
             with_state(|st| {
@@ -4236,14 +4255,22 @@ fn remove_download(ui: &AppWindow, key: &str) {
 fn toggle_like_current(ui: &AppWindow) {
     let liked = with_state(|st| {
         let t = st.index.and_then(|i| st.queue.get(i).cloned())?;
+        let pos = st.history.likes.iter().position(|x| x.key() == t.key());
         let l = st.history.toggle_like(&t);
         yt_rate_if_enabled(st, &t, if l { "LIKE" } else { "INDIFFERENT" });
-        Some(l)
+        Some((l, pos, t))
     });
-    if let Some(l) = liked {
+    if let Some((l, pos, t)) = liked {
         ui.set_liked(l);
         refresh_liked(ui);
-        toast(ui, &if l { tr!("Beğendiklerine eklendi") } else { tr!("Beğendiklerinden çıkarıldı") });
+        if l {
+            toast(ui, &tr!("Beğendiklerine eklendi"));
+        } else if let (Some(pos), true) = (pos, ui.get_view() == "liked") {
+            // Beğendiklerim açıkken satır kaybolur ve geri basacak kalp kalmaz: geri alınabilir.
+            toast_undo(ui, &tr!("Beğendiklerinden çıkarıldı"), Undo::Unlike { pos, t });
+        } else {
+            toast(ui, &tr!("Beğendiklerinden çıkarıldı"));
+        }
     }
 }
 
