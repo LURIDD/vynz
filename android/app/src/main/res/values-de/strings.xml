@@ -81,6 +81,7 @@
     <string name="library_list_options">Playlist-Optionen</string>
     <string name="library_pinned">Angeheftet</string>
     <string name="library_empty_list_hint">Diese Playlist ist leer. Nutze „Zur Playlist hinzufügen“ im Titelmenü, um Titel hinzuzufügen.</string>
+    <string name="library_empty_liked_hint">Noch keine Lieblingssongs. Tippe bei einem Song auf das Herz, um ihn hier zu speichern.</string>
     <string name="library_play_all">Alle abspielen</string>
     <string name="library_artist_radio">Künstlerradio</string>
     <string name="library_all_songs">Alle Titel (%d)</string>

@@ -81,6 +81,7 @@
     <string name="library_list_options">Liste seçenekleri</string>
     <string name="library_pinned">Sabitlendi</string>
     <string name="library_empty_list_hint">Bu liste boş. Bir şarkının menüsünden \"Listeye ekle\" ile şarkı ekleyebilirsin.</string>
+    <string name="library_empty_liked_hint">Henüz beğendiğin şarkı yok. Bir şarkıdaki kalbe dokununca burada görünür.</string>
     <string name="library_play_all">Tümünü çal</string>
     <string name="library_artist_radio">Sanatçı radyosu</string>
     <string name="library_all_songs">Tüm şarkılar (%d)</string>
@@ -95,7 +96,7 @@
     <string name="library_renamed_toast">Liste adı değiştirildi</string>
     <string name="library_deleted_toast">Liste silindi</string>
     <string name="library_delete_confirm_title">\"%s\" silinsin mi?</string>
-    <string name="library_delete_confirm_body">Liste Vynz Hesap ile eşitlendiğinde bilgisayardaki Vynz\'den de silinir.</string>
+    <string name="library_delete_confirm_body">Liste Vynz Hesabı ile eşitlendiğinde bilgisayardaki Vynz\'den de silinir.</string>
     <string name="library_new_list_label">Liste adı</string>
     <string name="library_rename_title">Liste adını değiştir</string>
     <string name="library_rename_label">Yeni ad</string>
@@ -218,8 +219,8 @@
     <string name="dislikes_artists">Sanatçılar</string>
 
     <!-- Bulut ve YouTube Music -->
-    <string name="cloud_title">Vynz Hesap</string>
-    <string name="cloud_connected_toast">Vynz Hesap bağlandı, eşitleniyor</string>
+    <string name="cloud_title">Vynz Hesabı</string>
+    <string name="cloud_connected_toast">Vynz Hesabı bağlandı, eşitleniyor</string>
     <string name="cloud_intro">Beğenilerini ve listelerini bilgisayarındaki Vynz ile eşitle.</string>
     <string name="cloud_syncing_status">%s · eşitleniyor…</string>
     <string name="cloud_sync_failed_status">%s · eşitlenemedi</string>
@@ -230,7 +231,7 @@
     <string name="cloud_sync_now">Şimdi eşitle</string>
     <string name="cloud_sign_out">Çıkış yap</string>
     <string name="cloud_delete_account">Hesabı sil</string>
-    <string name="cloud_delete_confirm_title">Vynz Hesap silinsin mi?</string>
+    <string name="cloud_delete_confirm_title">Vynz Hesabı silinsin mi?</string>
     <string name="cloud_delete_confirm_body">Buluttaki yedeğin ve hesabın kalıcı olarak silinir. Telefondaki ve bilgisayardaki veriler kalır.</string>
     <string name="cloud_delete_failed">Hesap silinemedi. Bağlantını denetleyip yeniden dene.</string>
     <string name="cloud_deleted">Hesap silindi</string>

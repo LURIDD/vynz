@@ -176,7 +176,11 @@ fun FeaturedCard(card: Card, kicker: String, actions: Actions) {
         Cover(card.thumb, 104.dp, shape = if (artist) CircleShape else RoundedCornerShape(14.dp))
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text(localizeShelfTitle(LocalContext.current, kicker).uppercase(LocalLocale.current.platformLocale), fontFamily = VynzFonts.Mono, fontSize = 10.sp, letterSpacing = 0.09.em, color = accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // Vynz'in kendi raf adları arayüz dilinde, YouTube Music'ten gelenler içerik dilinde
+            // büyütülür (Türkçe arayüzde İngilizce "Low key vibes" -> "LOW KEY VİBES" olmasın).
+            val localized = localizeShelfTitle(LocalContext.current, kicker)
+            val caseLocale = if (localized != kicker) LocalLocale.current.platformLocale else Core.contentLocale()
+            Text(localized.uppercase(caseLocale), fontFamily = VynzFonts.Mono, fontSize = 10.sp, letterSpacing = 0.09.em, color = accent, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(4.dp))
             Text(card.title, fontFamily = VynzFonts.Display, fontSize = 17.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.02).em, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 21.sp)
             if (card.sub.isNotEmpty()) {

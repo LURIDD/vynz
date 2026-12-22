@@ -81,6 +81,7 @@
     <string name="library_list_options">Options de la playlist</string>
     <string name="library_pinned">Épinglée</string>
     <string name="library_empty_list_hint">Cette playlist est vide. Utilisez « Ajouter à la playlist » dans le menu d\'un titre.</string>
+    <string name="library_empty_liked_hint">Aucun titre aimé pour l\'instant. Touchez le cœur d\'un titre pour l\'ajouter ici.</string>
     <string name="library_play_all">Tout lire</string>
     <string name="library_artist_radio">Radio de l\'artiste</string>
     <string name="library_all_songs">Tous les titres (%d)</string>

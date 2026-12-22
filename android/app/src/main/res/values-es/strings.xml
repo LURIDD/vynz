@@ -81,6 +81,7 @@
     <string name="library_list_options">Opciones de la lista</string>
     <string name="library_pinned">Fijada</string>
     <string name="library_empty_list_hint">Esta lista está vacía. Usa \"Añadir a lista\" desde el menú de una canción para añadir temas.</string>
+    <string name="library_empty_liked_hint">Aún no tienes canciones que te gusten. Toca el corazón de una canción para guardarla aquí.</string>
     <string name="library_play_all">Reproducir todo</string>
     <string name="library_artist_radio">Radio del artista</string>
     <string name="library_all_songs">Todas las canciones (%d)</string>

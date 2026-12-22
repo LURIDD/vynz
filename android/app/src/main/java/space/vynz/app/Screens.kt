@@ -1031,7 +1031,9 @@ fun DetailScreen(
             }
             when {
                 page != null -> {
-                    if (page.tracks.isEmpty() && local) item { Hint(stringResource(R.string.library_empty_list_hint)) }
+                    if (page.tracks.isEmpty() && local) item {
+                        Hint(stringResource(if (card.kind == "liked") R.string.library_empty_liked_hint else R.string.library_empty_list_hint))
+                    }
                     if (page.tracks.isNotEmpty()) {
                         item {
                             Row(

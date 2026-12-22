@@ -81,6 +81,7 @@
     <string name="library_list_options">Opções da playlist</string>
     <string name="library_pinned">Fixada</string>
     <string name="library_empty_list_hint">Esta playlist está vazia. Use \"Adicionar à playlist\" no menu de uma música para adicionar faixas.</string>
+    <string name="library_empty_liked_hint">Nenhuma música curtida ainda. Toque no coração de uma música para salvá-la aqui.</string>
     <string name="library_play_all">Tocar tudo</string>
     <string name="library_artist_radio">Rádio do artista</string>
     <string name="library_all_songs">Todas as músicas (%d)</string>

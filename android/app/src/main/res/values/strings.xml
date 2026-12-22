@@ -83,6 +83,7 @@
     <string name="library_list_options">Playlist options</string>
     <string name="library_pinned">Pinned</string>
     <string name="library_empty_list_hint">This playlist is empty. Use \"Add to playlist\" from a song\'s menu to add songs.</string>
+    <string name="library_empty_liked_hint">No liked songs yet. Tap the heart on a song to save it here.</string>
     <string name="library_play_all">Play all</string>
     <string name="library_artist_radio">Artist radio</string>
     <string name="library_all_songs">All songs (%d)</string>
