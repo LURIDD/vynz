@@ -312,6 +312,7 @@ private val TILE = 138.dp
 @Composable
 fun HeartButton(t: Track?, modifier: Modifier = Modifier, circle: Boolean = false) {
     val likes by Library.likes.collectAsState()
+    val removedMsg = stringResource(R.string.library_removed_from_liked)
     val liked = t != null && likes.any { it.id == t.id }
     val accent = LocalAccent.current.color
     val desc = stringResource(if (liked) R.string.action_unlike else R.string.action_like)
@@ -327,10 +328,10 @@ fun HeartButton(t: Track?, modifier: Modifier = Modifier, circle: Boolean = fals
             background = accent.copy(alpha = 0.16f),
             border = accent.copy(alpha = 0.3f),
             enabled = t != null,
-        ) { t?.let(Library::toggleLike) }
+        ) { t?.let { Library.heartTap(it, removedMsg) } }
     } else {
         Box(
-            modifier.size(48.dp).clip(CircleShape).clickable(enabled = t != null, role = Role.Button) { t?.let(Library::toggleLike) },
+            modifier.size(48.dp).clip(CircleShape).clickable(enabled = t != null, role = Role.Button) { t?.let { Library.heartTap(it, removedMsg) } },
             contentAlignment = Alignment.Center,
         ) {
             Icon(painterResource(icon), contentDescription = desc, tint = accent, modifier = Modifier.size(20.dp))

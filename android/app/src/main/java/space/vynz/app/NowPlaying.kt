@@ -450,6 +450,7 @@ private fun DeckCircleAction(
 @Composable
 private fun DeckHeartButton(t: Track?) {
     val likes by Library.likes.collectAsState()
+    val removedMsg = stringResource(R.string.library_removed_from_liked)
     val liked = t != null && likes.any { it.id == t.id }
     val accent = LocalAccent.current.color
     DeckCircleAction(
@@ -459,7 +460,7 @@ private fun DeckHeartButton(t: Track?) {
         background = accent.copy(alpha = 0.16f),
         border = accent.copy(alpha = 0.34f),
         enabled = t != null,
-    ) { t?.let(Library::toggleLike) }
+    ) { t?.let { Library.heartTap(it, removedMsg) } }
 }
 
 @Composable

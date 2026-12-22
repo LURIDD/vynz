@@ -295,6 +295,11 @@ fun App(controller: MediaController?, openNowPlayingTick: Int = 0, openDownloads
         }
     }
     fun showUndo(msg: String, undo: () -> Unit) = showUndo(msg, undo) {}
+    // Kalp düğmeleri (mini/tam oynatıcı) Beğendiklerim açıkken "Geri al" gösterebilsin.
+    SideEffect {
+        Library.undoBar = { msg, undo -> showUndo(msg, undo) }
+        Library.likedPageOpen = !queueOpen && stacks[tab].orEmpty().lastOrNull()?.kind == "liked"
+    }
     // Çalma hizmetinin uyarıları (bağlantı yok, şarkı atlandı vb.) alttaki çubukta görünür.
     LaunchedEffect(Unit) {
         PlaybackService.notices.collect { msg ->
