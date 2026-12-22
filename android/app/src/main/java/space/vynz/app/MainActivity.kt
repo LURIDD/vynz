@@ -390,6 +390,24 @@ fun App(controller: MediaController?, openNowPlayingTick: Int = 0, openDownloads
         undo = { msg, undo, commit -> showUndo(msg, undo, commit) },
     )
 
+    // Şarkıda sanatçı/albüm kimliği yok: adla aranır, eşleşen kart sayfası açılır (oynatıcı ve
+    // sözler kapanır). Bulunamazsa bildirim çıkar.
+    fun openFound(query: String, pick: (List<Card>) -> Card?) {
+        scope.launch {
+            val card = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching { pick(ytm.searchCards(query)) }.getOrNull()
+            }
+            if (card == null) {
+                Toast.makeText(context, resources.getString(R.string.home_page_open_error), Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+            closeLyrics()
+            queueOpen = false
+            sheet.close()
+            stacks[tab] = stacks[tab].orEmpty() + card
+        }
+    }
+
     var handledDownloadsTick by remember { mutableIntStateOf(0) }
     LaunchedEffect(openDownloadsTick) {
         if (openDownloadsTick > handledDownloadsTick) {
@@ -624,6 +642,12 @@ fun App(controller: MediaController?, openNowPlayingTick: Int = 0, openDownloads
                     },
                     onAddToList = { t -> addToList = t },
                     onSleepTimer = { sleepTimerOpen = true },
+                    onGoArtist = { name ->
+                        openFound(name) { cards -> cards.filter { it.kind == "artist" }.let { a -> a.firstOrNull { it.title.equals(name, ignoreCase = true) } ?: a.firstOrNull() } }
+                    },
+                    onGoAlbum = { album, artist ->
+                        openFound("$album $artist") { cards -> cards.firstOrNull { it.kind == "album" && it.title.equals(album, ignoreCase = true) } }
+                    },
                     onClosePlayer = {
                         closeLyrics()
                         queueOpen = false

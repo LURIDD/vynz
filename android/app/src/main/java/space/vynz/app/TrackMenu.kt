@@ -50,6 +50,10 @@ fun TrackMenu(
     onSearchArtist: (String) -> Unit,
     onAddToList: (Track) -> Unit,
     onSleepTimer: (() -> Unit)? = null,
+    /** Sanatçı sayfasına git (ad ile aranır); null ise öğe görünmez. */
+    onGoArtist: ((String) -> Unit)? = null,
+    /** Albüm sayfasına git (albüm adı, sanatçı); null ise öğe görünmez. */
+    onGoAlbum: ((String, String) -> Unit)? = null,
     /** Yalnız çalan şarkı menüsünde: oynatıcıyı tamamen kapat. */
     onClosePlayer: (() -> Unit)? = null,
     onUndo: ((String, () -> Unit) -> Unit)? = null,
@@ -147,6 +151,8 @@ fun TrackMenu(
                 }
             }
             val artist = t.artist.split(",", " & ", " ve ").first().trim()
+            if (artist.isNotEmpty() && onGoArtist != null) Item(R.drawable.ic_user, stringResource(R.string.menu_go_artist)) { onGoArtist(artist); done() }
+            if (t.album.isNotEmpty() && onGoAlbum != null) Item(R.drawable.ic_library, stringResource(R.string.menu_go_album)) { onGoAlbum(t.album, artist); done() }
             if (artist.isNotEmpty()) Item(R.drawable.ic_search, stringResource(R.string.menu_search_artist)) { onSearchArtist(artist); done() }
             Item(R.drawable.ic_ban, stringResource(R.string.menu_dislike_track)) {
                 val wasLiked = Library.isLiked(t.id)
