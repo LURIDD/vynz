@@ -779,6 +779,8 @@ export component AppWindow inherits Window {
     in-out property <bool> create-pl-open: false;
     in-out property <string> create-pl-name: "";
     callback create-playlist(string);
+    // Liste adı denetimi (boş/aynı/ayrılmış ad); sorun yoksa "". İkinci değer: yeniden adlandırılan listenin indeksi, yoksa -1.
+    pure callback playlist-name-error(string, int) -> string;
     in-out property <bool> menu-pl-open: false;
     // Görsel "Listeye ekle" seçicisi ve liste silme onayı
     in-out property <bool> pl-pick-open: false;
@@ -951,6 +953,7 @@ export component AppWindow inherits Window {
     callback amb-check();
     changed lyrics-open => {
         if (!lyrics-open) { lyrics-focus = false; }
+        if (lyrics-open && search-input.has-focus) { keys.focus(); }
         root.viz-check(); root.amb-check();
     }
     changed bg-reactive => { root.viz-check(); }
@@ -1120,7 +1123,11 @@ export component AppWindow inherits Window {
         else { flick.content-y = -scroll-request; }
     }
     // Sayfa değişince en üstten başla
-    changed view => { flick.content-y = 0; root.view-changed(view); root.art-viewport-changed(); }
+    changed view => {
+        flick.content-y = 0; root.view-changed(view); root.art-viewport-changed();
+        // Sonuçtan başka sayfaya geçince odak aramada kalırsa F/boşluk/L kısayolları aramaya yazılıyordu.
+        if (view != "search" && search-input.has-focus) { keys.focus(); }
+    }
     callback view-changed(string);
 
     // Profil
@@ -2063,17 +2070,20 @@ export component AppWindow inherits Window {
                                 }
                                 if pl-rename-open: HorizontalLayout {
                                     spacing: 8px; alignment: start;
+                                    property <string> ren-err: root.playlist-name-error(pl-rename-text, current-playlist);
                                     Rectangle {
-                                        horizontal-stretch: 1; min-width: 120px; max-width: 340px; height: 42px; border-radius: Theme.r-sm;
-                                        background: Theme.surface-2; border-width: 1px; border-color: Theme.accent;
+                                        // Dar kalıp uzun adı kesiyordu: tercih edilen genişlik üst sınırda.
+                                        horizontal-stretch: 1; min-width: 120px; preferred-width: 340px; max-width: 340px; height: 42px; border-radius: Theme.r-sm;
+                                        background: Theme.surface-2; border-width: 1px; border-color: ren-err != "" ? #F87171 : Theme.accent;
                                         pl-ren-input := TextInput {
                                             x: 12px; y: 0; width: parent.width - 24px; height: parent.height;
                                             vertical-alignment: center; single-line: true;
                                             font-family: Theme.display; font-size: 20px; font-weight: 700; color: Theme.text-primary;
                                             text <=> pl-rename-text;
+                                            init => { self.focus(); self.select-all(); }
                                             changed has-focus => { root.pl-input-focus = self.has-focus; }
                                             accepted => {
-                                                if (pl-rename-text != "") {
+                                                if (ren-err == "") {
                                                     root.rename-playlist(current-playlist, pl-rename-text);
                                                 }
                                                 pl-rename-open = false;
@@ -2082,7 +2092,7 @@ export component AppWindow inherits Window {
                                         }
                                     }
                                     PillButton {
-                                        pill-height: 36px; y: 3px; text: @tr("Kaydet"); primary: true; enabled: pl-rename-text != "";
+                                        pill-height: 36px; y: 3px; text: @tr("Kaydet"); primary: true; enabled: ren-err == "";
                                         clicked => {
                                             root.rename-playlist(current-playlist, pl-rename-text);
                                             pl-rename-open = false;
@@ -2092,6 +2102,9 @@ export component AppWindow inherits Window {
                                     PillButton {
                                         pill-height: 36px; y: 3px; text: @tr("İptal");
                                         clicked => { pl-rename-open = false; keys.focus(); }
+                                    }
+                                    if ren-err != "": Text {
+                                        text: ren-err; vertical-alignment: center; font-size: 12px; color: #F87171;
                                     }
                                 }
                                 HorizontalLayout {
@@ -4942,16 +4955,17 @@ export component AppWindow inherits Window {
                 padding: 22px; spacing: 12px;
                 Text { text: @tr("Liste silinsin mi?"); font-family: Theme.display; font-size: 20px; font-weight: 800; color: Theme.text-primary; }
                 Text {
-                    text: @tr("“{}” ({} şarkı) kütüphaneden kaldırılacak. Bu işlem geri alınamaz.", playlists[del-pl-index].name, playlists[del-pl-index].count);
+                    text: @tr("“{}” ({} şarkı) kütüphaneden kaldırılacak. Fikrini değiştirirsen hemen ardından çıkan “Geri al” ile geri getirebilirsin.", playlists[del-pl-index].name, playlists[del-pl-index].count);
                     font-size: 13px; color: Theme.text-secondary; wrap: word-wrap;
                 }
                 HorizontalLayout {
                     spacing: 8px; alignment: end;
                     PillButton { pill-height: 32px; text: @tr("Vazgeç"); clicked => { del-pl-index = -1; } }
                     PillButton {
-                        pill-height: 32px; text: @tr("Sil"); primary: true;
+                        pill-height: 32px; text: @tr("Sil"); danger: true;
                         clicked => {
-                            if (view == "playlist" && current-playlist == del-pl-index) { view = "home"; }
+                            // Silinen listenin sayfasındaysan Kitaplık'a dön (Ana Sayfa'ya atmak kopuk hissettiriyordu).
+                            if (view == "playlist" && current-playlist == del-pl-index) { view = "library"; }
                             root.delete-playlist(del-pl-index);
                             del-pl-index = -1;
                         }
@@ -5876,9 +5890,13 @@ export component AppWindow inherits Window {
                                 x: 0; y: 0; width: parent.width; height: parent.height;
                                 visible: pl-pick-new;
                                 vertical-alignment: center; font-size: 13.5px; color: Theme.text-primary;
+                                single-line: true;
                                 text <=> create-pl-name;
+                                // Pencere açılınca yazılan harfler kaybolmasın: alan hazır ve odaklı gelir.
+                                init => { pl-pick-new = true; self.focus(); }
+                                changed has-focus => { root.pl-input-focus = self.has-focus; }
                                 accepted => {
-                                    if (create-pl-name != "") {
+                                    if (root.playlist-name-error(create-pl-name, -1) == "") {
                                         root.create-playlist-with-track(create-pl-name);
                                         pl-pick-open = false;
                                     }
@@ -5892,7 +5910,7 @@ export component AppWindow inherits Window {
                             }
                         }
                         if pl-pick-new: PillButton {
-                            y: 11px; pill-height: 30px; text: @tr("Oluştur"); primary: true; enabled: create-pl-name != "";
+                            y: 11px; pill-height: 30px; text: @tr("Oluştur"); primary: true; enabled: root.playlist-name-error(create-pl-name, -1) == "";
                             clicked => { root.create-playlist-with-track(create-pl-name); pl-pick-open = false; }
                         }
                     }
@@ -5961,17 +5979,25 @@ export component AppWindow inherits Window {
             cpl-col := VerticalLayout {
                 padding: 22px; spacing: 14px;
                 Text { text: @tr("Yeni çalma listesi"); font-family: Theme.display; font-size: 20px; font-weight: 800; color: Theme.text-primary; }
+                property <string> cpl-err: root.playlist-name-error(create-pl-name, -1);
                 Rectangle {
                     height: 40px; border-radius: Theme.r-sm; background: Theme.surface-1;
-                    border-width: 1px; border-color: Theme.border;
-                    TextInput {
+                    border-width: 1px;
+                    border-color: create-pl-name != "" && cpl-err != "" ? #F87171 : cpl-in.has-focus ? Theme.accent.with-alpha(0.7) : Theme.border;
+                    animate border-color { duration: Theme.micro; }
+                    cpl-in := TextInput {
                         x: 12px; y: 0; width: parent.width - 24px; height: parent.height;
                         vertical-alignment: center; font-size: 14px; color: Theme.text-primary;
+                        single-line: true;
                         text <=> create-pl-name;
+                        // Açılınca doğrudan yazılabilsin (önce alana tıklamak gerekiyordu).
+                        init => { self.focus(); }
+                        changed has-focus => { root.pl-input-focus = self.has-focus; }
                         accepted => {
-                            if (create-pl-name != "") {
+                            if (cpl-err == "") {
                                 root.create-playlist(create-pl-name);
                                 create-pl-open = false;
+                                keys.focus();
                             }
                         }
                     }
@@ -5980,13 +6006,16 @@ export component AppWindow inherits Window {
                         text: @tr("Örn. Gece sürüşü…"); font-size: 13.5px; color: Theme.text-muted;
                     }
                 }
+                if create-pl-name != "" && cpl-err != "": Text {
+                    text: cpl-err; font-size: 12px; color: #F87171; wrap: word-wrap;
+                }
                 HorizontalLayout {
                     spacing: 8px; alignment: end;
-                    PillButton { pill-height: 32px; text: @tr("İptal"); clicked => { create-pl-open = false; } }
+                    PillButton { pill-height: 32px; text: @tr("İptal"); clicked => { create-pl-open = false; keys.focus(); } }
                     PillButton {
                         pill-height: 32px; text: @tr("Oluştur"); primary: true;
-                        enabled: create-pl-name != "";
-                        clicked => { root.create-playlist(create-pl-name); create-pl-open = false; }
+                        enabled: cpl-err == "";
+                        clicked => { root.create-playlist(create-pl-name); create-pl-open = false; keys.focus(); }
                     }
                 }
             }

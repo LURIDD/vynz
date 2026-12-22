@@ -4765,7 +4765,7 @@ fn refresh_hidden(ui: &AppWindow) {
 /// Seçicideki "Yeni liste": menü şarkısıyla birlikte oluştur, sayfayı değiştirme.
 fn create_playlist_with_track(ui: &AppWindow, name: String) {
     let name = name.trim().to_string();
-    if name.is_empty() {
+    if !playlist_name_error(&name, None).is_empty() {
         return;
     }
     let ok = with_state(|st| {
@@ -6362,9 +6362,32 @@ fn refresh_playlists(ui: &AppWindow) {
     refresh_playlists_ui_only(ui);
 }
 
+/// Liste adı için hata metni; sorun yoksa boş. `except`: yeniden adlandırılan listenin kendisi.
+fn playlist_name_error(name: &str, except: Option<usize>) -> String {
+    let n = name.trim();
+    if n.is_empty() {
+        return tr!("Liste adı boş olamaz");
+    }
+    let low = n.to_lowercase();
+    let reserved = [tr!("Beğendiklerim"), tr!("İndirilenler"), "Beğendiklerim".to_string(), "Liked Songs".to_string(), "İndirilenler".to_string(), "Downloads".to_string()];
+    if reserved.iter().any(|r| r.to_lowercase() == low) {
+        return tr!("Bu ad Vynz'e ayrılmış, başka bir ad seç");
+    }
+    // Arayüz bağlamasından da çağrılır: durum o an ödünçteyse çökmemek için try_borrow.
+    let taken = STATE.with(|s| {
+        s.try_borrow().ok().and_then(|g| {
+            g.as_ref().map(|st| st.playlists.iter().enumerate().any(|(i, p)| Some(i) != except && p.name.trim().to_lowercase() == low))
+        })
+    }).unwrap_or(false);
+    if taken {
+        return tr!("Bu adda bir liste zaten var");
+    }
+    String::new()
+}
+
 fn create_new_playlist(ui: &AppWindow, name: String) {
     let name = name.trim().to_string();
-    if name.is_empty() {
+    if !playlist_name_error(&name, None).is_empty() {
         return;
     }
     with_state(|st| {
@@ -6649,7 +6672,7 @@ fn open_playlist(ui: &AppWindow, i: usize) {
 
 fn rename_playlist(ui: &AppWindow, i: usize, name: String) {
     let name = name.trim().to_string();
-    if name.is_empty() {
+    if !playlist_name_error(&name, Some(i)).is_empty() {
         return;
     }
     let ok = with_state(|st| {
@@ -8730,6 +8753,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 delete_playlist(&ui, i as usize);
             }
         }
+    });
+    ui.on_playlist_name_error(|name, except| {
+        let ex = if except >= 0 { Some(except as usize) } else { None };
+        playlist_name_error(name.as_str(), ex).into()
     });
     ui.on_create_playlist({
         let weak = weak.clone();

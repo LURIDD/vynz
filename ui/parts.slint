@@ -765,6 +765,8 @@ export component PillButton inherits Rectangle {
     in property <string> text;
     in property <bool> primary;
     in property <bool> active;
+    // Yıkıcı eylem (sil): kırmızı dolgu
+    in property <bool> danger;
     in property <bool> enabled: true;
     in property <length> pill-height: 40px;
     callback clicked;
@@ -773,7 +775,8 @@ export component PillButton inherits Rectangle {
     min-width: label.preferred-width + 36px;
     border-radius: self.height / 2;
     opacity: enabled ? 1 : 0.4;
-    background: primary ? (ta.has-hover ? #FFFFFF : Theme.text-primary)
+    background: danger ? (ta.has-hover && enabled ? #FCA5A5 : #F87171)
+        : primary ? (ta.has-hover ? #FFFFFF : Theme.text-primary)
         : active ? Theme.surface-3
         : (ta.has-hover && enabled ? Theme.surface-2 : Theme.surface-1);
     animate background { duration: Theme.micro; }
@@ -782,8 +785,8 @@ export component PillButton inherits Rectangle {
     label := Text {
         text: root.text;
         font-size: pill-height > 36px ? 13.5px : 12.5px;
-        font-weight: root.primary || root.active ? 700 : 600;
-        color: root.primary ? Theme.on-primary : (root.active ? Theme.text-primary : Theme.text-secondary);
+        font-weight: root.primary || root.active || root.danger ? 700 : 600;
+        color: root.primary || root.danger ? Theme.on-primary : (root.active ? Theme.text-primary : Theme.text-secondary);
     }
 }
 
