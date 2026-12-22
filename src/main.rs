@@ -7602,6 +7602,36 @@ fn release_ram(ui: &AppWindow) {
     }
 }
 
+/// Pencerenin başlık çubuğu hiçbir etkin monitörde görünmüyorsa (monitör söküldü, Windows'ta
+/// Win+P "Yalnız bilgisayar ekranı" ile ikinci ekran kapatıldı vb.) ana monitörde ortala.
+fn ensure_on_screen(ui: &AppWindow) {
+    use slint::winit_030::WinitWindowAccessor;
+    ui.window().with_winit_window(|w| {
+        if w.is_maximized() || w.fullscreen().is_some() {
+            // Ekranı kaplayan pencere de kapalı monitörde kalmış olabilir: monitörü yoksa önce normale al.
+            if w.current_monitor().is_some() {
+                return;
+            }
+            w.set_maximized(false);
+        }
+        let Ok(p) = w.outer_position() else { return };
+        let (x, y) = (p.x, p.y);
+        let visible = w.available_monitors().any(|m| {
+            let (mp, ms) = (m.position(), m.size());
+            x + 120 > mp.x && x + 120 < mp.x + ms.width as i32 && y + 20 >= mp.y && y + 20 < mp.y + ms.height as i32
+        });
+        if !visible {
+            // Kapalı monitör current_monitor olarak dönebilir: önce birincil monitör.
+            if let Some(m) = w.primary_monitor().or_else(|| w.available_monitors().next()) {
+                let (mp, ms, ws) = (m.position(), m.size(), w.outer_size());
+                let cx = mp.x + (ms.width as i32 - ws.width as i32).max(0) / 2;
+                let cy = mp.y + (ms.height as i32 - ws.height as i32).max(0) / 2;
+                w.set_outer_position(slint::winit_030::winit::dpi::PhysicalPosition::new(cx, cy));
+            }
+        }
+    });
+}
+
 /// Tepsiden geri dön: pencereyi göster ve kapakları disk önbelleğinden hızla doldur.
 #[allow(dead_code)]
 fn show_from_tray(ui: &AppWindow) {
@@ -7612,8 +7642,9 @@ fn show_from_tray(ui: &AppWindow) {
     ui.window().with_winit_window(|w| {
         w.set_visible(true);
         w.set_minimized(false);
-        w.focus_window();
     });
+    ensure_on_screen(ui);
+    ui.window().with_winit_window(|w| w.focus_window());
     reload_art(ui);
 }
 
@@ -10063,6 +10094,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let weak = ui.as_weak();
         let started = std::time::Instant::now();
         ui.window().on_winit_window_event(move |_w, ev| {
+            // Görev çubuğundan/tepsiden geri gelen pencere kapalı bir monitörde kalmasın
+            // (Windows: Win+P ile ikinci ekran kapatılmış ama kablosu takılı).
+            if matches!(ev, WindowEvent::Focused(true)) {
+                let weak = weak.clone();
+                Timer::single_shot(Duration::from_millis(60), move || {
+                    if let Some(ui) = weak.upgrade() {
+                        ensure_on_screen(&ui);
+                    }
+                });
+            }
             if matches!(ev, WindowEvent::Resized(_) | WindowEvent::Moved(_) | WindowEvent::ScaleFactorChanged { .. })
                 && started.elapsed() >= Duration::from_millis(450)
             {
@@ -10088,23 +10129,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     // Tepsideyken ya da mini açıkken ana pencere gizli: son pencere kapanınca döngü bitmesin.
     ui.show()?;
-    if let Some([x, y]) = saved_pos {
-        use slint::winit_030::WinitWindowAccessor;
-        // Kayıtlı konumun başlık çubuğu bir monitörde görünmüyorsa (monitör söküldü vb.) ortala.
-        ui.window().with_winit_window(|w| {
-            let visible = w.available_monitors().any(|m| {
-                let (mp, ms) = (m.position(), m.size());
-                x + 120 > mp.x && x + 120 < mp.x + ms.width as i32 && y + 20 >= mp.y && y + 20 < mp.y + ms.height as i32
-            });
-            if !visible {
-                if let Some(m) = w.current_monitor().or_else(|| w.primary_monitor()) {
-                    let (mp, ms, ws) = (m.position(), m.size(), w.outer_size());
-                    let cx = mp.x + (ms.width as i32 - ws.width as i32).max(0) / 2;
-                    let cy = mp.y + (ms.height as i32 - ws.height as i32).max(0) / 2;
-                    w.set_outer_position(slint::winit_030::winit::dpi::PhysicalPosition::new(cx, cy));
-                }
-            }
-        });
+    if saved_pos.is_some() {
+        ensure_on_screen(&ui);
     }
     let _prefs_timer = {
         let t = Timer::default();
