@@ -773,6 +773,15 @@ export component IconButton inherits Rectangle {
     }
 }
 
+// Geri oku: okun görünen sol kenarı içerik çizgisine (başlıkla aynı x) otursun diye düğme
+// 15 px dışa taşar; düzende o kadar dar yer kaplar.
+export component BackButton inherits Rectangle {
+    callback clicked();
+    width: 19px; height: 34px;
+    IconButton { x: -15px; tip: @tr("Geri"); icon: Icons.chevron-left; tint: Theme.text-primary; clicked => { root.clicked(); } }
+}
+
+
 export component PillButton inherits Rectangle {
     in property <string> text;
     in property <bool> primary;

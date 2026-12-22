@@ -5,7 +5,7 @@ import "fonts/InstrumentSerif-Regular.ttf";
 import "fonts/InstrumentSerif-Italic.ttf";
 
 import { Theme, Icons, Icon } from "theme.slint";
-import { HistDay, Track, Shelf, ImportRow, PlaylistInfo, PlaylistCover, TasteGenre, LyricFx, LyricWord, LyricRow, LyricLine, LyricStyle, KaraokeWord, SoftText, GapDots, MiniEq, SyncReturnPill, Ambience, CoverBg, HaloGlow, Motion, MarqueeText, ArtistStat, Status, Sources, SourceBadge, Fmt, Cover, EqBars, NavButton, IconButton, TipLayer, PillButton, ActionButton, DownloadButton, DlBadge, ConfirmPill, Scrubber, TrackCard, TrackRow, ImportLine, Tile, MenuItem, CardUi, CardTile, MoodTile, PagerArrow, ArtistLink, Nav, EqSlider, DlItem, Dl } from "parts.slint";
+import { BackButton, HistDay, Track, Shelf, ImportRow, PlaylistInfo, PlaylistCover, TasteGenre, LyricFx, LyricWord, LyricRow, LyricLine, LyricStyle, KaraokeWord, SoftText, GapDots, MiniEq, SyncReturnPill, Ambience, CoverBg, HaloGlow, Motion, MarqueeText, ArtistStat, Status, Sources, SourceBadge, Fmt, Cover, EqBars, NavButton, IconButton, TipLayer, PillButton, ActionButton, DownloadButton, DlBadge, ConfirmPill, Scrubber, TrackCard, TrackRow, ImportLine, Tile, MenuItem, CardUi, CardTile, MoodTile, PagerArrow, ArtistLink, Nav, EqSlider, DlItem, Dl } from "parts.slint";
 export { Nav, Dl }
 
 export struct YtLibPlaylist {
@@ -2145,7 +2145,7 @@ export component AppWindow inherits Window {
                                 horizontal-stretch: 1; min-width: 0px; alignment: end; spacing: 8px;
                                 HorizontalLayout {
                                     spacing: 8px; alignment: start;
-                                    if can-back: IconButton { tip: @tr("Geri"); icon: Icons.chevron-left; tint: Theme.text-primary; clicked => { root.go-back(); } }
+                                    if can-back: BackButton { clicked => { root.go-back(); } }
                                     Text { text: @tr("ÇALMA LİSTESİ"); vertical-alignment: center; font-size: Theme.fs-caption; font-weight: 800; letter-spacing: 0.8px; color: Theme.accent; }
                                 }
                                 if !pl-rename-open: Text {
@@ -2682,7 +2682,7 @@ export component AppWindow inherits Window {
                             // sanatçı bağlantısı, şarkı sayısı ve süre, Çal/Karıştır/İndir/Kaydet/Paylaş.
                             HorizontalLayout {
                                 alignment: start;
-                                IconButton { tip: @tr("Geri"); icon: Icons.chevron-left; tint: Theme.text-primary; clicked => { root.sheet-back(); } }
+                                BackButton { clicked => { root.sheet-back(); } }
                             }
                             Rectangle {
                                 border-radius: Theme.r-xl;
@@ -2766,7 +2766,7 @@ export component AppWindow inherits Window {
                                 spacing: 4px;
                                 HorizontalLayout {
                                     spacing: 8px; alignment: start;
-                                    IconButton { tip: @tr("Geri"); icon: Icons.chevron-left; tint: Theme.text-primary; clicked => { root.sheet-back(); } }
+                                    BackButton { clicked => { root.sheet-back(); } }
                                     Text { text: @tr("Ruh hâli ve türler"); vertical-alignment: center; font-size: Theme.fs-meta; font-weight: 700; color: Theme.accent; }
                                 }
                                 Text { text: browse-title; font-family: Theme.display; font-size: root.h-display; font-weight: 800; letter-spacing: -1.4px; color: Theme.text-primary; }
@@ -4321,7 +4321,7 @@ export component AppWindow inherits Window {
             // Listelerim başlığı + yeni liste (+) ve içe aktar düğmeleri
             if !compact: HorizontalLayout {
                 height: 28px;
-                padding-left: 10px; padding-right: 4px;
+                padding-left: 13px; padding-right: 4px;
                 spacing: 2px;
                 Text {
                     text: @tr("Listelerim"); vertical-alignment: center; horizontal-stretch: 1;
@@ -4353,7 +4353,7 @@ export component AppWindow inherits Window {
                         animate background { duration: Theme.micro; }
                         lk-ta := TouchArea { mouse-cursor: pointer; clicked => { root.go("liked"); } }
                         HorizontalLayout {
-                            padding-left: 8px; padding-right: 6px; spacing: 10px;
+                            padding-left: 14px; padding-right: 6px; spacing: 10px;
                             alignment: compact ? center : stretch;
                             Rectangle {
                                 width: compact ? 24px : 28px; height: self.width;
@@ -4386,7 +4386,7 @@ export component AppWindow inherits Window {
                         animate background { duration: Theme.micro; }
                         dlr-ta := TouchArea { mouse-cursor: pointer; clicked => { root.go("downloads"); } }
                         HorizontalLayout {
-                            padding-left: 8px; padding-right: 6px; spacing: 10px;
+                            padding-left: 14px; padding-right: 6px; spacing: 10px;
                             alignment: compact ? center : stretch;
                             Rectangle {
                                 width: compact ? 24px : 28px; height: self.width;
@@ -4410,7 +4410,7 @@ export component AppWindow inherits Window {
                         }
                     }
                     if !compact && playlists.length == 0: Text {
-                        text: @tr("+ ile oluştur ya da aktar"); font-size: Theme.fs-meta; color: Theme.text-muted; x: 10px; height: 26px; vertical-alignment: center;
+                        text: @tr("+ ile oluştur ya da aktar"); font-size: Theme.fs-meta; color: Theme.text-muted; x: 13px; height: 26px; vertical-alignment: center;
                     }
                     for p in side-playlists: Rectangle {
                         height: compact ? 36px : 44px;
