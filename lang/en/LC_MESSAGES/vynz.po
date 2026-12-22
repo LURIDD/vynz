@@ -1410,6 +1410,12 @@ msgstr "Play next"
 msgid "Kuyruğa ekle"
 msgstr "Add to queue"
 
+msgid "Beğenilerden çıkar"
+msgstr "Remove from likes"
+
+msgid "Albüme git"
+msgstr "Go to album"
+
 msgid "Bağlantıyı kopyala"
 msgstr "Copy link"
 
@@ -1772,6 +1778,9 @@ msgstr "Similar songs will be recommended more often; you'll see it when Home re
 
 msgid "Artık öne çıkarılmıyor"
 msgstr "No longer boosted"
+
+msgid "Bu şarkının albümü bulunamadı"
+msgstr "Couldn't find this song's album"
 
 msgid "Listeden çıkarıldı"
 msgstr "Removed from playlist"

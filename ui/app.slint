@@ -1108,6 +1108,8 @@ export component AppWindow inherits Window {
     in-out property <length> menu-y;
     in property <string> menu-title;
     in property <bool> menu-liked;
+    in property <bool> menu-can-artist;
+    in property <bool> menu-can-album;
     in property <bool> menu-boosted;
     // Menünün açıldığı yer (menu-for kind'ı); kuyruk (3) için satır indeksi
     in-out property <int> menu-kind: -1;
@@ -1162,6 +1164,8 @@ export component AppWindow inherits Window {
     in property <int> coll-kind;
     /// Albüm sanatçısı (bağlantı) ve toplam süre.
     in property <string> coll-artist;
+    in property <image> coll-art;
+    in property <bool> coll-has-art;
     in property <string> coll-duration;
     callback coll-open-artist();
     callback shuffle-collection();
@@ -2686,7 +2690,10 @@ export component AppWindow inherits Window {
                                         border-radius: coll-kind == 2 ? self.width / 2 : Theme.r-lg; clip: true;
                                         background: Theme.surface-2;
                                         drop-shadow-blur: 40px; drop-shadow-offset-y: 16px; drop-shadow-color: #00000099;
-                                        if coll-tracks.length > 0 && coll-tracks[0].has-art: Image {
+                                        if coll-has-art: Image {
+                                            width: parent.width; height: parent.height; source: coll-art; image-fit: cover;
+                                        }
+                                        if !coll-has-art && coll-tracks.length > 0 && coll-tracks[0].has-art: Image {
                                             width: parent.width; height: parent.height; source: coll-tracks[0].art; image-fit: cover;
                                         }
                                     }
@@ -6832,6 +6839,9 @@ export component AppWindow inherits Window {
             MenuItem { icon: Icons.list-start; text: @tr("Sıradaki çal"); clicked => { root.menu-action(1); } }
             MenuItem { icon: Icons.list-plus; text: @tr("Kuyruğa ekle"); clicked => { root.menu-action(2); } }
             MenuItem { icon: Icons.radio; text: @tr("Radyo başlat"); clicked => { root.menu-action(3); } }
+            MenuItem { icon: Icons.heart; text: menu-liked ? @tr("Beğenilerden çıkar") : @tr("Beğen"); clicked => { root.menu-action(4); } }
+            if menu-can-artist: MenuItem { icon: Icons.user; text: @tr("Sanatçıya git"); clicked => { root.menu-action(12); } }
+            if menu-can-album: MenuItem { icon: Icons.disc; text: @tr("Albüme git"); clicked => { root.menu-action(13); } }
             MenuItem { icon: Icons.link; text: @tr("Bağlantıyı kopyala"); clicked => { root.menu-action(11); } }
             MenuItem { icon: menu-dl == 2 ? Icons.trash : menu-dl == 1 ? Icons.x : Icons.download; text: menu-dl == 2 ? @tr("İndirilenlerden kaldır") : menu-dl == 1 ? @tr("İndirmeyi iptal et") : @tr("İndir"); clicked => { root.menu-action(10); } }
             MenuItem { icon: Icons.sparkles; text: menu-boosted ? @tr("Daha çok önermeyi bırak") : @tr("Bunu daha çok öner"); clicked => { root.menu-action(9); } }

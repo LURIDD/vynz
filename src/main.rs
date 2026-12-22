@@ -160,6 +160,8 @@ struct State {
     artist: Option<(Card, Vec<TrackInfo>, Vec<Section>)>,
     /// Yüklenmesi beklenen afişin anahtarı
     banner_key: String,
+    /// Açık koleksiyonun kapak anahtarı (geç gelen kapak başka sayfaya yazılmasın).
+    coll_cover_key: String,
     /// Ruh hâli sayfasındaki listeler
     browse: Vec<Card>,
     /// Son ana sayfa verisi (kayıtlı listeler değişince yeniden dizmek için)
@@ -1587,6 +1589,14 @@ fn strip_model_art(ui: &AppWindow, keep: Option<&str>) {
 
 fn apply_art(ui: &AppWindow, key: String, a: art::Art) {
     art_job_finished(Some(ui));
+    if let Some(k) = key.strip_prefix("C|") {
+        if with_state(|st| st.coll_cover_key == k) {
+            let img = Image::from_rgba8(SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(&a.rgba, a.width, a.height));
+            ui.set_coll_art(img);
+            ui.set_coll_has_art(true);
+        }
+        return;
+    }
     if let Some(k) = key.strip_prefix("W|") {
         if with_state(|st| st.banner_key == k) {
             let img = Image::from_rgba8(SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(&a.rgba, a.width, a.height));
@@ -4650,6 +4660,29 @@ fn menu_action(ui: &AppWindow, action: i32) {
             refresh_liked(ui);
             toast(ui, &if l { tr!("Beğendiklerine eklendi") } else { tr!("Beğendiklerinden çıkarıldı") });
         }
+        12 => {
+            // Sanatçıya git: şarkının kendi kanal kimliği (çözücü videoId ile bulur).
+            let artist = t.artist.split(',').next().unwrap_or("").trim().to_string();
+            if !artist.is_empty() {
+                open_artist_by_name(ui, &artist, &t.id);
+            }
+        }
+        13 => {
+            // Albüme git: şarkının "next" panelindeki albüm bağlantısı; bulunamazsa albüm adıyla ara.
+            let weak = ui.as_weak();
+            let artist = t.artist.split(',').next().unwrap_or("").trim().to_string();
+            thread::spawn(move || {
+                let id = core_client().track_links(&t.id, &artist).ok().and_then(|(_, album)| album);
+                let _ = weak.upgrade_in_event_loop(move |ui| match id {
+                    Some(id) => open_card(&ui, Card { kind: "album".into(), key: id, title: t.album.clone(), sub: artist, thumb: t.thumb.clone() }),
+                    None if !t.album.is_empty() => {
+                        let q = format!("{} {}", t.album, artist);
+                        ui.invoke_run_query(q.into());
+                    }
+                    None => toast(&ui, &tr!("Bu şarkının albümü bulunamadı")),
+                });
+            });
+        }
         5 => {
             let artist = t.artist.split(',').next().unwrap_or("").trim().to_string();
             if !artist.is_empty() {
@@ -5625,6 +5658,7 @@ fn open_card(ui: &AppWindow, c: Card) {
         ui.set_coll_tracks(ModelRc::new(VecModel::from(Vec::<Track>::new())));
         ui.set_coll_artist("".into());
         ui.set_coll_duration("".into());
+        ui.set_coll_has_art(false);
     }
     open_sheet(ui, if mood { "browse" } else { "collection" });
     let seq = with_state(|st| {
@@ -5666,6 +5700,24 @@ fn open_card(ui: &AppWindow, c: Card) {
                 }
                 ui.set_coll_artist(artist.as_str().into());
                 ui.set_coll_duration(format_total_duration(&tracks).into());
+                // Başlık kapağı: koleksiyonun kendi görseli (ilk şarkının önbellekteki video karesi değil).
+                let thumb = d.get("thumb").and_then(|x| x.as_str()).filter(|x| !x.is_empty()).map(str::to_string).unwrap_or_else(|| c.thumb.clone());
+                if !thumb.is_empty() {
+                    let k = format!("coll-{}", c.art_key());
+                    with_state(|st| st.coll_cover_key = k.clone());
+                    let url = sources::ytm::big_thumb(&thumb);
+                    let key = format!("C|{k}");
+                    let weak = ui.as_weak();
+                    ART_IN_FLIGHT.fetch_add(1, Ordering::Relaxed);
+                    thread::spawn(move || match art::load(&key[2..], &url, art::BIG) {
+                        Ok(a) => {
+                            let _ = weak.upgrade_in_event_loop(move |ui| apply_art(&ui, key, a));
+                        }
+                        Err(_) => {
+                            let _ = weak.upgrade_in_event_loop(move |ui| art_failed(Some(&ui), key));
+                        }
+                    });
+                }
                 with_state(|st| st.coll_artist = (!artist.is_empty()).then(|| (artist.clone(), artist_id.clone())));
                 with_state(|st| {
                     for t in tracks.iter().take(2) {
@@ -8041,6 +8093,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             coll: None,
             artist: None,
             banner_key: String::new(),
+            coll_cover_key: String::new(),
             browse: Vec::new(),
             home: HomeData::default(),
             viz: None,
@@ -8714,6 +8767,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     ui.set_menu_title(title.into());
                     ui.set_menu_liked(liked);
                     ui.set_menu_boosted(boosted);
+                    let (ytm, album) = with_state(|st| st.menu.as_ref().map(|t| (t.source == Source::Ytm, !t.album.is_empty()))).unwrap_or_default();
+                    ui.set_menu_can_artist(ytm);
+                    // Albüm adı boş olsa da (arama satırları) kimlik şarkının kaydından bulunur.
+                    let _ = album;
+                    ui.set_menu_can_album(ytm);
                 }
                 None => ui.set_menu_open(false),
             }

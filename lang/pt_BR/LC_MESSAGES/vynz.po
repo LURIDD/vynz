@@ -1410,6 +1410,12 @@ msgstr "Tocar a seguir"
 msgid "Kuyruğa ekle"
 msgstr "Adicionar à fila"
 
+msgid "Beğenilerden çıkar"
+msgstr "Remover das curtidas"
+
+msgid "Albüme git"
+msgstr "Ir para o álbum"
+
 msgid "Bağlantıyı kopyala"
 msgstr "Copiar link"
 
@@ -1772,6 +1778,9 @@ msgstr "Músicas parecidas serão recomendadas com mais frequência; você verá
 
 msgid "Artık öne çıkarılmıyor"
 msgstr "Não está mais em destaque"
+
+msgid "Bu şarkının albümü bulunamadı"
+msgstr "Não foi possível encontrar o álbum desta música"
 
 msgid "Listeden çıkarıldı"
 msgstr "Removida da playlist"

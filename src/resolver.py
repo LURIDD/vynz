@@ -934,7 +934,7 @@ def collection(kind, key):
             t["album"] = t["album"] or a.get("title") or ""
         art = next((x for x in (a.get("artists") or []) if x.get("id")), None) or {}
         sub = " · ".join(x for x in [a.get("type") or "", str(a.get("year") or "")] if x)
-        return {"title": a.get("title") or "", "sub": sub, "artist": names(a), "artist_id": art.get("id") or "", "tracks": tracks}
+        return {"title": a.get("title") or "", "sub": sub, "artist": names(a), "artist_id": art.get("id") or "", "thumb": th, "tracks": tracks}
     if kind == "artist":
         return artist_page(y, key)
     if kind == "mood":
@@ -942,7 +942,7 @@ def collection(kind, key):
         cards = [{"kind": "playlist", "key": p["playlistId"], "title": p.get("title") or "", "sub": p.get("description") or "", "thumb": thumb_of(p)} for p in pls if p.get("playlistId")]
         return {"title": "", "sub": "", "cards": cards}
     p = y.get_playlist(key, limit=200)
-    return {"title": p.get("title") or "", "sub": (p.get("author") or {}).get("name") if isinstance(p.get("author"), dict) else "", "tracks": [x for x in (track_of(t) for t in p.get("tracks") or []) if x]}
+    return {"title": p.get("title") or "", "sub": (p.get("author") or {}).get("name") if isinstance(p.get("author"), dict) else "", "thumb": thumb_of(p), "tracks": [x for x in (track_of(t) for t in p.get("tracks") or []) if x]}
 
 
 def _norm(s):
