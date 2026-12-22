@@ -351,3 +351,32 @@ private fun BottomBar(showBack: Boolean, nextLabel: String?, onSkip: () -> Unit,
         }
     }
 }
+
+/** Son aramalar (en çok 8): yalnız bilinçli aramalar (ara tuşu, öneri, sonuca dokunma). */
+object RecentSearches {
+    private var prefs: SharedPreferences? = null
+    var list by mutableStateOf(emptyList<String>())
+        private set
+
+    @Synchronized
+    fun init(context: Context) {
+        if (prefs != null) return
+        val p = context.applicationContext.getSharedPreferences("search", Context.MODE_PRIVATE)
+        prefs = p
+        list = p.getString("recent", "").orEmpty().split('\n').filter { it.isNotBlank() }
+    }
+
+    fun add(q: String) {
+        val t = q.trim()
+        if (t.length < 2) return
+        save(listOf(t) + list.filterNot { it.equals(t, ignoreCase = true) })
+    }
+
+    fun remove(q: String) = save(list - q)
+    fun clear() = save(emptyList())
+
+    private fun save(l: List<String>) {
+        list = l.take(8)
+        prefs?.edit()?.putString("recent", list.joinToString("\n"))?.apply()
+    }
+}

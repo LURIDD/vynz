@@ -264,6 +264,19 @@ impl Ytm {
             .map_err(fail)
     }
 
+    /// Türe göre süzgeçli arama: "album", "artist" ya da "playlist" kartları.
+    pub fn search_kind(&self, query: String, kind: String) -> Result<Vec<Card>, VynzError> {
+        self.inner
+            .search_kind(&query, &kind)
+            .map(|v| v.into_iter().map(|c| Card { kind: c.kind, key: c.key, title: c.title, sub: c.sub, thumb: c.thumb }).collect())
+            .map_err(fail)
+    }
+
+    /// Yazarken arama önerileri.
+    pub fn search_suggestions(&self, input: String) -> Result<Vec<String>, VynzError> {
+        self.inner.search_suggestions(&input).map_err(fail)
+    }
+
     pub fn home(&self) -> Result<Feed, VynzError> {
         self.inner.home().map(Feed::from).map_err(fail)
     }

@@ -438,4 +438,12 @@
     <string name="queue_clear">Limpar</string>
     <string name="queue_cleared">Próximas removidas</string>
     <string name="queue_reorder">Arraste para reordenar</string>
+    <string name="search_tab_all">Tudo</string>
+    <string name="search_tab_albums">Álbuns</string>
+    <string name="search_tab_artists">Artistas</string>
+    <string name="search_tab_playlists">Playlists</string>
+    <string name="search_recent">Pesquisas recentes</string>
+    <string name="search_recent_remove">Remover das pesquisas recentes</string>
+    <string name="search_browse_genres">Explorar gêneros</string>
+    <string name="search_no_results">Nenhum resultado. Tente escrever de outro jeito.</string>
 </resources>

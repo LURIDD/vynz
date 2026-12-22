@@ -1,5 +1,7 @@
 package space.vynz.app
 
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -697,14 +699,86 @@ class SearchModel(private val ytm: Ytm, private val scope: CoroutineScope) {
         private set
     var error by mutableStateOf<String?>(null)
         private set
+    /** Yazarken YouTube Music önerileri. */
+    var suggestions by mutableStateOf<List<String>>(emptyList())
+        private set
+    /** 0 Tümü, 1 Şarkılar, 2 Albümler, 3 Sanatçılar, 4 Listeler. */
+    var tab by mutableIntStateOf(0)
+        private set
+    /** Seçili türdeki süzgeçli arama sonucu (sekme 2-4). */
+    var kindCards by mutableStateOf<List<Card>>(emptyList())
+        private set
+    var kindBusy by mutableStateOf(false)
+        private set
+    private var kindJob: kotlinx.coroutines.Job? = null
+    private var kindKey = ""
+    private var suggestJob: kotlinx.coroutines.Job? = null
 
     fun updateQuery(q: String) {
         query = q
         live?.cancel()
+        suggestJob?.cancel()
+        if (q.isBlank()) {
+            // Temizlenince eski sonuçlar kalmasın: boş ekran son aramaları gösterir.
+            job?.cancel()
+            busy = false
+            lastQuery = ""
+            results = emptyList(); cards = emptyList(); top = null; error = null
+            kindCards = emptyList(); kindKey = ""
+            suggestions = emptyList()
+            return
+        }
+        if (q.trim().length >= 2) {
+            suggestJob = scope.launch {
+                kotlinx.coroutines.delay(200)
+                val list = withContext(Dispatchers.IO) { runCatching { ytm.searchSuggestions(q.trim()) }.onFailure { android.util.Log.w("VynzSearch", "öneriler alınamadı", it) }.getOrDefault(emptyList()) }
+                if (query == q) suggestions = list.filterNot { it.equals(q.trim(), ignoreCase = true) }.take(6)
+            }
+        }
         if (AppPrefs.dataSaver || q.trim().length < 2) return
         live = scope.launch {
             kotlinx.coroutines.delay(LIVE_SEARCH_DELAY_MS)
             search()
+        }
+    }
+
+    /** Son arama ya da öneri seçimi: kutuya yazar, arar, son aramalara ekler. */
+    fun run(q: String) {
+        query = q
+        submit()
+    }
+
+    /** Bilinçli arama (ara tuşu, öneri, son arama): öneriler kapanır, son aramalara eklenir. */
+    fun submit() {
+        live?.cancel(); suggestJob?.cancel()
+        suggestions = emptyList()
+        RecentSearches.add(query)
+        search()
+    }
+
+    fun selectTab(t: Int) {
+        tab = t
+        if (t >= 2) loadKind()
+    }
+
+    private fun loadKind() {
+        val q = lastQuery
+        val kind = when (tab) { 2 -> "album"; 3 -> "artist"; 4 -> "playlist"; else -> return }
+        if (q.isEmpty() || kindKey == "$kind:$q") return
+        kindJob?.cancel()
+        kindCards = emptyList()
+        kindBusy = true
+        kindJob = scope.launch {
+            try {
+                kindCards = withContext(Dispatchers.IO) { ytm.searchKind(q, kind) }
+                kindKey = "$kind:$q"
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.w("VynzSearch", "tür araması yapılamadı", e)
+            } finally {
+                if (kindJob == coroutineContext[kotlinx.coroutines.Job]) kindBusy = false
+            }
         }
     }
 
@@ -728,6 +802,7 @@ class SearchModel(private val ytm: Ytm, private val scope: CoroutineScope) {
                 top = t?.takeIf { it.card != null || it.track != null }
                 // En iyi sonuç kartı rafta yinelenmesin.
                 cards = t?.cards.orEmpty().filterNot { c -> t?.card?.let { it.kind == c.kind && it.key == c.key } == true }
+                if (tab >= 2) loadKind()
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -745,34 +820,168 @@ private const val LIVE_SEARCH_DELAY_MS = 450L
 
 @Composable
 fun SearchScreen(model: SearchModel, list: LazyListState, actions: Actions, pad: PaddingValues, hideKeyboard: () -> Unit) {
+    // Sonuca dokunmak aramayı bilinçli sayar: son aramalara eklenir (yazarken ara sorgular eklenmez).
+    val remember = { RecentSearches.add(model.query) }
+    val acts = Actions(
+        { l, i, sh -> remember(); actions.play(l, i, sh) },
+        { remember(); actions.playOne(it) },
+        actions.menu,
+        { remember(); hideKeyboard(); actions.open(it) },
+        { remember(); actions.playCard(it) },
+        actions.currentId,
+    )
+    val blank = model.query.isBlank()
     LazyColumn(state = list, contentPadding = pad, modifier = Modifier.fillMaxSize()) {
         item { SearchBox(model, hideKeyboard) }
+        if (blank) {
+            searchStart(model, hideKeyboard)
+            return@LazyColumn
+        }
+        item {
+            val labels = listOf(R.string.search_tab_all, R.string.search_songs, R.string.search_tab_albums, R.string.search_tab_artists, R.string.search_tab_playlists).map { stringResource(it) }
+            ChipRow(labels, selected = model.tab) { model.selectTab(labels.indexOf(it)) }
+        }
+        if (model.suggestions.isNotEmpty()) item {
+            ChipRow(model.suggestions) { hideKeyboard(); model.run(it) }
+        }
         item {
             when {
-                model.busy -> Loading()
+                model.busy && model.results.isEmpty() -> Loading()
+                model.busy -> androidx.compose.material3.LinearProgressIndicator(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(2.dp),
+                    color = LocalAccent.current.color, trackColor = Color.Transparent,
+                )
                 model.error != null -> ErrorBox(stringResource(R.string.search_error)) { model.search(force = true) }
             }
         }
-        if (!model.busy) {
-            // Tasarımdaki sıra: önce birkaç şarkı, sonra kartlar, sonra kalan şarkılar (kartlar 20 şarkının altında kaybolmasın).
-            val head = model.results.take(SEARCH_HEAD)
-            val rest = model.results.drop(SEARCH_HEAD)
-            model.top?.let { t ->
-                item { SectionTitle(stringResource(R.string.search_top_result)) }
-                item { TopResultCard(t, actions, hideKeyboard) }
+        val idle = !model.busy && model.error == null
+        if (model.tab >= 2) {
+            if (model.kindBusy) item { Loading() }
+            else if (idle && model.kindCards.isEmpty()) item { NoResults() }
+            items(model.kindCards, key = { "${it.kind}:${it.key}" }) { c -> SearchCardRow(c) { acts.open(c) } }
+            return@LazyColumn
+        }
+        if (idle && model.results.isEmpty() && model.top == null && model.cards.isEmpty()) {
+            item { NoResults() }
+            return@LazyColumn
+        }
+        if (model.tab == 1) {
+            songs(model.results, acts, hideKeyboard)
+            return@LazyColumn
+        }
+        // Tasarımdaki sıra: önce birkaç şarkı, sonra kartlar, sonra kalan şarkılar (kartlar 20 şarkının altında kaybolmasın).
+        val head = model.results.take(SEARCH_HEAD)
+        val rest = model.results.drop(SEARCH_HEAD)
+        model.top?.let { t ->
+            item { SectionTitle(stringResource(R.string.search_top_result)) }
+            item { TopResultCard(t, acts, hideKeyboard) }
+        }
+        if (head.isNotEmpty()) item { SectionTitle(stringResource(R.string.search_songs)) }
+        songs(head, acts, hideKeyboard)
+        if (model.cards.isNotEmpty()) {
+            item {
+                ShelfRow(
+                    Shelf(title = stringResource(R.string.search_cards_title), tracks = emptyList(), cards = model.cards, rows = 0u, ranked = false),
+                    acts,
+                )
             }
-            if (head.isNotEmpty()) item { SectionTitle(stringResource(R.string.search_songs)) }
-            songs(head, actions, hideKeyboard)
-            if (model.cards.isNotEmpty()) {
-                item {
-                    ShelfRow(
-                        Shelf(title = stringResource(R.string.search_cards_title), tracks = emptyList(), cards = model.cards, rows = 0u, ranked = false),
-                        Actions(actions.play, actions.playOne, actions.menu, { hideKeyboard(); actions.open(it) }, actions.playCard, actions.currentId),
-                    )
+            if (rest.isNotEmpty()) item { SectionTitle(stringResource(R.string.search_other_songs)) }
+        }
+        songs(rest, acts, hideKeyboard)
+    }
+}
+
+/** Boş arama: son aramalar ve türler. */
+private fun androidx.compose.foundation.lazy.LazyListScope.searchStart(model: SearchModel, hideKeyboard: () -> Unit) {
+    val recent = RecentSearches.list
+    if (recent.isNotEmpty()) {
+        item {
+            SectionTitle(stringResource(R.string.search_recent)) {
+                Box(
+                    Modifier.heightIn(min = 40.dp).clip(RoundedCornerShape(20.dp)).clickable(role = Role.Button) { RecentSearches.clear() }.padding(horizontal = 12.dp),
+                    contentAlignment = Alignment.Center,
+                ) { Text(stringResource(R.string.queue_clear), fontSize = 13.sp, color = VynzColors.TextSecondary) }
+            }
+        }
+        items(recent, key = { "r:$it" }) { q ->
+            Row(
+                Modifier.fillMaxWidth().clickable { hideKeyboard(); model.run(q) }.padding(start = 16.dp, end = 4.dp).heightIn(min = 48.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(painterResource(R.drawable.ic_history), null, Modifier.size(18.dp), tint = VynzColors.TextMuted)
+                Spacer(Modifier.width(14.dp))
+                Text(q, fontSize = 15.sp, color = VynzColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Box(
+                    Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button) { RecentSearches.remove(q) },
+                    contentAlignment = Alignment.Center,
+                ) { Icon(painterResource(R.drawable.ic_close), stringResource(R.string.search_recent_remove), Modifier.size(14.dp), tint = VynzColors.TextMuted) }
+            }
+        }
+    }
+    item { SectionTitle(stringResource(R.string.search_browse_genres)) }
+    item {
+        val names = GENRES.map { stringResource(it.second) }
+        Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            names.indices.chunked(2).forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    row.forEach { i ->
+                        Box(
+                            Modifier.weight(1f).height(56.dp).clip(RoundedCornerShape(14.dp)).background(VynzColors.Surface1)
+                                .border(1.dp, VynzColors.Border, RoundedCornerShape(14.dp))
+                                .clickable { hideKeyboard(); model.run(names[i]) }.padding(horizontal = 14.dp),
+                            contentAlignment = Alignment.CenterStart,
+                        ) { Text(names[i], fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = VynzColors.Text, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+                    }
+                    if (row.size == 1) Spacer(Modifier.weight(1f))
                 }
-                if (rest.isNotEmpty()) item { SectionTitle(stringResource(R.string.search_other_songs)) }
             }
-            songs(rest, actions, hideKeyboard)
+        }
+    }
+}
+
+/** Yatay kaydırılan seçim/öneri yongaları. */
+@Composable
+private fun ChipRow(items: List<String>, selected: Int = -1, onClick: (String) -> Unit) {
+    androidx.compose.foundation.lazy.LazyRow(
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        items(items.size) { i ->
+            val on = i == selected
+            Box(
+                Modifier.height(36.dp).clip(RoundedCornerShape(18.dp))
+                    .background(if (on) VynzColors.Text else VynzColors.Surface2)
+                    .clickable(role = Role.Button) { onClick(items[i]) }
+                    .padding(horizontal = 14.dp),
+                contentAlignment = Alignment.Center,
+            ) { Text(items[i], fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (on) VynzColors.OnPrimary else VynzColors.Text, maxLines = 1) }
+        }
+    }
+}
+
+@Composable
+private fun NoResults() {
+    Text(
+        stringResource(R.string.search_no_results),
+        fontSize = 14.sp, color = VynzColors.TextSecondary,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 24.dp),
+    )
+}
+
+/** Albüm / sanatçı / liste sonucu satırı (sekme sonuçları). */
+@Composable
+private fun SearchCardRow(c: Card, onClick: () -> Unit) {
+    val artist = c.kind == "artist"
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp).clip(RoundedCornerShape(13.dp))
+            .clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Cover(c.thumb, 56.dp, shape = if (artist) CircleShape else RoundedCornerShape(10.dp))
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(c.title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = VynzColors.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(c.sub, fontSize = 12.sp, color = VynzColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
         }
     }
 }
@@ -869,7 +1078,7 @@ private fun SearchBox(model: SearchModel, hideKeyboard: () -> Unit) {
                 textStyle = TextStyle(fontFamily = VynzFonts.Body, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = VynzColors.Text),
                 cursorBrush = SolidColor(LocalAccent.current.color),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { hideKeyboard(); model.search() }),
+                keyboardActions = KeyboardActions(onSearch = { hideKeyboard(); model.submit() }),
                 modifier = Modifier.fillMaxWidth(),
             )
         }

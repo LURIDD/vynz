@@ -139,6 +139,7 @@ class MainActivity : ComponentActivity() {
         UiPrefs.init(this); t("uiprefs")
         AppPrefs.init(this); t("appprefs")
         Taste.init(this); t("taste")
+        RecentSearches.init(this); t("recent")
         AppLocale.init(this); t("locale")
         Cloud.init(this); t("cloud")
         YtmAccount.init(this); t("ytm")

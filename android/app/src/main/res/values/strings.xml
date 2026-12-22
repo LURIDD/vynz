@@ -425,4 +425,12 @@
     <string name="queue_clear">Clear</string>
     <string name="queue_cleared">Up next cleared</string>
     <string name="queue_reorder">Drag to reorder</string>
+    <string name="search_tab_all">All</string>
+    <string name="search_tab_albums">Albums</string>
+    <string name="search_tab_artists">Artists</string>
+    <string name="search_tab_playlists">Playlists</string>
+    <string name="search_recent">Recent searches</string>
+    <string name="search_recent_remove">Remove from recent searches</string>
+    <string name="search_browse_genres">Browse genres</string>
+    <string name="search_no_results">No results. Try spelling it another way.</string>
 </resources>

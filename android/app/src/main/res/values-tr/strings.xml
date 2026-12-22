@@ -423,4 +423,12 @@
     <string name="queue_clear">Temizle</string>
     <string name="queue_cleared">Sıradakiler temizlendi</string>
     <string name="queue_reorder">Sırayı değiştirmek için sürükle</string>
+    <string name="search_tab_all">Tümü</string>
+    <string name="search_tab_albums">Albümler</string>
+    <string name="search_tab_artists">Sanatçılar</string>
+    <string name="search_tab_playlists">Listeler</string>
+    <string name="search_recent">Son aramalar</string>
+    <string name="search_recent_remove">Son aramalardan kaldır</string>
+    <string name="search_browse_genres">Türlere göz at</string>
+    <string name="search_no_results">Sonuç bulunamadı. Başka bir şekilde yazmayı dene.</string>
 </resources>
