@@ -26,7 +26,12 @@ object VynzColors {
     val Raised = Color(0xFF1A1C24)
     val Text = Color(0xFFF5F6F8)
     val TextSecondary = Color(0xA3F5F6F8)
-    val TextMuted = Color(0x61F5F6F8)
+    /**
+     * Sönük metin (süreler, sayaçlar). %52 opaklık: koyu zeminlerde (Canvas, Floating, Raised,
+     * Surface2) küçük metin için WCAG AA 4,5:1'in üstünde kalır (hesap: 5,2-5,4:1). Eski %38
+     * değeri 3,3:1 veriyordu. TextSecondary (%64, 7,7:1) ile arasındaki kademe korunur.
+     */
+    val TextMuted = Color(0x85F5F6F8)
     val OnPrimary = Canvas
     val Live = Color(0xFFA78BFA)
     val LiveBg = Color(0x26A78BFA)
