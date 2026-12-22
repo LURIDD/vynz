@@ -120,6 +120,25 @@ object Taste {
         prefs?.edit()?.putBoolean("done", true)?.apply()
     }
 
+    /** Tür kartlarındaki kapaklar (tür kimliği → kapak adresi); süreç boyunca tutulur. */
+    val covers = androidx.compose.runtime.mutableStateMapOf<String, String>()
+
+    /**
+     * Tür kartlarına kapak: türleri sırayla arar, ilk kapaklı sonucu kaydeder. Gelene kadar
+     * kartta renkli kare durur; bağlantı yoksa kare kalır. Ekrandan çıkılınca durur, dönünce
+     * kalan türlerden sürer.
+     */
+    suspend fun loadCovers(context: Context) {
+        val ytm = Core.ytm(context)
+        for ((id, _, query) in GENRES) {
+            if (id in covers) continue
+            val thumb = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching { ytm.searchSongs(query).firstOrNull { it.thumb.isNotEmpty() }?.thumb }.getOrNull()
+            } ?: continue
+            covers[id] = thumb
+        }
+    }
+
     /** Geçmiş boşken ilk karışımın tohumu olacak arama sorguları. */
     fun seedQueries(): List<String> = GENRES.filter { it.first in genres }.map { it.third }
 }
@@ -228,6 +247,8 @@ private fun Heading(title: String, sub: String) {
 
 @Composable
 private fun TasteStep() {
+    val context = LocalContext.current
+    LaunchedEffect(Unit) { Taste.loadCovers(context) }
     Column(Modifier.fillMaxSize()) {
         Heading(stringResource(R.string.welcome_taste_title), stringResource(R.string.welcome_taste_sub))
         Spacer(Modifier.height(12.dp))
@@ -261,7 +282,19 @@ private fun TasteStep() {
                     ) {
                         if (selected) Text("✓", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.Black)
                     }
-                    Box(Modifier.align(Alignment.BottomEnd).size(30.dp).clip(RoundedCornerShape(8.dp)).background(Brush.linearGradient(listOf(tint, tint.copy(alpha = 0.45f)))))
+                    // Türün rengiyle kare; türden bir şarkının kapağı gelince üstünde yumuşakça belirir.
+                    Box(Modifier.align(Alignment.BottomEnd).size(30.dp).clip(RoundedCornerShape(8.dp)).background(Brush.linearGradient(listOf(tint, tint.copy(alpha = 0.45f))))) {
+                        Taste.covers[g.first]?.let { url ->
+                            var loaded by remember(url) { mutableStateOf(false) }
+                            val a by animateFloatAsState(if (loaded) 1f else 0f, tween(450), label = "genreCover")
+                            coil3.compose.AsyncImage(
+                                model = url, contentDescription = null,
+                                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                                onSuccess = { loaded = true },
+                                modifier = Modifier.fillMaxSize().alpha(a),
+                            )
+                        }
+                    }
                 }
             }
         }
