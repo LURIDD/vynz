@@ -8,7 +8,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
-use crate::listens::{merge_history, merge_stats, StatsMonthly, MAX_HISTORY_TAIL};
+use crate::listens::{merge_history, merge_stats, strip_src, StatsMonthly, MAX_HISTORY_TAIL};
 use crate::model::{norm_artist, TrackInfo};
 
 const API_BASE: &str = "https://vynz.space";
@@ -852,7 +852,7 @@ where
     let remote_tail = remote_bundle.as_ref().map(|b| b.history_tail.clone()).unwrap_or_default();
     let remote_stats = remote_bundle.as_ref().and_then(|b| b.stats_monthly.clone()).unwrap_or_default();
     let history = merge_history(local_history, &remote_tail, history_max.max(MAX_HISTORY_TAIL));
-    let tail = merge_history(&history, &[], MAX_HISTORY_TAIL);
+    let tail: Vec<String> = merge_history(&history, &[], MAX_HISTORY_TAIL).iter().map(|l| strip_src(l)).collect();
     let stats = merge_stats(local_stats, &remote_stats);
     let same_history = tail == remote_tail;
     let same_stats = stats == remote_stats || (stats.is_empty() && remote_bundle.as_ref().is_some_and(|b| b.stats_monthly.is_none()));

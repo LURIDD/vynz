@@ -74,6 +74,21 @@ impl Listen {
     }
 }
 
+/// Dinlemenin kaynağı (`src`) yalnız cihazda kalır: buluta giden satırdan çıkarılır.
+/// `src` taşımayan satır olduğu gibi döner.
+pub fn strip_src(line: &str) -> String {
+    if !line.contains("\"src\"") {
+        return line.to_string();
+    }
+    match serde_json::from_str::<serde_json::Value>(line) {
+        Ok(serde_json::Value::Object(mut m)) => {
+            m.remove("src");
+            serde_json::Value::Object(m).to_string()
+        }
+        _ => line.to_string(),
+    }
+}
+
 /// İki geçmişi birleştirir: aynı dinleme (kaynak, kimlik, ts) bir kez kalır, eskiden yeniye
 /// sıralanır, en yeni `max` satır döner. Aynı dinlemenin iki hâli varsa yerel olan kalır (yerel
 /// `played` daha günceldir). Okunamayan satırlar atılır.
@@ -349,5 +364,17 @@ mod tests {
         assert_eq!(t["2026-12"].secs, 1100);
         // Birleştirme tekrarlanabilir: aynı sonuç.
         assert_eq!(merge_stats(&s, &s), s);
+    }
+
+    #[test]
+    fn listen_source_stays_on_the_device() {
+        let mut v: serde_json::Value = serde_json::from_str(&line("a", 10, 40.0, Some("p"))).unwrap();
+        v["src"] = "mix".into();
+        let with = v.to_string();
+        let out = strip_src(&with);
+        assert!(!out.contains("\"src\"") && out.contains("\"device\""));
+        assert_eq!(strip_src(&out), out);
+        // Buluttan dönen kaynaksız kopya yereldeki kaynağı silmez.
+        assert_eq!(merge_history(&[with.clone()], &[out], 10), [with]);
     }
 }

@@ -85,7 +85,7 @@ mod tests {
     }
 
     fn listen(t: TrackInfo, played: f32) -> Listen {
-        Listen { ts: crate::history::now(), track: t, played, device: None }
+        Listen { ts: crate::history::now(), track: t, played, device: None, src: None }
     }
 
     #[test]

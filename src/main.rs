@@ -139,6 +139,11 @@ struct State {
     history: history::History,
     /// Çalan parçanın dinlenme sayacı: (parça, dinlenen sn, son konum)
     listen: Option<(TrackInfo, f32, f32)>,
+    /// Sayılan dinlemenin nereden başladığı (geçmişe `src` olarak yazılır)
+    listen_src: String,
+    /// Kuyruğun kaynağı ("mix", "search", "playlist"…) ve ondan ayrılan şarkılar (radyo, elle eklenen)
+    queue_src: String,
+    track_src: HashMap<String, String>,
     /// Karıştırma açıkken kuyruğun özgün sırası
     shuffle_orig: Option<Vec<TrackInfo>>,
     /// 0 kapalı, 1 tüm liste, 2 tek şarkı
@@ -2130,19 +2135,11 @@ fn blend_ytm_algorithm(ui: &AppWindow, force: bool) {
             }
             let first_time = with_state(|st| st.settings.yt_seeds.is_empty());
             let added = with_state(|st| {
-                st.settings.yt_seeds = tracks.clone();
-                let mut seen: HashSet<String> = st.settings.taste_tracks.iter().map(TrackInfo::key).collect();
-                let mut n = 0usize;
-                for t in tracks {
-                    if seen.insert(t.key()) {
-                        st.settings.taste_tracks.push(t);
-                        n += 1;
-                    }
-                }
-                if st.settings.taste_tracks.len() > 60 {
-                    let drop_n = st.settings.taste_tracks.len() - 60;
-                    st.settings.taste_tracks.drain(0..drop_n);
-                }
+                // Kullanıcının kendi seçtiği örneklere (taste_tracks) karıştırılmaz; tohum seçerken
+                // `taste_pool` ikisini harmanlar.
+                let old: HashSet<String> = st.settings.yt_seeds.iter().chain(&st.settings.taste_tracks).map(TrackInfo::key).collect();
+                let n = tracks.iter().filter(|t| !old.contains(&t.key())).count();
+                st.settings.yt_seeds = tracks;
                 st.settings.yt_seeded = true;
                 st.settings.yt_seed_count = found;
                 st.settings.tastes_done = true;
@@ -2168,8 +2165,10 @@ fn start_listen(t: Option<&TrackInfo>) {
         if let Some((prev, played, _)) = st.listen.take() {
             dbg(&format!("dinleme: {} {:.0} sn", prev.key(), played));
             yt_scrobble_if_enabled(st, &prev, played);
-            st.history.record(prev, played);
+            let src = std::mem::take(&mut st.listen_src);
+            st.history.record(prev, played, (!src.is_empty()).then_some(src));
         }
+        st.listen_src = t.map(|t| st.track_src.get(&t.key()).unwrap_or(&st.queue_src).clone()).unwrap_or_default();
         st.listen = t.map(|t| (t.clone(), 0.0, 0.0));
     });
 }
@@ -3743,10 +3742,12 @@ fn start_radio(ui: &AppWindow, seed: TrackInfo) {
                             st.queue = q;
                             st.index = Some(0);
                             st.shuffle_orig = None;
+                            st.queue_src = "radio".into();
+                            st.track_src.clear();
                         });
                         queue_changed(&ui);
                     } else {
-                        play_list(&ui, q, 0);
+                        play_list(&ui, q, 0, "radio");
                     }
                     toast(&ui, &format!("Radyo: {}", seed2.title));
                 }
@@ -3782,6 +3783,9 @@ fn extend_with_radio(ui: &AppWindow, then_play: bool) {
                     .take(25)
                     .collect();
                 let n = new.len();
+                for t in &new {
+                    st.track_src.insert(t.key(), "radio".into());
+                }
                 st.queue.extend(new);
                 n
             });
@@ -3916,7 +3920,7 @@ fn queue_clear(ui: &AppWindow) {
 fn play_next(ui: &AppWindow, t: TrackInfo) {
     let empty = with_state(|st| st.index.is_none());
     if empty {
-        play_list(ui, vec![t], 0);
+        play_list(ui, vec![t], 0, "queue");
         return;
     }
     with_state(|st| {
@@ -3927,6 +3931,7 @@ fn play_next(ui: &AppWindow, t: TrackInfo) {
             st.queue.remove(j);
         }
         let at = (cur + 1).min(st.queue.len());
+        st.track_src.insert(key, "queue".into());
         st.queue.insert(at, t);
     });
     queue_changed(ui);
@@ -3935,10 +3940,13 @@ fn play_next(ui: &AppWindow, t: TrackInfo) {
 fn add_to_queue(ui: &AppWindow, t: TrackInfo) {
     let empty = with_state(|st| st.index.is_none());
     if empty {
-        play_list(ui, vec![t], 0);
+        play_list(ui, vec![t], 0, "queue");
         return;
     }
-    with_state(|st| st.queue.push(t));
+    with_state(|st| {
+        st.track_src.insert(t.key(), "queue".into());
+        st.queue.push(t);
+    });
     queue_changed(ui);
 }
 
@@ -4646,7 +4654,7 @@ fn play_shared_track(ui: &AppWindow, id: String) {
             let mut q = vec![seed.clone()];
             q.extend(with_state(|st| list.into_iter().filter(|t| !st.history.is_disliked(t)).collect::<Vec<_>>()));
             with_state(|st| st.shuffle_orig = None);
-            play_list(&ui, q, 0);
+            play_list(&ui, q, 0, "shared");
             let msg = tr!("Paylaşılan şarkı: {}", seed.title);
             if old.is_empty() {
                 toast(&ui, &msg);
@@ -4660,7 +4668,7 @@ fn play_shared_track(ui: &AppWindow, id: String) {
 fn menu_action(ui: &AppWindow, action: i32) {
     let Some(t) = with_state(|st| st.menu.take()) else { return };
     match action {
-        0 => play_list(ui, vec![t], 0),
+        0 => play_list(ui, vec![t], 0, "menu"),
         1 => {
             toast(ui, &tr!("Sıradaki: {}", t.title));
             play_next(ui, t);
@@ -5099,7 +5107,7 @@ fn compose_raw(st: &State, h: &HomeData) -> Vec<Section> {
     let similar: Vec<Section> = p.iter().filter(|s| s.title.ends_with(" ve benzerleri")).cloned().collect();
     // Geçmiş, öne çıkarılanlar ya da Zevkler varsa sayfa kişisel raflarla başlar; genel
     // Türkiye vitrini en alta "Keşfet" olarak iner. Hiçbiri yoksa vitrin yedek olarak üstte kalır.
-    let personalized = !st.history.is_empty() || !st.settings.taste_tracks.is_empty() || !st.settings.taste_genres.is_empty();
+    let personalized = !st.history.is_empty() || !st.settings.taste_tracks.is_empty() || !st.settings.taste_genres.is_empty() || !st.settings.yt_seeds.is_empty();
 
     let spotlight = |out: &mut Vec<Section>, seen: &mut HashSet<String>, src: Option<Section>| {
         if let Some(sp) = src {
@@ -5248,6 +5256,23 @@ fn schedule_home_retry(ui: &AppWindow) -> bool {
     })
 }
 
+/// Kullanıcının seçtiği örnekler ile YouTube Music'ten gelenler, birer birer sırayla.
+fn taste_pool(tastes: Vec<TrackInfo>, yt_seeds: &[TrackInfo]) -> Vec<TrackInfo> {
+    // Eski sürümler YouTube Music şarkılarını örneklerin sonuna ekliyordu: iki kez sayma.
+    let yt: HashSet<String> = yt_seeds.iter().map(TrackInfo::key).collect();
+    let mut own = tastes.into_iter().filter(|t| !yt.contains(&t.key()));
+    let mut from_yt = yt_seeds.iter().cloned();
+    let mut out = Vec::new();
+    loop {
+        let (a, b) = (own.next(), from_yt.next());
+        if a.is_none() && b.is_none() {
+            return out;
+        }
+        out.extend(a);
+        out.extend(b);
+    }
+}
+
 fn load_home(ui: &AppWindow) {
     load_home_with(ui, true);
 }
@@ -5317,6 +5342,7 @@ fn load_home_with(ui: &AppWindow, from_cache: bool) {
                 }
             }
         }
+        let effective_taste_tracks = taste_pool(effective_taste_tracks, &yt_seeds);
         let hist_seeds = recommend::seeds_with_tastes(&history_snapshot, &effective_taste_tracks);
         // Geçmiş ve Zevkler boşsa tohumlar YouTube Music'in genel önerilerinden.
         let seeds = if hist_seeds.is_empty() {
@@ -5656,14 +5682,14 @@ fn open_card(ui: &AppWindow, c: Card) {
     if c.kind == "mix" {
         let list = with_state(|st| st.mix.clone());
         if !list.is_empty() {
-            play_list(ui, list, 0);
+            play_list(ui, list, 0, "mix");
         }
         return;
     }
     if c.kind == "discover" {
         let list = with_state(|st| st.discover.clone());
         if !list.is_empty() {
-            play_list(ui, list, 0);
+            play_list(ui, list, 0, "discover");
         }
         return;
     }
@@ -6936,7 +6962,7 @@ fn taste_toggle_sample(ui: &AppWindow, idx: usize) {
 
 fn taste_preview_sample(ui: &AppWindow, idx: usize) {
     if let Some(t) = with_state(|st| st.taste_samples.get(idx).cloned()) {
-        play_list(ui, vec![t], 0);
+        play_list(ui, vec![t], 0, "preview");
     }
 }
 
@@ -7110,7 +7136,7 @@ fn filter_playlist(ui: &AppWindow, q: String) {
 fn shuffle_playlist(ui: &AppWindow) {
     let list = with_state(|st| st.current_pl.and_then(|i| st.playlists.get(i)).map(|p| p.tracks.clone())).unwrap_or_default();
     if !list.is_empty() {
-        play_list(ui, shuffled(list), 0);
+        play_list(ui, shuffled(list), 0, "playlist");
     }
 }
 
@@ -7527,10 +7553,25 @@ fn apply_settings(ui: &AppWindow) {
     refresh_usage(ui);
 }
 
-fn play_list(ui: &AppWindow, list: Vec<TrackInfo>, i: usize) {
+/// Ana sayfa rafının dinleme kaydındaki adı.
+fn shelf_src(s: &Section) -> &'static str {
+    match s.style {
+        1 => "quick",
+        6 => "trend",
+        _ if s.title == YTM_TASTE => "ytm",
+        _ if s.title.starts_with("Çünkü ") || s.title.ends_with(" ve benzerleri") => "similar",
+        _ if s.title == "Kaldığın yerden" => "recent",
+        _ => "shelf",
+    }
+}
+
+/// `src`: listenin nereden geldiği; dinleme kaydına yazılır.
+fn play_list(ui: &AppWindow, list: Vec<TrackInfo>, i: usize, src: &str) {
     let model = model_of(&list);
     with_state(|st| {
         st.queue = list;
+        st.queue_src = src.to_string();
+        st.track_src.clear();
     });
     ui.set_queue(model);
     play_index(ui, i);
@@ -7562,6 +7603,10 @@ struct Session {
     queue: Vec<TrackInfo>,
     index: usize,
     position: f64,
+    #[serde(default)]
+    src: String,
+    #[serde(default)]
+    track_src: HashMap<String, String>,
 }
 
 /// Pencere boyutu ve ekranı kapla durumunu `settings.json`'a yazar (yalnız değiştiyse).
@@ -7632,7 +7677,7 @@ fn save_session(ui: &AppWindow) {
         }
         // Dinlenmeye başlanmadan kapatıldıysa geri yüklenen konumu koru
         let pos = st.resume_pos.unwrap_or(ui.get_position() as f64);
-        Some(Session { queue: st.queue.clone(), index: i, position: pos })
+        Some(Session { queue: st.queue.clone(), index: i, position: pos, src: st.queue_src.clone(), track_src: st.track_src.clone() })
     });
     let Some(s) = s else { return };
     let p = session_path();
@@ -7652,6 +7697,8 @@ fn restore_session(ui: &AppWindow) {
     let model = model_of(&s.queue);
     with_state(|st| {
         st.queue = s.queue.clone();
+        st.queue_src = s.src.clone();
+        st.track_src = s.track_src.clone();
         st.index = Some(s.index);
         st.loaded = false;
         st.resume_pos = Some(s.position);
@@ -8211,6 +8258,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             lyr_offsets: load_offsets(),
             history: history::History::load(),
             listen: None,
+            listen_src: String::new(),
+            queue_src: String::new(),
+            track_src: HashMap::new(),
             shuffle_orig: None,
             repeat: repeat0,
             radio_busy: false,
@@ -8307,16 +8357,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let weak = weak.clone();
         move |si, i| {
             let Some(ui) = weak.upgrade() else { return };
-            let list = with_state(|st| st.shelves.get(si as usize).map(|s| s.items.clone()));
-            let Some(list) = list else { return };
+            let shelf = with_state(|st| st.shelves.get(si as usize).map(|s| (s.items.clone(), shelf_src(s))));
+            let Some((list, src)) = shelf else { return };
             if i < 0 {
                 // Odak bandı "Tümünü çal": tüm listeyi sırayla çal
                 if !list.is_empty() {
-                    play_list(&ui, list, 0);
+                    play_list(&ui, list, 0, src);
                 }
             } else if let Some(t) = list.get(i as usize).cloned() {
                 // Tekil şarkı tıklaması: hemen çal ve o şarkının radyosunu başlat
-                play_list(&ui, vec![t.clone()], 0);
+                play_list(&ui, vec![t.clone()], 0, src);
                 start_radio(&ui, t);
             }
         }
@@ -8327,7 +8377,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let Some(ui) = weak.upgrade() else { return };
             remember_search(&ui, &ui.get_last_query());
             if let Some(t) = with_state(|st| st.results.get(i as usize).cloned()) {
-                play_list(&ui, vec![t.clone()], 0);
+                play_list(&ui, vec![t.clone()], 0, "search");
                 start_radio(&ui, t);
             }
         }
@@ -8495,7 +8545,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let Some(ui) = weak.upgrade() else { return };
             let list = with_state(|st| st.prof_tracks.clone());
             if !list.is_empty() {
-                play_list(&ui, list, i as usize);
+                play_list(&ui, list, i as usize, "profile");
             }
         }
     });
@@ -8564,7 +8614,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             remember_search(&ui, &ui.get_last_query());
             match with_state(|st| st.top.clone()) {
                 Some(Top::Song(t)) => {
-                    play_list(&ui, vec![t.clone()], 0);
+                    play_list(&ui, vec![t.clone()], 0, "search");
                     start_radio(&ui, t);
                 }
                 Some(Top::Card(c)) => open_card(&ui, c),
@@ -8608,7 +8658,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let Some(ui) = weak.upgrade() else { return };
             if let Some(list) = with_state(|st| st.coll.as_ref().map(|c| c.1.clone())) {
                 if !list.is_empty() {
-                    play_list(&ui, list, i.max(0) as usize);
+                    play_list(&ui, list, i.max(0) as usize, "collection");
                 }
             }
         }
@@ -8619,7 +8669,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let Some(ui) = weak.upgrade() else { return };
             let list = with_state(|st| st.artist.as_ref().map(|a| a.1.clone())).unwrap_or_default();
             if !list.is_empty() {
-                play_list(&ui, list, i.max(0) as usize);
+                play_list(&ui, list, i.max(0) as usize, "artist");
             }
         }
     });
@@ -8629,7 +8679,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let Some(ui) = weak.upgrade() else { return };
             let list = with_state(|st| st.artist.as_ref().map(|a| a.1.clone())).unwrap_or_default();
             if !list.is_empty() {
-                play_list(&ui, shuffled(list), 0);
+                play_list(&ui, shuffled(list), 0, "artist");
             }
         }
     });
@@ -8723,7 +8773,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let Some(ui) = weak.upgrade() else { return };
             let mix = with_state(|st| st.mix.clone());
             if !mix.is_empty() {
-                play_list(&ui, mix, 0);
+                play_list(&ui, mix, 0, "mix");
             }
         }
     });
@@ -9145,7 +9195,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             if let Some(list) = list {
                 if !list.is_empty() {
                     let idx = real_i.min(list.len() - 1);
-                    play_list(&ui, list, idx);
+                    play_list(&ui, list, idx, "playlist");
                 }
             }
         }
@@ -9283,7 +9333,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
                 start = 0;
             }
-            play_list(&ui, list, start);
+            play_list(&ui, list, start, "downloads");
         }
     });
     ui.global::<Dl>().on_state(|key, _| dl_state(&key));
@@ -9327,7 +9377,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let list = HISTORY_LIST.with(|h| h.borrow().clone());
             if !list.is_empty() {
                 let idx = (i.max(0) as usize).min(list.len() - 1);
-                play_list(&ui, list, idx);
+                play_list(&ui, list, idx, "history");
             }
         }
     });
@@ -9337,7 +9387,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let Some(ui) = weak.upgrade() else { return };
             let list = with_state(|st| st.history.likes.clone());
             if !list.is_empty() {
-                play_list(&ui, list, i as usize);
+                play_list(&ui, list, i as usize, "liked");
             }
         }
     });
@@ -9367,7 +9417,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
                 list.swap(i, (seed as usize) % (i + 1));
             }
-            play_list(&ui, list, 0);
+            play_list(&ui, list, 0, "collection");
         }
     });
     ui.on_download_collection({
@@ -9395,7 +9445,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let j = (seed as usize) % (i + 1);
                 list.swap(i, j);
             }
-            play_list(&ui, list, 0);
+            play_list(&ui, list, 0, "liked");
         }
     });
     ui.on_open_logs(|| {
