@@ -392,10 +392,11 @@ fun App(controller: MediaController?, openNowPlayingTick: Int = 0, openDownloads
 
     // Şarkıda sanatçı/albüm kimliği yok: adla aranır, eşleşen kart sayfası açılır (oynatıcı ve
     // sözler kapanır). Bulunamazsa bildirim çıkar.
-    fun openFound(query: String, pick: (List<Card>) -> Card?) {
+    fun openFound(query: String, pick: (() -> List<Card>) -> Card?) {
         scope.launch {
             val card = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                runCatching { pick(ytm.searchCards(query)) }.getOrNull()
+                // Arama yalnız gerekirse yapılır (kimlik bulunduysa istek atılmaz).
+                runCatching { pick { ytm.searchCards(query) } }.getOrNull()
             }
             if (card == null) {
                 Toast.makeText(context, resources.getString(R.string.home_page_open_error), Toast.LENGTH_SHORT).show()
@@ -405,6 +406,21 @@ fun App(controller: MediaController?, openNowPlayingTick: Int = 0, openDownloads
             queueOpen = false
             sheet.close()
             stacks[tab] = stacks[tab].orEmpty() + card
+        }
+    }
+
+    // Sanatçıya / Albüme git: önce şarkının kendi kaydındaki kimlik (aynı adlı başka sanatçıya
+    // gitmez); bulunamazsa (ör. SoundCloud parçası) adla aramaya düşer.
+    fun openTrackLink(t: Track, artist: String, album: Boolean) {
+        openFound(if (album) "${t.album} $artist" else artist) { cards ->
+            val links = runCatching { ytm.trackLinks(t.id, artist) }.getOrNull()
+            val id = if (album) links?.albumId else links?.artistId
+            when {
+                !id.isNullOrEmpty() && album -> Card("album", id, t.album, artist, t.thumb)
+                !id.isNullOrEmpty() -> Card("artist", id, artist, "", "")
+                album -> cards().firstOrNull { it.kind == "album" && it.title.equals(t.album, ignoreCase = true) }
+                else -> cards().filter { it.kind == "artist" }.let { a -> a.firstOrNull { it.title.equals(artist, ignoreCase = true) } ?: a.firstOrNull() }
+            }
         }
     }
 
@@ -642,12 +658,8 @@ fun App(controller: MediaController?, openNowPlayingTick: Int = 0, openDownloads
                     },
                     onAddToList = { t -> addToList = t },
                     onSleepTimer = { sleepTimerOpen = true },
-                    onGoArtist = { name ->
-                        openFound(name) { cards -> cards.filter { it.kind == "artist" }.let { a -> a.firstOrNull { it.title.equals(name, ignoreCase = true) } ?: a.firstOrNull() } }
-                    },
-                    onGoAlbum = { album, artist ->
-                        openFound("$album $artist") { cards -> cards.firstOrNull { it.kind == "album" && it.title.equals(album, ignoreCase = true) } }
-                    },
+                    onGoArtist = { t, name -> openTrackLink(t, name, album = false) },
+                    onGoAlbum = { t, name -> openTrackLink(t, name, album = true) },
                     onClosePlayer = {
                         closeLyrics()
                         queueOpen = false

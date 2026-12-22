@@ -65,6 +65,12 @@ impl From<TrackInfo> for Track {
 
 /// Albüm, çalma listesi ya da sanatçı kartı.
 #[derive(uniffi::Record)]
+pub struct TrackLinks {
+    pub artist_id: String,
+    pub album_id: String,
+}
+
+#[derive(uniffi::Record)]
 pub struct Card {
     /// "album" | "playlist" | "artist"
     pub kind: String,
@@ -295,6 +301,12 @@ impl Ytm {
 
     pub fn artist(&self, id: String) -> Result<Page, VynzError> {
         self.inner.artist(&id).map(Page::from).map_err(fail)
+    }
+
+    /// Parçanın sanatçı ve albüm kimlikleri (şarkının kendi kaydından); bulunamayan boş dize.
+    pub fn track_links(&self, video_id: String, artist: String) -> Result<TrackLinks, VynzError> {
+        let (artist_id, album_id) = self.inner.track_links(&video_id, &artist).map_err(fail)?;
+        Ok(TrackLinks { artist_id: artist_id.unwrap_or_default(), album_id: album_id.unwrap_or_default() })
     }
 
     /// Parçadan başlayan radyo sırası (parçanın kendisi hariç).

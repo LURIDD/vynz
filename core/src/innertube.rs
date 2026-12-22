@@ -289,6 +289,46 @@ impl Client {
         )?;
         Ok(parse_radio(&v).into_iter().filter(|t| t.id != video_id).collect())
     }
+
+    /// Parçanın kendi kaydındaki sanatçı ve albüm kimlikleri (browseId). Adla aramanın aksine
+    /// aynı adlı başka sanatçıya gitmez. `artist`: istenen sanatçı adı (birden çok sanatçıda seçim için).
+    pub fn track_links(&self, video_id: &str, artist: &str) -> Result<(Option<String>, Option<String>)> {
+        let v = self.post("next", "", json!({ "videoId": video_id, "isAudioOnly": true }))?;
+        Ok(parse_track_links(&v, video_id, artist))
+    }
+}
+
+/// `next` yanıtında `video_id` satırının sanatçı (istenen ada uyan, yoksa tek/ilk) ve albüm kimliği.
+pub fn parse_track_links(v: &Value, video_id: &str, artist: &str) -> (Option<String>, Option<String>) {
+    let panel = &v["contents"]["singleColumnMusicWatchNextResultsRenderer"]["tabbedRenderer"]["watchNextTabbedResultsRenderer"]["tabs"][0]
+        ["tabRenderer"]["content"]["musicQueueRenderer"]["content"]["playlistPanelRenderer"];
+    let want = crate::model::norm_artist(artist);
+    for it in arr(&panel["contents"]) {
+        let r = &it["playlistPanelVideoRenderer"];
+        let r = if r.is_object() { r } else { &it["playlistPanelVideoWrapperRenderer"]["primaryRenderer"]["playlistPanelVideoRenderer"] };
+        if r["videoId"].as_str() != Some(video_id) {
+            continue;
+        }
+        let mut artists: Vec<(String, String)> = Vec::new();
+        let mut album = None;
+        for run in arr(&r["longBylineText"]["runs"]) {
+            let b = &run["navigationEndpoint"]["browseEndpoint"];
+            let Some(id) = b["browseId"].as_str() else { continue };
+            match page_type_of(b) {
+                "MUSIC_PAGE_TYPE_ARTIST" | "MUSIC_PAGE_TYPE_USER_CHANNEL" => artists.push((run["text"].as_str().unwrap_or("").to_string(), id.to_string())),
+                "MUSIC_PAGE_TYPE_ALBUM" => album = Some(id.to_string()),
+                _ => {}
+            }
+        }
+        let pick = artists
+            .iter()
+            .find(|(n, _)| crate::model::norm_artist(n) == want)
+            .or_else(|| artists.iter().find(|(n, _)| { let n = crate::model::norm_artist(n); !want.is_empty() && (want.contains(&n) || n.contains(&want)) }))
+            .or(artists.first())
+            .map(|(_, id)| id.clone());
+        return (pick, album);
+    }
+    (None, None)
 }
 
 impl Client {
@@ -834,5 +874,20 @@ mod auth_tests {
         let f = parse_home(&v);
         assert_eq!(f.sections.len(), 1);
         assert_eq!(f.sections[0].cards.iter().map(|c| c.key.as_str()).collect::<Vec<_>>(), ["PL123"]);
+    }
+}
+
+#[cfg(test)]
+mod live_links {
+    /// Ağ ister: `cargo test -p vynz-core live_track_links -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn live_track_links() {
+        use crate::source::MusicSource;
+        let c = super::Client::new("tr", "TR");
+        let t = c.search_songs("Gül Pembe Barış Manço").unwrap().into_iter().next().unwrap();
+        let (a, al) = c.track_links(&t.id, &t.artist).unwrap();
+        println!("{} | {} | artist={a:?} album={al:?}", t.title, t.artist);
+        assert!(a.as_deref().is_some_and(|x| x.starts_with("UC")));
     }
 }
