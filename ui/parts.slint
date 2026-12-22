@@ -172,7 +172,7 @@ export global Nav {
 export component ArtistLink inherits Rectangle {
     in property <string> text;
     in property <string> key;
-    in property <length> font-size: 12px;
+    in property <length> font-size: Theme.fs-meta;
     in property <int> font-weight: 400;
     in property <brush> text-color: Theme.text-secondary;
     in property <brush> hover-color: Theme.text-primary;
@@ -220,7 +220,7 @@ export component EqSlider inherits Rectangle {
     Text {
         y: 0; height: 18px; width: parent.width; horizontal-alignment: center;
         text: (shown > 0 ? "+" : "") + (Math.round(shown * 10) / 10);
-        font-family: Theme.mono; font-size: 10.5px;
+        font-family: Theme.mono; font-size: Theme.fs-caption;
         color: shown == 0 ? Theme.text-muted : Theme.text-secondary;
     }
     Rectangle { x: (parent.width - 4px) / 2; y: top; width: 4px; height: track-h; border-radius: 2px; background: Theme.surface-3; }
@@ -240,7 +240,7 @@ export component EqSlider inherits Rectangle {
     }
     Text {
         y: top + track-h + 8px; width: parent.width; horizontal-alignment: center;
-        text: label; font-size: 10.5px; color: Theme.text-muted;
+        text: label; font-size: Theme.fs-caption; color: Theme.text-muted;
     }
     // Üzerindeyken sayfanın kaydırması kapatılır (Flickable basılı sürüklemeyi almasın).
     out property <bool> grabbing: ta.has-hover || dragging;
@@ -474,7 +474,7 @@ export component SyncReturnPill inherits Rectangle {
         Text {
             text: @tr("Senkrona dön");
             vertical-alignment: center;
-            font-size: 12.5px; font-weight: 700;
+            font-size: Theme.fs-meta; font-weight: 700;
             color: Theme.text-primary;
         }
     }
@@ -562,7 +562,7 @@ export component SourceBadge inherits Rectangle {
     background: Sources.colors[source].with-alpha(0.13);
     label := Text {
         text: Sources.names[source];
-        font-size: 10.5px; font-weight: 700;
+        font-size: Theme.fs-caption; font-weight: 700;
         color: Sources.colors[source];
     }
 }
@@ -648,7 +648,7 @@ export component NavButton inherits Rectangle {
             text: root.label;
             vertical-alignment: center;
             horizontal-stretch: 1;
-            font-size: 13.5px;
+            font-size: Theme.fs-body;
             font-weight: root.active ? 700 : 600;
             color: root.active || ta.has-hover ? Theme.text-primary : Theme.text-secondary;
             overflow: elide;
@@ -657,7 +657,7 @@ export component NavButton inherits Rectangle {
             text: root.badge;
             vertical-alignment: center;
             font-family: Theme.mono;
-            font-size: 11px;
+            font-size: Theme.fs-caption;
             color: Theme.text-muted;
         }
     }
@@ -704,7 +704,7 @@ export component TipLayer inherits Rectangle {
         }
         txt := Text {
             text: Tip.text;
-            font-size: 12px;
+            font-size: Theme.fs-meta;
             font-weight: 600;
             color: Theme.text-primary;
         }
@@ -796,7 +796,7 @@ export component PillButton inherits Rectangle {
     ta := TouchArea { enabled: root.enabled; clicked => { root.clicked(); } mouse-cursor: pointer; }
     label := Text {
         text: root.text;
-        font-size: pill-height > 36px ? 13.5px : 12.5px;
+        font-size: pill-height > 36px ? Theme.fs-body : Theme.fs-meta;
         font-weight: root.primary || root.active || root.danger ? 700 : 600;
         color: root.primary || root.danger ? Theme.on-primary : (root.active ? Theme.text-primary : Theme.text-secondary);
     }
@@ -1038,11 +1038,11 @@ export component TrackCard inherits Rectangle {
                 spacing: 2px;
                 Text {
                     text: root.track.title; overflow: elide;
-                    font-size: 14.5px; font-weight: 700;
+                    font-size: Theme.fs-body; font-weight: 700;
                     color: root.active ? Theme.accent : Theme.text-primary;
                 }
                 ArtistLink {
-                    text: root.track.artist; key: root.track.key; font-size: 13px;
+                    text: root.track.artist; key: root.track.key; font-size: Theme.fs-secondary;
                     secondary(x, y) => { root.menu(x, y); }
                 }
             }
@@ -1100,7 +1100,7 @@ export component TrackRow inherits Rectangle {
             if !root.playing: Text {
                 x: 0;
                 text: (root.index < 9 ? "0" : "") + (root.index + 1);
-                font-family: Theme.mono; font-size: 12px; color: Theme.text-muted;
+                font-family: Theme.mono; font-size: Theme.fs-meta; color: Theme.text-muted;
                 vertical-alignment: center;
             }
         }
@@ -1114,15 +1114,15 @@ export component TrackRow inherits Rectangle {
             horizontal-stretch: 2; min-width: 0px; preferred-width: 0px;
             Text {
                 text: root.track.title; overflow: elide;
-                font-size: 14px; font-weight: root.playing ? 700 : 600;
+                font-size: Theme.fs-body; font-weight: root.playing ? 700 : 600;
                 color: root.playing ? Theme.accent : Theme.text-primary;
             }
-            ArtistLink { text: root.track.artist; key: root.track.key; font-size: 12.5px; secondary(x, y) => { root.menu(x, y); } }
+            ArtistLink { text: root.track.artist; key: root.track.key; font-size: Theme.fs-meta; secondary(x, y) => { root.menu(x, y); } }
         }
         if root.show-album: Text {
             horizontal-stretch: 1; min-width: 0px; preferred-width: 0px;
             text: root.track.album; overflow: elide;
-            horizontal-alignment: left; vertical-alignment: center; font-size: 13.5px;
+            horizontal-alignment: left; vertical-alignment: center; font-size: Theme.fs-body;
             color: ta.has-hover || root.playing ? Theme.text-primary : Theme.text-secondary;
         }
         if root.show-source: Rectangle {
@@ -1133,7 +1133,7 @@ export component TrackRow inherits Rectangle {
         Text {
             width: 52px; horizontal-alignment: right; vertical-alignment: center;
             text: root.track.duration > 0 ? Fmt.time(root.track.duration) : "";
-            font-family: Theme.mono; font-size: 12px; color: Theme.text-muted;
+            font-family: Theme.mono; font-size: Theme.fs-meta; color: Theme.text-muted;
         }
     }
 }
@@ -1160,10 +1160,10 @@ export component ImportLine inherits Rectangle {
         // Kaynak listedeki şarkı
         VerticalLayout {
             alignment: center; horizontal-stretch: 1; min-width: 0px; preferred-width: 0px;
-            Text { text: root.line.want-title; font-size: 13.5px; font-weight: 700; color: Theme.text-primary; overflow: elide; }
+            Text { text: root.line.want-title; font-size: Theme.fs-body; font-weight: 700; color: Theme.text-primary; overflow: elide; }
             Text {
                 text: root.line.want-artist + (root.line.want-duration > 0 ? " · " + Fmt.time(root.line.want-duration) : "");
-                font-size: 12px; color: Theme.text-secondary; overflow: elide;
+                font-size: Theme.fs-meta; color: Theme.text-secondary; overflow: elide;
             }
         }
         Icon { y: (root.height - self.height) / 2; width: 16px; height: 16px; commands: Icons.arrows; stroke: Theme.text-muted; }
@@ -1173,16 +1173,16 @@ export component ImportLine inherits Rectangle {
             Cover { width: 40px; height: 40px; y: 12px; radius: 8px; art: root.line.art; has-art: root.line.has-art; }
             VerticalLayout {
                 alignment: center; horizontal-stretch: 1; min-width: 0px;
-                Text { text: root.line.title; font-size: 13.5px; font-weight: 600; color: Theme.text-primary; overflow: elide; }
+                Text { text: root.line.title; font-size: Theme.fs-body; font-weight: 600; color: Theme.text-primary; overflow: elide; }
                 HorizontalLayout {
                     spacing: 6px;
-                    Text { text: root.line.artist + (root.line.duration > 0 ? " · " + Fmt.time(root.line.duration) : ""); font-size: 12px; color: Theme.text-secondary; overflow: elide; }
+                    Text { text: root.line.artist + (root.line.duration > 0 ? " · " + Fmt.time(root.line.duration) : ""); font-size: Theme.fs-meta; color: Theme.text-secondary; overflow: elide; }
                 }
             }
         }
         if root.line.status == 2: Text {
             horizontal-stretch: 1; vertical-alignment: center;
-            text: @tr("Karşılığı bulunamadı"); font-size: 13px; color: Status.colors[2];
+            text: @tr("Karşılığı bulunamadı"); font-size: Theme.fs-secondary; color: Status.colors[2];
         }
         Rectangle {
             width: 120px;
@@ -1191,7 +1191,7 @@ export component ImportLine inherits Rectangle {
                 background: Status.colors[root.line.status].with-alpha(0.13);
                 st := Text {
                     text: Status.names[root.line.status] + (root.line.status < 2 ? " %" + root.line.score : "");
-                    font-size: 11px; font-weight: 700; color: Status.colors[root.line.status];
+                    font-size: Theme.fs-caption; font-weight: 700; color: Status.colors[root.line.status];
                 }
             }
         }
@@ -1241,14 +1241,14 @@ export component Tile inherits Rectangle {
         Cover { width: 60px; height: 60px; radius: Theme.r-md; radius-r: 0; art: root.track.art; has-art: root.track.has-art; }
         VerticalLayout {
             alignment: center; horizontal-stretch: 1; min-width: 0px;
-            Text { text: root.track.title; font-size: 13.5px; font-weight: 700; color: root.active ? Theme.accent : Theme.text-primary; overflow: elide; }
-            ArtistLink { text: root.track.artist; key: root.track.key; font-size: 12px; secondary(x, y) => { root.menu(x, y); } }
+            Text { text: root.track.title; font-size: Theme.fs-body; font-weight: 700; color: root.active ? Theme.accent : Theme.text-primary; overflow: elide; }
+            ArtistLink { text: root.track.artist; key: root.track.key; font-size: Theme.fs-meta; secondary(x, y) => { root.menu(x, y); } }
         }
         if root.active: EqBars { y: 23px; running: true; }
         if root.fresh && !root.active: Text {
             text: @tr("yeni");
             vertical-alignment: center;
-            font-size: 11px; font-weight: 600;
+            font-size: Theme.fs-caption; font-weight: 600;
             color: Theme.accent;
         }
     }
@@ -1266,7 +1266,7 @@ export component MenuItem inherits Rectangle {
     HorizontalLayout {
         padding-left: 10px; padding-right: 12px; spacing: 10px;
         Icon { y: 9px; width: 18px; height: 18px; commands: root.icon; stroke: ta.has-hover ? Theme.text-primary : Theme.text-secondary; }
-        Text { text: root.text; vertical-alignment: center; font-size: 13px; font-weight: 600; color: Theme.text-primary; }
+        Text { text: root.text; vertical-alignment: center; font-size: Theme.fs-secondary; font-weight: 600; color: Theme.text-primary; }
     }
 }
 
@@ -1306,11 +1306,11 @@ export component CardTile inherits Rectangle {
             VerticalLayout {
                 spacing: 2px;
                 Text {
-                    text: root.card.title; overflow: elide; font-size: 14.5px; font-weight: 700; color: Theme.text-primary;
+                    text: root.card.title; overflow: elide; font-size: Theme.fs-body; font-weight: 700; color: Theme.text-primary;
                     horizontal-alignment: root.round ? center : left;
                 }
                 Text {
-                    text: root.card.sub; overflow: elide; font-size: 12.5px; color: Theme.text-secondary;
+                    text: root.card.sub; overflow: elide; font-size: Theme.fs-secondary; color: Theme.text-secondary;
                     horizontal-alignment: root.round ? center : left;
                 }
             }
@@ -1339,7 +1339,7 @@ export component MoodTile inherits Rectangle {
     Text {
         x: 16px; y: parent.height - self.height - 12px;
         width: parent.width - 32px;
-        text: root.card.title; font-family: Theme.display; font-size: 16px; font-weight: 800;
+        text: root.card.title; font-family: Theme.display; font-size: Theme.fs-lead; font-weight: 800;
         color: #FFFFFF; overflow: elide;
     }
     Rectangle {
@@ -1666,7 +1666,7 @@ export component SoftText inherits Rectangle {
 export component MarqueeText inherits Rectangle {
     in property <string> text;
     in property <string> font-family: "";
-    in property <length> font-size: 14px;
+    in property <length> font-size: Theme.fs-body;
     in property <int> font-weight: 400;
     in property <length> letter-spacing: 0px;
     in property <color> text-color: Theme.text-primary;
