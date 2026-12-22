@@ -161,6 +161,8 @@ fun TrackRow(
     index: Int? = null,
     active: Boolean = true,
     onLongClick: (() -> Unit)? = null,
+    background: Color = Color.Transparent,
+    trailing: (@Composable () -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     Row(
@@ -168,7 +170,7 @@ fun TrackRow(
             .fillMaxWidth()
             .padding(horizontal = 8.dp, vertical = 2.dp)
             .clip(RoundedCornerShape(13.dp))
-            .background(if (playing) VynzColors.LiveBg else Color.Transparent)
+            .background(if (playing) VynzColors.LiveBg else background)
             .combinedClickable(onLongClick = onLongClick, onClick = onClick)
             .padding(horizontal = 8.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -214,6 +216,7 @@ fun TrackRow(
             Spacer(Modifier.width(4.dp))
             Text(clock(t.duration), fontFamily = VynzFonts.Mono, fontSize = 12.sp, color = if (playing) VynzColors.Live else VynzColors.TextMuted)
         }
+        trailing?.invoke()
     }
 }
 

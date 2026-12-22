@@ -422,4 +422,7 @@
     <string name="welcome_not_now">Not now</string>
     <string name="welcome_account_note">Without an account you still get all music and synced lyrics, no limits.</string>
     <string name="welcome_ready">You\'re all set.</string>
+    <string name="queue_clear">Clear</string>
+    <string name="queue_cleared">Up next cleared</string>
+    <string name="queue_reorder">Drag to reorder</string>
 </resources>

@@ -1,5 +1,9 @@
 package space.vynz.app
 
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.ui.zIndex
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
@@ -47,6 +51,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -668,16 +673,22 @@ fun IconTap(icon: Int, description: String, size: Dp = 22.dp, tint: Color = Vynz
     }
 }
 
-/** Çalma sırası çekmecesi: çalma sırasıyla; dokununca o parçaya geçer, uzun basınca menü. */
+/**
+ * Çalma sırası çekmecesi: çalma sırasıyla; dokununca o parçaya geçer, uzun basınca menü.
+ * Sıradakiler yana kaydırılınca çıkar (geri alınabilir), tutamaktan sürüklenince yer değiştirir
+ * (karıştırma kapalıyken; karışık sırada konum ile çalma sırası ayrıştığı için kapalı).
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun QueueSheet(
     p: PlayerUi,
     onMenu: (MenuTarget) -> Unit,
     snackbar: androidx.compose.material3.SnackbarHostState? = null,
+    onUndo: (String, () -> Unit) -> Unit = { _, _ -> },
     onDismiss: () -> Unit,
 ) {
     val accent = LocalAccent.current
+    val resources = LocalContext.current.resources
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -687,13 +698,41 @@ fun QueueSheet(
     ) {
         Box(Modifier.fillMaxWidth().fillMaxHeight(0.84f)) {
         Column(Modifier.fillMaxSize()) {
-            Text(stringResource(R.string.queue_title), style = androidx.compose.material3.MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 18.dp, bottom = 8.dp))
+            val upcoming = p.upNext.drop(1)
+            Row(Modifier.fillMaxWidth().height(48.dp).padding(start = 18.dp, end = 10.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.queue_title), style = androidx.compose.material3.MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                if (upcoming.isNotEmpty()) {
+                    Box(
+                        Modifier.height(40.dp).clip(RoundedCornerShape(20.dp)).background(VynzColors.Surface2)
+                            .clickable(role = Role.Button) {
+                                val removed = upcoming.sortedBy { it.first }
+                                removed.asReversed().forEach { (i, _) -> p.c.removeMediaItem(i) }
+                                onUndo(resources.getString(R.string.queue_cleared)) {
+                                    removed.forEach { (i, item) -> p.c.addMediaItem(i.coerceAtMost(p.c.mediaItemCount), item) }
+                                }
+                            }
+                            .padding(horizontal = 16.dp),
+                        contentAlignment = Alignment.Center,
+                    ) { Text(stringResource(R.string.queue_clear), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = VynzColors.Text) }
+                }
+            }
             // Önce çalınanlar da listede kalır (soluk); açılışta çalan parça, üstünde bir önceki görünecek biçimde gelir.
             val listState = androidx.compose.foundation.lazy.rememberLazyListState(
                 initialFirstVisibleItemIndex = (p.played.size - 1).coerceAtLeast(0),
             )
+            // Sürükleme sırasında yerel sıra gösterilir; bırakınca tek moveMediaItem ile işlenir.
+            var dragOrder by remember { mutableStateOf<List<Pair<Int, androidx.media3.common.MediaItem>>?>(null) }
+            var dragKey by remember { mutableStateOf<String?>(null) }
+            var dragOffset by remember { mutableFloatStateOf(0f) }
+            var rowHeight by remember { mutableFloatStateOf(1f) }
+            val shown = dragOrder ?: upcoming
+            val canReorder = !p.shuffle && upcoming.size > 1
+            // Liste kaydırma durumunu anahtarla saklar: her çıkarmada kuşak artar ki geri alınan
+            // satır "çıkarıldı" hâlinde dönmesin ve yeniden kaydırılabilsin.
+            var gen by remember { mutableIntStateOf(0) }
+            fun keyOf(e: Pair<Int, androidx.media3.common.MediaItem>) = "$gen/${e.first}-${e.second.mediaId}"
             // Yatay sürükleme listede tüketilir: satır dokunması iptal olur. Eskiden satırı yana
-            // kaydırmak (kaydırarak silme alışkanlığı) dokunma sayılıp o şarkıya atlıyordu.
+            // kaydırmak dokunma sayılıp o şarkıya atlıyordu; sıradakilerde artık çıkarma demek.
             LazyColumn(
                 Modifier
                     .fillMaxWidth()
@@ -702,15 +741,95 @@ fun QueueSheet(
                     .draggable(rememberDraggableState { }, Orientation.Horizontal),
                 state = listState,
             ) {
-                items(p.played, key = { (i, it) -> "$i-${it.mediaId}" }) { (i, item) ->
+                items(p.played, key = { (i, it) -> "p$i-${it.mediaId}" }) { (i, item) ->
                     val t = item.toTrack()
                     Box(Modifier.alpha(0.5f)) {
                         TrackRow(t, onLongClick = { onMenu(MenuTarget(t, i)) }) { p.c.seekTo(i, 0) }
                     }
                 }
-                items(p.upNext, key = { (i, it) -> "$i-${it.mediaId}" }) { (i, item) ->
+                p.upNext.firstOrNull()?.let { (i, item) ->
+                    item(key = "c$i-${item.mediaId}") {
+                        val t = item.toTrack()
+                        TrackRow(t, playing = true, active = p.playing, onLongClick = { onMenu(MenuTarget(t, i)) }) { p.c.seekTo(i, 0) }
+                    }
+                }
+                items(shown, key = { keyOf(it) }) { entry ->
+                    val (i, item) = entry
                     val t = item.toTrack()
-                    TrackRow(t, playing = i == p.c.currentMediaItemIndex, active = p.playing, onLongClick = { onMenu(MenuTarget(t, i)) }) { p.c.seekTo(i, 0) }
+                    val k = keyOf(entry)
+                    val dragging = dragKey == k
+                    val swipe = androidx.compose.material3.rememberSwipeToDismissBoxState(
+                        confirmValueChange = { v ->
+                            if (v != androidx.compose.material3.SwipeToDismissBoxValue.Settled && dragKey == null) {
+                                p.c.removeMediaItem(i)
+                                gen++
+                                onUndo(resources.getString(R.string.menu_removed_from_queue_toast)) {
+                                    p.c.addMediaItem(i.coerceAtMost(p.c.mediaItemCount), item)
+                                }
+                                true
+                            } else false
+                        },
+                    )
+                    Box(
+                        Modifier
+                            .then(if (dragging) Modifier.zIndex(1f).graphicsLayer { translationY = dragOffset } else Modifier.animateItem())
+                            .onSizeChanged { rowHeight = it.height.toFloat().coerceAtLeast(1f) },
+                    ) {
+                        androidx.compose.material3.SwipeToDismissBox(
+                            swipe,
+                            gesturesEnabled = dragKey == null,
+                            backgroundContent = {
+                                Box(
+                                    Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 2.dp).clip(RoundedCornerShape(13.dp))
+                                        .background(VynzColors.Danger.copy(alpha = 0.22f)).padding(horizontal = 20.dp),
+                                    contentAlignment = if (swipe.dismissDirection == androidx.compose.material3.SwipeToDismissBoxValue.EndToStart) Alignment.CenterEnd else Alignment.CenterStart,
+                                ) { Icon(painterResource(R.drawable.ic_trash), null, Modifier.size(20.dp), tint = VynzColors.Text) }
+                            },
+                        ) {
+                            TrackRow(
+                                t,
+                                onLongClick = { onMenu(MenuTarget(t, i)) },
+                                background = if (dragging) VynzColors.Raised else accent.sheetColor(),
+                                trailing = if (!canReorder) null else ({
+                                    Box(
+                                        Modifier
+                                            .padding(start = 4.dp)
+                                            .size(40.dp)
+                                            .pointerInput(k) {
+                                                detectDragGestures(
+                                                    onDragStart = { dragOrder = upcoming; dragKey = k; dragOffset = 0f },
+                                                    onDrag = { change, amount ->
+                                                        change.consume()
+                                                        dragOffset += amount.y
+                                                        val list = dragOrder ?: return@detectDragGestures
+                                                        val pos = list.indexOfFirst { keyOf(it) == k }
+                                                        if (dragOffset > rowHeight / 2 && pos < list.size - 1) {
+                                                            dragOrder = list.toMutableList().apply { add(pos + 1, removeAt(pos)) }
+                                                            dragOffset -= rowHeight
+                                                        } else if (dragOffset < -rowHeight / 2 && pos > 0) {
+                                                            dragOrder = list.toMutableList().apply { add(pos - 1, removeAt(pos)) }
+                                                            dragOffset += rowHeight
+                                                        }
+                                                    },
+                                                    onDragEnd = {
+                                                        val list = dragOrder
+                                                        if (list != null) {
+                                                            val from = i
+                                                            val to = upcoming[list.indexOfFirst { keyOf(it) == k }].first
+                                                            if (from != to) p.c.moveMediaItem(from, to)
+                                                        }
+                                                        dragOrder = null; dragKey = null; dragOffset = 0f
+                                                    },
+                                                    onDragCancel = { dragOrder = null; dragKey = null; dragOffset = 0f },
+                                                )
+                                            }
+                                            .semantics { contentDescription = resources.getString(R.string.queue_reorder) },
+                                        contentAlignment = Alignment.Center,
+                                    ) { Icon(painterResource(R.drawable.ic_drag_handle), null, Modifier.size(20.dp), tint = VynzColors.TextMuted) }
+                                }),
+                            ) { p.c.seekTo(i, 0) }
+                        }
+                    }
                 }
             }
         }

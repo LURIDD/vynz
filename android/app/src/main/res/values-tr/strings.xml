@@ -420,4 +420,7 @@
     <string name="welcome_not_now">Şimdilik geç</string>
     <string name="welcome_account_note">Hesap açmadan da tüm müzik ve senkron söz özelliklerini sınırsız kullanırsın.</string>
     <string name="welcome_ready">Hazırsın.</string>
+    <string name="queue_clear">Temizle</string>
+    <string name="queue_cleared">Sıradakiler temizlendi</string>
+    <string name="queue_reorder">Sırayı değiştirmek için sürükle</string>
 </resources>

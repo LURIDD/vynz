@@ -435,4 +435,7 @@
     <string name="welcome_not_now">Agora não</string>
     <string name="welcome_account_note">Sem conta, você ainda tem todas as músicas e letras sincronizadas, sem limites.</string>
     <string name="welcome_ready">Tudo pronto.</string>
+    <string name="queue_clear">Limpar</string>
+    <string name="queue_cleared">Próximas removidas</string>
+    <string name="queue_reorder">Arraste para reordenar</string>
 </resources>
