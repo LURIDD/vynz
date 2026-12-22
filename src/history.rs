@@ -23,6 +23,10 @@ pub struct Listen {
     /// Eski satırlarda yok.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub device: Option<String>,
+    /// Dinlemenin nereden başladığı ("mix", "radio", "search"…): hangi önerinin tuttuğunu ölçmek
+    /// için. Yalnız bu cihazda kalır, buluta giden satırlardan ayıklanır (`listens::strip_src`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub src: Option<String>,
 }
 
 impl Listen {
@@ -247,11 +251,11 @@ impl History {
         !aid.is_empty() && self.disliked_artists.iter().any(|a| norm_artist(a) == aid)
     }
 
-    pub fn record(&mut self, track: TrackInfo, played: f32) {
+    pub fn record(&mut self, track: TrackInfo, played: f32, src: Option<String>) {
         if played < 3.0 {
             return; // yanlış tıklama ya da açılamadı
         }
-        let l = Listen { ts: now(), track, played, device: Some(crate::sync::device_id()) };
+        let l = Listen { ts: now(), track, played, device: Some(crate::sync::device_id()), src };
         let _ = std::fs::create_dir_all(dir());
         if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(dir().join("history.jsonl")) {
             if let Ok(line) = serde_json::to_string(&l) {

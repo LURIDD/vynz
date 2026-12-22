@@ -256,7 +256,7 @@ fun DownloadsScreen(list: LazyListState, actions: Actions, pad: PaddingValues, o
                         label = stringResource(R.string.library_play_all),
                         primary = true,
                         modifier = Modifier.weight(1f),
-                    ) { actions.play(tracks, 0, false) }
+                    ) { actions.play(tracks, -1, false) }
                     DownloadActionPill(
                         icon = R.drawable.ic_shuffle,
                         label = stringResource(R.string.action_shuffle),

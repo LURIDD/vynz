@@ -2220,7 +2220,7 @@ export component AppWindow inherits Window {
                                 Rectangle { height: 4px; }
                                 HorizontalLayout {
                                     spacing: tight ? 8px : 10px; alignment: start;
-                                    PillButton { pill-height: root.ctl-action; text: @tr("Çal"); primary: true; enabled: playlist-tracks.length > 0; clicked => { root.play-playlist(0); } }
+                                    PillButton { pill-height: root.ctl-action; text: @tr("Çal"); primary: true; enabled: playlist-tracks.length > 0; clicked => { root.play-playlist(-1); } }
                                     ActionButton { pill-height: root.ctl-action; icon: Icons.shuffle; tip: @tr("Karıştır"); enabled: playlists[current-playlist].count > 1; clicked => { root.shuffle-playlist(); } }
                                     DownloadButton { pill-height: root.ctl-action; idle-tip: @tr("İndir"); state: Dl.view("playlist", current-playlist, Dl.rev); enabled: playlists[current-playlist].count > 0; download => { root.download-view(); } show => { root.go("downloads"); } }
                                     ActionButton {
@@ -2403,7 +2403,7 @@ export component AppWindow inherits Window {
                                 Rectangle { height: 4px; }
                                 HorizontalLayout {
                                     spacing: 10px; alignment: start;
-                                    PillButton { pill-height: root.ctl-action; text: @tr("Çal"); primary: true; enabled: dl-tracks.length > 0; clicked => { root.play-downloads(0, false); } }
+                                    PillButton { pill-height: root.ctl-action; text: @tr("Çal"); primary: true; enabled: dl-tracks.length > 0; clicked => { root.play-downloads(-1, false); } }
                                     ActionButton { pill-height: root.ctl-action; icon: Icons.shuffle; tip: @tr("Karıştır"); enabled: dl-tracks.length > 1; clicked => { root.play-downloads(0, true); } }
                                 }
                             }
@@ -2684,7 +2684,7 @@ export component AppWindow inherits Window {
                                 Rectangle { height: 4px; }
                                 HorizontalLayout {
                                     spacing: 10px; alignment: start;
-                                    PillButton { pill-height: root.ctl-action; text: @tr("Çal"); primary: true; enabled: liked-tracks.length > 0; clicked => { root.play-liked(0); } }
+                                    PillButton { pill-height: root.ctl-action; text: @tr("Çal"); primary: true; enabled: liked-tracks.length > 0; clicked => { root.play-liked(-1); } }
                                     ActionButton { pill-height: root.ctl-action; icon: Icons.shuffle; tip: @tr("Karıştır"); enabled: liked-tracks.length > 1; clicked => { root.shuffle-liked(); } }
                                     DownloadButton { pill-height: root.ctl-action; idle-tip: @tr("Tümünü indir"); state: Dl.view("liked", 0, Dl.rev); enabled: liked-tracks.length > 0; download => { root.download-view(); } show => { root.go("downloads"); } }
                                 }
@@ -2822,7 +2822,7 @@ export component AppWindow inherits Window {
                                         Rectangle { height: 4px; }
                                         HorizontalLayout {
                                             spacing: 10px; alignment: start;
-                                            PillButton { pill-height: root.ctl-action; text: @tr("Çal"); primary: true; enabled: coll-tracks.length > 0; clicked => { root.play-collection(0); } }
+                                            PillButton { pill-height: root.ctl-action; text: @tr("Çal"); primary: true; enabled: coll-tracks.length > 0; clicked => { root.play-collection(-1); } }
                                             ActionButton { pill-height: root.ctl-action; icon: Icons.shuffle; tip: @tr("Karıştır"); enabled: coll-tracks.length > 1; clicked => { root.shuffle-collection(); } }
                                             ActionButton { pill-height: root.ctl-action; icon: Icons.download; tip: @tr("Tümünü indir"); enabled: coll-tracks.length > 0; clicked => { root.download-collection(); } }
                                             ActionButton { pill-height: root.ctl-action; icon: Icons.bookmark; tip: @tr("Kitaplık'a kaydet"); enabled: coll-tracks.length > 0; clicked => { root.save-collection(); } }
@@ -2923,7 +2923,7 @@ export component AppWindow inherits Window {
                         Rectangle { height: 10px; }
                         HorizontalLayout {
                             spacing: 10px; alignment: start;
-                            PillButton { text: @tr("Çal"); primary: true; enabled: artist-tracks.length > 0; clicked => { root.play-artist(0); } }
+                            PillButton { text: @tr("Çal"); primary: true; enabled: artist-tracks.length > 0; clicked => { root.play-artist(-1); } }
                             ActionButton { icon: Icons.shuffle; tip: @tr("Karıştır"); enabled: artist-tracks.length > 0; clicked => { root.shuffle-artist(); } }
                             PillButton { text: radio-busy ? @tr("Radyo hazırlanıyor…") : @tr("Sanatçı radyosu"); enabled: artist-tracks.length > 0 && !radio-busy; clicked => { root.radio-artist(); } }
                             PillButton { text: artist-followed ? @tr("Takip ediliyor") : @tr("Takip et"); active: artist-followed; enabled: !artist-loading; clicked => { root.toggle-follow(); } }
