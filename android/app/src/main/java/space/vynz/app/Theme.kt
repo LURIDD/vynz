@@ -33,6 +33,8 @@ object VynzColors {
      */
     val TextMuted = Color(0x85F5F6F8)
     val OnPrimary = Canvas
+    /** Geri alınamaz eylemler (Sil, Temizle). */
+    val Danger = Color(0xFFE5484D)
     val Live = Color(0xFFA78BFA)
     val LiveBg = Color(0x26A78BFA)
     val Border = Color(0x14FFFFFF)

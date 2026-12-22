@@ -102,6 +102,7 @@
     <string name="library_rename_label">Neuer Name</string>
     <string name="library_name_empty_error">Gib einen Namen ein</string>
     <string name="library_name_exists_error">Eine Playlist mit diesem Namen existiert bereits</string>
+    <string name="library_name_reserved_error">Dieser Name ist für Lieblingstitel reserviert</string>
     <string name="library_add_to_list">Zur Playlist hinzufügen</string>
     <string name="library_already_in_list">Bereits in der Playlist</string>
     <string name="library_added_to_liked">Zu Lieblingstiteln hinzugefügt</string>

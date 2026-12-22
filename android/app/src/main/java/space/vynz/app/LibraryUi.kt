@@ -29,7 +29,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -40,6 +44,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -48,6 +53,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.TextFieldValue
+import kotlinx.coroutines.delay
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -255,67 +267,133 @@ private fun Mosaic(thumbs: List<String>) {
 
 @Composable
 fun NewListDialog(onDismiss: () -> Unit, onCreate: (String) -> Boolean) {
-    val resources = LocalResources.current
-    var name by remember { mutableStateOf("") }
-    var error by remember { mutableStateOf<String?>(null) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = VynzColors.Floating,
-        title = { Text(stringResource(R.string.library_new_playlist)) },
-        text = {
-            OutlinedTextField(
-                value = name,
-                onValueChange = { name = it; error = null },
-                singleLine = true,
-                label = { Text(stringResource(R.string.library_new_list_label)) },
-                isError = error != null,
-                supportingText = error?.let { e -> { Text(e) } },
-                colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = LocalAccent.current.color, cursorColor = LocalAccent.current.color),
-            )
-        },
-        confirmButton = {
-            TextButton(onClick = {
-                when {
-                    name.isBlank() -> error = resources.getString(R.string.library_name_empty_error)
-                    !onCreate(name) -> error = resources.getString(R.string.library_name_exists_error)
-                    else -> onDismiss()
-                }
-            }) { Text(stringResource(R.string.action_create)) }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
+    ListNameDialog(
+        title = stringResource(R.string.library_new_playlist),
+        label = stringResource(R.string.library_new_list_label),
+        confirmLabel = stringResource(R.string.action_create),
+        initial = "",
+        currentName = null,
+        onDismiss = onDismiss,
+        onConfirm = onCreate,
     )
 }
 
 @Composable
 fun RenameListDialog(currentName: String, onDismiss: () -> Unit, onRename: (String) -> Boolean) {
+    ListNameDialog(
+        title = stringResource(R.string.library_rename_title),
+        label = stringResource(R.string.library_rename_label),
+        confirmLabel = stringResource(R.string.action_save),
+        initial = currentName,
+        currentName = currentName,
+        onDismiss = onDismiss,
+        onConfirm = onRename,
+    )
+}
+
+/**
+ * Liste adı diyaloğu (yeni liste, yeniden adlandır). Alan açılınca odaklanır, yeniden adlandırmada
+ * mevcut ad seçili gelir. Ad yazarken denetlenir: boşsa onay pasif; başka listede varsa ya da
+ * Beğendiklerim'in adıysa uyarı çıkar ve onay pasif kalır.
+ */
+@Composable
+private fun ListNameDialog(
+    title: String,
+    label: String,
+    confirmLabel: String,
+    initial: String,
+    currentName: String?,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Boolean,
+) {
     val resources = LocalResources.current
-    var name by remember(currentName) { mutableStateOf(currentName) }
-    var error by remember { mutableStateOf<String?>(null) }
+    val accent = LocalAccent.current.color
+    var value by remember { mutableStateOf(TextFieldValue(initial, TextRange(0, initial.length))) }
+    var failed by remember { mutableStateOf(false) }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        // Diyalog penceresi yerleşmeden istenen odak düşüyor: bir kare bekle.
+        delay(50)
+        runCatching { focus.requestFocus() }
+    }
+    val lists by Playlists.lists.collectAsState()
+    val trimmed = value.text.trim()
+    val problem: String? = when {
+        trimmed.isEmpty() -> null
+        Playlists.isReserved(trimmed) -> resources.getString(R.string.library_name_reserved_error)
+        lists.any { it.name != currentName && it.name.equals(trimmed, ignoreCase = true) } -> resources.getString(R.string.library_name_exists_error)
+        failed -> resources.getString(R.string.library_name_exists_error)
+        else -> null
+    }
+    val canConfirm = trimmed.isNotEmpty() && problem == null
+    fun confirm() {
+        if (!canConfirm) return
+        if (onConfirm(trimmed)) onDismiss() else failed = true
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = VynzColors.Floating,
-        title = { Text(stringResource(R.string.library_rename_title)) },
+        title = { Text(title) },
         text = {
             OutlinedTextField(
-                value = name,
-                onValueChange = { name = it; error = null },
+                value = value,
+                onValueChange = { value = it; failed = false },
                 singleLine = true,
-                label = { Text(stringResource(R.string.library_rename_label)) },
-                isError = error != null,
-                supportingText = error?.let { e -> { Text(e) } },
-                colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = LocalAccent.current.color, cursorColor = LocalAccent.current.color),
+                label = { Text(label) },
+                isError = problem != null,
+                supportingText = problem?.let { e -> { Text(e) } },
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { confirm() }),
+                colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = accent, cursorColor = accent, focusedLabelColor = accent),
+                modifier = Modifier.focusRequester(focus),
             )
         },
-        confirmButton = {
-            TextButton(onClick = {
-                when {
-                    name.isBlank() -> error = resources.getString(R.string.library_name_empty_error)
-                    !onRename(name) -> error = resources.getString(R.string.library_name_exists_error)
-                    else -> onDismiss()
-                }
-            }) { Text(stringResource(R.string.action_save)) }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
+        confirmButton = { DialogPrimaryButton(confirmLabel, enabled = canConfirm) { confirm() } },
+        dismissButton = { DialogSecondaryButton(stringResource(R.string.action_cancel), onDismiss) },
+    )
+}
+
+/** Diyaloğun birincil eylemi: vurgu renginde dolu hap. */
+@Composable
+fun DialogPrimaryButton(label: String, enabled: Boolean = true, onClick: () -> Unit) {
+    val accent = LocalAccent.current.color
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        colors = ButtonDefaults.buttonColors(
+            containerColor = accent,
+            contentColor = VynzColors.OnPrimary,
+            disabledContainerColor = VynzColors.Surface2,
+            disabledContentColor = VynzColors.TextMuted,
+        ),
+    ) { Text(label, fontWeight = FontWeight.SemiBold) }
+}
+
+/** Diyaloğun ikincil eylemi (Vazgeç): yalnız metin, ikincil renk. */
+@Composable
+fun DialogSecondaryButton(label: String, onClick: () -> Unit) {
+    TextButton(onClick = onClick) { Text(label, color = VynzColors.TextSecondary) }
+}
+
+/** Geri alınamaz eylem (Sil, Temizle): tehlike renginde dolu hap. */
+@Composable
+fun DialogDangerButton(label: String, onClick: () -> Unit) {
+    Button(
+        onClick = onClick,
+        colors = ButtonDefaults.buttonColors(containerColor = VynzColors.Danger, contentColor = VynzColors.Text),
+    ) { Text(label, fontWeight = FontWeight.SemiBold) }
+}
+
+/** Geri alınamaz bir işlem için onay diyaloğu: "Sil/Temizle" kırmızı, "Vazgeç" ikincil. */
+@Composable
+fun ConfirmDangerDialog(title: String, body: String?, confirmLabel: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = VynzColors.Floating,
+        title = { Text(title) },
+        text = body?.let { b -> { Text(b, color = VynzColors.TextSecondary) } },
+        confirmButton = { DialogDangerButton(confirmLabel) { onConfirm(); onDismiss() } },
+        dismissButton = { DialogSecondaryButton(stringResource(R.string.action_cancel), onDismiss) },
     )
 }
 
@@ -327,7 +405,8 @@ private fun ListMenu(l: SavedList, pinned: Boolean, visible: List<String>, onDis
     val resources = LocalResources.current
     var confirm by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = VynzColors.Floating) {
+    // Diyalog açılınca alt sayfa kapanır (eskiden diyaloğun arkasında açık kalıyordu).
+    if (!renaming && !confirm) ModalBottomSheet(onDismissRequest = onDismiss, containerColor = VynzColors.Floating) {
         Column(Modifier.navigationBarsPadding().padding(bottom = 8.dp)) {
             Text(l.name, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
             HorizontalDivider(color = VynzColors.Border)
@@ -343,7 +422,7 @@ private fun ListMenu(l: SavedList, pinned: Boolean, visible: List<String>, onDis
         }
     }
     if (renaming) {
-        RenameListDialog(l.name, onDismiss = { renaming = false }) { newName ->
+        RenameListDialog(l.name, onDismiss = { renaming = false; onDismiss() }) { newName ->
             Playlists.rename(l.name, newName).also { ok ->
                 if (ok) {
                     Toast.makeText(context, resources.getString(R.string.library_renamed_toast), Toast.LENGTH_SHORT).show()
@@ -354,21 +433,16 @@ private fun ListMenu(l: SavedList, pinned: Boolean, visible: List<String>, onDis
         }
     }
     if (confirm) {
-        AlertDialog(
-            onDismissRequest = { confirm = false },
-            containerColor = VynzColors.Floating,
-            title = { Text(stringResource(R.string.library_delete_confirm_title, l.name)) },
-            text = { Text(stringResource(R.string.library_delete_confirm_body)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    Playlists.delete(l.name)
-                    Toast.makeText(context, resources.getString(R.string.library_deleted_toast), Toast.LENGTH_SHORT).show()
-                    confirm = false
-                    onDismiss()
-                }) { Text(stringResource(R.string.action_delete)) }
-            },
-            dismissButton = { TextButton(onClick = { confirm = false }) { Text(stringResource(R.string.action_cancel)) } },
-        )
+        ConfirmDangerDialog(
+            title = stringResource(R.string.library_delete_confirm_title, l.name),
+            body = stringResource(R.string.library_delete_confirm_body),
+            confirmLabel = stringResource(R.string.action_delete),
+            onDismiss = { confirm = false; onDismiss() },
+        ) {
+            Playlists.delete(l.name)
+            Toast.makeText(context, resources.getString(R.string.library_deleted_toast), Toast.LENGTH_SHORT).show()
+            onDismiss()
+        }
     }
 }
 

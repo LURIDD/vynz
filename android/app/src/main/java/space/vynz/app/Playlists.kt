@@ -102,10 +102,21 @@ object Playlists {
 
     fun exists(name: String) = _lists.value.any { it.name.equals(name.trim(), ignoreCase = true) }
 
+    /**
+     * Beğendiklerim'in her dildeki adı: kullanıcı listesine verilirse Kitaplık'ta iki aynı adlı
+     * kart oluşuyordu. Karşılaştırma büyük/küçük harf ve baş/son boşluk duyarsız.
+     */
+    private val RESERVED = listOf("Liked Songs", "Beğendiklerim", "Lieblingstitel", "Tus Me gusta", "Titres aimés", "Curtidas")
+
+    fun isReserved(name: String): Boolean {
+        val n = name.trim()
+        return RESERVED.any { it.equals(n, ignoreCase = true) }
+    }
+
     @Synchronized
     fun create(name: String, first: Track? = null): Boolean {
         val n = name.trim()
-        if (n.isEmpty() || exists(n)) return false
+        if (n.isEmpty() || exists(n) || isReserved(n)) return false
         val o = JSONObject().put("name", n).put("origin", "").put("tracks", JSONArray().also { a -> first?.let { a.put(it.desktopJson()) } })
         raw.put(o)
         save()
@@ -127,7 +138,7 @@ object Playlists {
     @Synchronized
     fun rename(oldName: String, newName: String): Boolean {
         val n = newName.trim()
-        if (n.isEmpty()) return false
+        if (n.isEmpty() || isReserved(n)) return false
         if (_lists.value.any { it.name != oldName && it.name.equals(n, ignoreCase = true) }) return false
         val o = find(oldName) ?: return false
         if (oldName == n) return true

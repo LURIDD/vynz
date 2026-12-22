@@ -858,24 +858,20 @@ fun AccountCard() {
         }
     }
     if (confirmDelete) {
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = { confirmDelete = false },
-            title = { Text(stringResource(R.string.cloud_delete_confirm_title)) },
-            text = { Text(stringResource(R.string.cloud_delete_confirm_body)) },
-            confirmButton = {
-                androidx.compose.material3.TextButton(onClick = {
-                    confirmDelete = false
-                    Cloud.deleteAccount { err ->
-                        android.widget.Toast.makeText(
-                            context,
-                            resources.getString(if (err != null) R.string.cloud_delete_failed else R.string.cloud_deleted),
-                            android.widget.Toast.LENGTH_SHORT,
-                        ).show()
-                    }
-                }) { Text(stringResource(R.string.action_delete)) }
-            },
-            dismissButton = { androidx.compose.material3.TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.action_cancel)) } },
-        )
+        ConfirmDangerDialog(
+            title = stringResource(R.string.cloud_delete_confirm_title),
+            body = stringResource(R.string.cloud_delete_confirm_body),
+            confirmLabel = stringResource(R.string.action_delete),
+            onDismiss = { confirmDelete = false },
+        ) {
+            Cloud.deleteAccount { err ->
+                android.widget.Toast.makeText(
+                    context,
+                    resources.getString(if (err != null) R.string.cloud_delete_failed else R.string.cloud_deleted),
+                    android.widget.Toast.LENGTH_SHORT,
+                ).show()
+            }
+        }
     }
 }
 
@@ -1135,21 +1131,16 @@ fun DetailScreen(
         }
     }
     if (confirmDelete && savedList != null) {
-        AlertDialog(
-            onDismissRequest = { confirmDelete = false },
-            containerColor = VynzColors.Floating,
-            title = { Text(stringResource(R.string.library_delete_confirm_title, savedList.name)) },
-            text = { Text(stringResource(R.string.library_delete_confirm_body)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    Playlists.delete(savedList.name)
-                    android.widget.Toast.makeText(context, resources.getString(R.string.library_deleted_toast), android.widget.Toast.LENGTH_SHORT).show()
-                    confirmDelete = false
-                    onBack()
-                }) { Text(stringResource(R.string.action_delete)) }
-            },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.action_cancel)) } },
-        )
+        ConfirmDangerDialog(
+            title = stringResource(R.string.library_delete_confirm_title, savedList.name),
+            body = stringResource(R.string.library_delete_confirm_body),
+            confirmLabel = stringResource(R.string.action_delete),
+            onDismiss = { confirmDelete = false },
+        ) {
+            Playlists.delete(savedList.name)
+            android.widget.Toast.makeText(context, resources.getString(R.string.library_deleted_toast), android.widget.Toast.LENGTH_SHORT).show()
+            onBack()
+        }
     }
 }
 

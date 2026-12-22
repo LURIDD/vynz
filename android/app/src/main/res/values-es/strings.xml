@@ -102,6 +102,7 @@
     <string name="library_rename_label">Nuevo nombre</string>
     <string name="library_name_empty_error">Escribe un nombre</string>
     <string name="library_name_exists_error">Ya existe una lista con este nombre</string>
+    <string name="library_name_reserved_error">Este nombre está reservado para Tus Me gusta</string>
     <string name="library_add_to_list">Añadir a lista</string>
     <string name="library_already_in_list">Ya está en la lista</string>
     <string name="library_added_to_liked">Añadida a Tus Me gusta</string>

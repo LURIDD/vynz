@@ -104,6 +104,7 @@
     <string name="library_rename_label">New name</string>
     <string name="library_name_empty_error">Enter a name</string>
     <string name="library_name_exists_error">A playlist with this name already exists</string>
+    <string name="library_name_reserved_error">This name is reserved for Liked Songs</string>
     <string name="library_add_to_list">Add to playlist</string>
     <string name="library_already_in_list">Already in playlist</string>
     <string name="library_added_to_liked">Added to Liked Songs</string>

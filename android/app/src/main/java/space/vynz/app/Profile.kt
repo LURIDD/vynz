@@ -552,23 +552,12 @@ private fun DownloadsClearRow(context: Context) {
         }
     }
     if (confirm) {
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = { confirm = false },
-            containerColor = VynzColors.Floating,
-            title = { Text(stringResource(R.string.settings_downloads_clear_title)) },
-            text = { Text(stringResource(R.string.settings_downloads_clear_body, formatBytes(context, totalBytes))) },
-            confirmButton = {
-                androidx.compose.material3.TextButton(onClick = {
-                    Downloads.removeAll()
-                    confirm = false
-                }) { Text(stringResource(R.string.action_delete)) }
-            },
-            dismissButton = {
-                androidx.compose.material3.TextButton(onClick = { confirm = false }) {
-                    Text(stringResource(R.string.action_cancel))
-                }
-            },
-        )
+        ConfirmDangerDialog(
+            title = stringResource(R.string.settings_downloads_clear_title),
+            body = stringResource(R.string.settings_downloads_clear_body, formatBytes(context, totalBytes)),
+            confirmLabel = stringResource(R.string.action_delete),
+            onDismiss = { confirm = false },
+        ) { Downloads.removeAll() }
     }
 }
 
