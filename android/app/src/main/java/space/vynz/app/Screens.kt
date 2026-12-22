@@ -265,13 +265,17 @@ class HomeModel(private val ytm: Ytm, private val scope: CoroutineScope, dir: ja
         personalJob = scope.launch {
             try {
                 val mixes = withContext(Dispatchers.IO) {
+                    // Geçmiş henüz boşsa karşılamada seçilen türler ilk karışımın tohumu olur.
+                    val seeded = if (History.lines().isEmpty() && Taste.genres.isNotEmpty()) {
+                        Taste.seedQueries().take(4).flatMap { q -> runCatching { ytm.searchSongs(q).take(6) }.getOrDefault(emptyList()) } + fallback
+                    } else fallback
                     ytm.personalMixes(
                         PersonalMixesInput(
                             historyLines = History.lines(),
                             likes = Library.likes.value,
                             dislikesTracks = Dislikes.tracks.value,
                             dislikesArtists = Dislikes.artists.value,
-                            fallbackTracks = fallback,
+                            fallbackTracks = seeded,
                             cache = personalCache,
                         )
                     )

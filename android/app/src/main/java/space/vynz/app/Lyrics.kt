@@ -402,7 +402,7 @@ fun LyricsScreen(p: PlayerUi, model: LyricsModel, landscape: Boolean, onRotate: 
     }
     // Boş alanlara dokunma alttaki Şimdi Çalıyor düğmelerine (önceki/sonraki vb.) geçmesin.
     Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } }) {
-        AmbientBackground(accent, strength = 1.25f)
+        AmbientBackground(accent, strength = 1.25f * Taste.ambientStrength)
         // Konum yalnız etkin satırı bulan yerde okunur: ekranın geri kalanı her adımda yeniden oluşturulmaz.
         val posNow = remember { { pos + offRef.floatValue } }
         CompositionLocalProvider(LocalLyricClock provides { smooth.floatValue + offRef.floatValue }) {

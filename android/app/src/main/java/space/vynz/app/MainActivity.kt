@@ -138,6 +138,7 @@ class MainActivity : ComponentActivity() {
         History.init(this); t("history")
         UiPrefs.init(this); t("uiprefs")
         AppPrefs.init(this); t("appprefs")
+        Taste.init(this); t("taste")
         AppLocale.init(this); t("locale")
         Cloud.init(this); t("cloud")
         YtmAccount.init(this); t("ytm")
@@ -158,7 +159,17 @@ class MainActivity : ComponentActivity() {
             prefs.edit().putBoolean(KEY_NOTIF_ASKED, true).apply()
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
         }
-        setContent { VynzTheme { App(controller, openNowPlayingTick, openDownloadsTick) } }
+        // İlk açılış: geçmiş ve beğeni yokken karşılama akışı (Taste.done kalıcı).
+        val firstRun = !Taste.done && History.lines().isEmpty() && Library.likes.value.isEmpty()
+        setContent {
+            VynzTheme {
+                var welcome by remember { mutableStateOf(firstRun) }
+                Box(Modifier.fillMaxSize()) {
+                    App(controller, openNowPlayingTick, openDownloadsTick)
+                    if (welcome) WelcomeScreen { welcome = false }
+                }
+            }
+        }
     }
 
     override fun onResume() {
@@ -452,7 +463,7 @@ fun App(controller: MediaController?, openNowPlayingTick: Int = 0, openDownloads
 
     CompositionLocalProvider(LocalAccent provides accent) {
         Box(Modifier.fillMaxSize().onSizeChanged { sheet.height = it.height.toFloat().coerceAtLeast(1f) }) {
-            AmbientBackground(accent)
+            AmbientBackground(accent, strength = Taste.ambientStrength)
             val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
             val bottom = with(density) { dockHeight.toDp() }
             // Tüm kaydırılabilir sayfaların ortak alt boşluğu: yüzen bölme + 8 dp nefes payı.

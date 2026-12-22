@@ -148,7 +148,7 @@ fun NowPlaying(p: PlayerUi, sheet: PlayerSheet, onMenu: (MenuTarget) -> Unit, on
     val deckBorder = accent.color.copy(alpha = 0.22f)
 
     Box(Modifier.fillMaxSize()) {
-        AmbientBackground(accent, strength = 1.35f)
+        AmbientBackground(accent, strength = 1.35f * Taste.ambientStrength)
         Column(
             Modifier
                 .fillMaxSize()

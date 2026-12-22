@@ -1,0 +1,353 @@
+package space.vynz.app
+
+import android.content.Context
+import android.content.SharedPreferences
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
+
+/** Müzik türleri (çekirdekteki recommend::GENRES ile aynı kimlik ve arama sorgusu). */
+val GENRES = listOf(
+    Triple("tr-rock", R.string.genre_tr_rock, "Türkçe rock en iyi şarkılar"),
+    Triple("tr-pop", R.string.genre_tr_pop, "Türkçe pop hit şarkılar"),
+    Triple("tr-rap", R.string.genre_tr_rap, "Türkçe rap hip hop"),
+    Triple("indie", R.string.genre_indie, "indie alternative songs"),
+    Triple("lofi", R.string.genre_lofi, "lofi chill beats"),
+    Triple("synthwave", R.string.genre_synthwave, "synthwave electronic retrowave"),
+    Triple("metal", R.string.genre_metal, "metal hard rock songs"),
+    Triple("hiphop", R.string.genre_hiphop, "hip hop r&b songs"),
+    Triple("jazz", R.string.genre_jazz, "jazz blues songs"),
+    Triple("classical", R.string.genre_classical, "classical piano music"),
+    Triple("arabesk", R.string.genre_arabesk, "arabesk klasik şarkılar"),
+    Triple("phonk", R.string.genre_phonk, "phonk drift music"),
+    Triple("anime", R.string.genre_anime, "anime ost game soundtrack"),
+    Triple("retro", R.string.genre_retro, "80s 90s retro hits"),
+)
+
+private val GENRE_TINTS = listOf(
+    Color(0xFFA78BFA), Color(0xFFF472B6), Color(0xFFFB923C), Color(0xFF34D399),
+    Color(0xFF60A5FA), Color(0xFFFBBF24), Color(0xFFF87171), Color(0xFF22D3EE),
+)
+
+/** İlk açılış seçimleri: türler (ilk karışım için tohum) ve arka plan yoğunluğu. */
+object Taste {
+    private var prefs: SharedPreferences? = null
+    var done by mutableStateOf(true)
+        private set
+    var genres by mutableStateOf(emptySet<String>())
+        private set
+    /** Arka plan yoğunluğu: 0 sade, 1 orta, 2 canlı. */
+    var ambientLevel by mutableIntStateOf(1)
+        private set
+
+    val ambientStrength: Float get() = when (ambientLevel) { 0 -> 0.55f; 2 -> 1.45f; else -> 1f }
+
+    @Synchronized
+    fun init(context: Context) {
+        if (prefs != null) return
+        val p = context.applicationContext.getSharedPreferences("taste", Context.MODE_PRIVATE)
+        prefs = p
+        done = p.getBoolean("done", false)
+        genres = p.getStringSet("genres", emptySet()).orEmpty().toSet()
+        ambientLevel = p.getInt("ambient", 1)
+    }
+
+    fun toggle(id: String) {
+        genres = if (id in genres) genres - id else genres + id
+        prefs?.edit()?.putStringSet("genres", genres)?.apply()
+    }
+
+    fun setAmbient(level: Int) {
+        ambientLevel = level
+        prefs?.edit()?.putInt("ambient", level)?.apply()
+    }
+
+    fun finish() {
+        done = true
+        prefs?.edit()?.putBoolean("done", true)?.apply()
+    }
+
+    /** Geçmiş boşken ilk karışımın tohumu olacak arama sorguları. */
+    fun seedQueries(): List<String> = GENRES.filter { it.first in genres }.map { it.third }
+}
+
+/**
+ * İlk açılış karşılaması: açılış → zevk → görünüm → hesap → hazırsın.
+ * Önizleme: ~/Projeler/vynz-tasarim/karsilama. "Atla" yalnız o anki adımı geçer.
+ */
+@Composable
+fun WelcomeScreen(onDone: () -> Unit) {
+    val context = LocalContext.current
+    var step by remember { mutableIntStateOf(0) }
+    BackHandler(enabled = step in 2..3) { step -= 1 }
+    Box(Modifier.fillMaxSize()) {
+        AmbientBackground(Accent.Default, strength = if (step == 2) Taste.ambientStrength * 1.2f else 0.7f)
+        AnimatedContent(
+            targetState = step,
+            transitionSpec = { (fadeIn(tween(320)) + slideInVertically(tween(320)) { it / 40 }) togetherWith fadeOut(tween(180)) },
+            label = "welcome",
+        ) { s ->
+            Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+                if (s in 1..3) Progress(s)
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    when (s) {
+                        0 -> Intro { step = 1 }
+                        1 -> TasteStep()
+                        2 -> LookStep()
+                        3 -> AccountStep(
+                            onLogin = { provider -> Cloud.login(context, provider); step = 4 },
+                            onSkip = { step = 4 },
+                        )
+                        else -> Ready { Taste.finish(); onDone() }
+                    }
+                }
+                if (s in 0..2) BottomBar(
+                    showBack = s == 2,
+                    nextLabel = when {
+                        s == 1 && Taste.genres.isNotEmpty() -> stringResource(R.string.welcome_continue_count, Taste.genres.size)
+                        else -> stringResource(R.string.welcome_continue)
+                    },
+                    onSkip = { step += 1 },
+                    onBack = { step -= 1 },
+                    onNext = { step += 1 },
+                )
+                if (s == 3) BottomBar(showBack = true, nextLabel = null, onSkip = { step = 4 }, onBack = { step -= 1 }, onNext = {})
+            }
+        }
+    }
+}
+
+@Composable
+private fun Progress(step: Int) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        for (k in 1..3) {
+            val c by animateColorAsState(
+                when {
+                    k < step -> Color.White.copy(alpha = 0.35f)
+                    k == step -> VynzColors.Text
+                    else -> Color.White.copy(alpha = 0.08f)
+                },
+                tween(300), label = "progress",
+            )
+            Box(Modifier.weight(1f).height(4.dp).clip(RoundedCornerShape(2.dp)).background(c))
+        }
+    }
+}
+
+@Composable
+private fun Intro(onNext: () -> Unit) {
+    LaunchedEffect(Unit) { delay(2800); onNext() }
+    var shown by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { shown = true }
+    val a by animateFloatAsState(if (shown) 1f else 0f, tween(900), label = "intro")
+    Column(Modifier.fillMaxSize().alpha(a), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(52.dp).clip(RoundedCornerShape(15.dp)).background(Color.White.copy(alpha = 0.05f)), contentAlignment = Alignment.Center) {
+                Icon(painterResource(R.drawable.ic_logo), null, Modifier.size(30.dp), tint = Color.Unspecified)
+            }
+            Spacer(Modifier.width(12.dp))
+            Text("vynz", fontSize = 34.sp, fontWeight = FontWeight.ExtraBold, color = VynzColors.Text)
+        }
+        Spacer(Modifier.height(20.dp))
+        Text(
+            stringResource(R.string.welcome_tagline),
+            fontSize = 24.sp, fontWeight = FontWeight.Bold, color = VynzColors.Text.copy(alpha = 0.86f),
+            textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 24.dp),
+        )
+    }
+}
+
+@Composable
+private fun Heading(title: String, sub: String) {
+    Column(Modifier.padding(horizontal = 20.dp)) {
+        Text(title, fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.ExtraBold, color = VynzColors.Text)
+        Spacer(Modifier.height(6.dp))
+        Text(sub, fontSize = 14.sp, lineHeight = 20.sp, color = VynzColors.TextSecondary)
+    }
+}
+
+@Composable
+private fun TasteStep() {
+    Column(Modifier.fillMaxSize()) {
+        Heading(stringResource(R.string.welcome_taste_title), stringResource(R.string.welcome_taste_sub))
+        Spacer(Modifier.height(12.dp))
+        // Kenarlık kesilmesin: ızgaranın kendi iç boşluğu var, seçim büyüme değil kenarlıkla gösterilir.
+        LazyVerticalGrid(
+            GridCells.Fixed(2),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            itemsIndexed(GENRES, key = { _, g -> g.first }) { i, g ->
+                val selected = g.first in Taste.genres
+                val tint = GENRE_TINTS[i % GENRE_TINTS.size]
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(84.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Brush.linearGradient(listOf(tint.copy(alpha = if (selected) 0.30f else 0.10f), Color.White.copy(alpha = 0.03f))))
+                        .border(if (selected) 2.dp else 1.dp, if (selected) VynzColors.Text.copy(alpha = 0.85f) else VynzColors.Border, RoundedCornerShape(16.dp))
+                        .clickable(role = Role.Checkbox) { Taste.toggle(g.first) }
+                        .padding(12.dp),
+                ) {
+                    Text(stringResource(g.second), fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.Bold, color = VynzColors.Text, modifier = Modifier.padding(end = 28.dp))
+                    Box(
+                        Modifier.align(Alignment.TopEnd).size(22.dp).clip(CircleShape)
+                            .background(if (selected) VynzColors.Text else Color.Transparent)
+                            .border(if (selected) 0.dp else 1.5.dp, Color.White.copy(alpha = 0.25f), CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (selected) Text("✓", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color.Black)
+                    }
+                    Box(Modifier.align(Alignment.BottomEnd).size(30.dp).clip(RoundedCornerShape(8.dp)).background(Brush.linearGradient(listOf(tint, tint.copy(alpha = 0.45f)))))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LookStep() {
+    Column(Modifier.fillMaxSize()) {
+        Heading(stringResource(R.string.welcome_look_title), stringResource(R.string.welcome_look_sub))
+        Spacer(Modifier.weight(1f))
+        Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            listOf(
+                Triple(0, R.string.welcome_look_subtle, R.string.welcome_look_subtle_desc),
+                Triple(1, R.string.welcome_look_medium, R.string.welcome_look_medium_desc),
+                Triple(2, R.string.welcome_look_vivid, R.string.welcome_look_vivid_desc),
+            ).forEach { (level, name, desc) ->
+                val selected = Taste.ambientLevel == level
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Color.White.copy(alpha = if (selected) 0.10f else 0.04f))
+                        .border(if (selected) 2.dp else 1.dp, if (selected) VynzColors.Text.copy(alpha = 0.85f) else VynzColors.Border, RoundedCornerShape(16.dp))
+                        .clickable(role = Role.RadioButton) { Taste.setAmbient(level) }
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                ) {
+                    Text(stringResource(name), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = VynzColors.Text)
+                    Text(stringResource(desc), fontSize = 13.sp, color = VynzColors.TextSecondary)
+                }
+            }
+        }
+        Spacer(Modifier.weight(1f))
+    }
+}
+
+@Composable
+private fun AccountStep(onLogin: (String) -> Unit, onSkip: () -> Unit) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 20.dp), verticalArrangement = Arrangement.Center) {
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Color.White.copy(alpha = 0.04f))
+                .border(1.dp, VynzColors.Border, RoundedCornerShape(24.dp)).padding(22.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(stringResource(R.string.welcome_optional), fontSize = 12.sp, color = VynzColors.TextMuted)
+            Text(stringResource(R.string.welcome_account_title), fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, color = VynzColors.Text)
+            Text(stringResource(R.string.welcome_account_sub), fontSize = 14.sp, lineHeight = 20.sp, color = VynzColors.TextSecondary)
+            Spacer(Modifier.height(4.dp))
+            AccountButton(stringResource(R.string.welcome_login_discord)) { onLogin("discord") }
+            AccountButton(stringResource(R.string.welcome_login_google)) { onLogin("google") }
+            AccountButton(stringResource(R.string.welcome_not_now)) { onSkip() }
+            Text(stringResource(R.string.welcome_account_note), fontSize = 12.sp, color = VynzColors.TextMuted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+        }
+    }
+}
+
+@Composable
+private fun AccountButton(text: String, onClick: () -> Unit) {
+    Box(
+        Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(24.dp)).background(Color.White.copy(alpha = 0.07f))
+            .border(1.dp, VynzColors.Border, RoundedCornerShape(24.dp)).clickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Text(text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = VynzColors.Text) }
+}
+
+@Composable
+private fun Ready(onDone: () -> Unit) {
+    LaunchedEffect(Unit) { delay(1500); onDone() }
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Text(stringResource(R.string.welcome_ready), fontSize = 44.sp, fontWeight = FontWeight.ExtraBold, color = VynzColors.Text)
+    }
+}
+
+@Composable
+private fun BottomBar(showBack: Boolean, nextLabel: String?, onSkip: () -> Unit, onBack: () -> Unit, onNext: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.height(48.dp).clip(RoundedCornerShape(24.dp)).clickable(role = Role.Button, onClick = onSkip).padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
+            Text(stringResource(R.string.welcome_skip), fontSize = 15.sp, color = VynzColors.TextSecondary)
+        }
+        Spacer(Modifier.weight(1f))
+        if (showBack) {
+            Box(
+                Modifier.height(48.dp).clip(RoundedCornerShape(24.dp)).background(Color.White.copy(alpha = 0.07f))
+                    .clickable(role = Role.Button, onClick = onBack).padding(horizontal = 20.dp),
+                contentAlignment = Alignment.Center,
+            ) { Text(stringResource(R.string.welcome_back), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = VynzColors.Text) }
+            Spacer(Modifier.width(10.dp))
+        }
+        if (nextLabel != null) {
+            Box(
+                Modifier.height(48.dp).clip(RoundedCornerShape(24.dp)).background(VynzColors.Text)
+                    .clickable(role = Role.Button, onClick = onNext).padding(horizontal = 28.dp),
+                contentAlignment = Alignment.Center,
+            ) { Text(nextLabel, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.Black) }
+        }
+    }
+}
