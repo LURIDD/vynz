@@ -1674,6 +1674,46 @@ export component SoftText inherits Rectangle {
     }
 }
 
+// Karşılama açılışı: senkron söz gibi kelime kelime bulanıklıktan netleşip parlayan, sonra sakinleşen kelime.
+// state 0: bekliyor (soluk, aşağıda, bulanık), 1: söyleniyor (net, parlak, hafif yukarıda), 2: söylendi (sakin).
+export component IntroWord inherits Rectangle {
+    in property <string> text;
+    in property <int> state: 0;
+    in property <string> family;
+    in property <length> size: 40px;
+    in property <length> spacing: 0px;
+    property <float> blur: root.state == 0 ? 1.0 : 0.0;
+    animate blur { duration: 440ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+    property <length> lift: root.state == 0 ? 12px : root.state == 1 ? -3px : 0px;
+    animate lift { duration: 440ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+    width: probe.preferred-width;
+    height: probe.preferred-height;
+    opacity: root.state == 0 ? 0.14 : root.state == 1 ? 1.0 : 0.84;
+    animate opacity { duration: 440ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+    transform-scale: root.state == 0 ? 0.97 : root.state == 1 ? 1.03 : 1.0;
+    transform-origin: { x: self.width / 2, y: self.height * 0.8 };
+    animate transform-scale { duration: 440ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+    glow := Rectangle {
+        width: Math.max(root.width, root.height) + root.size * 1.2;
+        height: self.width;
+        x: (root.width - self.width) / 2;
+        y: (root.height - self.height) / 2 + root.lift;
+        background: @radial-gradient(circle, #ffffff30 0%, #ffffff12 35%, #ffffff00 62%);
+        opacity: root.state == 1 ? 1.0 : 0.0;
+        animate opacity { duration: 360ms; easing: ease-out; }
+    }
+    probe := Text {
+        text: root.text; font-family: root.family; font-weight: 800; font-size: root.size; letter-spacing: root.spacing;
+        color: transparent;
+    }
+    SoftText {
+        x: 0; y: root.lift;
+        width: root.width + 2px;
+        text: root.text; family: root.family; weight: 800; size: root.size; spacing: root.spacing;
+        text-color: #ffffff; blur: root.blur;
+    }
+}
+
 // Y19: Sığmayan şarkı adı "..." yerine yavaşça kayar; başta 2,5 sn bekler, araya boşluk koyup başa döner.
 // `active` kapalıyken (duraklatma, gizli pencere, hareket kapalı) normal "..." görünümü kalır.
 export component MarqueeText inherits Rectangle {

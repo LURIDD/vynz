@@ -8556,6 +8556,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
     });
+    ui.on_split_words(|s| {
+        ModelRc::new(VecModel::from(s.split_whitespace().map(slint::SharedString::from).collect::<Vec<_>>()))
+    });
     ui.on_first_letter(|s| {
         s.trim().chars().next().map(|c| if i18n::is_tr() { tr_upper(&c.to_string()) } else { c.to_uppercase().collect() }).unwrap_or_default().into()
     });

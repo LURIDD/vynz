@@ -7,6 +7,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -16,6 +17,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -40,12 +43,19 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.BlurredEdgeTreatment
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -213,27 +223,89 @@ private fun Progress(step: Int, steps: Int) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Intro(onNext: () -> Unit) {
-    LaunchedEffect(Unit) { delay(2800); onNext() }
-    var shown by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { shown = true }
-    val a by animateFloatAsState(if (shown) 1f else 0f, tween(900), label = "intro")
-    Column(Modifier.fillMaxSize().alpha(a), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+    // Önizlemedeki sahne 1: logo 120 ms sonra belirir; cümle senkron söz gibi kelime kelime
+    // bulanıklıktan netleşip parlar, sonra sakinleşir.
+    val words = stringResource(R.string.welcome_tagline).split(Regex("\\s+")).filter { it.isNotEmpty() }
+    val first = 620L
+    val gap = 520L
+    val lit = 480L
+    val total = maxOf(2800L, first + gap * (words.size - 1).coerceAtLeast(0) + lit + 600L)
+    var t by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(Unit) {
+        val start = System.currentTimeMillis()
+        while (t < total) {
+            delay(40)
+            t = System.currentTimeMillis() - start
+        }
+        onNext()
+    }
+    val logo by animateFloatAsState(if (t >= 120L) 1f else 0f, tween(760, easing = IntroEase), label = "introLogo")
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.graphicsLayer {
+                alpha = logo
+                translationY = (1f - logo) * 12.dp.toPx()
+                scaleX = 0.96f + 0.04f * logo
+                scaleY = scaleX
+            },
+        ) {
             Box(Modifier.size(52.dp).clip(RoundedCornerShape(15.dp)).background(Color.White.copy(alpha = 0.05f)), contentAlignment = Alignment.Center) {
                 Icon(painterResource(R.drawable.ic_logo), null, Modifier.size(30.dp), tint = Color.Unspecified)
             }
             Spacer(Modifier.width(12.dp))
             Text("vynz", fontSize = 34.sp, fontWeight = FontWeight.ExtraBold, color = VynzColors.Text)
         }
-        Spacer(Modifier.height(20.dp))
-        Text(
-            stringResource(R.string.welcome_tagline),
-            fontSize = 24.sp, fontWeight = FontWeight.Bold, color = VynzColors.Text.copy(alpha = 0.86f),
-            textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 24.dp),
-        )
+        Spacer(Modifier.height(24.dp))
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+            modifier = Modifier.padding(horizontal = 24.dp),
+        ) {
+            words.forEachIndexed { i, w ->
+                val at = first + gap * i
+                IntroWord(w, if (t < at) 0 else if (t < at + lit) 1 else 2)
+            }
+        }
     }
+}
+
+private val IntroEase = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
+
+/** 0: bekliyor (soluk, aşağıda, bulanık), 1: söyleniyor (net, parlak), 2: söylendi (sakin). */
+@Composable
+private fun IntroWord(text: String, state: Int) {
+    val spec = tween<Float>(440, easing = IntroEase)
+    val alpha by animateFloatAsState(when (state) { 0 -> 0.14f; 1 -> 1f; else -> 0.84f }, spec, label = "wa")
+    val lift by animateFloatAsState(when (state) { 0 -> 12f; 1 -> -3f; else -> 0f }, spec, label = "wy")
+    val scale by animateFloatAsState(when (state) { 0 -> 0.97f; 1 -> 1.03f; else -> 1f }, spec, label = "ws")
+    val blur by animateFloatAsState(if (state == 0) 6f else 0f, spec, label = "wb")
+    val glow by animateFloatAsState(if (state == 1) 1f else 0f, tween(360), label = "wg")
+    Text(
+        text,
+        style = TextStyle(
+            fontSize = 28.sp, lineHeight = 36.sp, fontWeight = FontWeight.ExtraBold, color = Color.White,
+            shadow = Shadow(Color(0xFFF5F6F8).copy(alpha = 0.56f * glow), blurRadius = 40f * glow),
+        ),
+        // Parlama ve bulanıklık katman sınırında kesilip kutu gibi görünmesin: katman her yöne 40 dp
+        // geniş çizilir, yerleşime kelimenin kendi boyutu bildirilir.
+        modifier = Modifier
+            .layout { m, c ->
+                val p = 40.dp.roundToPx()
+                val pl = m.measure(c.copy(maxWidth = if (c.hasBoundedWidth) c.maxWidth + 2 * p else c.maxWidth))
+                layout(pl.width - 2 * p, pl.height - 2 * p) { pl.place(-p, -p) }
+            }
+            .graphicsLayer {
+                this.alpha = alpha
+                translationY = lift.dp.toPx()
+                scaleX = scale
+                scaleY = scale
+            }
+            .blur(blur.dp, BlurredEdgeTreatment.Unbounded)
+            .padding(40.dp),
+    )
 }
 
 @Composable

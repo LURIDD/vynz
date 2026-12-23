@@ -5,7 +5,7 @@ import "fonts/InstrumentSerif-Regular.ttf";
 import "fonts/InstrumentSerif-Italic.ttf";
 
 import { Theme, Icons, Icon } from "theme.slint";
-import { BackButton, HistDay, Track, Shelf, ImportRow, PlaylistInfo, PlaylistCover, TasteGenre, LyricFx, LyricWord, LyricRow, LyricLine, LyricStyle, KaraokeWord, SoftText, GapDots, MiniEq, SyncReturnPill, Ambience, CoverBg, HaloGlow, Motion, MarqueeText, ArtistStat, Status, Sources, SourceBadge, Fmt, Cover, EqBars, NavButton, IconButton, TipLayer, PillButton, ActionButton, DownloadButton, DlBadge, ConfirmPill, Scrubber, TrackCard, TrackRow, ImportLine, Tile, MenuItem, CardUi, CardTile, MoodTile, PagerArrow, ArtistLink, Nav, EqSlider, DlItem, Dl } from "parts.slint";
+import { IntroWord, BackButton, HistDay, Track, Shelf, ImportRow, PlaylistInfo, PlaylistCover, TasteGenre, LyricFx, LyricWord, LyricRow, LyricLine, LyricStyle, KaraokeWord, SoftText, GapDots, MiniEq, SyncReturnPill, Ambience, CoverBg, HaloGlow, Motion, MarqueeText, ArtistStat, Status, Sources, SourceBadge, Fmt, Cover, EqBars, NavButton, IconButton, TipLayer, PillButton, ActionButton, DownloadButton, DlBadge, ConfirmPill, Scrubber, TrackCard, TrackRow, ImportLine, Tile, MenuItem, CardUi, CardTile, MoodTile, PagerArrow, ArtistLink, Nav, EqSlider, DlItem, Dl } from "parts.slint";
 export { Nav, Dl }
 
 export struct YtLibPlaylist {
@@ -1274,6 +1274,8 @@ export component AppWindow inherits Window {
     callback search-tab-changed(int);
     /// Adın ilk harfi, büyük (liste kapak önizlemesi).
     pure callback first-letter(string) -> string;
+    // Karşılama açılış cümlesini kelimelere böler (çeviriye göre değişir).
+    pure callback split-words(string) -> [string];
     callback clear-recent-searches();
     /// Arama kutusuna yazıp arar (son aramalar, öneriler).
     callback run-query(string);
@@ -6536,29 +6538,50 @@ export component AppWindow inherits Window {
         }
 
         // 0: açılış
-        if welcome-step == 0: Rectangle {
+        if welcome-step == 0: intro := Rectangle {
+            // Önizlemedeki sahne 1: logo 120 ms sonra 760 ms'de belirir; cümle senkron söz gibi
+            // kelime kelime bulanıklıktan netleşip parlar, sonra sakinleşir.
+            property <[string]> words: root.split-words(@tr("Müziğin, senin düzeninde."));
+            property <duration> t: 0ms;
+            property <duration> first: 620ms;
+            property <duration> gap: 520ms;
+            property <duration> lit: 480ms;
+            property <duration> total: Math.max(2800ms, first + gap * (words.length - 1) + lit + 600ms);
             property <float> a: 0;
-            init => { self.a = 1; }
-            animate a { duration: 900ms; easing: ease-out; }
-            Timer { interval: 2800ms; running: true; triggered => { welcome-step = 1; } }
+            animate a { duration: 760ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+            Timer { interval: 120ms; running: intro.a == 0; triggered => { intro.a = 1; } }
+            Timer {
+                interval: 40ms; running: true;
+                triggered => {
+                    intro.t += 40ms;
+                    if (intro.t >= intro.total) { welcome-step = 1; }
+                }
+            }
             VerticalLayout {
-                alignment: center; spacing: 22px;
+                alignment: center; spacing: 28px;
+                Rectangle {
+                    height: logo-row.preferred-height;
+                    opacity: intro.a;
+                    transform-scale: 0.96 + 0.04 * intro.a;
+                    logo-row := HorizontalLayout {
+                        y: (1 - intro.a) * 12px;
+                        alignment: center; spacing: 14px;
+                        Rectangle {
+                            width: 56px; height: 56px; border-radius: 16px; background: #FFFFFF0D;
+                            border-width: 1px; border-color: Theme.border;
+                            Image { width: 32px; height: 32px; source: @image-url("../design/logo/vynz-icon.svg"); }
+                        }
+                        Text { text: "vynz"; font-family: Theme.display; font-size: Theme.fs-display; font-weight: 800; letter-spacing: -1.2px; color: Theme.text-primary; vertical-alignment: center; }
+                    }
+                }
                 HorizontalLayout {
                     alignment: center; spacing: 14px;
-                    Rectangle {
-                        width: 56px; height: 56px; border-radius: 16px; background: #FFFFFF0D;
-                        border-width: 1px; border-color: Theme.border;
-                        Image { width: 32px; height: 32px; source: @image-url("../design/logo/vynz-icon.svg"); }
+                    for w[i] in intro.words: IntroWord {
+                        text: w; family: Theme.display; size: 40px; spacing: -1px;
+                        state: intro.t < intro.first + intro.gap * i ? 0
+                            : intro.t < intro.first + intro.gap * i + intro.lit ? 1 : 2;
                     }
-                    Text { text: "vynz"; font-family: Theme.display; font-size: Theme.fs-display; font-weight: 800; letter-spacing: -1.2px; color: Theme.text-primary; vertical-alignment: center; }
                 }
-                Text {
-                    text: @tr("Müziğin, senin düzeninde.");
-                    horizontal-alignment: center; font-family: Theme.display; font-size: Theme.fs-title; font-weight: 700;
-                    letter-spacing: -0.6px; color: Theme.text-primary.with-alpha(0.86);
-                }
-                opacity: parent.a;
-                y: (1 - parent.a) * 14px;
             }
         }
 
