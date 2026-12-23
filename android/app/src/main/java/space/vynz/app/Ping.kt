@@ -5,6 +5,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
 import java.security.SecureRandom
+import java.util.Locale
 import kotlin.concurrent.thread
 
 /**
@@ -24,9 +25,9 @@ object Ping {
         thread(name = "vynz-ping", isDaemon = true) {
             runCatching {
                 val raw = p.getString("install_id", null) ?: ByteArray(32).also { SecureRandom().nextBytes(it) }
-                    .joinToString("") { "%02x".format(it) }
+                    .joinToString("") { String.format(Locale.ROOT, "%02x", it) }
                     .also { p.edit().putString("install_id", it).apply() }
-                val hash = MessageDigest.getInstance("SHA-256").digest(raw.toByteArray()).joinToString("") { "%02x".format(it) }
+                val hash = MessageDigest.getInstance("SHA-256").digest(raw.toByteArray()).joinToString("") { String.format(Locale.ROOT, "%02x", it) }
                 val body = """{"id":"$hash","version":"${BuildConfig.VERSION_NAME}","os":"android"}"""
                 val c = URL(URL_PING).openConnection() as HttpURLConnection
                 c.requestMethod = "POST"
