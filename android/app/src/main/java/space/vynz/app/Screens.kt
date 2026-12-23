@@ -119,6 +119,8 @@ class Actions(
     val currentId: () -> String?,
     /** Kitaplık sekmesine geç. */
     val openLibrary: () -> Unit = {},
+    /** Arama sekmesine geç. */
+    val openSearch: () -> Unit = {},
     /** Kayıtlı listedeki şarkının menüsü ("Listeden çıkar" ile). */
     val menuIn: (Track, String) -> Unit = { t, _ -> menu(t, null) },
     /**
@@ -414,7 +416,12 @@ fun HomeScreen(
                 )
             }
         }
-        if (visiblePersonal.isNotEmpty()) item(key = "personal") { PersonalMixCards(visiblePersonal, actions) }
+        // İlk açılış (çalan yok, geçmiş yok): boş kalmasın diye başlangıç kartı; ilk karışım
+        // kartta gösterildiği için aşağıdaki ikili kartlarda tekrarlanmaz.
+        val startMix = if (!hasStage) visiblePersonal.firstOrNull() else null
+        if (!hasStage) item(key = "start") { StartCard(startMix, actions) }
+        val shownPersonal = if (startMix != null) visiblePersonal.drop(1) else visiblePersonal
+        if (shownPersonal.isNotEmpty()) item(key = "personal") { PersonalMixCards(shownPersonal, actions) }
         if (picks.isNotEmpty()) item(key = "quick_picks") { QuickPicks(picks, player?.playing == true, actions) }
         // Öne çıkan kart: en fazla bir tane, ilk raftan SONRA gelir; kaynak rafta yinelenmez.
         val featured = featuredOf(visibleShelves)

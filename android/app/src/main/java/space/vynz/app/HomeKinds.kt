@@ -1,5 +1,6 @@
 package space.vynz.app
 
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -724,3 +725,100 @@ fun SkeletonShelves() {
 }
 
 private fun Modifier.loadingSemantics(desc: String) = this.then(Modifier.clearAndSetSemantics { contentDescription = desc })
+
+/**
+ * Sahne kartının yerine, hiçbir şey çalmıyorken ve dinleme geçmişi yokken (ilk açılış): kişisel
+ * karışım hazırsa önizlemedeki "Senin için karışım hazır" kartı, değilse "Bir şarkıyla başla".
+ * Sahne kartıyla aynı yeri ve görünümü paylaşır; çalma başlayınca yerini sahne kartı alır.
+ */
+@Composable
+fun StartCard(mix: Shelf?, actions: Actions) {
+    val context = LocalContext.current
+    val accent = LocalAccent.current.color
+    val shape = RoundedCornerShape(26.dp)
+    val picked = GENRES.filter { it.first in Taste.genres }.map { context.getString(it.second) }
+    val subtitle = when {
+        mix != null && picked.isNotEmpty() -> stringResource(R.string.start_sub_genres, picked.take(3).joinToString(", "))
+        mix != null -> stringResource(R.string.start_sub_generic)
+        else -> stringResource(R.string.start_sub_empty)
+    }
+    Column(
+        Modifier
+            .padding(start = 16.dp, end = 16.dp, top = 10.dp)
+            .fillMaxWidth()
+            .clip(shape)
+            .drawBehind {
+                drawRect(Color.White.copy(alpha = 0.045f))
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        0f to accent.copy(alpha = 0.36f),
+                        0.72f to Color.Transparent,
+                        center = Offset(size.width * 0.20f, size.height * 0.15f),
+                        radius = size.width * 0.72f,
+                    ),
+                    radius = size.width * 0.72f,
+                    center = Offset(size.width * 0.20f, size.height * 0.15f),
+                )
+            }
+            .border(1.dp, Color.White.copy(alpha = 0.12f), shape)
+            .padding(16.dp),
+    ) {
+        Text(
+            stringResource(R.string.start_label), fontSize = 12.sp, fontWeight = FontWeight.Bold,
+            letterSpacing = 0.12.em, color = accent,
+        )
+        Spacer(Modifier.height(10.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            val thumbs = mix?.tracks?.map { it.thumb }?.filter { it.isNotEmpty() }?.distinct()?.take(3).orEmpty()
+            if (thumbs.isNotEmpty()) {
+                // Üç kapak üst üste, hafif açılı: karışımın içinden
+                Box(Modifier.size(width = 104.dp, height = 88.dp)) {
+                    thumbs.forEachIndexed { i, url ->
+                        Cover(
+                            url, 72.dp, shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .offset(x = (i * 16).dp, y = (if (i == 1) 0 else 8).dp)
+                                .graphicsLayer { rotationZ = listOf(-6f, 0f, 6f)[i]; alpha = if (i == thumbs.lastIndex) 1f else 0.85f },
+                        )
+                    }
+                }
+                Spacer(Modifier.width(14.dp))
+            }
+            Column(Modifier.weight(1f)) {
+                Text(
+                    stringResource(if (mix != null) R.string.start_title_mix else R.string.start_title_empty),
+                    fontSize = 22.sp, lineHeight = 27.sp, fontWeight = FontWeight.ExtraBold, color = VynzColors.Text,
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(subtitle, fontSize = 13.sp, lineHeight = 18.sp, color = VynzColors.TextSecondary, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (mix != null) {
+                Row(
+                    Modifier.height(44.dp).clip(CircleShape).background(VynzColors.Text)
+                        .clickable(role = Role.Button) { actions.play(mix.tracks, -1, false) }
+                        .padding(horizontal = 18.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(painterResource(R.drawable.ic_play), null, Modifier.size(18.dp), tint = Color.Black)
+                    Text(stringResource(R.string.start_play_mix), fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.Black)
+                }
+            }
+            Row(
+                Modifier.height(44.dp).clip(CircleShape)
+                    .background(if (mix == null) VynzColors.Text else Color.White.copy(alpha = 0.08f))
+                    .clickable(role = Role.Button) { actions.openSearch() }
+                    .padding(horizontal = 18.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                val fg = if (mix == null) Color.Black else VynzColors.Text
+                Icon(painterResource(R.drawable.ic_search), null, Modifier.size(18.dp), tint = fg)
+                Text(stringResource(R.string.start_search), fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = fg)
+            }
+        }
+    }
+}

@@ -486,4 +486,13 @@
     <string name="settings_privacy">Privacidade</string>
     <string name="settings_anon_ping">Contador de uso anônimo</string>
     <string name="settings_anon_ping_note">Uma vez por dia conta apenas a versão do app e o sistema operacional; não envia seu histórico de músicas nem dados pessoais.</string>
+    <string name="welcome_ready_badge">SEU PRIMEIRO MIX ESTÁ PRONTO</string>
+    <string name="start_label">PARA VOCÊ</string>
+    <string name="start_title_mix">Seu mix está pronto</string>
+    <string name="start_title_empty">Comece com uma música</string>
+    <string name="start_sub_genres">Com base nas suas escolhas: %1$s.</string>
+    <string name="start_sub_generic">Quanto mais você ouve, mais o Início combina com você.</string>
+    <string name="start_sub_empty">Pesquise ou escolha uma música abaixo; as recomendações se ajustam enquanto você ouve.</string>
+    <string name="start_play_mix">Tocar mix</string>
+    <string name="start_search">Buscar músicas</string>
 </resources>

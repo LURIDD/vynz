@@ -471,4 +471,13 @@
     <string name="settings_privacy">Gizlilik</string>
     <string name="settings_anon_ping">Anonim kullanım sayacı</string>
     <string name="settings_anon_ping_note">Günde bir kez yalnız uygulama sürümü ve işletim sistemini sayar; müzik geçmişi veya kişisel veri göndermez.</string>
+    <string name="welcome_ready_badge">İLK KARIŞIMIN KURULDU</string>
+    <string name="start_label">SENİN İÇİN</string>
+    <string name="start_title_mix">Senin için karışım hazır</string>
+    <string name="start_title_empty">Bir şarkıyla başla</string>
+    <string name="start_sub_genres">Seçtiğin türlere göre: %1$s.</string>
+    <string name="start_sub_generic">Dinledikçe Ana Sayfa zevkine göre şekillenir.</string>
+    <string name="start_sub_empty">Ara ya da aşağıdan bir şarkı seç; dinledikçe öneriler sana göre şekillenir.</string>
+    <string name="start_play_mix">Karışımı çal</string>
+    <string name="start_search">Şarkı ara</string>
 </resources>

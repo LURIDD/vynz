@@ -423,4 +423,13 @@
     <string name="settings_privacy">Datenschutz</string>
     <string name="settings_anon_ping">Anonymer Nutzungszähler</string>
     <string name="settings_anon_ping_note">Zählt einmal am Tag nur die App-Version und das Betriebssystem; sendet weder deinen Hörverlauf noch persönliche Daten.</string>
+    <string name="welcome_ready_badge">DEIN ERSTER MIX IST BEREIT</string>
+    <string name="start_label">FÜR DICH</string>
+    <string name="start_title_mix">Dein Mix ist bereit</string>
+    <string name="start_title_empty">Starte mit einem Song</string>
+    <string name="start_sub_genres">Passend zu deiner Auswahl: %1$s.</string>
+    <string name="start_sub_generic">Je mehr du hörst, desto besser passt die Startseite zu dir.</string>
+    <string name="start_sub_empty">Suche oder wähle unten einen Song; die Empfehlungen passen sich beim Hören an.</string>
+    <string name="start_play_mix">Mix abspielen</string>
+    <string name="start_search">Songs suchen</string>
 </resources>

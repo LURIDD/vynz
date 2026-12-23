@@ -425,6 +425,10 @@ fun App(controller: MediaController?, openNowPlayingTick: Int = 0, openDownloads
             stacks[Tab.Library] = emptyList()
             goTab(Tab.Library)
         },
+        openSearch = {
+            stacks[Tab.Search] = emptyList()
+            goTab(Tab.Search)
+        },
         undo = { msg, undo, commit -> showUndo(msg, undo, commit) },
     )
 

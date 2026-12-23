@@ -4,6 +4,15 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.offset
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -132,6 +141,19 @@ object Taste {
 
     /** Tür kartlarındaki kapaklar (tür kimliği → kapak adresi); süreç boyunca tutulur. */
     val covers = androidx.compose.runtime.mutableStateMapOf<String, String>()
+    /** Türden en çok 3 farklı kapak: arka plan ve "Hazırsın" yelpazesi için. */
+    val coverSets = androidx.compose.runtime.mutableStateMapOf<String, List<String>>()
+
+    /** "Hazırsın" yelpazesi: seçilen türlerden sırayla en çok 6 kapak (seçim yoksa bütün türlerden). */
+    fun readyCovers(): List<String> {
+        val ids = GENRES.map { it.first }.filter { genres.isEmpty() || it in genres }
+        val out = ArrayList<String>()
+        for (round in 0 until 3) for (id in ids) {
+            coverSets[id]?.getOrNull(round)?.let { out += it }
+            if (out.size == 6) return out
+        }
+        return out
+    }
 
     /**
      * Tür kartlarına kapak: türleri sırayla arar, ilk kapaklı sonucu kaydeder. Gelene kadar
@@ -142,10 +164,12 @@ object Taste {
         val ytm = Core.ytm(context)
         for ((id, _, query) in GENRES) {
             if (id in covers) continue
-            val thumb = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                runCatching { ytm.searchSongs(query).firstOrNull { it.thumb.isNotEmpty() }?.thumb }.getOrNull()
-            } ?: continue
-            covers[id] = thumb
+            val thumbs = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching { ytm.searchSongs(query).map { it.thumb }.filter { it.isNotEmpty() }.distinct().take(3) }.getOrNull()
+            }.orEmpty()
+            if (thumbs.isEmpty()) continue
+            coverSets[id] = thumbs
+            covers[id] = thumbs[0]
         }
     }
 
@@ -169,7 +193,9 @@ fun WelcomeScreen(onDone: () -> Unit) {
     val next = { step = if (step >= steps) 4 else step + 1 }
     LaunchedEffect(logged, step) { if (logged && step == 3) step = 4 }
     BackHandler(enabled = step in 2..3) { step -= 1 }
-    Box(Modifier.fillMaxSize()) {
+    // "Hazırsın" sonunda karşılama alttaki Ana Sayfa'ya açılırken söner.
+    var out by remember { mutableFloatStateOf(0f) }
+    Box(Modifier.fillMaxSize().graphicsLayer { alpha = 1f - out }) {
         AmbientBackground(Accent.Default, strength = if (step == 2) Taste.ambientStrength * 1.2f else 0.7f)
         AnimatedContent(
             targetState = step,
@@ -187,7 +213,7 @@ fun WelcomeScreen(onDone: () -> Unit) {
                             onLogin = { provider -> Cloud.login(context, provider); step = 4 },
                             onSkip = { step = 4 },
                         )
-                        else -> Ready { Taste.finish(); onDone() }
+                        else -> Ready(onFade = { out = it }) { Taste.finish(); onDone() }
                     }
                 }
                 if (s in 0..2) BottomBar(
@@ -321,6 +347,33 @@ private fun Heading(title: String, sub: String) {
 private fun TasteStep() {
     val context = LocalContext.current
     LaunchedEffect(Unit) { Taste.loadCovers(context) }
+    // Arka planda seçilen türlerin kapakları soluk ve yavaş süzülür (önizlemedeki gibi).
+    val drift by rememberInfiniteTransition(label = "tasteBg").animateFloat(
+        -1f, 1f, infiniteRepeatable(tween(7000, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "drift",
+    )
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val cs = 112.dp
+        GENRES.forEachIndexed { i, g ->
+            val url = Taste.covers[g.first] ?: return@forEachIndexed
+            val on = g.first in Taste.genres
+            val a by animateFloatAsState(if (on) 0.22f else 0f, tween(900, easing = IntroEase), label = "bg$i")
+            if (a > 0.005f) {
+                val px = TASTE_BG_X[i % TASTE_BG_X.size]
+                val py = TASTE_BG_Y[i % TASTE_BG_Y.size]
+                val dir = if (i % 2 == 0) 1f else -1f
+                coil3.compose.AsyncImage(
+                    model = url, contentDescription = null,
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    modifier = Modifier
+                        .offset(x = (maxWidth - cs) * px + (12 * drift * dir).dp, y = (maxHeight - cs) * py + (9 * drift * -dir).dp)
+                        .size(cs)
+                        .graphicsLayer { alpha = a; rotationZ = ((i % 5) - 2) * 4f }
+                        .clip(RoundedCornerShape(20.dp))
+                        .blur(2.dp),
+                )
+            }
+        }
+    }
     Column(Modifier.fillMaxSize()) {
         Heading(stringResource(R.string.welcome_taste_title), stringResource(R.string.welcome_taste_sub))
         Spacer(Modifier.height(12.dp))
@@ -432,11 +485,67 @@ private fun AccountButton(text: String, onClick: () -> Unit) {
     ) { Text(text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = VynzColors.Text) }
 }
 
+private val TASTE_BG_X = floatArrayOf(0.92f, 0.02f, 0.70f, 0.98f, 0.20f, 0.80f, 0.0f, 0.50f, 0.95f, 0.30f, 0.10f, 0.66f, 1.0f, 0.40f)
+private val TASTE_BG_Y = floatArrayOf(0.0f, 0.62f, 0.04f, 0.44f, 0.90f, 0.78f, 0.28f, 0.0f, 0.20f, 0.56f, 0.02f, 0.36f, 0.86f, 0.94f)
+private val READY_FX = floatArrayOf(-1.2f, 0.05f, 1.2f, -1.15f, 0f, 1.2f)
+private val READY_FY = floatArrayOf(-1.0f, -1.3f, -0.95f, 1.0f, 1.3f, 0.95f)
+private val READY_ROT = floatArrayOf(-10f, 3f, 9f, -7f, 4f, 11f)
+
+private fun easeOut(v: Float): Float { val x = v.coerceIn(0f, 1f); return 1f - (1f - x) * (1f - x) * (1f - x) }
+
+/**
+ * Önizlemedeki sahne 5: seçilen türlerden 6 kapak ortada yelpaze olur; sonra yazı hafifçe büyüyerek
+ * söner, kapaklar dışarı dağılır ve karşılama alttaki Ana Sayfa'ya açılır.
+ */
 @Composable
-private fun Ready(onDone: () -> Unit) {
-    LaunchedEffect(Unit) { delay(1500); onDone() }
+private fun Ready(onFade: (Float) -> Unit, onDone: () -> Unit) {
+    val covers = remember { Taste.readyCovers() }
+    val picked = remember { Taste.genres.isNotEmpty() }
+    var t by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(Unit) {
+        val start = withFrameMillis { it }
+        while (t < 2300L) {
+            t = withFrameMillis { it } - start
+            onFade(((t - 1500L) / 800f).coerceIn(0f, 1f))
+        }
+        onDone()
+    }
+    val s = easeOut((t - 1150L) / 1100f)
+    val a = easeOut(t / 600f)
+    val cs = 88.dp
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Text(stringResource(R.string.welcome_ready), fontSize = 44.sp, fontWeight = FontWeight.ExtraBold, color = VynzColors.Text)
+        covers.forEachIndexed { i, url ->
+            val g = easeOut((t - 160L - i * 60L) / 990f)
+            val spread = 1f + s * 2.2f
+            coil3.compose.AsyncImage(
+                model = url, contentDescription = null,
+                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                modifier = Modifier
+                    .graphicsLayer {
+                        translationX = READY_FX[i] * cs.toPx() * 1.15f * g * spread
+                        translationY = READY_FY[i] * cs.toPx() * 1.25f * g * spread
+                        rotationZ = READY_ROT[i] * g
+                        scaleX = 0.7f + 0.3f * g
+                        scaleY = scaleX
+                        alpha = g * (1f - s)
+                    }
+                    .size(cs)
+                    .clip(RoundedCornerShape(18.dp)),
+            )
+        }
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.graphicsLayer { alpha = a * (1f - s); scaleX = 1f + 0.04f * s; scaleY = scaleX },
+        ) {
+            if (picked) {
+                Box(
+                    Modifier.clip(RoundedCornerShape(14.dp)).background(Color(0x1FA78BFA))
+                        .border(1.dp, Color(0x40A78BFA), RoundedCornerShape(14.dp)).padding(horizontal = 14.dp, vertical = 6.dp),
+                ) { Text(stringResource(R.string.welcome_ready_badge), fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp, color = Color(0xFFC4B5FD)) }
+                Spacer(Modifier.height(14.dp))
+            }
+            Text(stringResource(R.string.welcome_ready), fontSize = 44.sp, fontWeight = FontWeight.ExtraBold, color = VynzColors.Text)
+        }
     }
 }
 

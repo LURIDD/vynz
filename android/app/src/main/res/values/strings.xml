@@ -473,4 +473,13 @@
     <string name="settings_privacy">Privacy</string>
     <string name="settings_anon_ping">Anonymous usage counter</string>
     <string name="settings_anon_ping_note">Once a day it counts only the app version and the operating system; it does not send your listening history or personal data.</string>
+    <string name="welcome_ready_badge">YOUR FIRST MIX IS READY</string>
+    <string name="start_label">FOR YOU</string>
+    <string name="start_title_mix">Your mix is ready</string>
+    <string name="start_title_empty">Start with a song</string>
+    <string name="start_sub_genres">Based on your picks: %1$s.</string>
+    <string name="start_sub_generic">The more you listen, the more Home fits your taste.</string>
+    <string name="start_sub_empty">Search or pick a song below; recommendations adapt as you listen.</string>
+    <string name="start_play_mix">Play mix</string>
+    <string name="start_search">Search songs</string>
 </resources>

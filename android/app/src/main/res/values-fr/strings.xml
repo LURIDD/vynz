@@ -438,4 +438,13 @@
     <string name="settings_privacy">Confidentialité</string>
     <string name="settings_anon_ping">Compteur d\'utilisation anonyme</string>
     <string name="settings_anon_ping_note">Une fois par jour, il compte seulement la version de l\'app et le système d\'exploitation ; il n\'envoie ni votre historique d\'écoute ni vos données personnelles.</string>
+    <string name="welcome_ready_badge">TON PREMIER MIX EST PRÊT</string>
+    <string name="start_label">POUR TOI</string>
+    <string name="start_title_mix">Ton mix est prêt</string>
+    <string name="start_title_empty">Commence par un titre</string>
+    <string name="start_sub_genres">Selon tes choix : %1$s.</string>
+    <string name="start_sub_generic">Plus tu écoutes, plus l\'accueil s\'adapte à tes goûts.</string>
+    <string name="start_sub_empty">Cherche ou choisis un titre ci-dessous ; les recommandations s\'adaptent à ton écoute.</string>
+    <string name="start_play_mix">Lancer le mix</string>
+    <string name="start_search">Rechercher des titres</string>
 </resources>
