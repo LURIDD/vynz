@@ -6815,6 +6815,8 @@ fn refresh_taste_summary(ui: &AppWindow) {
 thread_local! {
     /// Tür kartlarındaki kapaklar (tür kimliği → kapak). Gelene kadar kartta renkli kare durur.
     static TASTE_ART: RefCell<HashMap<String, Image>> = RefCell::new(HashMap::new());
+    // Karşılamanın arka planı ve "Hazırsın" yelpazesi için türden iki kapak daha.
+    static TASTE_EXTRA: RefCell<HashMap<String, Vec<Image>>> = RefCell::new(HashMap::new());
 }
 static TASTE_ART_RUNNING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
@@ -6836,6 +6838,7 @@ fn prefetch_genre_art(ui: &AppWindow) {
     }
     let weak = ui.as_weak();
     thread::spawn(move || {
+        let mut lists: Vec<(String, Vec<TrackInfo>)> = Vec::new();
         for (gid, cached) in todo {
             let fetched = cached.is_none();
             let list = match cached {
@@ -6846,6 +6849,7 @@ fn prefetch_genre_art(ui: &AppWindow) {
                 .iter()
                 .find(|t| !t.thumb.is_empty())
                 .and_then(|t| art::load(&format!("G|{}", t.key()), &t.thumb, art::SMALL).ok());
+            lists.push((gid.clone(), list.clone()));
             let alive = weak
                 .upgrade_in_event_loop(move |ui| {
                     if fetched && !list.is_empty() {
@@ -6858,6 +6862,35 @@ fn prefetch_genre_art(ui: &AppWindow) {
                         TASTE_ART.with(|m| m.borrow_mut().insert(gid, img));
                         sync_taste_genres_ui(&ui);
                     }
+                })
+                .is_ok();
+            if !alive {
+                TASTE_ART_RUNNING.store(false, Ordering::SeqCst);
+                return;
+            }
+        }
+        // İkinci tur: her türden iki kapak daha (ilk kapakların hepsi geldikten sonra).
+        for (gid, list) in lists {
+            let mut seen = std::collections::HashSet::new();
+            let extra: Vec<_> = list
+                .iter()
+                .filter(|t| !t.thumb.is_empty())
+                .skip(1)
+                .filter(|t| seen.insert(t.thumb.clone()))
+                .take(2)
+                .filter_map(|t| art::load(&format!("G|{}", t.key()), &t.thumb, art::SMALL).ok())
+                .collect();
+            if extra.is_empty() {
+                continue;
+            }
+            let alive = weak
+                .upgrade_in_event_loop(move |ui| {
+                    let imgs: Vec<Image> = extra
+                        .iter()
+                        .map(|a| Image::from_rgba8(SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(&a.rgba, a.width, a.height)))
+                        .collect();
+                    TASTE_EXTRA.with(|m| m.borrow_mut().insert(gid, imgs));
+                    sync_taste_genres_ui(&ui);
                 })
                 .is_ok();
             if !alive {
@@ -6886,6 +6919,28 @@ fn sync_taste_genres_ui(ui: &AppWindow) {
             .collect()
     });
     ui.set_taste_count(rows.iter().filter(|g| g.selected).count() as i32);
+    // "Hazırsın" yelpazesi: seçilen türlerden sırayla en çok 6 kapak (seçim yoksa bütün türlerden).
+    let ids: Vec<String> = {
+        let sel: Vec<String> = rows.iter().filter(|g| g.selected).map(|g| g.id.to_string()).collect();
+        if sel.is_empty() { rows.iter().map(|g| g.id.to_string()).collect() } else { sel }
+    };
+    let mut covers: Vec<Image> = Vec::new();
+    'fill: for round in 0..3 {
+        for id in &ids {
+            let img = if round == 0 {
+                TASTE_ART.with(|m| m.borrow().get(id).cloned())
+            } else {
+                TASTE_EXTRA.with(|m| m.borrow().get(id).and_then(|v| v.get(round - 1).cloned()))
+            };
+            if let Some(i) = img {
+                covers.push(i);
+                if covers.len() == 6 {
+                    break 'fill;
+                }
+            }
+        }
+    }
+    ui.set_welcome_covers(ModelRc::new(VecModel::from(covers)));
     ui.set_taste_genres(ModelRc::new(VecModel::from(rows)));
 }
 

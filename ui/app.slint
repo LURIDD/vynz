@@ -816,6 +816,8 @@ export component AppWindow inherits Window {
     // 0: müzik zevkleri, 1: görünümünü seç
     in-out property <int> tastes-step: 0;
     in property <[TasteGenre]> taste-genres;
+    // Karşılamanın "Hazırsın" yelpazesi: seçilen türlerden en çok 6 kapak.
+    in property <[image]> welcome-covers;
     in property <string> taste-active-genre: "";
     in property <[Track]> taste-samples;
     in property <[bool]> taste-picked;
@@ -6522,6 +6524,9 @@ export component AppWindow inherits Window {
     // Önizleme: ~/Projeler/vynz-tasarim/karsilama. Atla yalnız o anki adımı geçer.
     if welcome-open: wel := Rectangle {
         x: 0; y: 0; width: root.width; height: root.height;
+        // "Hazırsın" sonunda karşılama Ana Sayfa'ya açılırken söner.
+        property <float> out: 0;
+        opacity: 1 - out;
         background: @radial-gradient(circle, #15131F 0%, #0B0B10 55%, #060609 100%);
         TouchArea { }
         property <length> pad: root.width < 900px ? 28px : 64px;
@@ -6595,7 +6600,27 @@ export component AppWindow inherits Window {
             }
         }
 
-        // 1: zevk
+        // 1: zevk — arka planda seçilen türlerin kapakları soluk ve yavaş süzülür (önizlemedeki gibi)
+        if welcome-step == 1: tbg := Rectangle {
+            property <float> ph: 0;
+            animate ph { duration: 7000ms; easing: ease-in-out; }
+            init => { self.ph = 1; }
+            Timer { interval: 7000ms; running: true; triggered => { tbg.ph = tbg.ph > 0.5 ? 0 : 1; } }
+            for g[i] in taste-genres: Rectangle {
+                property <length> cs: root.width < 900px ? 120px : 168px;
+                property <float> px: [0.84, 0.06, 0.62, 0.92, 0.22, 0.72, 0.02, 0.46, 0.88, 0.32, 0.12, 0.66, 0.96, 0.40][Math.mod(i, 14)];
+                property <float> py: [0.02, 0.70, 0.08, 0.52, 0.86, 0.80, 0.30, 0.00, 0.26, 0.60, 0.04, 0.40, 0.84, 0.88][Math.mod(i, 14)];
+                property <float> dir: Math.mod(i, 2) == 0 ? 1 : -1;
+                property <bool> on: g.selected && g.has-art;
+                x: px * (tbg.width - cs) + (tbg.ph - 0.5) * 28px * dir;
+                y: py * (tbg.height - cs) + (tbg.ph - 0.5) * 20px * -dir;
+                width: cs; height: cs; border-radius: 22px; clip: true;
+                transform-rotation: (Math.mod(i, 5) - 2) * 4deg;
+                opacity: on ? 0.24 : 0;
+                animate opacity { duration: 900ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+                if g.has-art: Image { width: parent.width; height: parent.height; source: g.art; image-fit: cover; }
+            }
+        }
         if welcome-step == 1: VerticalLayout {
             x: pad; y: 56px + (1 - self.a) * 12px; width: parent.width - pad * 2; height: parent.height - 56px - 92px;
             // Adım açılınca hafifçe yükselip belirir
@@ -6737,17 +6762,56 @@ export component AppWindow inherits Window {
             }
         }
 
-        // 4: hazırsın, kendiliğinden kapanır
-        if welcome-step == 4: Rectangle {
-            property <float> a: 0;
-            init => { self.a = 1; }
-            animate a { duration: 600ms; easing: ease-out; }
-            Timer { interval: 1500ms; running: true; triggered => { welcome-open = false; root.welcome-finished(); } }
-            Text {
-                text: @tr("Hazırsın.");
-                font-family: Theme.display; font-size: Theme.fs-hero; font-weight: 800; letter-spacing: -2px;
-                color: Theme.text-primary; opacity: parent.a;
-                y: (parent.height - self.preferred-height) / 2 + (1 - parent.a) * 16px;
+        // 4: hazırsın — önizlemedeki sahne 5: seçilen türlerden 6 kapak ortada yelpaze olur, sonra
+        // yazı hafifçe büyüyerek söner, kapaklar dışarı dağılır ve karşılama Ana Sayfa'ya açılır.
+        if welcome-step == 4: rd := Rectangle {
+            property <duration> t: 0ms;
+            pure function eo(v: float) -> float { return 1 - Math.pow(1 - Math.clamp(v, 0, 1), 3); }
+            property <float> s: eo((t - 1150ms) / 1100ms);
+            property <float> a: eo(t / 600ms);
+            property <length> cs: root.width < 900px ? 96px : 128px;
+            Timer {
+                interval: 16ms; running: true;
+                triggered => {
+                    rd.t += 16ms;
+                    wel.out = Math.clamp((rd.t - 1500ms) / 800ms, 0, 1);
+                    if (rd.t >= 2300ms) { welcome-open = false; root.welcome-finished(); }
+                }
+            }
+            for c[i] in welcome-covers: Rectangle {
+                property <float> g: rd.eo((rd.t - 160ms - i * 60ms) / 990ms);
+                property <float> fx: [-1.2, 0.05, 1.2, -1.15, 0.0, 1.2][Math.mod(i, 6)];
+                property <float> fy: [-1.0, -1.3, -0.95, 1.0, 1.3, 0.95][Math.mod(i, 6)];
+                property <float> spread: 1 + rd.s * 2.2;
+                x: (rd.width - rd.cs) / 2 + fx * rd.cs * 1.15 * g * spread;
+                y: (rd.height - rd.cs) / 2 + fy * rd.cs * 1.2 * g * spread;
+                width: rd.cs; height: rd.cs; border-radius: 20px; clip: true;
+                transform-rotation: [-10deg, 3deg, 9deg, -7deg, 4deg, 11deg][Math.mod(i, 6)] * g;
+                transform-scale: 0.7 + 0.3 * g;
+                opacity: g * (1 - rd.s);
+                Image { width: parent.width; height: parent.height; source: c; image-fit: cover; }
+            }
+            VerticalLayout {
+                alignment: center; spacing: 14px;
+                opacity: rd.a * (1 - rd.s);
+                transform-scale: 1 + 0.04 * rd.s;
+                HorizontalLayout {
+                    alignment: center;
+                    if taste-count > 0: Rectangle {
+                        height: 28px; width: bt.preferred-width + 28px; border-radius: 14px;
+                        background: #A78BFA1F; border-width: 1px; border-color: #A78BFA40;
+                        bt := Text {
+                            text: @tr("İLK KARIŞIMIN KURULDU"); font-size: Theme.fs-caption; font-weight: 700;
+                            letter-spacing: 2px; color: #C4B5FD;
+                        }
+                    }
+                }
+                Text {
+                    text: @tr("Hazırsın.");
+                    horizontal-alignment: center;
+                    font-family: Theme.display; font-size: Theme.fs-hero; font-weight: 800; letter-spacing: -2px;
+                    color: Theme.text-primary;
+                }
             }
         }
 

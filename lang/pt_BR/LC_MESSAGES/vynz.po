@@ -1389,6 +1389,9 @@ msgstr "Suas curtidas, playlists e histórico sincronizam com o celular e não s
 msgid "Hesap açmadan da tüm müzik ve senkron söz özelliklerini sınırsız kullanırsın."
 msgstr "Sem conta, você ainda tem todas as músicas e letras sincronizadas, sem limites."
 
+msgid "İLK KARIŞIMIN KURULDU"
+msgstr "SEU PRIMEIRO MIX ESTÁ PRONTO"
+
 msgid "Hazırsın."
 msgstr "Tudo pronto."
 

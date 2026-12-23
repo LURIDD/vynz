@@ -1389,6 +1389,9 @@ msgstr "Your likes, playlists and history sync with your phone and survive a rei
 msgid "Hesap açmadan da tüm müzik ve senkron söz özelliklerini sınırsız kullanırsın."
 msgstr "Without an account you still get all music and synced lyrics, no limits."
 
+msgid "İLK KARIŞIMIN KURULDU"
+msgstr "YOUR FIRST MIX IS READY"
+
 msgid "Hazırsın."
 msgstr "You're all set."
 
