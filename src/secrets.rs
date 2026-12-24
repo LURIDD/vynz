@@ -118,9 +118,47 @@ pub fn lookup(name: &str) -> Result<Option<String>, String> {
 }
 
 /// Kasa bu sistemde çalışıyor mu (Linux'ta Secret Service ayakta mı)? Sonuç ilk okumada önbelleğe girer.
+///
+/// Yoklama ayrı iş parçacığında bir kez yapılır; çağıran en fazla `PROBE_WAIT` bekler. Secret Service
+/// hiç yanıt vermezse (çökük/boş D-Bus oturumu) arayüz donmaz: o ana kadar kasa yok sayılır, yanıt
+/// sonradan gelirse sonraki çağrılar onu kullanır.
 pub fn usable() -> bool {
-    static USABLE: OnceLock<bool> = OnceLock::new();
-    *USABLE.get_or_init(|| cfg!(any(target_os = "linux", target_os = "windows")) && lookup(crate::resolve::OAUTH_SECRET).is_ok())
+    use std::sync::Condvar;
+    use std::time::{Duration, Instant};
+    const PROBE_WAIT: Duration = Duration::from_secs(8);
+    if !cfg!(any(target_os = "linux", target_os = "windows")) {
+        return false;
+    }
+    static PROBE: OnceLock<(Mutex<Option<bool>>, Condvar, Instant)> = OnceLock::new();
+    let mut first = false;
+    let probe = PROBE.get_or_init(|| {
+        first = true;
+        (Mutex::new(None), Condvar::new(), Instant::now())
+    });
+    if first {
+        std::thread::spawn(|| {
+            let ok = lookup(crate::resolve::OAUTH_SECRET).is_ok();
+            if let Some((m, c, _)) = PROBE.get() {
+                if let Ok(mut g) = m.lock() {
+                    *g = Some(ok);
+                }
+                c.notify_all();
+            }
+        });
+    }
+    let (m, c, started) = probe;
+    let Ok(mut g) = m.lock() else { return false };
+    while g.is_none() {
+        let left = PROBE_WAIT.saturating_sub(started.elapsed());
+        if left.is_zero() {
+            return false;
+        }
+        g = match c.wait_timeout(g, left) {
+            Ok((g, _)) => g,
+            Err(_) => return false,
+        };
+    }
+    g.unwrap_or(false)
 }
 
 /// Bellekten ve kasadan sil.
