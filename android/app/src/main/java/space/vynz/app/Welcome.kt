@@ -312,7 +312,7 @@ private fun IntroWord(text: String, state: Int) {
     Text(
         text,
         style = TextStyle(
-            fontSize = 28.sp, lineHeight = 36.sp, fontWeight = FontWeight.ExtraBold, color = Color.White,
+            fontFamily = VynzFonts.Display, fontSize = 28.sp, lineHeight = 36.sp, fontWeight = FontWeight.ExtraBold, color = Color.White,
             shadow = Shadow(Color(0xFFF5F6F8).copy(alpha = 0.56f * glow), blurRadius = 40f * glow),
         ),
         // Parlama ve bulanıklık katman sınırında kesilip kutu gibi görünmesin: katman her yöne 40 dp
