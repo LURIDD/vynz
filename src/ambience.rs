@@ -40,8 +40,9 @@ pub fn disc_rgba() -> Vec<u8> {
             let g = (-r * r * 3.2).exp();
             let edge = (1.0 - r).clamp(0.0, 1.0);
             let a = g * (edge * (2.0 - edge)); // kenarda yumuşakça 0
-            // Üçgen dağılımlı titreşim: ±1 LSB
-            let d = rng.unit() - rng.unit();
+            // Üçgen dağılımlı titreşim: ±1 LSB. Yalnız ışığın olduğu yerde: dairenin dışına eklenirse
+            // piksellerin ~%13'ü alfa 1 kalıyor, büyütülünce kare sınır görünüyordu.
+            let d = if a > 0.0 { rng.unit() - rng.unit() } else { 0.0 };
             let v = (a * 255.0 + d).round().clamp(0.0, 255.0) as u8;
             let i = (y * n + x) * 4;
             // Renk kanalı = alfa (önceden çarpılmış beyaz). colorize rengi zaten değiştirir; ama
@@ -268,9 +269,16 @@ mod tests {
     fn disc_edges_are_transparent() {
         let d = disc_rgba();
         let n = DISC as usize;
-        // köşe ve kenar ortası tamamen saydam, merkez dolu
-        assert_eq!(d[3], 0);
-        assert_eq!(d[((n / 2) * n) * 4 + 3], 0);
+        // dairenin dışındaki her piksel tamamen saydam (titreşim kare sınır bırakmasın), merkez dolu
+        let c = (n as f32 - 1.0) / 2.0;
+        for y in 0..n {
+            for x in 0..n {
+                let r = (((x as f32 - c) / c).powi(2) + ((y as f32 - c) / c).powi(2)).sqrt();
+                if r >= 1.0 {
+                    assert_eq!(d[(y * n + x) * 4 + 3], 0, "({x},{y})");
+                }
+            }
+        }
         assert!(d[((n / 2) * n + n / 2) * 4 + 3] > 200);
     }
 

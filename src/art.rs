@@ -236,7 +236,8 @@ fn halo_layer(src: &image::RgbaImage, vivid: Option<(f64, f64)>, rng: &mut crate
                 let d = rng.unit() - rng.unit();
                 out[i + c] = (v as f32 * 255.0 + d).round().clamp(0.0, 255.0) as u8;
             }
-            let da = rng.unit() - rng.unit();
+            // alfa titreşimi yalnız dairenin içinde: dışarıda kalırsa kare sınır görünür
+            let da = if a > 0.0 { rng.unit() - rng.unit() } else { 0.0 };
             out[i + 3] = (a * 255.0 + da).round().clamp(0.0, 255.0) as u8;
         }
     }
@@ -473,6 +474,22 @@ pub fn prune(days: u64, limit: u64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn halo_outside_circle_is_transparent() {
+        let n = 64u32;
+        let src = image::RgbaImage::from_pixel(n, n, image::Rgba([200, 60, 90, 255]));
+        let out = halo_layer(&src, None, &mut crate::ambience::Rng(0xA5A5_1357));
+        let c = (n as f32 - 1.0) / 2.0;
+        for y in 0..n as usize {
+            for x in 0..n as usize {
+                let r = (((x as f32 - c) / c).powi(2) + ((y as f32 - c) / c).powi(2)).sqrt();
+                if r >= 1.0 {
+                    assert_eq!(out[(y * n as usize + x) * 4 + 3], 0, "({x},{y})");
+                }
+            }
+        }
+    }
 
     #[test]
     fn cover_found_under_old_extension() {
