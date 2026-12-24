@@ -1,5 +1,9 @@
 package space.vynz.app
 
+import androidx.compose.runtime.remember
+import androidx.compose.material3.ripple
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -633,12 +637,18 @@ private fun DuoMixCard(shelf: Shelf, isDiscover: Boolean, actions: Actions, modi
             verticalAlignment = Alignment.Top,
         ) {
             Cover(thumb, 48.dp, shape = RoundedCornerShape(8.dp))
-            // Dokunma alanı 48 dp; görünen 34 dp daire sağ üst köşede kalır.
+            // Dokunma alanı 48 dp; görünen 34 dp daire sağ üst köşede kalır. Dış alan kırpılmaz
+            // (daire biçimli kırpma köşedeki daireyi kesiyordu), dokunma dalgası yalnız dairede.
+            val playSrc = remember { MutableInteractionSource() }
             Box(
                 Modifier
                     .size(48.dp)
-                    .clip(CircleShape)
-                    .clickable(role = Role.Button, onClickLabel = stringResource(R.string.mix_play, displayTitle)) {
+                    .clickable(
+                        interactionSource = playSrc,
+                        indication = null,
+                        role = Role.Button,
+                        onClickLabel = stringResource(R.string.mix_play, displayTitle),
+                    ) {
                         actions.play(shelf.tracks, -1, false)
                     },
                 contentAlignment = Alignment.TopEnd,
@@ -647,7 +657,8 @@ private fun DuoMixCard(shelf: Shelf, isDiscover: Boolean, actions: Actions, modi
                     Modifier
                         .size(34.dp)
                         .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.92f)),
+                        .background(Color.White.copy(alpha = 0.92f))
+                        .indication(playSrc, ripple()),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
