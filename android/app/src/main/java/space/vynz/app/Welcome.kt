@@ -210,7 +210,8 @@ fun WelcomeScreen(onDone: () -> Unit) {
                         1 -> TasteStep()
                         2 -> LookStep()
                         3 -> AccountStep(
-                            onLogin = { provider -> Cloud.login(context, provider); step = 4 },
+                            // Hazırsın, giriş gerçekten tamamlanınca (hesap gelince) açılır; tarayıcıdan dönmeden geçilmez.
+                            onLogin = { provider -> Cloud.login(context, provider) },
                             onSkip = { step = 4 },
                         )
                         else -> Ready(onFade = { out = it }) { Taste.finish(); onDone() }
@@ -458,6 +459,8 @@ private fun LookStep() {
 
 @Composable
 private fun AccountStep(onLogin: (String) -> Unit, onSkip: () -> Unit) {
+    var waiting by remember { mutableStateOf(false) }
+    val busy by Cloud.busy.collectAsState()
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp), verticalArrangement = Arrangement.Center) {
         Column(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Color.White.copy(alpha = 0.04f))
@@ -468,8 +471,12 @@ private fun AccountStep(onLogin: (String) -> Unit, onSkip: () -> Unit) {
             Text(stringResource(R.string.welcome_account_title), fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, color = VynzColors.Text)
             Text(stringResource(R.string.welcome_account_sub), fontSize = 14.sp, lineHeight = 20.sp, color = VynzColors.TextSecondary)
             Spacer(Modifier.height(4.dp))
-            AccountButton(stringResource(R.string.welcome_login_discord)) { onLogin("discord") }
-            AccountButton(stringResource(R.string.welcome_login_google)) { onLogin("google") }
+            AccountButton(stringResource(R.string.welcome_login_discord)) { waiting = true; onLogin("discord") }
+            AccountButton(stringResource(R.string.welcome_login_google)) { waiting = true; onLogin("google") }
+            if (waiting || busy) Text(
+                stringResource(R.string.welcome_login_waiting), fontSize = 13.sp, color = VynzColors.TextSecondary,
+                textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(),
+            )
             AccountButton(stringResource(R.string.welcome_not_now)) { onSkip() }
             Text(stringResource(R.string.welcome_account_note), fontSize = 12.sp, color = VynzColors.TextMuted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
         }

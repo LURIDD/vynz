@@ -495,4 +495,5 @@
     <string name="search_recent_remove">Quitar de búsquedas recientes</string>
     <string name="search_browse_genres">Explorar géneros</string>
     <string name="search_no_results">Sin resultados. Prueba a escribirlo de otra forma.</string>
+    <string name="welcome_login_waiting">Termina de iniciar sesión en el navegador; seguirás aquí automáticamente.</string>
 </resources>

@@ -1386,6 +1386,9 @@ msgstr "Opcional"
 msgid "Beğenilerin, listelerin ve geçmişin telefonla eşitlenir; format sonrası kaybolmaz."
 msgstr "Suas curtidas, playlists e histórico sincronizam com o celular e não se perdem ao reinstalar."
 
+msgid "Girişi tarayıcıda tamamla; bitince buradan kendiliğinden devam edilir."
+msgstr "Conclua o login no navegador; você continua aqui automaticamente."
+
 msgid "Hesap açmadan da tüm müzik ve senkron söz özelliklerini sınırsız kullanırsın."
 msgstr "Sem conta, você ainda tem todas as músicas e letras sincronizadas, sem limites."
 

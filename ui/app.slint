@@ -6535,6 +6535,8 @@ export component AppWindow inherits Window {
         // (ör. hesap adımında tarayıcıdan dönüş) adım da kendiliğinden geçer.
         property <bool> logged: root.sync-logged-in;
         property <int> steps: logged ? 2 : 3;
+        // Hesap adımında girişe basıldı: Hazırsın, giriş gerçekten tamamlanınca açılır.
+        property <bool> login-waiting;
         function next() {
             welcome-step = welcome-step >= steps ? 4 : welcome-step + 1;
         }
@@ -6753,9 +6755,10 @@ export component AppWindow inherits Window {
                         Text { text: @tr("Vynz bulut hesabı"); font-family: Theme.display; font-size: Theme.fs-title; font-weight: 800; letter-spacing: -0.8px; color: Theme.text-primary; }
                         Text { text: @tr("Beğenilerin, listelerin ve geçmişin telefonla eşitlenir; format sonrası kaybolmaz."); font-size: Theme.fs-body; color: Theme.text-secondary; wrap: word-wrap; }
                         Rectangle { height: 4px; }
-                        PillButton { pill-height: 44px; text: @tr("Discord ile giriş"); clicked => { root.welcome-login-dismiss(); root.sync-login("discord"); welcome-step = 4; } }
-                        PillButton { pill-height: 44px; text: @tr("Google ile giriş"); clicked => { root.welcome-login-dismiss(); root.sync-login("google"); welcome-step = 4; } }
+                        PillButton { pill-height: 44px; text: @tr("Discord ile giriş"); clicked => { root.welcome-login-dismiss(); login-waiting = true; root.sync-login("discord"); } }
+                        PillButton { pill-height: 44px; text: @tr("Google ile giriş"); clicked => { root.welcome-login-dismiss(); login-waiting = true; root.sync-login("google"); } }
                         PillButton { pill-height: 44px; text: @tr("Şimdilik geç"); clicked => { root.welcome-login-dismiss(); welcome-step = 4; } }
+                        if login-waiting: Text { text: @tr("Girişi tarayıcıda tamamla; bitince buradan kendiliğinden devam edilir."); font-size: Theme.fs-body; color: Theme.text-secondary; wrap: word-wrap; horizontal-alignment: center; }
                         Text { text: @tr("Hesap açmadan da tüm müzik ve senkron söz özelliklerini sınırsız kullanırsın."); font-size: Theme.fs-meta; color: Theme.text-muted; wrap: word-wrap; horizontal-alignment: center; }
                     }
                 }

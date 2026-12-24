@@ -495,4 +495,5 @@
     <string name="start_sub_empty">Pesquise ou escolha uma música abaixo; as recomendações se ajustam enquanto você ouve.</string>
     <string name="start_play_mix">Tocar mix</string>
     <string name="start_search">Buscar músicas</string>
+    <string name="welcome_login_waiting">Conclua o login no navegador; você continua aqui automaticamente.</string>
 </resources>

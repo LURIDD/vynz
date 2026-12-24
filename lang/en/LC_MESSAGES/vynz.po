@@ -1386,6 +1386,9 @@ msgstr "Optional"
 msgid "Beğenilerin, listelerin ve geçmişin telefonla eşitlenir; format sonrası kaybolmaz."
 msgstr "Your likes, playlists and history sync with your phone and survive a reinstall."
 
+msgid "Girişi tarayıcıda tamamla; bitince buradan kendiliğinden devam edilir."
+msgstr "Finish signing in in your browser; you'll continue here automatically."
+
 msgid "Hesap açmadan da tüm müzik ve senkron söz özelliklerini sınırsız kullanırsın."
 msgstr "Without an account you still get all music and synced lyrics, no limits."
 

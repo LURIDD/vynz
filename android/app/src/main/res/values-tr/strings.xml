@@ -480,4 +480,5 @@
     <string name="start_sub_empty">Ara ya da aşağıdan bir şarkı seç; dinledikçe öneriler sana göre şekillenir.</string>
     <string name="start_play_mix">Karışımı çal</string>
     <string name="start_search">Şarkı ara</string>
+    <string name="welcome_login_waiting">Girişi tarayıcıda tamamla; bitince buradan kendiliğinden devam edilir.</string>
 </resources>

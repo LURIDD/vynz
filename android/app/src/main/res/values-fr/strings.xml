@@ -495,4 +495,5 @@
     <string name="search_recent_remove">Retirer des recherches récentes</string>
     <string name="search_browse_genres">Parcourir les genres</string>
     <string name="search_no_results">Aucun résultat. Essayez une autre orthographe.</string>
+    <string name="welcome_login_waiting">Terminez la connexion dans le navigateur ; la suite s’affichera ici automatiquement.</string>
 </resources>

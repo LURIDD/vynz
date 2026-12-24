@@ -482,4 +482,5 @@
     <string name="start_sub_empty">Search or pick a song below; recommendations adapt as you listen.</string>
     <string name="start_play_mix">Play mix</string>
     <string name="start_search">Search songs</string>
+    <string name="welcome_login_waiting">Finish signing in in your browser; you\'ll continue here automatically.</string>
 </resources>
