@@ -308,13 +308,17 @@ export component KaraokeWord inherits Rectangle {
     animate transform-scale { duration: LyricFx.d(root.word.fast ? 240ms : 350ms); easing: cubic-bezier(0.22, 1, 0.36, 1); }
 
     // Işıma: kelimeyi ortalayan kare içinde dairesel, kenarlara varmadan sönen ışık (A5: mevcut parlama korunur)
+    // Saydamlık `opacity` ile değil degrade renklerinde: `opacity` ayrı katman açıyor, iç içe
+    // ölçeklenen satır + kelimede (1.045x · 1.04x) Skia o katmanı kaydırıp kutu gibi kesiyordu.
+    property <float> glow-k: root.current ? 1 : 0;
+    animate glow-k { duration: root.current ? 220ms : 1200ms; easing: ease-in-out; }
     glow := Rectangle {
         width: Math.max(root.width, root.height) + root.size * 0.9;
         height: self.width;
         x: (root.width - self.width) / 2;
         y: (root.height - self.height) / 2;
-        background: @radial-gradient(circle, #ffffff26 0%, #ffffff10 35%, #ffffff00 62%);
-        opacity: 0;
+        visible: root.glow-k > 0.003;
+        background: @radial-gradient(circle, Colors.white.with-alpha(0.149 * root.glow-k) 0%, Colors.white.with-alpha(0.063 * root.glow-k) 35%, #ffffff00 62%);
     }
     // Not: Slint'in metin degradesi her harfe ayrı uygulanıyor (yarım dolu harfler bölünüyor);
     // bu yüzden dolum kırpma ile, yumuşak kenar da azalan parlaklıkta dar dilimlerle yapılır.
@@ -362,13 +366,6 @@ export component KaraokeWord inherits Rectangle {
         }
         Text { text: ""; }
     }
-    states [
-        lit when root.current: {
-            glow.opacity: 1;
-            in { animate glow.opacity { duration: 220ms; easing: ease-out; } }
-            out { animate glow.opacity { duration: 1200ms; easing: ease-in-out; } }
-        }
-    ]
 }
 
 // Müzik arası & şarkı girişi: geri sayım 3 nokta (A7B & A8A)
@@ -391,11 +388,11 @@ export component GapDots inherits Rectangle {
         y: (root.height - root.size) / 2;
         width: root.size; height: root.size;
         // Dolu noktanın arkasında yumuşak ışıma
+        // saydamlık degradede: `opacity` ölçeklenen öğede ayrı katman açıp kaydırıyor
         if lit: Rectangle {
             width: root.size * 2.1; height: self.width;
             x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
-            background: @radial-gradient(circle, #ffffff55 0%, #ffffff00 68%);
-            opacity: on;
+            background: @radial-gradient(circle, Colors.white.with-alpha(0.333 * on) 0%, #ffffff00 68%);
         }
         Rectangle {
             width: root.size * (0.76 + 0.36 * on); height: self.width;
@@ -1698,9 +1695,11 @@ export component IntroWord inherits Rectangle {
         height: self.width;
         x: (root.width - self.width) / 2;
         y: (root.height - self.height) / 2 + root.lift;
-        background: @radial-gradient(circle, #ffffff30 0%, #ffffff12 35%, #ffffff00 62%);
-        opacity: root.state == 1 ? 1.0 : 0.0;
-        animate opacity { duration: 360ms; easing: ease-out; }
+        // saydamlık degradede (bkz. KaraokeWord): `opacity` ölçeklenen öğede katmanı kaydırıyor
+        property <float> k: root.state == 1 ? 1.0 : 0.0;
+        animate k { duration: 360ms; easing: ease-out; }
+        visible: self.k > 0.003;
+        background: @radial-gradient(circle, Colors.white.with-alpha(0.188 * self.k) 0%, Colors.white.with-alpha(0.071 * self.k) 35%, #ffffff00 62%);
     }
     probe := Text {
         text: root.text; font-family: root.family; font-weight: 800; font-size: root.size; letter-spacing: root.spacing;
