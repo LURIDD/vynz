@@ -642,17 +642,16 @@ fn ensure_install_hash() -> String {
     format!("{:x}", h.finalize())
 }
 
-/// Günde en fazla bir kez anonim sürüm/OS sayacı gönderir (kişisel veri veya müzik bilgisi yok).
+/// Günde en fazla bir kez (sürüm değişince hemen) anonim sürüm/OS sayacı gönderir (kişisel veri veya müzik bilgisi yok).
 pub fn ping_once_daily(enabled: bool) {
     if !enabled {
         return;
     }
     let now = now_unix();
+    let version = env!("CARGO_PKG_VERSION");
     if let Ok(raw) = std::fs::read_to_string(last_ping_path()) {
-        if let Ok(last) = raw.trim().parse::<u64>() {
-            if now.saturating_sub(last) < 20 * 3600 {
-                return;
-            }
+        if !ping_due(&raw, now, version) {
+            return;
         }
     }
     std::thread::spawn(move || {
@@ -660,20 +659,38 @@ pub fn ping_once_daily(enabled: bool) {
         let url = core::api("/api/ping");
         let body = serde_json::json!({
             "id": id_hash,
-            "version": env!("CARGO_PKG_VERSION"),
+            "version": version,
             "os": std::env::consts::OS,
         });
         if let Ok(resp) = agent().post(&url).header("Content-Type", "application/json").send(body.to_string()) {
             if resp.status().as_u16() == 200 {
-                let _ = write_atomic(&last_ping_path(), now.to_string().as_bytes(), false);
+                let _ = write_atomic(&last_ping_path(), format!("{now} {version}").as_bytes(), false);
             }
         }
     });
 }
 
+/// Son gönderimden 20 saat geçtiyse ya da sürüm değiştiyse (güncelleme hemen sayılsın) gönderilir.
+/// Eski biçim yalnız zaman damgasıdır; sürüm bilinmediği için değişmiş sayılır.
+fn ping_due(last: &str, now: u64, version: &str) -> bool {
+    let mut it = last.split_whitespace();
+    let Some(ts) = it.next().and_then(|t| t.parse::<u64>().ok()) else { return true };
+    it.next() != Some(version) || now.saturating_sub(ts) >= 20 * 3600
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sayim_surum_degisince_hemen_gider() {
+        let now = 1_000_000;
+        assert!(!ping_due("999000 0.7.0", now, "0.7.0"));
+        assert!(ping_due("999000 0.6.0", now, "0.7.0"));
+        assert!(ping_due("999000", now, "0.7.0"));
+        assert!(ping_due(&format!("{} 0.7.0", now - 20 * 3600), now, "0.7.0"));
+        assert!(ping_due("bozuk", now, "0.7.0"));
+    }
 
     #[test]
     fn yalniz_beklenen_giris_kabul_edilir() {

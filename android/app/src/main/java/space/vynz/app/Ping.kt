@@ -9,7 +9,7 @@ import java.util.Locale
 import kotlin.concurrent.thread
 
 /**
- * Anonim günlük kurulum sayacı (masaüstüyle aynı uç nokta ve biçim): günde en fazla bir kez
+ * Anonim günlük kurulum sayacı (masaüstüyle aynı uç nokta ve biçim): günde en fazla bir kez (sürüm değişince hemen)
  * karması alınmış rastgele kurulum kimliği, sürüm ve "android" gönderilir. Dinleme, hesap ya da
  * cihaz bilgisi gitmez. Ayarlar'dan kapatılır; geliştirme derlemeleri hiç göndermez.
  */
@@ -21,7 +21,9 @@ object Ping {
         if (BuildConfig.DEBUG || !AppPrefs.anonPing) return
         val p = context.applicationContext.getSharedPreferences("ping", Context.MODE_PRIVATE)
         val now = System.currentTimeMillis()
-        if (now - p.getLong("last", 0L) < MIN_GAP_MS) return
+        // sürüm değiştiyse beklemeden gönder: güncelleme sayaca hemen yansısın
+        val sameVersion = p.getString("last_version", null) == BuildConfig.VERSION_NAME
+        if (sameVersion && now - p.getLong("last", 0L) < MIN_GAP_MS) return
         thread(name = "vynz-ping", isDaemon = true) {
             runCatching {
                 val raw = p.getString("install_id", null) ?: ByteArray(32).also { SecureRandom().nextBytes(it) }
@@ -36,7 +38,7 @@ object Ping {
                 c.doOutput = true
                 c.setRequestProperty("Content-Type", "application/json")
                 c.outputStream.use { it.write(body.toByteArray()) }
-                if (c.responseCode == 200) p.edit().putLong("last", now).apply()
+                if (c.responseCode == 200) p.edit().putLong("last", now).putString("last_version", BuildConfig.VERSION_NAME).apply()
                 c.disconnect()
             }
         }
