@@ -355,6 +355,39 @@ fn copy_dir(src: &Path, dest: &Path) -> Result<(), String> {
 }
 
 /// Windows'ta önceki güncellemeden kalan .old dosyalarını sil; bekleyen gömülü Python'u yerleştir.
+/// Windows: uygulama içi güncelleme yalnız dosyaları değiştirir; Inno Setup'ın HKCU kaldırma
+/// kaydındaki sürüm ilk kurulumda kalıyordu (Programlar ve Özellikler eski sürümü gösteriyordu).
+/// Açılışta kayıt varsa ve sürüm farklıysa DisplayVersion ve DisplayName güncellenir.
+/// Kayıt yoksa (zip ile kurulum) hiçbir şey yazılmaz.
+#[cfg(windows)]
+pub fn sync_uninstall_entry() {
+    use std::os::windows::process::CommandExt;
+    const NO_WINDOW: u32 = 0x0800_0000;
+    const KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\{72DFE41F-A2C1-4F1F-AA02-B563A21A9038}_is1";
+    if is_dev_build() {
+        return;
+    }
+    let ver = current();
+    let q = std::process::Command::new("reg").args(["query", KEY, "/v", "DisplayVersion"]).creation_flags(NO_WINDOW).output();
+    let Ok(q) = q else { return };
+    if !q.status.success() {
+        return;
+    }
+    let out = String::from_utf8_lossy(&q.stdout);
+    if out.split_whitespace().last() == Some(ver) {
+        return;
+    }
+    for (name, val) in [("DisplayVersion", ver.to_string()), ("DisplayName", format!("Vynz {ver}"))] {
+        let _ = std::process::Command::new("reg")
+            .args(["add", KEY, "/v", name, "/t", "REG_SZ", "/d", &val, "/f"])
+            .creation_flags(NO_WINDOW)
+            .output();
+    }
+}
+
+#[cfg(not(windows))]
+pub fn sync_uninstall_entry() {}
+
 pub fn cleanup_old() {
     let Ok(exe) = std::env::current_exe() else { return };
     let Some(dir) = exe.parent() else { return };

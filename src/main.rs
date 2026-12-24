@@ -8273,6 +8273,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Güncellemeden sonra yeniden açıldıysak eski süreç kapanana kadar bekle (MPRIS adı vb.).
     updater::wait_for_parent();
     updater::cleanup_old();
+    std::thread::spawn(updater::sync_uninstall_entry);
     // Zaten açıksa onu öne getir ve çık (güncelleme yeniden açılışı eski süreci yukarıda bekler)
     // `vynz --quit`: çalışan kopyayı (tepside/minide olsa da) düzgünce kapat; oturum kaydedilir.
     if std::env::args().any(|a| a == "--quit") {
