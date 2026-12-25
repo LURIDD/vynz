@@ -481,4 +481,7 @@
     <string name="search_browse_genres">Genres entdecken</string>
     <string name="search_no_results">Keine Ergebnisse. Versuch eine andere Schreibweise.</string>
     <string name="welcome_login_waiting">Schließe die Anmeldung im Browser ab; danach geht es hier automatisch weiter.</string>
+    <string name="lyrics_keep_awake">Bildschirm anlassen</string>
+    <string name="lyrics_keep_awake_on">Der Bildschirm bleibt an, bis du den Songtext verlässt</string>
+    <string name="lyrics_keep_awake_off">Der Bildschirm schaltet sich wieder normal ab (bleibt beim Abspielen bis zu 3 Stunden an)</string>
 </resources>

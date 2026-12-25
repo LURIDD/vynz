@@ -481,4 +481,7 @@
     <string name="start_play_mix">Karışımı çal</string>
     <string name="start_search">Şarkı ara</string>
     <string name="welcome_login_waiting">Girişi tarayıcıda tamamla; bitince buradan kendiliğinden devam edilir.</string>
+    <string name="lyrics_keep_awake">Ekranı uyanık tut</string>
+    <string name="lyrics_keep_awake_on">Sözlerden çıkana kadar ekran açık kalacak</string>
+    <string name="lyrics_keep_awake_off">Ekran yine normal uyur (çalarken en çok 3 saat açık kalır)</string>
 </resources>

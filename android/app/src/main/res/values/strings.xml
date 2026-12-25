@@ -483,4 +483,7 @@
     <string name="start_play_mix">Play mix</string>
     <string name="start_search">Search songs</string>
     <string name="welcome_login_waiting">Finish signing in in your browser; you\'ll continue here automatically.</string>
+    <string name="lyrics_keep_awake">Keep screen awake</string>
+    <string name="lyrics_keep_awake_on">Screen stays on until you leave the lyrics</string>
+    <string name="lyrics_keep_awake_off">Screen sleeps normally again (stays on up to 3 hours while playing)</string>
 </resources>

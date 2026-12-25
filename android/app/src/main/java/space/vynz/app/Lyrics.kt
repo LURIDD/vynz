@@ -1,5 +1,13 @@
 package space.vynz.app
 
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.layout.ContentScale
+import coil3.compose.AsyncImage
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalView
 import android.os.Looper
 import android.os.Handler
 import android.content.Context
@@ -401,16 +409,55 @@ fun LyricsScreen(p: PlayerUi, model: LyricsModel, landscape: Boolean, onRotate: 
             }
         }
     }
+    // Ekranı uyanık tutma: çalarken ekran açık kalır, ama son dokunuştan 3 saat sonra normal uykuya
+    // bırakılır (uyuyakalan kullanıcıda sabaha kadar yanmasın). "Uyanık tut" düğmesi süre ve
+    // duraklatma fark etmeksizin, sözlerden çıkana kadar açık tutar (telefon bir yere konmuşsa).
+    val view = LocalView.current
+    var pinned by remember { mutableStateOf(false) }
+    var touchedAt by remember { mutableLongStateOf(android.os.SystemClock.elapsedRealtime()) }
+    var expired by remember { mutableStateOf(false) }
+    LaunchedEffect(touchedAt, pinned) {
+        expired = false
+        if (!pinned) {
+            delay(AWAKE_LIMIT_MS)
+            expired = true
+        }
+    }
+    val awake = pinned || (p.playing && !expired)
+    DisposableEffect(view, awake) {
+        view.keepScreenOn = awake
+        onDispose { view.keepScreenOn = false }
+    }
+    val onAwake = {
+        pinned = !pinned
+        Toast.makeText(context, resources.getString(if (pinned) R.string.lyrics_keep_awake_on else R.string.lyrics_keep_awake_off), Toast.LENGTH_SHORT).show()
+    }
+    // Tablette yazılar ekranla büyür: en kısa kenar 400 dp üstündeyse orantılı, en çok 1.6 kat.
+    val scale = (LocalConfiguration.current.smallestScreenWidthDp / 400f).coerceIn(1f, 1.6f)
     // Boş alanlara dokunma alttaki Şimdi Çalıyor düğmelerine (önceki/sonraki vb.) geçmesin.
-    Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { } }) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .pointerInput(Unit) {
+                // Her dokunuş 3 saatlik süreyi baştan başlatır (dakikada bir güncellemek yeter).
+                awaitPointerEventScope {
+                    while (true) {
+                        awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                        val now = android.os.SystemClock.elapsedRealtime()
+                        if (now - touchedAt > 60_000L) touchedAt = now
+                    }
+                }
+            }
+            .pointerInput(Unit) { detectTapGestures { } },
+    ) {
         AmbientBackground(accent, strength = 1.25f * Taste.ambientStrength)
         // Konum yalnız etkin satırı bulan yerde okunur: ekranın geri kalanı her adımda yeniden oluşturulmaz.
         val posNow = remember { { pos + offRef.floatValue } }
-        CompositionLocalProvider(LocalLyricClock provides { smooth.floatValue + offRef.floatValue }) {
+        CompositionLocalProvider(LocalLyricClock provides { smooth.floatValue + offRef.floatValue }, LocalLyricScale provides scale) {
         if (landscape) {
-            Landscape(p, model, track, offset, posNow, onTranslate, onRotate, onQueue, onClose)
+            Landscape(p, model, track, offset, posNow, pinned, onAwake, onTranslate, onRotate, onQueue, onClose)
         } else {
-            Portrait(p, model, track, offset, posNow, onTranslate, onRotate, onClose)
+            Portrait(p, model, track, offset, posNow, pinned, onAwake, onTranslate, onRotate, onClose)
         }
         }
     }
@@ -419,11 +466,41 @@ fun LyricsScreen(p: PlayerUi, model: LyricsModel, landscape: Boolean, onRotate: 
 /** Kelime dolumu saati (sn); her karede ilerler. */
 private val LocalLyricClock = staticCompositionLocalOf<() -> Float> { { 0f } }
 
+/** Tablet ölçeği: telefonda 1, büyük ekranda en çok 1.6. */
+private val LocalLyricScale = staticCompositionLocalOf { 1f }
+
+/** Tablette denetimler (düğme, simge, yazı, boşluk) birlikte büyüsün: alt ağacın yoğunluğu ölçeklenir. */
+@Composable
+private fun ScaledControls(content: @Composable () -> Unit) {
+    val k = 1f + (LocalLyricScale.current - 1f) * 0.5f
+    val d = LocalDensity.current
+    if (k == 1f) content() else CompositionLocalProvider(LocalDensity provides Density(d.density * k, d.fontScale), content = content)
+}
+
+/** Ekranı uyanık tutma sınırı: son dokunuştan sonra en çok 3 saat. */
+private const val AWAKE_LIMIT_MS = 3L * 3600 * 1000
+
+/** "Uyanık tut" düğmesi: açıkken vurgu renginde. */
+@Composable
+private fun AwakeButton(on: Boolean, size: androidx.compose.ui.unit.Dp, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val accent = LocalAccent.current.color
+    CircleIcon(
+        R.drawable.ic_sun,
+        stringResource(R.string.lyrics_keep_awake),
+        modifier.semantics { stateDescription = if (on) "on" else "off" },
+        size = size,
+        tint = if (on) accent else VynzColors.Text,
+        background = if (on) accent.copy(alpha = 0.18f) else VynzColors.Surface1,
+        border = if (on) accent.copy(alpha = 0.45f) else VynzColors.Border,
+        onClick = onClick,
+    )
+}
+
 /** Kelime dolumu satırdan biraz önde gider (masaüstündeki kelime öne alması). */
 private const val WORD_LEAD = 0.06f
 
 @Composable
-private fun Portrait(p: PlayerUi, model: LyricsModel, track: Track?, offset: Float, pos: () -> Float, onTranslate: () -> Unit, onRotate: () -> Unit, onClose: () -> Unit) {
+private fun Portrait(p: PlayerUi, model: LyricsModel, track: Track?, offset: Float, pos: () -> Float, awake: Boolean, onAwake: () -> Unit, onTranslate: () -> Unit, onRotate: () -> Unit, onClose: () -> Unit) {
     val accent = LocalAccent.current
     val fadeBase = remember(accent.dark) { lerp(VynzColors.Canvas, accent.dark, 0.22f) }
     val safe = WindowInsets.safeDrawing
@@ -444,6 +521,7 @@ private fun Portrait(p: PlayerUi, model: LyricsModel, track: Track?, offset: Flo
                 alpha = 1f - (drag / height).coerceIn(0f, 1f) * 0.5f
             },
     ) {
+        ScaledControls {
         Row(
             Modifier
                 .fillMaxWidth()
@@ -461,7 +539,9 @@ private fun Portrait(p: PlayerUi, model: LyricsModel, track: Track?, offset: Flo
         ) {
             MiniTrack(p, Modifier.weight(1f), onClose = onClose)
             Spacer(Modifier.width(4.dp))
+            AwakeButton(awake, 36.dp, onAwake, Modifier.offset(x = 6.dp))
             CircleIcon(R.drawable.ic_rotate_landscape, stringResource(R.string.lyrics_rotate_landscape), Modifier.offset(x = 6.dp), tint = VynzColors.Text, onClick = onRotate)
+        }
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             // Söz listesi kontrollerin arkasına uzanmasın: liste, degradenin saydam üst kısmında
@@ -481,9 +561,10 @@ private fun Portrait(p: PlayerUi, model: LyricsModel, track: Track?, offset: Flo
             // (satırların eriyip görünmez olduğu kısım + kontroller) dokunma arkadaki sözlere geçmez.
             val lyr = track?.id?.let(model::lyrics)
             val showOffset = track != null && lyr?.synced == true && (AppPrefs.lyricOffsetButtons || kotlin.math.abs(offset) > 0.01f)
+            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
+            ScaledControls {
             Box(
                 Modifier
-                    .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .onSizeChanged { controlsH = it.height }
                     .background(
@@ -536,12 +617,14 @@ private fun Portrait(p: PlayerUi, model: LyricsModel, track: Track?, offset: Flo
                     }
                 }
             }
+            }
+            }
         }
     }
 }
 
 @Composable
-private fun Landscape(p: PlayerUi, model: LyricsModel, track: Track?, offset: Float, pos: () -> Float, onTranslate: () -> Unit, onRotate: () -> Unit, onQueue: () -> Unit, onClose: () -> Unit) {
+private fun Landscape(p: PlayerUi, model: LyricsModel, track: Track?, offset: Float, pos: () -> Float, awake: Boolean, onAwake: () -> Unit, onTranslate: () -> Unit, onRotate: () -> Unit, onQueue: () -> Unit, onClose: () -> Unit) {
     val accent = LocalAccent.current
     val fadeBase = remember(accent.dark) { lerp(VynzColors.Canvas, accent.dark, 0.22f) }
     val safe = WindowInsets.safeDrawing
@@ -567,7 +650,8 @@ private fun Landscape(p: PlayerUi, model: LyricsModel, track: Track?, offset: Fl
                 StatusIcons()
             }
         }
-        Column(
+        ScaledControls {
+        Box(
             Modifier
                 .fillMaxHeight()
                 .background(
@@ -577,7 +661,13 @@ private fun Landscape(p: PlayerUi, model: LyricsModel, track: Track?, offset: Fl
                         0.46f to fadeBase.copy(alpha = 0.94f),
                         1.00f to fadeBase,
                     ),
-                )
+                ),
+        ) {
+        // Kapak sütunun arka planı: bulanık, kısık ve sol kenarı sözlere eriyerek; düğmeleri bastırmasın.
+        RailCover(p.meta.artworkUri, Modifier.matchParentSize())
+        Column(
+            Modifier
+                .fillMaxHeight()
                 .windowInsetsPadding(safe.only(WindowInsetsSides.End + WindowInsetsSides.Vertical))
                 .width(244.dp)
                 .padding(start = 26.dp, end = 16.dp, top = 10.dp, bottom = 12.dp),
@@ -588,9 +678,11 @@ private fun Landscape(p: PlayerUi, model: LyricsModel, track: Track?, offset: Fl
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 SystemClock()
                 Spacer(Modifier.weight(1f))
+                AwakeButton(awake, 34.dp, onAwake)
                 CircleIcon(R.drawable.ic_rotate_portrait, stringResource(R.string.lyrics_rotate_portrait), size = 34.dp, tint = VynzColors.Text, onClick = onRotate)
             }
-            MiniTrack(p, Modifier.fillMaxWidth(), onClose = onClose)
+            // Kutusuz şarkı adı ve sanatçı (S1); dokununca sözler kapanır.
+            RailTitle(p, Modifier.fillMaxWidth(), onClose = onClose)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
                 IconTap(R.drawable.ic_skip_previous, stringResource(R.string.action_previous), size = 20.dp) { p.c.seekToPrevious() }
                 PlayButton(p, 44.dp)
@@ -614,6 +706,61 @@ private fun Landscape(p: PlayerUi, model: LyricsModel, track: Track?, offset: Fl
                 GhostTool(R.drawable.ic_queue, stringResource(R.string.queue_title), onClick = onQueue)
             }
         }
+        }
+        }
+    }
+}
+
+/** Yatay sağ sütunun kapak zemini: kırpılmış, bulanık (Android 12+), kısık; sol kenarı saydama erir. */
+@Composable
+private fun RailCover(url: Any?, modifier: Modifier) {
+    val covers by Downloads.coverVersion.collectAsState()
+    val model = remember(url, covers) { url?.let { Downloads.coverForThumb(it.toString()) } ?: url }
+    if (model == null) return
+    AsyncImage(
+        model = model,
+        contentDescription = null,
+        contentScale = ContentScale.Crop,
+        modifier = modifier
+            .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen; alpha = 0.6f }
+            // maske bulanıklaştırılmış görüntüye uygulanır (önce maskelenince kenar sert kalıyordu)
+            .drawWithContent {
+                drawContent()
+                // Sol kenar sözlere erisin, alt ve üst de hafifçe sönsün.
+                drawRect(
+                    Brush.horizontalGradient(0f to Color.Transparent, 0.38f to Color.Black, 1f to Color.Black),
+                    blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
+                )
+                drawRect(
+                    Brush.verticalGradient(0f to Color(0x99000000), 0.25f to Color.Black, 0.75f to Color.Black, 1f to Color(0x99000000)),
+                    blendMode = androidx.compose.ui.graphics.BlendMode.DstIn,
+                )
+            }
+            .blur(14.dp, androidx.compose.ui.draw.BlurredEdgeTreatment.Rectangle),
+    )
+}
+
+/** Yatay sütunda kutusuz şarkı adı + sanatçı. Dokunma sözleri kapatır (eski hapın işi). */
+@Composable
+private fun RailTitle(p: PlayerUi, modifier: Modifier, onClose: () -> Unit) {
+    val closeLabel = stringResource(R.string.lyrics_close)
+    Column(
+        modifier
+            .clip(RoundedCornerShape(12.dp))
+            .semantics { contentDescription = closeLabel }
+            .clickable(role = Role.Button, onClickLabel = closeLabel, onClick = onClose)
+            .padding(horizontal = 4.dp, vertical = 6.dp),
+    ) {
+        Text(
+            p.meta.titleText, Modifier.titleMarquee(p.playing),
+            fontFamily = VynzFonts.Display, fontSize = 18.sp, fontWeight = FontWeight.Bold,
+            letterSpacing = (-0.02).em, maxLines = 1, overflow = TextOverflow.Ellipsis, lineHeight = 22.sp,
+            color = VynzColors.Text,
+        )
+        Text(
+            p.meta.artistText, Modifier.padding(top = 2.dp),
+            fontSize = 13.sp, color = VynzColors.TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -859,7 +1006,7 @@ private fun Lines(p: PlayerUi, model: LyricsModel, l: Lyrics, id: String, offset
             state = list,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(top = h * 0.4f, bottom = h * 0.55f, start = 4.dp, end = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(if (landscape) 4.dp else 8.dp),
+            verticalArrangement = Arrangement.spacedBy((if (landscape) 4.dp else 8.dp) * LocalLyricScale.current),
         ) {
             itemsIndexed(l.lines, key = { i, _ -> i }) { i, line ->
                 val edge = { edgeAlpha(list.layoutInfo, i, landscape) }
@@ -940,7 +1087,7 @@ private fun LyricLine(
     val rtl = remember(text, songRtl) { isRtl(text, songRtl) }
     // Bütün satırlar etkin boyda dizilir; etkin olmayanlar küçültülüp soldurulur. Satır
     // değişince ölçek ve opaklık yumuşakça geçer (yazı yeniden ölçülmez).
-    val size = if (serif) (if (landscape) 24 else 27) else (if (landscape) 22 else 25)
+    val size = (if (serif) (if (landscape) 24 else 27) else (if (landscape) 22 else 25)) * LocalLyricScale.current
     // Kalınlık bütün satırlarda aynı: etkinleşen ya da biten satır yeniden sarılmasın (sarma
     // değişince satır yüksekliği değişir, liste zıplar). Fark ölçek ve opaklıkla verilir.
     val weight = if (serif) FontWeight.SemiBold else FontWeight.ExtraBold
@@ -1023,10 +1170,10 @@ private fun LyricLine(
         if (translation != null) {
             val trStyle = TextStyle(
                 fontFamily = VynzFonts.Body,
-                fontSize = (if (landscape) 13.5f else 14f).sp,
+                fontSize = ((if (landscape) 13.5f else 14f) * LocalLyricScale.current).sp,
                 fontWeight = FontWeight.Medium,
                 fontStyle = if (serif) FontStyle.Italic else FontStyle.Normal,
-                lineHeight = 20.sp,
+                lineHeight = (20 * LocalLyricScale.current).sp,
                 color = if (center) accent.copy(alpha = 0.95f) else Color(0xC7F5F6F8),
                 textAlign = if (center) TextAlign.Center else TextAlign.Start,
             )

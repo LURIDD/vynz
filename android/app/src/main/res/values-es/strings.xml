@@ -496,4 +496,7 @@
     <string name="search_browse_genres">Explorar géneros</string>
     <string name="search_no_results">Sin resultados. Prueba a escribirlo de otra forma.</string>
     <string name="welcome_login_waiting">Termina de iniciar sesión en el navegador; seguirás aquí automáticamente.</string>
+    <string name="lyrics_keep_awake">Mantener pantalla encendida</string>
+    <string name="lyrics_keep_awake_on">La pantalla seguirá encendida hasta que salgas de la letra</string>
+    <string name="lyrics_keep_awake_off">La pantalla vuelve a apagarse normalmente (sigue encendida hasta 3 horas mientras suena)</string>
 </resources>

@@ -496,4 +496,7 @@
     <string name="search_browse_genres">Parcourir les genres</string>
     <string name="search_no_results">Aucun résultat. Essayez une autre orthographe.</string>
     <string name="welcome_login_waiting">Terminez la connexion dans le navigateur ; la suite s’affichera ici automatiquement.</string>
+    <string name="lyrics_keep_awake">Garder l’écran allumé</string>
+    <string name="lyrics_keep_awake_on">L’écran reste allumé jusqu’à ce que vous quittiez les paroles</string>
+    <string name="lyrics_keep_awake_off">L’écran se met de nouveau en veille normalement (reste allumé jusqu’à 3 heures pendant la lecture)</string>
 </resources>
