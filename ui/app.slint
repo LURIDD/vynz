@@ -936,6 +936,18 @@ export component AppWindow inherits Window {
     callback lyric-relayout();
     // Etkin satırda kelime arası (Rust yazı tipinden ölçer)
     in property <length> lyric-word-gap: 10px;
+    // Uygulamanın yazı tipinde olmayan harflerin (Arapça, Korece vb.) gerçek genişliği: Rust sorar
+    in property <string> lyric-probe;
+    out property <length> lyric-probe-width: probe.preferred-width;
+    probe := Text {
+        visible: false; width: 0px; height: 0px;
+        text: root.lyric-probe;
+        font-family: LyricStyle.families[lyrics-style];
+        font-weight: LyricStyle.weights[lyrics-style];
+        font-size: LyricStyle.size(lyrics-style, lyrics-size);
+        letter-spacing: LyricStyle.spacing[lyrics-style];
+        font-italic: lyrics-style == 1;
+    }
     callback lyric-seek(float);
     // Açıkken saniyede ~20 kez: akıcı karaoke dolumu
     callback lyric-tick();
@@ -3654,7 +3666,7 @@ export component AppWindow inherits Window {
                                                         size: row-item.is-bg ? lyr.fsz * 0.72 : lyr.fsz;
                                                         spacing: lyr.lsp;
                                                         italic: lyrics-style == 1 || row-item.is-bg;
-                                                        rtl: r.rtl;
+                                                        rtl: w.rtl;
                                                     }
                                                 }
                                             }

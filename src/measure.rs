@@ -44,13 +44,20 @@ pub fn width(style: i32, text: &str, px: f32) -> f32 {
     })
 }
 
+/// Harflerin tümü stilin yazı tipinde var mı? Yoksa (Arapça, Korece vb.) çizici yedek yazı tipine
+/// geçer ve [`width`] gerçek genişliği bilemez.
+pub fn covers(style: i32, text: &str) -> bool {
+    let fi = STYLES[style.clamp(0, 2) as usize].0;
+    FACES.with(|faces| faces.get(fi).is_some_and(|f| text.chars().all(|c| f.glyph_index(c).is_some())))
+}
+
 /// Kelimeleri `max` genişliğe sığacak satırlara böl (açgözlü; Slint'in kelime kaydırmasıyla aynı mantık).
 /// Dönen: her kelimenin satır numarası.
-pub fn wrap(style: i32, words: &[&str], px: f32, gap: f32, max: f32) -> Vec<usize> {
+pub fn wrap(words: &[&str], gap: f32, max: f32, width: impl Fn(&str) -> f32) -> Vec<usize> {
     let mut rows = Vec::with_capacity(words.len());
     let (mut row, mut used) = (0usize, 0f32);
     for w in words {
-        let ww = width(style, w, px);
+        let ww = width(w);
         if used > 0.0 && used + gap + ww > max {
             row += 1;
             used = ww;
@@ -72,9 +79,11 @@ mod tests {
         assert!(w > 150.0 && w < 320.0, "{w}");
         assert!(width(0, "Mockingbird", 38.0) > width(2, "Mockingbird", 38.0) * 0.9);
         let words = ["But", "it's", "just", "something", "we", "have", "no", "control", "over"];
-        let r = wrap(0, &words, 38.0, 10.0, 300.0);
+        let r = wrap(&words, 10.0, 300.0, |w| width(0, w, 38.0));
         assert!(*r.last().unwrap() >= 2);
         assert_eq!(r[0], 0);
+        assert!(covers(0, "Şarkı söyle"));
+        assert!(!covers(0, "ماشي"));
     }
 }
 

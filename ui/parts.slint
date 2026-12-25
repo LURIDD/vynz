@@ -136,13 +136,13 @@ export struct LyricWord {
     long: bool,
     // A15B: hızlı bölümde gerçek kelime zamanı varsa mikro nabız
     fast: bool,
+    // kelimenin kendi yönü: Arapça satırdaki Latince kelime soldan dolar
+    rtl: bool,
 }
 
 // Etkin satırın bir görsel satırı (gerçek genişliğe göre bölünmüş)
 export struct LyricRow {
     words: [LyricWord],
-    // sağdan sola satır: sağa yaslanır, kelimeler sağdan sola dolar
-    rtl: bool,
 }
 
 // Söz satırı: state -1 geçti, 0 şu an, 1 sırada; dist = etkin satıra uzaklık

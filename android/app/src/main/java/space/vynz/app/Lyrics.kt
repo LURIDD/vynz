@@ -342,7 +342,9 @@ fun LyricsScreen(p: PlayerUi, model: LyricsModel, landscape: Boolean, onRotate: 
     val accent = LocalAccent.current
     val context = LocalContext.current
     val resources = LocalResources.current
-    val track = p.c.currentMediaItem?.toTrack()
+    // Parça değişimi `mediaId` durumundan izlenir: denetleyici alanını okumak ekranı yenilemez. Albümde
+    // kapak rengi de aynı kaldığından önceki şarkının sözü ekranda kalıyordu.
+    val track = remember(p.mediaId, p.meta) { p.c.currentMediaItem?.toTrack() }
     val id = track?.id
     val allOffsets by LyricOffsets.offsets.collectAsState()
     val offset = id?.let { allOffsets[LyricOffsets.keyOf(it)] ?: 0f } ?: 0f
@@ -959,7 +961,8 @@ private fun Stage(p: PlayerUi, model: LyricsModel, track: Track?, offset: Float,
     ) {
         when {
             track == null -> Message(stringResource(R.string.lyrics_no_track))
-            l != null -> Lines(p, model, l, id, offset, pos, landscape)
+            // Parça başına ayrı liste: yeni şarkı öncekinin kaydırma konumundan başlamasın.
+            l != null -> androidx.compose.runtime.key(id) { Lines(p, model, l, id, offset, pos, landscape) }
             netErr -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Message(stringResource(R.string.lyrics_network_error))
                 SmallPill(R.drawable.ic_repeat, stringResource(R.string.action_retry)) { model.retry(track) }
@@ -1033,16 +1036,27 @@ private fun Lines(p: PlayerUi, model: LyricsModel, l: Lyrics, id: String, offset
     }
 }
 
-/** Yazının yönü ilk güçlü harfinden; harf yoksa `fallback`. */
-private fun isRtl(text: String, fallback: Boolean): Boolean {
-    val h = android.text.TextDirectionHeuristics.FIRSTSTRONG_RTL.takeIf { fallback } ?: android.text.TextDirectionHeuristics.FIRSTSTRONG_LTR
-    return h.isRtl(text, 0, text.length)
+private fun firstStrong(s: CharSequence): Boolean? {
+    val h = android.text.TextDirectionHeuristics.FIRSTSTRONG_LTR.isRtl(s, 0, s.length)
+    return h.takeIf { it == android.text.TextDirectionHeuristics.FIRSTSTRONG_RTL.isRtl(s, 0, s.length) }
 }
 
-/** Şarkının genel yönü: harfli satırların çoğu sağdan solaysa (masaüstündeki song_rtl). */
+private fun wordDirs(text: String) = text.split(' ').mapNotNull { firstStrong(it) }
+
+/**
+ * Satırın yönü (masaüstündeki line_rtl): iki yönden de kelime varsa ("CEO ماشي", "زي Jürgen Klopp")
+ * ya da hiç harf yoksa şarkının genel yönü, değilse kendi yönü.
+ */
+private fun isRtl(text: String, songRtl: Boolean): Boolean = wordDirs(text).distinct().singleOrNull() ?: songRtl
+
+/** Şarkının genel yönü: satırların çoğu (kelime çoğunluğuyla) sağdan solaysa (masaüstündeki song_rtl). */
 private fun songIsRtl(l: Lyrics): Boolean {
-    val strong = l.lines.filter { isRtl(it.text, true) == isRtl(it.text, false) }
-    return strong.count { isRtl(it.text, false) } * 2 > strong.size
+    val dirs = l.lines.mapNotNull { line ->
+        val d = wordDirs(line.text)
+        val r = d.count { it }
+        if (r * 2 == d.size) d.firstOrNull() else r * 2 > d.size
+    }
+    return dirs.count { it } * 2 > dirs.size
 }
 
 private enum class LineState { Past, Active, Upcoming }
@@ -1081,10 +1095,11 @@ private fun LyricLine(
 ) {
     val serif = style == LyricStyle.Serif
     val center = style == LyricStyle.Center
-    // Yön satırın ilk güçlü harfinden (masaüstündeki gibi). Belirtilmezse Compose arayüzün yönünü kullanır;
+    // Yön satırın kelimelerinden, karışıksa şarkıdan (masaüstündeki gibi). Belirtilmezse Compose arayüzün yönünü kullanır;
     // Arapça/İbranice satır soldan sağa sayılır ve dolum ters tarafı siler.
     // Harfsiz satır (♪) şarkının genel yönünü alır.
     val rtl = remember(text, songRtl) { isRtl(text, songRtl) }
+    val joined = remember(text) { wordDirs(text).any { it } }
     // Bütün satırlar etkin boyda dizilir; etkin olmayanlar küçültülüp soldurulur. Satır
     // değişince ölçek ve opaklık yumuşakça geçer (yazı yeniden ölçülmez).
     val size = (if (serif) (if (landscape) 24 else 27) else (if (landscape) 22 else 25)) * LocalLyricScale.current
@@ -1113,7 +1128,8 @@ private fun LyricLine(
         fontSize = size.sp,
         fontWeight = weight,
         lineHeight = (size * if (landscape) 1.16f else 1.2f).sp,
-        letterSpacing = if (serif) (-0.01).em else (-0.02).em,
+        // Bitişik yazıda (Arapça) harf aralığı çizilmiyor ama genişlikten düşülüyor: kelime ortadan bölünüyordu.
+        letterSpacing = if (joined) 0.em else if (serif) (-0.01).em else (-0.02).em,
         textAlign = if (center) TextAlign.Center else TextAlign.Start,
         textDirection = if (rtl) TextDirection.Rtl else TextDirection.Ltr,
     )
@@ -1235,9 +1251,27 @@ private fun maskLineAfter(
     fade: Float,
     paints: KaraokeMaskPaints,
 ) {
-    val box = lay.getBoundingBox(c)
-    val f = at - c
     val rtl = lay.getParagraphDirection(c) == ResolvedTextDirection.Rtl
+    var box = lay.getBoundingBox(c)
+    var f = at - c
+    // Satıra ters yönlü kelime (Arapça satırda "CEO"): harf harf gidilirse dolum geri sıçrar;
+    // kelime bütün olarak satırın yönünde dolar.
+    val run = lay.getBidiRunDirection(c)
+    if (run != lay.getParagraphDirection(c)) {
+        val text = lay.layoutInput.text
+        val line = lay.getLineForOffset(c)
+        fun same(k: Int) = !text[k].isWhitespace() && lay.getBidiRunDirection(k) == run && lay.getLineForOffset(k) == line
+        if (same(c)) {
+            var a = c
+            var b = c + 1
+            while (a > 0 && same(a - 1)) a--
+            while (b < text.length && same(b)) b++
+            val first = lay.getBoundingBox(a)
+            val last = lay.getBoundingBox(b - 1)
+            box = androidx.compose.ui.geometry.Rect(minOf(first.left, last.left), box.top, maxOf(first.right, last.right), box.bottom)
+            f = (at - a) / (b - a)
+        }
+    }
     val x = if (rtl) box.right - box.width * f else box.left + box.width * f
     val leftBound = -pad
     val rightBound = lay.size.width + pad

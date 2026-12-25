@@ -423,7 +423,7 @@ fun MiniPlayer(p: PlayerUi, sheet: PlayerSheet, onClose: () -> Unit, onOpen: () 
         // Kalp ve oynat düğmeleri 48 dp: dikey dolgu 2 dp azaldı, mini oynatıcı yüksekliği aynı.
         Row(Modifier.padding(start = 8.dp, end = 4.dp, top = 6.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             SwipeTrack(p, sheet, Modifier.weight(1f))
-            HeartButton(p.c.currentMediaItem?.toTrack())
+            HeartButton(remember(p.mediaId, p.meta) { p.c.currentMediaItem?.toTrack() })
             Box(
                 Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = { p.toggle() }),
                 contentAlignment = Alignment.Center,

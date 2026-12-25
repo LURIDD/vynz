@@ -2559,10 +2559,10 @@ fn render_lyrics(ui: &AppWindow) {
         let join = lyric_joiner(style);
         let mk = |l: &lyrics::Lyrics| -> Vec<LyricLine> {
             let song_rtl = lyrics::song_rtl(l);
-            l.lines.iter().enumerate().map(|(i, x)| LyricLine {
-                text: x.text.split_whitespace().collect::<Vec<_>>().join(join).into(),
+            l.lines.iter().enumerate().map(|(i, x)| (i, x, lyrics::line_rtl(&x.text, song_rtl))).map(|(i, x, rtl)| LyricLine {
+                text: lyrics::with_dir_mark(&x.text.split_whitespace().collect::<Vec<_>>().join(join), rtl).into(),
                 tr: trs.get(i).filter(|t| !t.is_empty() && **t != x.text).map(|t| t.as_str().into()).unwrap_or_default(),
-                rtl: lyrics::dir(&x.text).unwrap_or(song_rtl),
+                rtl,
                 t: x.t,
                 state: 1,
                 dist: 9,
@@ -2627,7 +2627,7 @@ fn update_lyrics(ui: &AppWindow, pos: f32) {
     ui.set_lyric_word_gap(word_gap);
     enum Change {
         None,
-        Line { idx: Option<usize>, rows: Vec<Vec<LyricWord>>, rtl: bool },
+        Line { idx: Option<usize>, rows: Vec<Vec<LyricWord>> },
         Words(lyrics::Progress),
     }
     let (change, gap) = with_state(|st| {
@@ -2656,7 +2656,15 @@ fn update_lyrics(ui: &AppWindow, pos: f32) {
                     let line = &l.lines[i];
                     let ws: Vec<&str> = line.text.split_whitespace().collect();
                     let spans = lyrics::word_spans(line);
-                    let row_of = measure::wrap(style, &ws, px, word_gap, max);
+                    let row_of = measure::wrap(&ws, word_gap, max, |w| {
+                        if measure::covers(style, w) {
+                            measure::width(style, w, px)
+                        } else {
+                            // Yedek yazı tipindeki harfler: gerçek genişliği Slint ölçer.
+                            ui.set_lyric_probe(w.into());
+                            ui.get_lyric_probe_width()
+                        }
+                    });
                     let mut rows: Vec<Vec<LyricWord>> = vec![Vec::new(); row_of.last().map(|r| r + 1).unwrap_or(0)];
                     let has_word_times = !line.words.is_empty();
                     for (k, w) in ws.iter().enumerate() {
@@ -2665,20 +2673,21 @@ fn update_lyrics(ui: &AppWindow, pos: f32) {
                         let fast = has_word_times && spans.get(k).is_some_and(|(a, b)| b - a > 0.01 && b - a < 0.35);
                         rows[row_of[k]].push(word_at(k, w, long, fast, &pr, true));
                     }
-                    // Sağdan sola satırda kelimeler satır içinde ters dizilir (yerleşim soldan sağa).
-                    let rtl = lyrics::dir(&line.text).unwrap_or_else(|| lyrics::song_rtl(l));
-                    if rtl {
-                        rows.iter_mut().for_each(|r| r.reverse());
+                    // Yerleşim soldan sağa: kelimeler çizim sırasına dizilir (sağdan sola satır ters).
+                    let rtl = lyrics::line_rtl(&line.text, lyrics::song_rtl(l));
+                    for r in rows.iter_mut() {
+                        r.iter_mut().for_each(|w| w.rtl = lyrics::dir(&w.text).unwrap_or(rtl));
+                        let order = lyrics::visual_order(&r.iter().map(|w| w.text.as_str()).collect::<Vec<_>>(), rtl);
+                        *r = order.into_iter().map(|k| r[k].clone()).collect();
                     }
-                    (rows, rtl)
+                    rows
                 }
-                _ => (Vec::new(), false),
+                _ => Vec::new(),
             };
-            let (rows, rtl) = rows;
             if std::env::var_os("VYNZ_LYRDBG").is_some() {
                 eprintln!("LYR LINE pos={pos:.3} idx={idx:?}");
             }
-            return (Change::Line { idx, rows, rtl }, gap);
+            return (Change::Line { idx, rows }, gap);
         }
         if seg != st.lyr_seg {
             st.lyr_seg = seg;
@@ -2691,8 +2700,8 @@ fn update_lyrics(ui: &AppWindow, pos: f32) {
     ui.set_lyric_gap(gap.unwrap_or(-1.0));
     match change {
         Change::None => {}
-        Change::Line { idx, rows, rtl } => {
-            let rows: Vec<LyricRow> = rows.into_iter().map(|r| LyricRow { words: ModelRc::new(VecModel::from(r)), rtl }).collect();
+        Change::Line { idx, rows } => {
+            let rows: Vec<LyricRow> = rows.into_iter().map(|r| LyricRow { words: ModelRc::new(VecModel::from(r)) }).collect();
             ui.set_lyric_rows(ModelRc::new(VecModel::from(rows)));
             // Satır durumları: geçmiş -1, etkin 0, gelecek 1; uzaklık solma için
             let lines = ui.get_lyric_lines();
@@ -2721,7 +2730,7 @@ fn update_lyrics(ui: &AppWindow, pos: f32) {
                 for j in 0..m.row_count() {
                     if let Some(w) = m.row_data(j) {
                         let k = w.idx as usize;
-                        let nw = word_at(k, &w.text, w.long, w.fast, &pr, hold);
+                        let nw = LyricWord { rtl: w.rtl, ..word_at(k, &w.text, w.long, w.fast, &pr, hold) };
                         if w.state != nw.state || (w.fill - nw.fill).abs() > 0.001 || w.dur != nw.dur {
                             if std::env::var_os("VYNZ_LYRDBG").is_some() {
                                 eprintln!("LYR {:.3} pos={pos:.3} k={k} '{}' st={} fill={:.3} dur={}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs_f64() % 1000.0, w.text, nw.state, nw.fill, nw.dur);
@@ -2744,7 +2753,7 @@ fn word_at(k: usize, text: &str, long: bool, fast: bool, pr: &lyrics::Progress, 
     } else {
         (2, 0.0, 0)
     };
-    LyricWord { text: text.into(), idx: k as i32, state, fill, dur, long, fast }
+    LyricWord { text: text.into(), idx: k as i32, state, fill, dur, long, fast, rtl: false }
 }
 
 fn play_index(ui: &AppWindow, i: usize) {
@@ -3065,15 +3074,15 @@ fn sync_mini_lyrics(u: &AppWindow, m: &MiniWindow, prev: &RefCell<MiniLyrSnap>) 
                         let sel = lyrics::mini_select(l, pos + offset + LINE_LEAD);
                         let song_rtl = lyrics::song_rtl(l);
                         let (active, rtl) = match sel.active {
-                            Some(i) => (l.lines[i].text.clone(), lyrics::dir(&l.lines[i].text).unwrap_or(song_rtl)),
+                            Some(i) => (l.lines[i].text.clone(), lyrics::line_rtl(&l.lines[i].text, song_rtl)),
                             None => ("♪".to_string(), song_rtl),
                         };
                         let (next, next_rtl) = match sel.next {
-                            Some(i) => (l.lines[i].text.clone(), lyrics::dir(&l.lines[i].text).unwrap_or(song_rtl)),
+                            Some(i) => (l.lines[i].text.clone(), lyrics::line_rtl(&l.lines[i].text, song_rtl)),
                             None => (String::new(), song_rtl),
                         };
                         let (next2, next2_rtl) = match sel.next2 {
-                            Some(i) => (l.lines[i].text.clone(), lyrics::dir(&l.lines[i].text).unwrap_or(song_rtl)),
+                            Some(i) => (l.lines[i].text.clone(), lyrics::line_rtl(&l.lines[i].text, song_rtl)),
                             None => (String::new(), song_rtl),
                         };
                         let tr = if mode > 0 {
@@ -3122,10 +3131,10 @@ fn sync_mini_lyrics(u: &AppWindow, m: &MiniWindow, prev: &RefCell<MiniLyrSnap>) 
         return;
     }
     let line_changed = snap.status.is_empty() && (old.key != snap.key || old.active_idx != snap.active_idx || old.active != snap.active);
-    m.set_lyric_active(snap.active.as_str().into());
+    m.set_lyric_active(lyrics::with_dir_mark(&snap.active, snap.rtl).into());
     m.set_lyric_tr(snap.tr.as_str().into());
-    m.set_lyric_next(snap.next.as_str().into());
-    m.set_lyric_next2(snap.next2.as_str().into());
+    m.set_lyric_next(lyrics::with_dir_mark(&snap.next, snap.next_rtl).into());
+    m.set_lyric_next2(lyrics::with_dir_mark(&snap.next2, snap.next2_rtl).into());
     m.set_lyric_rtl(snap.rtl);
     m.set_lyric_next_rtl(snap.next_rtl);
     m.set_lyric_next2_rtl(snap.next2_rtl);
@@ -9261,7 +9270,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let weak = weak.clone();
         move |text| {
             let Some(ui) = weak.upgrade() else { return };
-            match share::copy(&text) {
+            match share::copy(lyrics::strip_dir_mark(&text)) {
                 Ok(()) => toast(&ui, &tr!("Satır kopyalandı")),
                 Err(e) => toast(&ui, &tr!("Panoya kopyalanamadı: {}", e)),
             }

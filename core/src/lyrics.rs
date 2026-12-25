@@ -2586,8 +2586,8 @@ pub struct Progress {
     pub remain: f32,
 }
 
-/// Yazı yönü: ilk güçlü yönlü harf belirler (Unicode bidi kuralı).
-pub fn dir(s: &str) -> Option<bool> {
+/// İlk güçlü yönlü harfin yönü (Unicode bidi kuralı); metin çizicisi de satır yönünü böyle seçer.
+fn first_strong(s: &str) -> Option<bool> {
     for c in s.chars() {
         let u = c as u32;
         if matches!(u, 0x0590..=0x08FF | 0xFB1D..=0xFDFF | 0xFE70..=0xFEFF | 0x10800..=0x10FFF | 0x1E800..=0x1EFFF) {
@@ -2598,6 +2598,65 @@ pub fn dir(s: &str) -> Option<bool> {
         }
     }
     None
+}
+
+/// Yazı yönü: kelimelerin çoğunluğu belirler, eşitlikte ilk harfli kelime. Yalnız ilk harfe
+/// bakılınca "CEO" ile başlayan Arapça satır soldan sağa sayılıyordu.
+pub fn dir(s: &str) -> Option<bool> {
+    let (r, n) = s.split_whitespace().filter_map(first_strong).fold((0, 0), |(r, n), d| (r + d as usize, n + 1));
+    if r * 2 == n { first_strong(s) } else { Some(r * 2 > n) }
+}
+
+/// Satırın çizim yönü: iki yönden de kelime varsa ("CEO ماشي", "زي Jürgen Klopp") ya da hiç harf
+/// yoksa şarkının genel yönü, değilse kendi yönü.
+pub fn line_rtl(s: &str, song_rtl: bool) -> bool {
+    let mut dirs = s.split_whitespace().filter_map(first_strong);
+    match dirs.next() {
+        Some(d) if dirs.all(|x| x == d) => d,
+        _ => song_rtl,
+    }
+}
+
+/// Çizici satır yönünü ilk harften seçer; istenen yönden ayrışırsa başa görünmez yön işareti koyar.
+pub fn with_dir_mark(s: &str, rtl: bool) -> String {
+    match first_strong(s) {
+        Some(d) if d != rtl => format!("{}{s}", if rtl { '\u{200F}' } else { '\u{200E}' }),
+        _ => s.to_string(),
+    }
+}
+
+/// [`with_dir_mark`] işaretini kaldırır (kopyalanan metin temiz kalsın).
+pub fn strip_dir_mark(s: &str) -> &str {
+    s.trim_start_matches(['\u{200E}', '\u{200F}'])
+}
+
+/// Bir görsel satırdaki kelimelerin soldan sağa çizim sırası. Sağdan sola satır ters dizilir;
+/// içindeki ters yönlü kelime öbeği ("Pixel Boy") kendi okuma sırasını korur.
+pub fn visual_order(words: &[&str], rtl: bool) -> Vec<usize> {
+    let opposite = |k: usize| first_strong(words[k]).is_some_and(|d| d != rtl);
+    let mut out = Vec::with_capacity(words.len());
+    let mut k = 0;
+    while k < words.len() {
+        let mut end = k + 1;
+        if opposite(k) {
+            // Aradaki harfsiz kelimeler (sayı, işaret) öbeğe dahil, sondakiler değil.
+            for j in k + 1..words.len() {
+                if opposite(j) {
+                    end = j + 1;
+                } else if first_strong(words[j]).is_some() {
+                    break;
+                }
+            }
+            out.extend((k..end).rev());
+        } else {
+            out.push(k);
+        }
+        k = end;
+    }
+    if rtl {
+        out.reverse();
+    }
+    out
 }
 
 pub fn is_rtl(s: &str) -> bool {
@@ -3215,6 +3274,27 @@ mod tests {
         assert!(!is_rtl("Love تملي"));
         assert!(!is_rtl("♪ 123"));
         assert_eq!(dir("♪"), None);
+        // Yabancı kelimeyle başlayan satır çoğunluğun yönünü alır.
+        assert!(is_rtl("CEO ماشي كأني متقوليش يسطا"));
+        assert!(!is_rtl("حبيبي come back to me"));
+    }
+
+    #[test]
+    fn mixed_direction_lines() {
+        for s in ["CEO ماشي كأني", "زي Jürgen Klopp", "♪"] {
+            assert!(line_rtl(s, true), "{s}");
+            assert!(!line_rtl(s, false), "{s}");
+        }
+        assert!(line_rtl("ماشي كأني", false));
+        assert!(!line_rtl("Drop, aye", true));
+        assert_eq!(with_dir_mark("CEO ماشي كأني", true), "\u{200F}CEO ماشي كأني");
+        assert_eq!(with_dir_mark("ماشي كأني", true), "ماشي كأني");
+        assert_eq!(with_dir_mark("♪", true), "♪");
+        assert_eq!(strip_dir_mark(&with_dir_mark("CEO ماشي كأني", true)), "CEO ماشي كأني");
+        assert_eq!(visual_order(&["CEO", "ماشي", "كأني"], true), [2, 1, 0]);
+        assert_eq!(visual_order(&["قولوا", "Pixel", "Boy", "ماشي"], true), [3, 1, 2, 0]);
+        assert_eq!(visual_order(&["one", "two"], false), [0, 1]);
+        assert_eq!(visual_order(&["say", "يا", "حبيبي", "now"], false), [0, 2, 1, 3]);
     }
 
     #[test]
