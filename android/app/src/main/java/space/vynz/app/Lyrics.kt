@@ -50,7 +50,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -1100,6 +1099,7 @@ private fun LyricLine(
     // Harfsiz satır (♪) şarkının genel yönünü alır.
     val rtl = remember(text, songRtl) { isRtl(text, songRtl) }
     val joined = remember(text) { wordDirs(text).any { it } }
+    val fadeWhole = joined || remember(translation) { translation != null && isJoinedScript(translation) }
     // Bütün satırlar etkin boyda dizilir; etkin olmayanlar küçültülüp soldurulur. Satır
     // değişince ölçek ve opaklık yumuşakça geçer (yazı yeniden ölçülmez).
     val size = (if (serif) (if (landscape) 24 else 27) else (if (landscape) 22 else 25)) * LocalLyricScale.current
@@ -1147,11 +1147,16 @@ private fun LyricLine(
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
-                this.alpha = alpha * edge()
-                // Ekran dışı tampon yok (o tampon satır sınırında kırpar); opaklık her çizime uygulanır.
-                compositingStrategy = CompositingStrategy.ModulateAlpha
                 transformOrigin = TransformOrigin(if (center) 0.5f else if (rtl) 1f else 0f, 0.5f)
-            },
+                if (!fadeWhole) {
+                    this.alpha = alpha * edge()
+                    // Ekran dışı tampon yok (o tampon satır sınırında kırpar); opaklık her çizime uygulanır.
+                    compositingStrategy = CompositingStrategy.ModulateAlpha
+                }
+            }
+            // Bitişik yazıda komşu harfler birleşim yerinde üst üste çizilir: opaklık harf harf
+            // uygulanırsa oralar parlar. Satır opak çizilip bütün olarak soldurulur.
+            .then(if (fadeWhole) Modifier.fadeWhole { alpha * edge() } else Modifier),
         horizontalAlignment = if (center) Alignment.CenterHorizontally else if (rtl) Alignment.End else Alignment.Start,
     ) {
         if (state == LineState.Active && words.isNotEmpty()) {
@@ -1386,8 +1391,9 @@ private fun KaraokeText(
         // 1. Taban (söylenmemiş): gölgesiz, ~%45 beyaz.
         Text(
             text,
-            style = style.copy(color = Color.White.copy(alpha = 0.45f), shadow = null),
+            style = style.copy(color = Color.White, shadow = null),
             onTextLayout = { layout = it },
+            modifier = Modifier.fadeWhole { 0.45f },
         )
         // 2. Parlama katmanı: yalnız söylenen kısım, dar + geniş çift parlama.
         Spacer(
@@ -1447,24 +1453,5 @@ private fun KaraokeText(
                 },
         )
     }
-}
-
-/** Parlamanın yazıdan taşabileceği pay (blurRadius 22 px için kırpılmayacak güvenlik payı). */
-private val GLOW_PAD = 24.dp
-
-/**
- * Çizim alanını her yandan `pad` kadar genişletir, yerleşimdeki boyutu değiştirmez: içerik
- * `pad` dolgusuyla ölçülür, kutu dolgusuz boyutta bildirilir ve `-pad` konumuna yerleştirilir.
- */
-private fun Modifier.bleed(pad: androidx.compose.ui.unit.Dp): Modifier = layout { m, c ->
-    val p = pad.roundToPx()
-    val inner = c.copy(
-        minWidth = c.minWidth + 2 * p,
-        maxWidth = if (c.hasBoundedWidth) c.maxWidth + 2 * p else c.maxWidth,
-        minHeight = c.minHeight + 2 * p,
-        maxHeight = if (c.hasBoundedHeight) c.maxHeight + 2 * p else c.maxHeight,
-    )
-    val pl = m.measure(inner)
-    layout(pl.width - 2 * p, pl.height - 2 * p) { pl.place(-p, -p) }
 }
 

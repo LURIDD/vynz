@@ -1264,10 +1264,99 @@ pub fn is_caption_noise(s: &str) -> bool {
         .any(|c| !matches!(c, '♪' | '♫' | '♬' | '🎵' | '🎶' | '[' | ']' | '(' | ')') && !c.is_whitespace())
 }
 
+/// Otomatik altyazıdaki (ASR) tek kelime.
+#[derive(Clone, Debug)]
+pub struct AsrWord {
+    pub t: f32,
+    pub text: String,
+}
+
+/// Otomatik altyazıyı zamanlı kelimelere ayırır; `[موسيقى]` gibi etiketler atlanır.
+pub fn parse_asr_words(body: &str) -> Vec<AsrWord> {
+    let Ok(v) = serde_json::from_str::<Value>(body) else { return Vec::new() };
+    let mut out = Vec::new();
+    for ev in v.get("events").and_then(Value::as_array).into_iter().flatten() {
+        let Some(t0) = ev.get("tStartMs").and_then(Value::as_f64) else { continue };
+        for seg in ev.get("segs").and_then(Value::as_array).into_iter().flatten() {
+            let off = seg.get("tOffsetMs").and_then(Value::as_f64).unwrap_or(0.0);
+            let clean = strip_caption_tags(seg.get("utf8").and_then(Value::as_str).unwrap_or(""));
+            for w in clean.split_whitespace().filter(|w| w.chars().any(char::is_alphanumeric)) {
+                out.push(AsrWord { t: ((t0 + off) / 1000.0) as f32, text: w.to_string() });
+            }
+        }
+    }
+    out.sort_by(|a, b| a.t.total_cmp(&b.t));
+    out
+}
+
+/// Kelimenin ünsüz iskeleti: otomatik döküm uzun ünlüleri ve hemzeyi tutarsız yazar ("ماشي" / "مش").
+fn rtl_skeleton(w: &str) -> Vec<char> {
+    let letters: Vec<char> = w.chars().filter(|c| c.is_alphabetic() && *c != 'ـ').collect();
+    let bare: Vec<char> = letters
+        .iter()
+        .copied()
+        .filter(|c| !matches!(c, 'ا' | 'أ' | 'إ' | 'آ' | 'و' | 'ي' | 'ى' | 'ء' | 'ؤ' | 'ئ'))
+        .collect();
+    if bare.is_empty() { letters } else { bare }
+}
+
+/// Aynı söylenişin iki yazımı mı (iskeletlerin en uzun ortak alt dizisi en az yarı yarıya)?
+fn sounds_alike(a: &str, b: &str) -> bool {
+    let (a, b) = (rtl_skeleton(a), rtl_skeleton(b));
+    let mut row = vec![0usize; b.len() + 1];
+    for x in &a {
+        let mut diag = 0;
+        for (j, y) in b.iter().enumerate() {
+            let up = row[j + 1];
+            row[j + 1] = if x == y { diag + 1 } else { up.max(row[j]) };
+            diag = up;
+        }
+    }
+    let common = row[b.len()];
+    common > 0 && common * 4 >= a.len() + b.len()
+}
+
+/// Sağdan sola satırın başındaki Latin öbeğin kelime sayısı ("CEO ماشي كأني" → 1); yoksa 0.
+fn leading_ltr_run(words: &[&str]) -> usize {
+    if words.first().and_then(|w| first_strong(w)) != Some(false) {
+        return 0;
+    }
+    let n = words.iter().position(|w| first_strong(w) == Some(true)).unwrap_or(0);
+    if words[n..].iter().any(|w| first_strong(w) == Some(false)) { 0 } else { n }
+}
+
+/// Altyazı soldan sağa bir kutuda yazılınca satır sonundaki Latin kelime dosyada başa düşer:
+/// "ماشي كأني CEO" yerine "CEO ماشي كأني". Doğru yazılmış satır da aynı göründüğünden öbek yalnız
+/// otomatik döküm sırayı gösteriyorsa sona alınır: başta fazladan kelime yok, sonda var.
+fn fix_leading_ltr(row: &str, next_word: Option<&str>, heard: &[AsrWord]) -> Option<String> {
+    let words: Vec<&str> = row.split_whitespace().collect();
+    let n = leading_ltr_run(&words);
+    if n == 0 {
+        return None;
+    }
+    let find = |w: &str, from: usize| (from..heard.len()).find(|&i| sounds_alike(w, &heard[i].text));
+    if find(words[n], 0)? != 0 {
+        return None;
+    }
+    let last = find(words[words.len() - 1], words.len() - n - 1)?;
+    let after = match next_word {
+        Some(w) => find(w, last + 1)?,
+        None => heard.len(),
+    };
+    (after > last + 1).then(|| [&words[n..], &words[..n]].concat().join(" "))
+}
+
 pub fn parse_yt_json3(body: &str) -> Result<Vec<Line>, String> {
+    parse_yt_json3_heard(body, &[]).map(|(lines, _)| lines)
+}
+
+/// [`parse_yt_json3`]; `heard` verilirse ters yazılmış satır başları düzeltilir. İkinci değer:
+/// düzeltilmesi gerekebilecek satır var mı (otomatik dökümü indirmeye değer mi).
+fn parse_yt_json3_heard(body: &str, heard: &[AsrWord]) -> Result<(Vec<Line>, bool), String> {
     let v: Value = serde_json::from_str(body).map_err(|e| format!("altyazı json3: {e}"))?;
     let events = v.get("events").and_then(Value::as_array).ok_or("altyazı olayı yok")?;
     let mut lines: Vec<Line> = Vec::new();
+    let mut suspect = false;
     for ev in events {
         let Some(t_ms) = ev.get("tStartMs").and_then(Value::as_f64) else { continue };
         let dur_ms = ev.get("dDurationMs").and_then(Value::as_f64).unwrap_or(0.0);
@@ -1278,14 +1367,25 @@ pub fn parse_yt_json3(body: &str) -> Result<Vec<Line>, String> {
                 raw.push_str(u);
             }
         }
-        let clean = raw
-            .replace('\r', "")
-            .split('\n')
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .collect::<Vec<_>>()
-            .join(" ");
-        let clean = strip_caption_tags(&clean);
+        let raw = raw.replace('\r', "");
+        let mut rows: Vec<String> = raw.split('\n').map(str::trim).filter(|s| !s.is_empty()).map(str::to_string).collect();
+        for i in 0..rows.len() {
+            if leading_ltr_run(&rows[i].split_whitespace().collect::<Vec<_>>()) == 0 {
+                continue;
+            }
+            suspect = true;
+            let (from, to) = ((t_ms / 1000.0) as f32 - 0.3, ((t_ms + dur_ms) / 1000.0) as f32 - 0.05);
+            let a = heard.partition_point(|w| w.t < from);
+            let b = heard.partition_point(|w| w.t < to).max(a);
+            // Alt satırlarda baştaki kelimeler üst satırın sözüdür; karşılaştırma yalnız ilk satırda sağlam.
+            let next = rows.get(i + 1).and_then(|r| r.split_whitespace().next()).map(str::to_string);
+            if i == 0 {
+                if let Some(fixed) = fix_leading_ltr(&rows[i], next.as_deref(), &heard[a..b]) {
+                    rows[i] = fixed;
+                }
+            }
+        }
+        let clean = strip_caption_tags(&rows.join(" "));
         let clean = clean.trim().trim_matches(|c| matches!(c, '♪' | '♫' | '♬')).trim();
         if is_caption_noise(clean) {
             continue;
@@ -1304,7 +1404,7 @@ pub fn parse_yt_json3(body: &str) -> Result<Vec<Line>, String> {
     }
     lines.sort_by(|a, b| a.t.total_cmp(&b.t));
     fill_ends(&mut lines);
-    Ok(lines)
+    Ok((lines, suspect))
 }
 
 /// Dil kodunun ana parçası ("pt-BR" → "pt", "en-US" → "en").
@@ -1427,6 +1527,27 @@ pub fn pick_caption<'a>(tracks: &'a [CaptionTrack], t: &TrackInfo, hint_lang: Op
     }
 }
 
+fn fetch_caption_body(base_url: &str, timeout: Duration) -> Result<String, FetchError> {
+    let http = http_agent(timeout, false);
+    let mut resp = http
+        .get(with_json3_fmt(base_url))
+        .header("User-Agent", ytfast::UA)
+        .call()
+        .map_err(|e| FetchError::Transient(format!("altyazı ağ: {e}")))?;
+    let code = resp.status().as_u16();
+    if is_transient_status(code) {
+        return Err(FetchError::Transient(format!("altyazı HTTP {code}")));
+    }
+    if code != 200 {
+        return Err(FetchError::NotFound(format!("altyazı HTTP {code}")));
+    }
+    resp.body_mut()
+        .with_config()
+        .limit(2 * 1024 * 1024)
+        .read_to_string()
+        .map_err(|e| FetchError::Transient(format!("altyazı okuma: {e}")))
+}
+
 /// YouTube videonun kendi manuel (otomatik olmayan) altyazılarını zamanlı söz olarak çeker.
 pub fn from_youtube_captions(t: &TrackInfo, hint_lang: Option<&str>, timeout: Duration) -> Result<Lyrics, FetchError> {
     let deadline = Instant::now() + timeout;
@@ -1442,27 +1563,17 @@ pub fn from_youtube_captions(t: &TrackInfo, hint_lang: Option<&str>, timeout: Du
     if rem < Duration::from_millis(150) {
         return Err(FetchError::Transient("altyazı zaman aşımı".into()));
     }
-    let url = with_json3_fmt(&pick.base_url);
-    let http = http_agent(rem, false);
-    let mut resp = http
-        .get(&url)
-        .header("User-Agent", ytfast::UA)
-        .call()
-        .map_err(|e| FetchError::Transient(format!("altyazı ağ: {e}")))?;
-    let code = resp.status().as_u16();
-    if is_transient_status(code) {
-        return Err(FetchError::Transient(format!("altyazı HTTP {code}")));
+    let body = fetch_caption_body(&pick.base_url, rem)?;
+    let (mut lines, suspect) = parse_yt_json3_heard(&body, &[]).map_err(FetchError::NotFound)?;
+    let rem = deadline.saturating_duration_since(Instant::now());
+    if let (true, Some(asr)) = (suspect && rem >= Duration::from_millis(150), tracks.iter().find(|c| c.is_asr)) {
+        // Döküm alınamazsa satırlar dosyadaki sırayla kalır.
+        if let Ok(asr_body) = fetch_caption_body(&asr.base_url, rem) {
+            if let Ok((fixed, _)) = parse_yt_json3_heard(&body, &parse_asr_words(&asr_body)) {
+                lines = fixed;
+            }
+        }
     }
-    if code != 200 {
-        return Err(FetchError::NotFound(format!("altyazı HTTP {code}")));
-    }
-    let body = resp
-        .body_mut()
-        .with_config()
-        .limit(2 * 1024 * 1024)
-        .read_to_string()
-        .map_err(|e| FetchError::Transient(format!("altyazı okuma: {e}")))?;
-    let lines = parse_yt_json3(&body).map_err(FetchError::NotFound)?;
     let source = if pick.lang.is_empty() { "YouTube CC".into() } else { format!("YouTube CC ({})", pick.lang) };
     Ok(Lyrics { synced: true, source, lines, credit: None })
 }
@@ -1611,6 +1722,19 @@ struct CacheEntry {
     unison_etag: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     unison_query: Vec<(String, String)>,
+    /// Altyazıdaki ters yazılmış satır başları denetlendi mi ([`fix_leading_ltr`]); eski kayıtlarda yok.
+    #[serde(default)]
+    cc_order: bool,
+}
+
+/// Denetimden önce kaydedilmiş, iki yönlü satırı olan altyazı: bir kez yeniden indirilir.
+fn needs_cc_order(entry_checked: bool, ly: &Lyrics) -> bool {
+    !entry_checked
+        && ly.source.starts_with("YouTube CC")
+        && ly.lines.iter().any(|l| {
+            let mut dirs = l.text.split_whitespace().filter_map(first_strong);
+            dirs.next().is_some_and(|d| dirs.any(|x| x != d))
+        })
 }
 
 fn now_unix() -> u64 {
@@ -1710,6 +1834,7 @@ fn write_cache_at(
         payload,
         unison_etag,
         unison_query,
+        cc_order: true,
     };
     if let Ok(bytes) = serde_json::to_vec(&entry) {
         let _ = write_atomic(&cache_path(dir, key), &bytes);
@@ -1973,7 +2098,7 @@ pub fn resolve(
                             entry.unison_query,
                             opts.user_agent.to_string(),
                         );
-                    } else if now.saturating_sub(entry.saved_at) >= CACHE_REFRESH_SECS {
+                    } else if now.saturating_sub(entry.saved_at) >= CACHE_REFRESH_SECS || needs_cc_order(entry.cc_order, &lyrics) {
                         refresh_cached_bg(dir.to_path_buf(), key, t.clone(), lyrics.clone(), opts.clone());
                     }
                     return FetchOutcome::Found(lyrics);
@@ -3277,6 +3402,44 @@ mod tests {
         // Yabancı kelimeyle başlayan satır çoğunluğun yönünü alır.
         assert!(is_rtl("CEO ماشي كأني متقوليش يسطا"));
         assert!(!is_rtl("حبيبي come back to me"));
+    }
+
+    #[test]
+    fn caption_leading_latin_follows_the_audio() {
+        let body = |first: &str| {
+            serde_json::json!({"events": [
+                {"tStartMs": 39920, "dDurationMs": 5560, "segs": [{"utf8": first}]},
+                {"tStartMs": 46000, "dDurationMs": 2000, "segs": [{"utf8": "زي الديكور"}]},
+                {"tStartMs": 49000, "dDurationMs": 2000, "segs": [{"utf8": "باقوم و اشد"}]},
+                {"tStartMs": 52000, "dDurationMs": 2000, "segs": [{"utf8": "لو فرس"}]},
+            ]})
+            .to_string()
+        };
+        let heard = |words: &[(&str, i32)]| {
+            let segs: Vec<_> = words.iter().map(|(w, o)| serde_json::json!({"utf8": w, "tOffsetMs": o})).collect();
+            parse_asr_words(&serde_json::json!({"events": [{"tStartMs": 39920, "segs": segs}]}).to_string())
+        };
+        let ceo = " CEO ماشي كأني\n متقوليش يسطا و يا برو";
+        // Coolpix, Shahyn – CEO: şarkıcı "ماشي كأني CEO" diyor.
+        let real = heard(&[
+            (">> مش", 0), (" كإني", 200), (" سي", 560), (" إي", 920), (" أو،", 1080), (" [موسيقى]", 1345),
+            (" بوليش", 1760), (" أسطى", 2160), (" يا", 2400),
+        ]);
+        let (lines, suspect) = parse_yt_json3_heard(&body(ceo), &real).unwrap();
+        assert!(suspect);
+        assert_eq!(lines[0].text, "ماشي كأني CEO متقوليش يسطا و يا برو");
+        // Gerçekten başta söylenen kelime ve dökümü olmayan şarkı olduğu gibi kalır.
+        let first = heard(&[("سي", 0), (" إي", 200), (" أو", 400), (" ماشي", 700), (" كأني", 900), (" متقوليش", 1300)]);
+        for h in [&first[..], &[]] {
+            assert_eq!(parse_yt_json3_heard(&body(ceo), h).unwrap().0[0].text, "CEO ماشي كأني متقوليش يسطا و يا برو");
+        }
+        assert!(!parse_yt_json3_heard(&body("ماشي كأني CEO"), &[]).unwrap().1);
+        assert!(!parse_yt_json3_heard(&body("just like that"), &[]).unwrap().1);
+
+        let mut ly = Lyrics { synced: true, source: "YouTube CC (ar)".into(), lines, credit: None };
+        assert!(needs_cc_order(false, &ly) && !needs_cc_order(true, &ly));
+        ly.source = "LRCLIB".into();
+        assert!(!needs_cc_order(false, &ly));
     }
 
     #[test]
