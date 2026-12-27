@@ -18,11 +18,13 @@ fn main() {
         let out = std::path::Path::new(&out_dir).join(format!("notes_{lang}.md"));
         std::fs::write(out, text).expect("sürüm notu yazılamadı");
     }
-    // Orta/büyük sürüm tanıtımı (notes/tour/vX.Y.Z.md, çevirileri notes/tour/<dil>/): isteğe bağlı,
-    // yoksa boş gömülür ve uygulama yalnız "Yenilikler" penceresini gösterir.
-    for (lang, src) in [("tr", format!("notes/tour/v{ver}.md")), ("en", format!("notes/tour/en/v{ver}.md")), ("pt_BR", format!("notes/tour/pt_BR/v{ver}.md"))] {
-        println!("cargo:rerun-if-changed={src}");
-        let text = std::fs::read_to_string(&src).unwrap_or_default();
+    // Orta/büyük sürüm tanıtımı (notes/tour/vX.Y.0.md, çevirileri notes/tour/<dil>/): isteğe bağlı,
+    // yoksa boş gömülür ve uygulama yalnız "Yenilikler" penceresini gösterir. Ara sürümler (0.7.1)
+    // aynı tanıtımı taşır: 0.6'dan doğrudan 0.7.1'e geçen de görür.
+    let mut parts = ver.split('.');
+    let minor = format!("{}.{}", parts.next().unwrap_or("0"), parts.next().unwrap_or("0"));
+    for (lang, dir) in [("tr", "notes/tour"), ("en", "notes/tour/en"), ("pt_BR", "notes/tour/pt_BR")] {
+        let text = std::fs::read_to_string(format!("{dir}/v{minor}.0.md")).unwrap_or_default();
         std::fs::write(std::path::Path::new(&out_dir).join(format!("tour_{lang}.md")), text).expect("tanıtım yazılamadı");
     }
     println!("cargo:rerun-if-changed=notes/tour");
