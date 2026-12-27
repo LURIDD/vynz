@@ -62,8 +62,8 @@ android {
         applicationId = "space.vynz.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 4
-        versionName = "0.4.0"
+        versionCode = 5
+        versionName = "0.4.1"
         ndk { abiFilters += devAbis }
         val updateCheck = project.findProperty("vynzUpdateCheck")?.toString()?.toBooleanStrictOrNull() ?: true
         buildConfigField("boolean", "UPDATE_CHECK", updateCheck.toString())
