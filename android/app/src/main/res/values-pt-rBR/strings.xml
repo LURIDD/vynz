@@ -458,6 +458,7 @@
     <string name="library_filter_saved">Salvos</string>
     <string name="library_filter_artists">Artistas</string>
     <string name="library_search">Pesquisar na Biblioteca</string>
+    <string name="library_find_in_list">Pesquisar na lista</string>
     <string name="library_sort_custom">Ordem personalizada</string>
     <string name="library_sort_count">Mais músicas</string>
     <string name="library_sort_name">Nome</string>

@@ -410,6 +410,7 @@
     <string name="library_filter_saved">Enregistrés</string>
     <string name="library_filter_artists">Artistes</string>
     <string name="library_search">Rechercher dans la bibliothèque</string>
+    <string name="library_find_in_list">Rechercher dans la liste</string>
     <string name="library_sort_custom">Ordre personnalisé</string>
     <string name="library_sort_count">Plus de titres</string>
     <string name="library_sort_name">Nom</string>

@@ -48,7 +48,7 @@ impl TrackInfo {
     }
 }
 
-fn fold_char(c: char) -> char {
+pub(crate) fn fold_char(c: char) -> char {
     match c {
         'ç' => 'c',
         'ğ' => 'g',

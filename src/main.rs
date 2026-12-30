@@ -52,6 +52,7 @@ use std::time::Duration;
 use slint::{Color, ComponentHandle, Image, Model, ModelRc, Rgba8Pixel, SharedPixelBuffer, Timer, TimerMode, VecModel, Weak};
 
 use model::{Card, Section, Source, TrackInfo};
+use vynz_core::listfind::ListQuery;
 use player::{Cmd, Ev, Player};
 use resolve::{Prio, Resolver};
 use settings::Settings;
@@ -119,6 +120,10 @@ struct State {
     /// Liste içi filtre aktifken ekrandaki satır -> gerçek playlist.tracks indeksi
     pl_visible: Vec<usize>,
     pl_filter: String,
+    /// Beğendiklerim ve İndirilenler'deki arama ve ekrandaki satır -> gerçek sıra eşlemeleri.
+    list_filter: String,
+    liked_visible: Vec<usize>,
+    dl_visible: Vec<usize>,
     /// Söz önbelleği (oturum içi): bağlantı hatası buraya yazılmaz.
     lyrics: HashMap<String, LyricsEntry>,
     lyr_pending: HashSet<String>,
@@ -612,6 +617,14 @@ fn remember_thumb(key: &str, url: &str) {
 
 fn model_of(tracks: &[TrackInfo]) -> ModelRc<Track> {
     ModelRc::new(VecModel::from(tracks.iter().map(ui_track_lazy).collect::<Vec<_>>()))
+}
+
+/// Şarkı listesi sayfası: ilk ekrandaki satırlar hazır kapaklarıyla kurulur (ararken kapaklar
+/// kaybolup gelmesin), kalanı görünür pencereye girince dolar.
+fn list_model(tracks: &[TrackInfo]) -> ModelRc<Track> {
+    const FIRST: usize = 20;
+    let rows = tracks.iter().enumerate().map(|(i, t)| if i < FIRST { ui_track(t) } else { ui_track_lazy(t) });
+    ModelRc::new(VecModel::from(rows.collect::<Vec<_>>()))
 }
 
 fn request_art(st: &mut State, t: &TrackInfo) {
@@ -1729,7 +1742,7 @@ fn update_next_accent(ui: &AppWindow) {
                 .with(|a| a.borrow().get(&k).copied())
                 .or_else(|| ARTS.with(|a| a.borrow().get(&k).map(|(_, c)| *c)))
         })
-        .unwrap_or_else(|| ui.global::<Theme>().get_accent());
+        .unwrap_or_else(|| ui.global::<Theme>().get_accent_to());
     ui.set_next_accent(col);
     refresh_waves(ui, col);
 }
@@ -3259,12 +3272,16 @@ fn mini_open(ui: &AppWindow) {
             m.set_has_art(now.has_art);
             m.set_playing(playing);
             // Oyun modunda (Motion.paused) ve "hareket" kapalıyken animasyon yok
-            m.set_motion(u.get_lyrics_motion() && !m.global::<Motion>().get_paused());
+            m.set_motion(u.get_lyr_moves() && !m.global::<Motion>().get_paused());
             m.set_liked(u.get_liked());
             m.set_position(u.get_position());
             m.set_duration(u.get_duration());
             let (ut, mt) = (u.global::<Theme>(), m.global::<Theme>());
-            mt.set_accent(ut.get_accent());
+            mt.set_accent_to(ut.get_accent_to());
+            let (ua, ma) = (u.global::<Anim>(), m.global::<Anim>());
+            ma.set_on(ua.get_on());
+            ma.set_color(ua.get_color());
+            ma.set_page(ua.get_page());
             mt.set_canvas(ut.get_canvas());
             mt.set_floating(ut.get_floating());
             sync_mini_lyrics(&u, &m, &snap_sync);
@@ -4011,8 +4028,17 @@ fn refresh_liked(ui: &AppWindow) {
     let likes = with_state(|st| st.history.likes.clone());
     ui.set_liked_count(likes.len() as i32);
     ui.set_liked_duration(format_total_duration(&likes).into());
-    ui.set_liked_tracks(model_of(&likes));
+    sync_liked_view(ui);
     schedule_visible_art(ui);
+}
+
+/// Beğendiklerim satırları (arama varsa yalnız eşleşenler).
+fn sync_liked_view(ui: &AppWindow) {
+    let shown = with_state(|st| {
+        st.liked_visible = ListQuery::new(&st.list_filter).rows(&st.history.likes);
+        pick_rows(&st.history.likes, &st.liked_visible)
+    });
+    ui.set_liked_tracks(list_model(&shown));
 }
 
 // ---------- Geçmiş (Y12) ----------
@@ -4135,6 +4161,15 @@ fn bump_dl(ui: &AppWindow) {
     g.set_rev(g.get_rev().wrapping_add(1));
 }
 
+/// İndirilenler satırları (arama varsa yalnız eşleşenler).
+fn sync_downloads_view(ui: &AppWindow) {
+    let shown = with_state(|st| {
+        st.dl_visible = ListQuery::new(&st.list_filter).rows(&st.dl_list);
+        pick_rows(&st.dl_list, &st.dl_visible)
+    });
+    ui.set_dl_tracks(list_model(&shown));
+}
+
 fn refresh_downloads(ui: &AppWindow) {
     let (list, pending) = with_state(|st| (st.dl_list.clone(), st.dl_pending.clone()));
     DL_STATE.with(|m| {
@@ -4145,7 +4180,7 @@ fn refresh_downloads(ui: &AppWindow) {
     });
     bump_dl(ui);
     ui.set_dl_count(list.len() as i32);
-    ui.set_dl_tracks(model_of(&list));
+    sync_downloads_view(ui);
     schedule_visible_art(ui);
     let active: Vec<DlItem> = pending
         .iter()
@@ -4352,9 +4387,9 @@ fn menu_target(st: &State, kind: i32, a: i32, b: i32) -> Option<TrackInfo> {
         3 => st.queue.get(a).cloned(),
         4 => st.coll.as_ref().and_then(|c| c.1.get(a)).cloned(),
         5 => st.artist.as_ref().and_then(|c| c.1.get(a)).cloned(),
-        6 => st.history.likes.get(a).cloned(),
+        6 => st.liked_visible.get(a).and_then(|&i| st.history.likes.get(i)).cloned(),
         7 => st.index.and_then(|i| st.queue.get(i)).cloned(),
-        8 => st.dl_list.get(a).cloned(),
+        8 => st.dl_visible.get(a).and_then(|&i| st.dl_list.get(i)).cloned(),
         // Geçmiş sayfası (Y12): ekranda görünen düz liste
         9 => HISTORY_LIST.with(|h| h.borrow().get(a).cloned()),
         _ => None,
@@ -4749,8 +4784,9 @@ fn menu_action(ui: &AppWindow, action: i32) {
                 Some((pi, pos, t))
             });
             if let Some((pi, pos, t)) = removed {
-                open_playlist(ui, pi);
-                refresh_playlists(ui);
+                // Satırdaki × ile aynı: arama ve kaydırma yeri korunur
+                sync_playlist_view(ui);
+                refresh_playlists_ui_only(ui);
                 toast_undo(ui, &tr!("Listeden çıkarıldı"), Undo::PlaylistTrack { pl: pi, pos, t });
             }
         }
@@ -7154,31 +7190,56 @@ fn taste_skip(ui: &AppWindow) {
     ui.set_tastes_step(1);
 }
 
+/// Süzülmüş satırların şarkıları.
+fn pick_rows(tracks: &[TrackInfo], rows: &[usize]) -> Vec<TrackInfo> {
+    rows.iter().filter_map(|&i| tracks.get(i).cloned()).collect()
+}
+
+thread_local! {
+    static FILTER_TIMER: Timer = Timer::default();
+}
+
+/// Yazarken her harfte bütün satırlar baştan kurulmasın: yazma durunca uygulanır, silinince hemen.
+fn filter_soon(ui: &AppWindow, q: String, apply: fn(&AppWindow, String)) {
+    FILTER_TIMER.with(|t| t.stop());
+    if q.trim().is_empty() {
+        apply(ui, q);
+        return;
+    }
+    let weak = ui.as_weak();
+    FILTER_TIMER.with(|t| {
+        t.start(TimerMode::SingleShot, Duration::from_millis(120), move || {
+            if let Some(ui) = weak.upgrade() {
+                apply(&ui, q.clone());
+            }
+        });
+    });
+}
+
+/// Beğendiklerim ya da İndirilenler'de liste içi arama.
+fn filter_list(ui: &AppWindow, q: String) {
+    with_state(|st| st.list_filter = q);
+    sync_liked_view(ui);
+    sync_downloads_view(ui);
+    schedule_visible_art(ui);
+}
+
 fn sync_playlist_view(ui: &AppWindow) {
     let tracks = with_state(|st| {
         let Some(pi) = st.current_pl else { return Vec::new() };
         let Some(pl) = st.playlists.get(pi) else { return Vec::new() };
-        let q = st.pl_filter.trim().to_lowercase();
-        let mut vis = Vec::new();
-        let mut out = Vec::new();
-        for (idx, t) in pl.tracks.iter().enumerate() {
-            if q.is_empty()
-                || t.title.to_lowercase().contains(&q)
-                || t.artist.to_lowercase().contains(&q)
-                || t.album.to_lowercase().contains(&q)
-            {
-                vis.push(idx);
-                out.push(t.clone());
-            }
-        }
+        let vis = ListQuery::new(&st.pl_filter).rows(&pl.tracks);
+        let out = pick_rows(&pl.tracks, &vis);
         st.pl_visible = vis;
         out
     });
-    ui.set_playlist_tracks(model_of(&tracks));
+    ui.set_playlist_tracks(list_model(&tracks));
     schedule_visible_art(ui);
 }
 
 fn open_playlist(ui: &AppWindow, i: usize) {
+    // Bekleyen arama yeni açılan listeye uygulanmasın.
+    FILTER_TIMER.with(|t| t.stop());
     let ok = with_state(|st| {
         let p = st.playlists.get(i)?.tracks.clone();
         st.current_pl = Some(i);
@@ -7358,10 +7419,10 @@ fn refresh_profile(ui: &AppWindow) {
 fn update_viz(ui: &AppWindow) {
     let zemin = ui.get_bg_reactive()
         && ui.get_bg_style() != 2
-        && ui.get_bg_motion()
+        && ui.get_bg_moves()
         && !ui.get_window_hidden()
         && !with_state(|st| st.on_battery.load(Ordering::Relaxed))
-        && if ui.get_lyrics_open() { ui.get_lyrics_motion() } else { ui.get_view() == "home" };
+        && if ui.get_lyrics_open() { ui.get_lyr_moves() } else { ui.get_view() == "home" };
     let want = ui.get_playing() && (ui.get_view() == "profile" || zemin);
     let running = with_state(|st| st.viz.is_some());
     if want == running {
@@ -7459,9 +7520,9 @@ fn flow_tick(ui: &AppWindow) {
 /// Pencere gizliyse ya da oyun modundaysa hiç çalışmaz.
 fn update_amb_timer(ui: &AppWindow) {
     let preview_step = ui.get_tastes_open() && ui.get_tastes_step() == 1;
-    let lyrics_motion_ok = !ui.get_lyrics_open() || ui.get_lyrics_motion();
+    let lyrics_motion_ok = !ui.get_lyrics_open() || ui.get_lyr_moves();
     let bg_active = ui.get_bg_style() != 2
-        && ui.get_bg_motion()
+        && ui.get_bg_moves()
         && lyrics_motion_ok
         && ui.get_playing()
         && (ui.get_lyrics_open() || ui.get_view() == "home");
@@ -7535,6 +7596,12 @@ fn load_settings_ui(ui: &AppWindow, s: &Settings) {
     ui.set_bg_style(s.bg_style.clamp(0, 4));
     ui.set_bg_level(s.bg_level.clamp(0, 2));
     ui.set_bg_motion(s.bg_motion);
+    let an = ui.global::<Anim>();
+    an.set_on(s.anim_on);
+    an.set_color(s.anim_color);
+    an.set_scroll(s.anim_scroll);
+    an.set_nav(s.anim_nav);
+    an.set_page(s.anim_page);
     ui.set_bg_reactive(s.bg_reactive);
     ui.set_bg_grain(s.bg_grain);
     ui.set_yt_sync_back(s.yt_sync_back);
@@ -7577,9 +7644,9 @@ fn apply_theme(ui: &AppWindow, s: &Settings) {
     th.set_drawer(rgb(bd[3]));
     let a = settings::ACCENTS[s.theme_accent.clamp(0, settings::ACCENTS.len() as i32 - 1) as usize];
     if a != 0 {
-        th.set_accent(rgb(a));
+        th.set_accent_to(rgb(a));
     } else if let Some(c) = COVER_ACCENT.with(|x| x.get()) {
-        th.set_accent(c);
+        th.set_accent_to(c);
     }
     refresh_amb_discs(ui);
 }
@@ -7588,7 +7655,7 @@ fn apply_theme(ui: &AppWindow, s: &Settings) {
 fn set_cover_accent(ui: &AppWindow, c: Color) {
     COVER_ACCENT.with(|x| x.set(Some(c)));
     if ui.get_theme_accent() == 0 {
-        ui.global::<Theme>().set_accent(c);
+        ui.global::<Theme>().set_accent_to(c);
     }
     refresh_amb_discs(ui);
 }
@@ -7623,6 +7690,11 @@ fn apply_settings(ui: &AppWindow) {
         bg_style: ui.get_bg_style().clamp(0, 4),
         bg_level: ui.get_bg_level(),
         bg_motion: ui.get_bg_motion(),
+        anim_on: ui.global::<Anim>().get_on(),
+        anim_color: ui.global::<Anim>().get_color(),
+        anim_scroll: ui.global::<Anim>().get_scroll(),
+        anim_nav: ui.global::<Anim>().get_nav(),
+        anim_page: ui.global::<Anim>().get_page(),
         bg_reactive: ui.get_bg_reactive(),
         bg_grain: ui.get_bg_grain(),
         halo_color: ui.get_halo_color().clamp(0, 1),
@@ -8441,6 +8513,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             current_pl: None,
             pl_visible: Vec::new(),
             pl_filter: String::new(),
+            list_filter: String::new(),
+            liked_visible: Vec::new(),
+            dl_visible: Vec::new(),
             lyrics: HashMap::new(),
             lyr_pending: HashSet::new(),
             lyr_error: None,
@@ -9475,7 +9550,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let weak = weak.clone();
         move |q| {
             if let Some(ui) = weak.upgrade() {
-                filter_playlist(&ui, q.to_string());
+                filter_soon(&ui, q.to_string(), filter_playlist);
+            }
+        }
+    });
+    ui.on_filter_list({
+        let weak = weak.clone();
+        move |q| {
+            if let Some(ui) = weak.upgrade() {
+                filter_soon(&ui, q.to_string(), filter_list);
             }
         }
     });
@@ -9559,11 +9642,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let weak = weak.clone();
         move |i, shuffle| {
             let Some(ui) = weak.upgrade() else { return };
-            let mut list = with_state(|st| st.dl_list.clone());
+            let (mut list, row) = with_state(|st| (st.dl_list.clone(), st.dl_visible.get(i.max(0) as usize).copied().unwrap_or(0)));
             if list.is_empty() {
                 return;
             }
-            let mut start = i.max(0) as usize;
+            let mut start = if i < 0 { 0 } else { row };
             if i >= 0 && !shuffle && tap_current(&ui, list.get(start)) {
                 return;
             }
@@ -9630,12 +9713,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let weak = weak.clone();
         move |i| {
             let Some(ui) = weak.upgrade() else { return };
-            let list = with_state(|st| st.history.likes.clone());
+            let (list, row) = with_state(|st| {
+                let row = st.liked_visible.get(i.max(0) as usize).copied().unwrap_or(0);
+                (st.history.likes.clone(), if i < 0 { 0 } else { row })
+            });
             if !list.is_empty() {
-                if i >= 0 && tap_current(&ui, list.get(i as usize)) {
+                if i >= 0 && tap_current(&ui, list.get(row)) {
                     return;
                 }
-                play_list(&ui, list, i.max(0) as usize, "liked");
+                play_list(&ui, list, row, "liked");
             }
         }
     });

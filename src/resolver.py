@@ -476,8 +476,14 @@ def _tv_tile_track(t):
     }
 
 
-def _tv_count(text):
-    m = re.search(r"(\d[\d.,\s]*)\s*(?:parça|şarkı|song|track|vídeo|video|música|faixa)", text or "", re.I)
+def _tv_count(texts):
+    """Şarkı sayısı. Parçalara tek tek bakılır: birleştirince rakamla biten sahip adı sayıya
+    yapışıyordu ("ad203" + "13 şarkı" -> 20313)."""
+    return next((n for n in map(_tv_count_one, texts) if n), 0)
+
+
+def _tv_count_one(text):
+    m = re.search(r"(?<![\d.,])(\d{1,3}(?:[.,\s]\d{3})+|\d+)\s*(?:parça|şarkı|song|track|vídeo|video|música|faixa)", text or "", re.I)
     return int(re.sub(r"\D", "", m.group(1))) if m else 0
 
 
@@ -495,15 +501,15 @@ def yt_library_playlists():
             continue
         seen.add(pid)
         m = (t.get("metadata") or {}).get("tileMetadataRenderer") or {}
-        lines = " ".join(
+        texts = [
             _txt((i.get("lineItemRenderer") or {}).get("text"))
             for ln in m.get("lines") or [] for i in (ln.get("lineRenderer") or {}).get("items") or []
-        )
+        ]
         thumbs = (((t.get("header") or {}).get("tileHeaderRenderer") or {}).get("thumbnail") or {}).get("thumbnails") or []
         title = _txt(m.get("title")) or "Liste"
         if pid == "LM":
             title = "Beğendiğim şarkılar (YouTube)"
-        out.append({"id": pid, "title": title, "count": _tv_count(lines), "thumb": thumbs[-1]["url"] if thumbs else ""})
+        out.append({"id": pid, "title": title, "count": _tv_count(texts), "thumb": thumbs[-1]["url"] if thumbs else ""})
     out.sort(key=lambda x: x["id"] != "LM")
     return out
 

@@ -445,6 +445,7 @@
     <string name="library_filter_saved">Saved</string>
     <string name="library_filter_artists">Artists</string>
     <string name="library_search">Search in Library</string>
+    <string name="library_find_in_list">Search in list</string>
     <string name="library_sort_custom">Custom order</string>
     <string name="library_sort_count">Most songs</string>
     <string name="library_sort_name">Name</string>

@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -35,6 +34,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -203,6 +203,8 @@ fun DownloadsScreen(list: LazyListState, actions: Actions, pad: PaddingValues, o
     val tracks = downloaded.map { it.track }
     val accent = LocalAccent.current.color
     var confirmCancelAll by remember { mutableStateOf(false) }
+    var find by rememberSaveable { mutableStateOf("") }
+    val shown = remember(downloaded, find) { findInList(tracks, find) }
     if (confirmCancelAll) {
         ConfirmDangerDialog(
             title = stringResource(R.string.downloads_cancel_all_title),
@@ -265,6 +267,12 @@ fun DownloadsScreen(list: LazyListState, actions: Actions, pad: PaddingValues, o
             }
         }
 
+        if (tracks.isNotEmpty()) {
+            item(key = "find") {
+                LibrarySearchField(find, placeholder = R.string.library_find_in_list) { find = it }
+            }
+        }
+
         if (waiting != null && queue.isNotEmpty()) {
             item(key = "waiting-banner") {
                 val shape = RoundedCornerShape(14.dp)
@@ -322,16 +330,17 @@ fun DownloadsScreen(list: LazyListState, actions: Actions, pad: PaddingValues, o
             if (queue.isNotEmpty() || failed.isNotEmpty()) {
                 item(key = "sec-done") { SectionTitle(stringResource(R.string.downloads_saved_section)) }
             }
-            itemsIndexed(downloaded, key = { _, d -> "d-${d.track.id}" }) { i, d ->
+            if (shown.isEmpty()) item(key = "no-match") { Hint(stringResource(R.string.library_no_match, find.trim())) }
+            items(shown, key = { (_, t) -> "d-${t.id}" }) { (i, track) ->
                 Row(
                     Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(Modifier.weight(1f)) {
                         TrackRow(
-                            t = d.track,
-                            playing = d.track.id == actions.currentId(),
-                            onLongClick = { actions.menu(d.track, null) },
+                            t = track,
+                            playing = track.id == actions.currentId(),
+                            onLongClick = { actions.menu(track, null) },
                         ) { actions.play(tracks, i, false) }
                     }
                     CircleIcon(
@@ -345,7 +354,7 @@ fun DownloadsScreen(list: LazyListState, actions: Actions, pad: PaddingValues, o
                         modifier = Modifier.padding(end = 6.dp),
                     ) {
                         // Geri alınabilir: dosya "Geri al" süresi dolunca silinir.
-                        val pending = Downloads.removeUndoable(d.track.id)
+                        val pending = Downloads.removeUndoable(track.id)
                         if (pending != null) actions.undo(resources.getString(R.string.downloads_removed_toast), pending.undo, pending.commit)
                     }
                 }

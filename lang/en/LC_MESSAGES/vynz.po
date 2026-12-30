@@ -309,12 +309,6 @@ msgstr "Rename"
 msgid "Sil"
 msgstr "Delete"
 
-msgid "Liste içinde ara…"
-msgstr "Search in playlist…"
-
-msgid "Filtreyi temizle"
-msgstr "Clear filter"
-
 msgid "Satır üzerine gel: ↑/↓ sırala · × çıkar"
 msgstr "Hover a row: ↑/↓ reorder · × remove"
 
@@ -370,6 +364,9 @@ msgstr "Import"
 
 msgid "Kitaplık'ta ara…"
 msgstr "Search in Library…"
+
+msgid "Filtreyi temizle"
+msgstr "Clear filter"
 
 msgid "Kaydedilenler"
 msgstr "Saved"
@@ -1044,6 +1041,33 @@ msgstr "Interface language. System: follows your computer's language (English if
 msgid "Sistem"
 msgstr "System"
 
+msgid "Animasyonlar"
+msgstr "Animations"
+
+msgid "Bilgisayarın zorlanıyorsa tek tuşla kapat. Aşağıdaki seçimlerin saklanır."
+msgstr "If your computer struggles, turn them all off at once. Your choices below are kept."
+
+msgid "Kapalı (düşük işlemci)"
+msgstr "Off (low CPU)"
+
+msgid "Renk geçişi"
+msgstr "Color fade"
+
+msgid "Liste kaydırma"
+msgstr "List scrolling"
+
+msgid "Menü ışığı"
+msgstr "Menu highlight"
+
+msgid "Sayfa ve düğmeler"
+msgstr "Pages and buttons"
+
+msgid "Söz ekranı"
+msgstr "Lyrics view"
+
+msgid "Arka plan"
+msgstr "Background"
+
 msgid "Vurgu rengi"
 msgstr "Accent color"
 
@@ -1113,12 +1137,6 @@ msgstr "Intensity"
 msgid "Canlı"
 msgstr "Vivid"
 
-msgid "Hareket"
-msgstr "Motion"
-
-msgid "Süzülsün"
-msgstr "Drift"
-
 msgid "Kumlanma"
 msgstr "Grain"
 
@@ -1145,12 +1163,6 @@ msgstr "Horizontal alignment of lyrics lines."
 
 msgid "Yabancı dildeki şarkı sözlerinin altına isteğe bağlı çeviri satırı ekler."
 msgstr "Adds an optional translation line under foreign-language lyrics."
-
-msgid "Söz zemini"
-msgstr "Lyrics backdrop"
-
-msgid "Söz ekranında kapak arka planının hareketi."
-msgstr "Motion of the cover backdrop on the lyrics screen."
 
 msgid "Düet satırları"
 msgstr "Duet lines"
@@ -1505,6 +1517,9 @@ msgstr "Open main window"
 
 msgid "Senkrona dön"
 msgstr "Back to sync"
+
+msgid "Liste içinde ara…"
+msgstr "Search in playlist…"
 
 msgid "Hepsi indirildi"
 msgstr "All downloaded"

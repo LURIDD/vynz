@@ -395,6 +395,7 @@
     <string name="library_filter_saved">Gespeichert</string>
     <string name="library_filter_artists">Künstler</string>
     <string name="library_search">In Mediathek suchen</string>
+    <string name="library_find_in_list">In Liste suchen</string>
     <string name="library_sort_custom">Eigene Reihenfolge</string>
     <string name="library_sort_count">Meiste Titel</string>
     <string name="library_sort_name">Name</string>

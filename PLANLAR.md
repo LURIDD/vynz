@@ -448,5 +448,33 @@ Kaynak: başka bir Claude oturumundaki ölçüm; kod değiştirilmedi. Kullanıc
 - **Açık:** Bozuk dosya ve internetsizken kilit ekranı kapağı telefonda denenmedi (internet varken kilit ekranı düzgün). Sözler indirilmiyor. Masaüstünde SoundCloud (HLS) indirme hâlâ yok.
 - 20 Ara 22:35, kullanıcı gerçek hesapla denerken bulundu: tarayıcı dönüşte ikinci bir Vynz süreci açıyor, o da bağlantıyı çalışan Vynz'e iletirken giriş kodunu ve adı düşürüyordu; uygulama açıkken masaüstü girişi hep reddediliyordu. `share::Target::uri` düzeltildi, iki süreçli yol yalıtılmış kopyada sınandı (doğru kod girer, yanlış kod reddedilir). Yayından önce gerçek hesapla yeniden denenecek.
 
+### Y27. Beğenilenlerden toplu listeye ekleme (30 Ara 2026, FİKİR, Discord'dan bir kullanıcı önerdi)
+- **İstek:** Beğendiklerim'de birden çok şarkı seçip tek seferde istenen listelere atmak. Bugün yalnız tek tek, menüden ekleniyor (`add_menu_track_to_playlist`, Android'de `AddToListSheet`).
+- **1. adım, çoklu seçim:** Seçim kipi; altta "N şarkı seçildi · Listeye ekle" çubuğu. Masaüstünde satırda onay kutusu, Ctrl ve Shift ile tıklama; Android'de başlıkta "Seç" düğmesi (uzun basma şarkı menüsünü açıyor). Birden çok liste ve "Yeni liste" seçilebilsin. Zaten listede olan atlansın ve söylensin ("38 eklendi, 4 zaten vardı"), Geri al olsun. Şarkılar beğenilenlerde kalır. Aynı seçim listelerde de çalışsın.
+- **2. adım, gruplama önerisi:** Sanatçıya göre hazır gruplar ("Lil Peep, 14 şarkı → liste yap"); kullanıcı onaylamadan liste oluşmaz. Tür ve ruh hâli sonraya: şarkı kaydında tür alanı yok.
+- **Dikkat:** Toplu ekleme tek kayıt ve tek eşitleme olmalı, şarkı başına değil. Büyük kitaplıkta (600+ beğeni) denenmeli.
+
+### Y28. Animasyon güncellemesi ve animasyon ayarları (30 Ara 2026, FİKİR, kullanıcı isteği)
+- **Şarkı değişince renk:** `Theme.accent` tek adımda değişiyor (`set_cover_accent`); yalnız birkaç yerde yerel geçiş var (logo 500 ms). Öneri: renk tek yerden, ~600 ms yumuşasın (Android'deki `Ambient.kt` ile aynı süre). Art arda şarkı geçişinde yarım kalan geçiş son renge yönelsin.
+- **Sıradaki listesi:** Tekerlek `qflick.content-y`'yi doğrudan atlatıyor (Flickable, satır sürüklemesini bozduğu için kullanılmıyor). Öneri: hedef konum + kısa geçiş (~180 ms, ease-out); satır sürüklerken ve dokunmatik yüzeyde geçiş kapalı, yoksa imlecin gerisinde kalır. Çalan şarkı değişince liste ona kaysın.
+- **Sol çubuk:** `NavButton` zeminini yerinde yakıp söndürüyor (140 ms). Öneri: düğmelerin arkasında tek vurgu, seçilene kaysın (~220 ms); Listelerim için de geçerli olsun.
+- **Diğer adaylar:** sayfa geçişi, kuyruğa ekleme ve silmede satır hareketi, beğeni kalbi, menü ve pencere açılışı.
+- **Ayar:** Üstte "Animasyonlar: Tam / Azaltılmış / Kapalı", altında tek tek anahtarlar (renk geçişi, liste kaydırma, menü vurgusu, sayfa geçişi, söz ekranı, arka plan). "Düşük işlemci" düğmesi hepsini kapatır, eski seçimler saklanır. Var olan `lyrics-motion` ve `bg-motion` buraya bağlansın, ikinci bir ayar doğmasın. Sistemin "hareketi azalt" ayarı ilk açılışta varsayılan olsun.
+- **Teknik:** Masaüstünde ~135 `animate` satırı var; söz ekranı `LyricFx.d(ms)` ile kapatılabiliyor, kalanların çoğu sabit süreli. Önce ortak `Motion.d(ms)`, sonra yeni animasyonlar.
+- **Ölçüm:** İşlemci ve GPU önce/sonra, Tam ve Kapalı kiplerinde; oyun modu ve gizli pencerede çalışmamalı.
+
+### Y29. Sözü olmayan şarkıya dışarıdan söz ekleme (30 Ara 2026, FİKİR, kullanıcı isteği)
+- **İstek:** Sözü bulunamayan parçalara (özellikle remix, hızlandırılmış/yavaşlatılmış sürüm) kullanıcı söz ekleyebilsin. Bugün elle ekleme yok; yalnız kaynaklardan bulunan gösteriliyor.
+- **1. adım, elle ekleme:** "Söz bulunamadı" ekranında "Söz ekle": metin yapıştır ya da `.lrc` dosyası seç. `.lrc` zamanlıysa eşzamanlı, düz metinse zamansız gösterilir. Şarkı anahtarına bağlı saklanır, bulutla eşitlenir, kaynaktan gelenin önüne geçer; silinebilir.
+- **2. adım, asıl şarkının sözünü kullan:** Remixte asıl şarkıyı aratıp sözünü bağla. Hız oranı süre farkından tahmin edilir (`slowed`, `sped up`, `nightcore`), zamanlar ona göre uzatılır ya da kısaltılır; kullanıcı ince ayar yapar. Bölümleri değiştirilmiş remixlerde tutmaz: o zaman zamansız göster.
+- **3. adım, dokunarak zamanlama:** Düz metinde şarkı çalarken her satır başında bir tuşa basarak zamanla.
+- **Dikkat:** Başkasıyla paylaşma (ortak havuz) ayrı karar; önce yalnız kişisel.
+
+### Y30. Profilde "Toplam dinleme"ye basınca dakikaya geçiş (30 Ara 2026, FİKİR, kullanıcının arkadaşı önerdi)
+- İstek: Dinleme profilin sayfasında "Toplam dinleme" kutusuna basınca saat yerine toplam dakika görünsün, geçiş animasyonlu olsun ("171 sa 9 dk" → "10.269 dk").
+- Görüş: küçük ve hoş bir iş. "Bu hafta" kutusu da aynı davranmalı, yoksa biri basılır biri basılmaz durur. Seçim hatırlansın, binlik ayracı dile göre yazılsın.
+- Geçiş Y28'deki "Sayfa ve düğmeler" animasyon ayarına bağlansın; animasyonlar kapalıyken anında değişsin.
+- Üzerine gelince imleç ve hafif parlama ile basılabildiği belli olmalı.
+
 ## Sürüm notu dilleri (20 Ara 2026, kullanıcı kararı)
 - Sürüm notları bundan sonra yalnız Türkçe (`notes/vX.Y.Z.md`) ve İngilizce (`notes/en/`) yazılır; `notes/pt_BR/` yeni sürümler için yazılmaz. Uygulama Portekizce not bulamazsa İngilizceyi gösterir (`updater::localized_for`). Portekizce arayüz çevirisi kalır.

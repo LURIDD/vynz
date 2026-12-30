@@ -443,6 +443,7 @@
     <string name="library_filter_saved">Kaydedilenler</string>
     <string name="library_filter_artists">Sanatçılar</string>
     <string name="library_search">Kitaplık\'ta ara</string>
+    <string name="library_find_in_list">Liste içinde ara</string>
     <string name="library_sort_custom">Özel sıra</string>
     <string name="library_sort_count">Şarkı sayısı</string>
     <string name="library_sort_name">Ad</string>

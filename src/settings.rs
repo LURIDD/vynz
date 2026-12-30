@@ -107,6 +107,12 @@ pub struct Settings {
     pub bg_level: i32,
     /// Ortam zemini çalarken süzülsün
     pub bg_motion: bool,
+    /// Animasyonlar: genel anahtar (kapalı = düşük işlemci) ve tek tek seçimler.
+    pub anim_on: bool,
+    pub anim_color: bool,
+    pub anim_scroll: bool,
+    pub anim_nav: bool,
+    pub anim_page: bool,
     /// Ortam zemini basla nabız atsın (Linux: cava)
     pub bg_reactive: bool,
     /// Ortam zemininde ince kumlanma dokusu
@@ -183,6 +189,11 @@ impl Default for Settings {
             bg_style: 0,
             bg_level: 1,
             bg_motion: true,
+            anim_on: true,
+            anim_color: true,
+            anim_scroll: true,
+            anim_nav: true,
+            anim_page: true,
             bg_reactive: false,
             bg_grain: false,
             lang: String::new(),

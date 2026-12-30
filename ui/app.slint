@@ -4,8 +4,8 @@ import "fonts/JetBrainsMono.ttf";
 import "fonts/InstrumentSerif-Regular.ttf";
 import "fonts/InstrumentSerif-Italic.ttf";
 
-import { Theme, Icons, Icon } from "theme.slint";
-import { IntroWord, BackButton, HistDay, Track, Shelf, ImportRow, PlaylistInfo, PlaylistCover, TasteGenre, LyricFx, LyricWord, LyricRow, LyricLine, LyricStyle, KaraokeWord, SoftText, GapDots, MiniEq, SyncReturnPill, Ambience, CoverBg, HaloGlow, Motion, MarqueeText, ArtistStat, Status, Sources, SourceBadge, Fmt, Cover, EqBars, NavButton, IconButton, TipLayer, PillButton, ActionButton, DownloadButton, DlBadge, ConfirmPill, Scrubber, TrackCard, TrackRow, ImportLine, Tile, MenuItem, CardUi, CardTile, MoodTile, PagerArrow, ArtistLink, Nav, EqSlider, DlItem, Dl } from "parts.slint";
+import { Theme, Anim, Icons, Icon } from "theme.slint";
+import { IntroWord, BackButton, ListFilter, HistDay, Track, Shelf, ImportRow, PlaylistInfo, PlaylistCover, TasteGenre, LyricFx, LyricWord, LyricRow, LyricLine, LyricStyle, KaraokeWord, SoftText, GapDots, MiniEq, SyncReturnPill, Ambience, CoverBg, HaloGlow, Motion, MarqueeText, ArtistStat, Status, Sources, SourceBadge, Fmt, Cover, EqBars, NavButton, NavLight, IconButton, TipLayer, PillButton, ActionButton, DownloadButton, DlBadge, ConfirmPill, Scrubber, TrackCard, TrackRow, ImportLine, Tile, MenuItem, CardUi, CardTile, MoodTile, PagerArrow, ArtistLink, Nav, EqSlider, DlItem, Dl } from "parts.slint";
 export { Nav, Dl }
 
 export struct YtLibPlaylist {
@@ -15,7 +15,7 @@ export struct YtLibPlaylist {
     selected: bool,
 }
 
-export { Theme, Motion, LyricFx, Track, Shelf, ImportRow, PlaylistInfo, TasteGenre, LyricWord, LyricRow, LyricLine, CardUi, ArtistStat }
+export { Theme, Anim, Motion, LyricFx, Track, Shelf, ImportRow, PlaylistInfo, TasteGenre, LyricWord, LyricRow, LyricLine, CardUi, ArtistStat }
 
 // Başlıklı, sayfalı yatay raf: üzerine gelince oklar belirir, şerit kayar.
 // style: 0 şarkı kartı, 1 hızlı erişim kutucuğu, 2 liste/albüm, 3 sanatçı, 4 ruh hâli
@@ -225,7 +225,7 @@ component ShelfRow inherits VerticalLayout {
             Rectangle {
                 // Animasyon sayfa numarasında; genişlik değişince kayma olmasın
                 property <float> pg: car.page;
-                animate pg { duration: 340ms; easing: ease-in-out; }
+                animate pg { duration: Anim.list(340ms); easing: ease-in-out; }
                 x: 12px - self.pg * (car.width + car.gap);
                 y: 16px;
                 if car.style == 0: Rectangle {
@@ -983,6 +983,13 @@ export component AppWindow inherits Window {
     // 0 sade, 1 orta, 2 canlı
     in-out property <int> bg-level: 1;
     in-out property <bool> bg-motion: true;
+    // Etkin hareket: kendi ayarı ve genel animasyon anahtarı birlikte açıksa
+    out property <bool> bg-moves: bg-motion && Anim.on;
+    out property <bool> lyr-moves: lyrics-motion && Anim.on;
+    // Vurgu rengi tek yerden yumuşar; onu kullanan her şey birlikte geçer.
+    property <color> accent-t: Theme.accent-to;
+    animate accent-t { duration: Anim.hue(600ms); easing: ease-in-out; }
+    changed accent-t => { Theme.accent = self.accent-t; }
     in-out property <bool> bg-reactive: false;
     in-out property <bool> bg-grain: true;
     // Kesintisiz ortam zamanı (saniye, Rust zamanlayıcısı besler)
@@ -1001,8 +1008,8 @@ export component AppWindow inherits Window {
     }
     changed bg-reactive => { root.viz-check(); }
     changed bg-style => { root.viz-check(); root.amb-check(); }
-    changed bg-motion => { root.viz-check(); root.amb-check(); }
-    changed lyrics-motion => { LyricFx.motion = lyrics-motion; root.viz-check(); root.amb-check(); }
+    changed bg-moves => { root.viz-check(); root.amb-check(); }
+    changed lyr-moves => { LyricFx.motion = lyr-moves; root.viz-check(); root.amb-check(); }
     changed lyrics-duet => { LyricFx.duet-lines = lyrics-duet; }
     changed playing => { root.amb-check(); }
     callback tastes-closed();
@@ -1112,6 +1119,10 @@ export component AppWindow inherits Window {
     callback clear-playlist-image(int);
     callback move-playlist-track(int, int);
     callback filter-playlist(string);
+    // Beğendiklerim ve İndirilenler'de liste içi arama (sayfa değişince silinir); Ctrl+F `list-focus-req`'i artırır.
+    in-out property <string> list-filter: "";
+    callback filter-list(string);
+    property <int> list-focus-req;
     callback delete-playlist(int);
 
     // Ana sayfa / algoritma
@@ -1184,7 +1195,15 @@ export component AppWindow inherits Window {
     }
     // Sayfa değişince en üstten başla
     changed view => {
+        // Odaklı kutu sayfayla birlikte silinince "odak bitti" gelmez ve odak boşta kalır: Esc ve kısayollar
+        // çalışmaz olurdu. Odağı geri al.
+        if (root.pl-input-focus) { root.pl-input-focus = false; keys.focus(); }
+        if (list-filter != "") { list-filter = ""; root.filter-list(""); }
         flick.content-y = 0; root.view-changed(view); root.art-viewport-changed();
+        page-in.hold = Anim.on && Anim.page;
+        // Başlangıç değerleri burada okunmalı: ilk çizimden önce sayaç dolarsa Slint değişimi hiç görmez
+        // ve sayfa animasyonsuz gelir.
+        if (page-in.hold) { page-in.from = flick.opacity; page-in.from-y = flick.rise; }
         // Sonuçtan başka sayfaya geçince odak aramada kalırsa F/boşluk/L kısayolları aramaya yazılıyordu.
         if (view != "search" && search-input.has-focus) { keys.focus(); }
     }
@@ -1350,6 +1369,10 @@ export component AppWindow inherits Window {
             return accept;
         }
         if (e.text == Key.F11) { root.toggle-fullscreen(); return accept; }
+        if (e.modifiers.control && (e.text == "f" || e.text == "F") && sheet == "" && !lyrics-open && !settings-open && !create-pl-open && !pl-rename-open && !pl-pick-open
+            && (view == "playlist" || view == "liked" || view == "downloads")) {
+            flick.content-y = 0; list-focus-req += 1; return accept;
+        }
         if (search-input.has-focus || create-pl-open || pl-rename-open || pl-input-focus || pl-pick-open || settings-open || welcome-login-open) { return reject; }
         if (e.text == "/") { search-input.focus(); return accept; }
         if (e.text == " ") { root.toggle-play(); return accept; }
@@ -1391,7 +1414,7 @@ export component AppWindow inherits Window {
             liquid: bg-style == 3;
             lyrics: false;
             c1: amb1; c2: amb2; c3: amb3;
-            t: bg-motion ? amb-t : 0;
+            t: bg-moves ? amb-t : 0;
             level: [0.45, 0.60, 0.75][bg-level];
             beat: bg-reactive ? beat : 0;
         }
@@ -1403,7 +1426,7 @@ export component AppWindow inherits Window {
             width: hero-sz; height: hero-sz;
             blur2-a: blur2-a; blur2-b: blur2-b;
             has-a: blur2-has-a; has-b: blur2-has-b; slot-b: blur2-slot-b;
-            t: bg-motion ? amb-t : 0;
+            t: bg-moves ? amb-t : 0;
             level: [0.85, 1.0, 1.0][bg-level]; spread: 3.2 * halo-spread;
             use-tint: halo-color == 1; tint: Theme.accent;
             beat: bg-reactive ? beat : 0;
@@ -1417,7 +1440,7 @@ export component AppWindow inherits Window {
             disc: fx-disc; grain: fx-grain; show-grain: bg-grain;
             c1: amb1; c2: amb2; c3: amb3; d1: amb-d1; d2: amb-d2; d3: amb-d3;
             level: [0.13, 0.22, 0.34][bg-level];
-            t: bg-motion ? amb-t : 0;
+            t: bg-moves ? amb-t : 0;
             beat: bg-reactive ? beat : 0;
         }
 
@@ -1519,11 +1542,20 @@ export component AppWindow inherits Window {
             }
         }
 
+        // Sayfa değişince yeni sayfa kısa bir belirme ve yükselmeyle gelir: `hold` bir kare tutar, sonra bırakır.
+        page-in := Timer {
+            in-out property <bool> hold;
+            property <float> from; property <length> from-y;
+            interval: 16ms; running: self.hold;
+            triggered => { self.hold = false; }
+        }
         flick := Flickable {
-            x: 0; y: 60px; width: parent.width; height: parent.height - 60px;
-            opacity: sheet == "" ? 1 : 0;
-            visible: self.opacity > 0;
-            animate opacity { duration: 140ms; }
+            property <length> rise: page-in.hold ? 10px : 0px;
+            animate rise { duration: page-in.hold ? 0ms : Anim.ui(200ms); easing: ease-out; }
+            x: 0; y: 60px + self.rise; width: parent.width; height: parent.height - 60px;
+            opacity: page-in.hold ? 0 : sheet == "" ? 1 : 0;
+            visible: self.opacity > 0 || page-in.hold;
+            animate opacity { duration: page-in.hold ? 0ms : Anim.ui(160ms); }
             content-width: self.width;
             content-height: content.preferred-height;
             interactive: !eq-grab;
@@ -2098,7 +2130,7 @@ export component AppWindow inherits Window {
                             Rectangle {
                                 x: 0; height: parent.height; border-radius: 2px; background: Theme.accent;
                                 property <float> f: import-total > 0 ? import-done / import-total : 0.08;
-                                animate f { duration: 200ms; }
+                                animate f { duration: Anim.ui(200ms); }
                                 width: parent.width * self.f;
                             }
                         }
@@ -2269,33 +2301,10 @@ export component AppWindow inherits Window {
                     // Liste içi hızlı filtre çubuğu
                     if playlists[current-playlist].count > 0: HorizontalLayout {
                         spacing: 12px;
-                        Rectangle {
-                            width: tight ? 210px : 290px; height: 36px; border-radius: 18px;
-                            background: pl-flt-in.has-focus ? Theme.surface-2 : Theme.surface-1;
-                            border-width: 1px; border-color: pl-flt-in.has-focus ? Theme.accent.with-alpha(0.6) : Theme.border;
-                            HorizontalLayout {
-                                padding-left: 12px; padding-right: 10px; spacing: 8px;
-                                Icon { y: 10px; width: 15px; height: 15px; commands: Icons.search; stroke: Theme.text-muted; }
-                                Rectangle {
-                                    horizontal-stretch: 1; min-width: 0px;
-                                    pl-flt-in := TextInput {
-                                        x: 0; y: 0; width: parent.width; height: parent.height;
-                                        vertical-alignment: center; single-line: true;
-                                        font-size: Theme.fs-secondary; color: Theme.text-primary;
-                                        text <=> pl-filter;
-                                        changed has-focus => { root.pl-input-focus = self.has-focus; }
-                                        edited => { root.filter-playlist(self.text); }
-                                    }
-                                    if pl-filter == "": Text {
-                                        x: 0; width: parent.width; height: parent.height; vertical-alignment: center;
-                                        text: @tr("Liste içinde ara…"); font-size: Theme.fs-secondary; color: Theme.text-muted; overflow: elide;
-                                    }
-                                }
-                                if pl-filter != "": IconButton { tip: @tr("Filtreyi temizle");
-                                    y: 5px; width: 24px; height: 24px; icon: Icons.x;
-                                    clicked => { pl-filter = ""; root.filter-playlist(""); }
-                                }
-                            }
+                        ListFilter {
+                            width: tight ? 210px : 290px; text <=> pl-filter; focus-req: list-focus-req; covered: menu-open;
+                            edited(q) => { root.filter-playlist(q); }
+                            focus-changed(on) => { root.pl-input-focus = on; }
                         }
                         Text {
                             horizontal-stretch: 1; min-width: 0px; horizontal-alignment: right; vertical-alignment: center;
@@ -2433,8 +2442,8 @@ export component AppWindow inherits Window {
                                 Rectangle { height: 4px; }
                                 HorizontalLayout {
                                     spacing: 10px; alignment: start;
-                                    PillButton { pill-height: root.ctl-action; text: @tr("Çal"); primary: true; enabled: dl-tracks.length > 0; clicked => { root.play-downloads(-1, false); } }
-                                    ActionButton { pill-height: root.ctl-action; icon: Icons.shuffle; tip: @tr("Karıştır"); enabled: dl-tracks.length > 1; clicked => { root.play-downloads(0, true); } }
+                                    PillButton { pill-height: root.ctl-action; text: @tr("Çal"); primary: true; enabled: dl-count > 0; clicked => { root.play-downloads(-1, false); } }
+                                    ActionButton { pill-height: root.ctl-action; icon: Icons.shuffle; tip: @tr("Karıştır"); enabled: dl-count > 1; clicked => { root.play-downloads(0, true); } }
                                 }
                             }
                         }
@@ -2457,12 +2466,29 @@ export component AppWindow inherits Window {
                                 }
                                 Rectangle {
                                     height: 4px; border-radius: 2px; background: Theme.surface-3;
-                                    Rectangle { property <float> f: d.progress; animate f { duration: 300ms; } x: 0; width: parent.width * self.f; height: 4px; border-radius: 2px; background: Theme.accent; }
+                                    Rectangle { property <float> f: d.progress; animate f { duration: Anim.ui(300ms); } x: 0; width: parent.width * self.f; height: 4px; border-radius: 2px; background: Theme.accent; }
                                 }
                             }
                         }
                     }
-                    if dl-tracks.length == 0 && dl-active.length == 0: Text {
+                    if dl-count > 0: HorizontalLayout {
+                        spacing: 12px;
+                        ListFilter {
+                            width: tight ? 210px : 290px; text <=> list-filter; focus-req: list-focus-req; covered: menu-open;
+                            edited(q) => { root.filter-list(q); }
+                            focus-changed(on) => { root.pl-input-focus = on; }
+                        }
+                        Text {
+                            horizontal-stretch: 1; min-width: 0px; horizontal-alignment: right; vertical-alignment: center;
+                            text: list-filter == "" ? "" : @tr("{n} eşleşme" | "{n} eşleşme" % dl-tracks.length);
+                            font-size: Theme.fs-meta; color: Theme.text-muted; overflow: elide;
+                        }
+                    }
+                    if dl-count > 0 && dl-tracks.length == 0: Text {
+                        text: @tr("“{}” ile eşleşen şarkı bulunamadı.", list-filter);
+                        font-size: Theme.fs-body; color: Theme.text-muted;
+                    }
+                    if dl-count == 0 && dl-active.length == 0: Text {
                         text: @tr("Henüz indirdiğin şarkı yok. Bir şarkıya sağ tıklayıp \"İndir\" de, ya da bir listede \"İndir\" düğmesini kullan.");
                         font-size: Theme.fs-body; color: Theme.text-muted; wrap: word-wrap;
                     }
@@ -2714,14 +2740,31 @@ export component AppWindow inherits Window {
                                 Rectangle { height: 4px; }
                                 HorizontalLayout {
                                     spacing: 10px; alignment: start;
-                                    PillButton { pill-height: root.ctl-action; text: @tr("Çal"); primary: true; enabled: liked-tracks.length > 0; clicked => { root.play-liked(-1); } }
-                                    ActionButton { pill-height: root.ctl-action; icon: Icons.shuffle; tip: @tr("Karıştır"); enabled: liked-tracks.length > 1; clicked => { root.shuffle-liked(); } }
-                                    DownloadButton { pill-height: root.ctl-action; idle-tip: @tr("Tümünü indir"); state: Dl.view("liked", 0, Dl.rev); enabled: liked-tracks.length > 0; download => { root.download-view(); } show => { root.go("downloads"); } }
+                                    PillButton { pill-height: root.ctl-action; text: @tr("Çal"); primary: true; enabled: liked-count > 0; clicked => { root.play-liked(-1); } }
+                                    ActionButton { pill-height: root.ctl-action; icon: Icons.shuffle; tip: @tr("Karıştır"); enabled: liked-count > 1; clicked => { root.shuffle-liked(); } }
+                                    DownloadButton { pill-height: root.ctl-action; idle-tip: @tr("Tümünü indir"); state: Dl.view("liked", 0, Dl.rev); enabled: liked-count > 0; download => { root.download-view(); } show => { root.go("downloads"); } }
                                 }
                             }
                         }
                     }
-                    if liked-tracks.length == 0: Text {
+                    if liked-count > 0: HorizontalLayout {
+                        spacing: 12px;
+                        ListFilter {
+                            width: tight ? 210px : 290px; text <=> list-filter; focus-req: list-focus-req; covered: menu-open;
+                            edited(q) => { root.filter-list(q); }
+                            focus-changed(on) => { root.pl-input-focus = on; }
+                        }
+                        Text {
+                            horizontal-stretch: 1; min-width: 0px; horizontal-alignment: right; vertical-alignment: center;
+                            text: list-filter == "" ? "" : @tr("{n} eşleşme" | "{n} eşleşme" % liked-tracks.length);
+                            font-size: Theme.fs-meta; color: Theme.text-muted; overflow: elide;
+                        }
+                    }
+                    if liked-count > 0 && liked-tracks.length == 0: Text {
+                        text: @tr("“{}” ile eşleşen şarkı bulunamadı.", list-filter);
+                        font-size: Theme.fs-body; color: Theme.text-muted;
+                    }
+                    if liked-count == 0: Text {
                         text: @tr("Henüz beğendiğin şarkı yok. Çalarken kalp simgesine basarak ekleyebilirsin.");
                         font-size: Theme.fs-body; color: Theme.text-muted;
                     }
@@ -2785,7 +2828,7 @@ export component AppWindow inherits Window {
     // Alttaki sayfa ve kaydırma konumu yerinde kalır; geri/Esc üst sayfayı kapatır.
     sheet-layer := Rectangle {
         property <length> slide: sheet != "" ? 0 : 24px;
-        animate slide, opacity { duration: 180ms; easing: ease-out; }
+        animate slide, opacity { duration: Anim.ui(180ms); easing: ease-out; }
         x: sidebar-w + self.slide; y: 60px;
         width: root.width - sidebar-w; height: root.height - 60px;
         opacity: sheet != "" ? 1 : 0;
@@ -3028,7 +3071,7 @@ export component AppWindow inherits Window {
         // Parlak kapakta zemin, beyaz yazı en az ~4,5:1 kalacak kadar karartılır (koyu kapakta 0)
         property <float> dim: (bg-style == 0 || bg-style == 3) && has-blur && has-now
             ? Math.clamp(1 - 0.33 / Math.max(0.01, now-blur-peak * [0.70, 0.85, 1.0][bg-level] * 0.68), 0, 0.7) : 0;
-        animate dim { duration: 700ms; easing: ease-in-out; }
+        animate dim { duration: LyricFx.d(700ms); easing: ease-in-out; }
 
         // B15B: 760 px altında kompakt tek satır üst başlık düzeni
         property <bool> is-compact: LyricFx.narrow-reflow && self.width < 760px && !lyrics-hidden;
@@ -3244,7 +3287,8 @@ export component AppWindow inherits Window {
         border-radius: edge ? 0px : Theme.r-xl;
 
         Timer {
-            interval: 50ms;
+            // Animasyonlar kapalıyken kelime dolumu yarı sıklıkta (düşük işlemci); satırlar yine zamanında geçer
+            interval: LyricFx.motion ? 50ms : 100ms;
             running: !window-hidden && lyrics-open && playing && lyric-state == 2;
             triggered => { root.lyric-tick(); }
         }
@@ -3272,9 +3316,9 @@ export component AppWindow inherits Window {
                     has-blur2: has-blur2 && has-now;
                     liquid: bg-style == 3;
                     lyrics: true;
-                    flow: flow-img; has-flow: has-flow && bg-style == 3 && bg-motion && lyrics-motion;
+                    flow: flow-img; has-flow: has-flow && bg-style == 3 && bg-moves && lyr-moves;
                     c1: amb1; c2: amb2; c3: amb3;
-                    t: bg-motion && lyrics-motion ? amb-t : 0;
+                    t: bg-moves && lyr-moves ? amb-t : 0;
                     level: [0.70, 0.85, 1.0][bg-level];
                     beat: beat * react-k;
                 }
@@ -3284,19 +3328,19 @@ export component AppWindow inherits Window {
                     width: parent.width * 1.5; height: self.width;
                     x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
                     source: now-blur; image-fit: cover; opacity: 0.7;
-                    transform-rotation: (bg-motion && lyrics-motion ? amb-t * 3.0 : 0) * 1deg;
+                    transform-rotation: (bg-moves && lyr-moves ? amb-t * 3.0 : 0) * 1deg;
                 }
-                if bg-style == 1 && has-blur && has-now && lyrics-motion: Image {
+                if bg-style == 1 && has-blur && has-now && lyr-moves: Image {
                     width: parent.width * 0.9; height: self.width;
                     x: parent.width * 0.55 - self.width / 2; y: parent.height * 0.6 - self.height / 2;
                     source: now-blur; image-fit: cover; opacity: 0.45;
-                    transform-rotation: (bg-motion ? -amb-t * 4.8 : 0) * 1deg;
+                    transform-rotation: (bg-moves ? -amb-t * 4.8 : 0) * 1deg;
                 }
                 if bg-style == 1: Ambience {
                     disc: fx-disc; grain: fx-grain; show-grain: false;
                     c1: amb1; c2: amb2; c3: amb3; d1: amb-d1; d2: amb-d2; d3: amb-d3;
                     level: [0.35, 0.5, 0.7][bg-level];
-                    t: bg-motion && lyrics-motion ? amb-t : 0;
+                    t: bg-moves && lyr-moves ? amb-t : 0;
                     beat: beat * react-k;
                 }
 
@@ -3321,7 +3365,7 @@ export component AppWindow inherits Window {
                     opacity: lyr.curtain-op;
                     visible: self.opacity > 0.005;
                     animate opacity { duration: LyricFx.d(1400ms); easing: ease-in-out; }
-                    property <bool> moving: self.visible && lyrics-motion;
+                    property <bool> moving: self.visible && lyr-moves;
                     property <float> pa: self.moving ? mod(animation-tick(), 9s) / 9s : 0;
                     property <float> pb: self.moving ? mod(animation-tick(), 13s) / 13s : 0;
                     Image {
@@ -3377,7 +3421,7 @@ export component AppWindow inherits Window {
                                 }
                                 VerticalLayout {
                                     alignment: center; spacing: 2px; horizontal-stretch: 1; min-width: 0px;
-                                    MarqueeText { active: playing && !window-hidden && lyrics-motion; text: has-now ? now.title : @tr("Çalan yok"); font-family: Theme.display; font-size: Theme.fs-lead; font-weight: 800; text-color: Theme.text-primary; }
+                                    MarqueeText { active: playing && !window-hidden && lyr-moves; text: has-now ? now.title : @tr("Çalan yok"); font-family: Theme.display; font-size: Theme.fs-lead; font-weight: 800; text-color: Theme.text-primary; }
                                     ArtistLink { text: has-now ? now.artist : ""; key: now.key; font-size: Theme.fs-meta; }
                                 }
                             }
@@ -3402,7 +3446,7 @@ export component AppWindow inherits Window {
                         HaloGlow {
                             blur2-a: blur2-a; blur2-b: blur2-b;
                             has-a: blur2-has-a; has-b: blur2-has-b; slot-b: blur2-slot-b;
-                            t: bg-motion && lyrics-motion ? amb-t : 0;
+                            t: bg-moves && lyr-moves ? amb-t : 0;
                             level: [0.60, 0.75, 0.90][bg-level];
                             beat: beat * react-k;
                             spread: 2.6 * halo-spread;
@@ -3898,7 +3942,7 @@ export component AppWindow inherits Window {
                                 if bg-style == 4 && has-now && has-blur2: HaloGlow {
                                     blur2-a: blur2-a; blur2-b: blur2-b;
                                     has-a: blur2-has-a; has-b: blur2-has-b; slot-b: blur2-slot-b;
-                                    t: bg-motion && lyrics-motion ? amb-t : 0;
+                                    t: bg-moves && lyr-moves ? amb-t : 0;
                                     level: [0.60, 0.75, 0.90][bg-level];
                                     beat: beat * react-k;
                                     spread: 2.6 * halo-spread;
@@ -3993,7 +4037,7 @@ export component AppWindow inherits Window {
                                         }
                                         if !lyr.is-empty: MarqueeText {
                                             horizontal-stretch: 1;
-                                            active: playing && !window-hidden && lyrics-motion; text: has-now ? now.title : @tr("Çalan yok");
+                                            active: playing && !window-hidden && lyr-moves; text: has-now ? now.title : @tr("Çalan yok");
                                             font-family: Theme.display; font-size: Theme.fs-section; font-weight: 800; letter-spacing: -0.6px;
                                             text-color: Theme.text-primary;
                                         }
@@ -4182,7 +4226,7 @@ export component AppWindow inherits Window {
                     x: parent.width - self.preferred-width - lyr.right-pad; y: lyr.top-y; spacing: 6px;
                     opacity: lyr.chrome-op;
                     animate opacity { duration: LyricFx.d(500ms); easing: ease; }
-                    if lyr.center-layout && can-react && bg-style != 2 && bg-motion && lyrics-motion: IconButton {
+                    if lyr.center-layout && can-react && bg-style != 2 && bg-moves && lyr-moves: IconButton {
                         micro: true;
                         tip: bg-reactive ? @tr("Müziğe tepkiyi kapat") : @tr("Müziğe tepkiyi aç");
                         icon: Icons.audio-lines;
@@ -4280,7 +4324,7 @@ export component AppWindow inherits Window {
                                 property <float> ratio: root.quote-preview-ok && root.quote-preview.width > 0
                                     ? root.quote-preview.height / root.quote-preview.width : 1.0;
                                 height: Math.min(440px, self.width * self.ratio);
-                                animate height { duration: 180ms; easing: ease-out; }
+                                animate height { duration: Anim.ui(180ms); easing: ease-out; }
                                 Rectangle {
                                     width: parent.height / parent.ratio; height: parent.height;
                                     x: (parent.width - self.width) / 2;
@@ -4365,8 +4409,8 @@ export component AppWindow inherits Window {
                         Text { text: @tr("Zemin"); font-size: Theme.fs-meta; font-weight: 700; color: Theme.text-muted; }
                         HorizontalLayout {
                             spacing: 6px;
-                            PillButton { pill-height: Theme.ctl-chip; text: @tr("Hareketli"); active: lyrics-motion; clicked => { lyrics-motion = true; root.lyrics-style-changed(); } }
-                            PillButton { pill-height: Theme.ctl-chip; text: @tr("Durgun"); active: !lyrics-motion; clicked => { lyrics-motion = false; root.lyrics-style-changed(); } }
+                            PillButton { pill-height: Theme.ctl-chip; text: @tr("Hareketli"); enabled: Anim.on; active: lyrics-motion; clicked => { lyrics-motion = true; root.lyrics-style-changed(); } }
+                            PillButton { pill-height: Theme.ctl-chip; text: @tr("Durgun"); enabled: Anim.on; active: !lyrics-motion; clicked => { lyrics-motion = false; root.lyrics-style-changed(); } }
                         }
                     }
                 }
@@ -4384,7 +4428,7 @@ export component AppWindow inherits Window {
     // ---------- Kenar çubuğu (overlay; lyrics açılınca sola yumuşakça gizlenir) ----------
     Rectangle {
         property <float> hide-t: (!lyrics-open || sidebar-peek) ? 0 : 1;
-        animate hide-t { duration: 220ms; easing: ease-out; }
+        animate hide-t { duration: Anim.ui(220ms); easing: ease-out; }
         x: -(sidebar-w + 8px) * self.hide-t;
         y: 0; width: sidebar-w; height: root.height;
         background: lyrics-open ? Theme.floating : Theme.surface-subtle;
@@ -4393,7 +4437,7 @@ export component AppWindow inherits Window {
         // Arka plan ışığı sol çubuğun altına taşar; yazılar okunsun diye ayarlanabilir koyuluk
         if !lyrics-open: Rectangle {
             background: Theme.canvas.with-alpha([0, 0.32, 0.6][sidebar-dim]);
-            animate background { duration: 200ms; }
+            animate background { duration: Anim.ui(200ms); }
         }
         TouchArea { }
 
@@ -4402,7 +4446,7 @@ export component AppWindow inherits Window {
             x: parent.width - 1px; y: 0; width: 1px; height: parent.height;
             background: Theme.border;
             opacity: !lyrics-open && bg-style == 4 && view == "home" && sheet == "" && has-now && has-blur2 ? 0 : 1;
-            animate opacity { duration: 300ms; }
+            animate opacity { duration: Anim.ui(300ms); }
         }
 
         VerticalLayout {
@@ -4420,12 +4464,11 @@ export component AppWindow inherits Window {
                     Rectangle {
                         width: 34px; height: 34px; x: -4px; y: -4px;
                         background: @radial-gradient(circle, Theme.accent.with-alpha(playing ? 0.35 : 0.0) 0%, transparent 70%);
-                        animate background { duration: 600ms; }
+                        animate background { duration: Anim.ui(600ms); }
                     }
                     Icon {
                         width: 26px; height: 26px;
                         commands: Icons.logo; stroke: Theme.accent; stroke-width: 2.3px;
-                        animate stroke { duration: 500ms; }
                     }
                 }
                 if !compact: Text {
@@ -4437,9 +4480,16 @@ export component AppWindow inherits Window {
 
             Rectangle { height: 14px; }
 
-            NavButton { icon: Icons.home; label: @tr("Ana Sayfa"); compact: compact; active: view == "home"; clicked => { root.go("home"); } }
-            NavButton { icon: Icons.list-music; label: @tr("Kitaplık"); compact: compact; active: view == "library"; clicked => { root.go("library"); } }
-            NavButton { icon: Icons.history; label: @tr("Geçmiş"); compact: compact; active: view == "history"; clicked => { root.history-open(); root.go("history"); } }
+            Rectangle {
+                height: 112px;
+                NavLight { height: 36px; shown: view == "home" || view == "library" || view == "history"; to: view == "history" ? 76px : view == "library" ? 38px : 0px; }
+                VerticalLayout {
+                    spacing: 2px;
+                    NavButton { icon: Icons.home; label: @tr("Ana Sayfa"); compact: compact; lit-behind: true; active: view == "home"; clicked => { root.go("home"); } }
+                    NavButton { icon: Icons.list-music; label: @tr("Kitaplık"); compact: compact; lit-behind: true; active: view == "library"; clicked => { root.go("library"); } }
+                    NavButton { icon: Icons.history; label: @tr("Geçmiş"); compact: compact; lit-behind: true; active: view == "history"; clicked => { root.history-open(); root.go("history"); } }
+                }
+            }
 
             Rectangle { height: 10px; }
             Rectangle { height: 1px; background: Theme.border; }
@@ -4469,14 +4519,23 @@ export component AppWindow inherits Window {
             Flickable {
                 vertical-stretch: 1;
                 content-height: pl-col.preferred-height;
+                NavLight {
+                    property <int> before: dl-count > 0 || dl-active.length > 0 ? 2 : 1;
+                    x: 0; width: parent.width; height: compact ? 36px : 44px;
+                    shown: view == "liked" || view == "downloads" || (view == "playlist" && pl-col.sel-pl == current-playlist);
+                    to: (self.height + 2px) * (view == "playlist" ? self.before + pl-col.sel-row : view == "downloads" ? 1 : 0);
+                }
                 pl-col := VerticalLayout {
+                    // Açık listenin kenar çubuğundaki satırı ve numarası (satırın kendisi yazar)
+                    property <int> sel-row;
+                    property <int> sel-pl: -1;
                     width: parent.width;
                     spacing: 2px; alignment: start;
                     // Beğendiklerim: listelerin başında sabit, silinemez (çöp kutusu yok)
                     Rectangle {
                         height: compact ? 36px : 44px;
                         border-radius: Theme.r-sm;
-                        background: view == "liked" ? Theme.surface-2 : lk-ta.has-hover ? Theme.surface-1 : transparent;
+                        background: view != "liked" && lk-ta.has-hover ? Theme.surface-1 : transparent;
                         animate background { duration: Theme.micro; }
                         lk-ta := TouchArea { mouse-cursor: pointer; clicked => { root.go("liked"); } }
                         HorizontalLayout {
@@ -4509,7 +4568,7 @@ export component AppWindow inherits Window {
                     if dl-count > 0 || dl-active.length > 0: Rectangle {
                         height: compact ? 36px : 44px;
                         border-radius: Theme.r-sm;
-                        background: view == "downloads" ? Theme.surface-2 : dlr-ta.has-hover ? Theme.surface-1 : transparent;
+                        background: view != "downloads" && dlr-ta.has-hover ? Theme.surface-1 : transparent;
                         animate background { duration: Theme.micro; }
                         dlr-ta := TouchArea { mouse-cursor: pointer; clicked => { root.go("downloads"); } }
                         HorizontalLayout {
@@ -4539,11 +4598,13 @@ export component AppWindow inherits Window {
                     if !compact && playlists.length == 0: Text {
                         text: @tr("+ ile oluştur ya da aktar"); font-size: Theme.fs-meta; color: Theme.text-muted; x: 13px; height: 26px; vertical-alignment: center;
                     }
-                    for p in side-playlists: Rectangle {
+                    for p[row] in side-playlists: Rectangle {
+                        property <bool> sel: current-playlist == p.idx;
+                        init => { if (self.sel) { pl-col.sel-row = row; pl-col.sel-pl = p.idx; } }
+                        changed sel => { if (self.sel) { pl-col.sel-row = row; pl-col.sel-pl = p.idx; } }
                         height: compact ? 36px : 44px;
                         border-radius: Theme.r-sm;
-                        background: (view == "playlist" && current-playlist == p.idx) ? Theme.surface-2
-                            : pli-ta.has-hover ? Theme.surface-1 : transparent;
+                        background: !(view == "playlist" && self.sel) && pli-ta.has-hover ? Theme.surface-1 : transparent;
                         animate background { duration: Theme.micro; }
                         pli-ta := TouchArea {
                             mouse-cursor: pointer;
@@ -4605,9 +4666,16 @@ export component AppWindow inherits Window {
             Rectangle { height: 6px; }
 
             // Alta sabitlenmiş Profil + Ayarlar
-            NavButton { icon: Icons.pip; label: @tr("Mini oynatıcı"); compact: compact; clicked => { root.mini-open(); } }
-            NavButton { icon: Icons.user; label: @tr("Profil"); compact: compact; active: view == "profile"; clicked => { root.go("profile"); } }
-            NavButton { icon: Icons.settings; label: @tr("Ayarlar"); compact: compact; active: settings-open; clicked => { settings-tab = 0; settings-open = true; sidebar-peek = false; } }
+            Rectangle {
+                height: 112px;
+                NavLight { height: 36px; shown: settings-open || view == "profile"; to: settings-open ? 76px : 38px; }
+                VerticalLayout {
+                    spacing: 2px;
+                    NavButton { icon: Icons.pip; label: @tr("Mini oynatıcı"); compact: compact; lit-behind: true; clicked => { root.mini-open(); } }
+                    NavButton { icon: Icons.user; label: @tr("Profil"); compact: compact; lit-behind: true; active: view == "profile"; clicked => { root.go("profile"); } }
+                    NavButton { icon: Icons.settings; label: @tr("Ayarlar"); compact: compact; lit-behind: true; active: settings-open; clicked => { settings-tab = 0; settings-open = true; sidebar-peek = false; } }
+                }
+            }
         }
     }
 
@@ -4658,17 +4726,36 @@ export component AppWindow inherits Window {
             qflick := Rectangle {
                 property <length> content-y: 0px;
                 property <length> max-scroll: Math.max(0px, qlist.preferred-height - self.height);
+                // `content-y` hedef, `shown-y` ekrandaki yer: tekerlek adımı yumuşak kayar. Dokunmatik yüzey
+                // (küçük, sık adımlar) ve satır sürükleme gecikmesin diye doğrudan izlenir.
+                property <bool> glide;
+                property <length> shown-y: Math.clamp(self.content-y, -self.max-scroll, 0px);
+                animate shown-y { duration: qflick.glide && queue-drawer.drag-from < 0 ? Anim.list(220ms) : 0ms; easing: ease-out; }
+                // Şarkı değişince, eski şarkı ekrandaysa liste yenisini izler; kullanıcı başka yere bakıyorsa yerinde kalır.
+                property <int> cur: queue-index;
+                property <int> was: -1;
+                changed cur => {
+                    if (self.was >= 0 && self.cur >= 0 && queue-drawer.drag-from < 0
+                        && self.was * queue-drawer.row-step + self.content-y > -queue-drawer.row-step && self.was * queue-drawer.row-step + self.content-y < self.height
+                        && (self.cur * queue-drawer.row-step + self.content-y < 0px || (self.cur + 1) * queue-drawer.row-step + self.content-y > self.height)) {
+                        self.glide = true;
+                        self.content-y = Math.clamp(self.height / 3 - self.cur * queue-drawer.row-step, -self.max-scroll, 0px);
+                        root.art-viewport-changed();
+                    }
+                    self.was = self.cur;
+                }
                 clip: true;
                 vertical-stretch: 1;
                 TouchArea {
                     scroll-event(e) => {
+                        qflick.glide = Math.abs(e.delta-y) >= 30px;
                         qflick.content-y = Math.clamp(Math.clamp(qflick.content-y, -qflick.max-scroll, 0px) + e.delta-y, -qflick.max-scroll, 0px);
                         root.art-viewport-changed();
                         return accept;
                     }
                 }
                 qlist := VerticalLayout {
-                    y: Math.clamp(qflick.content-y, -qflick.max-scroll, 0px);
+                    y: qflick.shown-y;
                     height: self.preferred-height;
                     spacing: 6px; alignment: start;
                     for t[i] in queue: qrow := Rectangle {
@@ -4785,7 +4872,7 @@ export component AppWindow inherits Window {
         height: Theme.player-height;
         // Gizleme payı animasyonlu; pencere yüksekliği değişince çubuk kaymadan alta yapışır
         property <length> hide: (lyrics-open) ? self.height + Theme.player-offset + 24px : 0px;
-        animate hide, opacity { duration: 220ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+        animate hide, opacity { duration: Anim.ui(220ms); easing: cubic-bezier(0.22, 1, 0.36, 1); }
         y: root.height - self.height - Theme.player-offset + self.hide;
         opacity: (lyrics-open) ? 0 : 1;
         visible: self.opacity > 0;
@@ -4806,7 +4893,7 @@ export component AppWindow inherits Window {
             }
             VerticalLayout {
                 alignment: center; horizontal-stretch: 1; min-width: 0px;
-                MarqueeText { active: playing && !window-hidden && lyrics-motion; text: has-now ? now.title : @tr("Çalan yok"); font-size: Theme.fs-body; font-weight: 700; text-color: Theme.text-primary; }
+                MarqueeText { active: playing && !window-hidden && lyr-moves; text: has-now ? now.title : @tr("Çalan yok"); font-size: Theme.fs-body; font-weight: 700; text-color: Theme.text-primary; }
                 ArtistLink { text: has-now ? now.artist : "—"; key: now.key; font-size: Theme.fs-meta; }
             }
             IconButton { tip: liked ? @tr("Beğenmekten vazgeç") : @tr("Beğen");
@@ -4915,7 +5002,7 @@ export component AppWindow inherits Window {
                     }
                     VerticalLayout {
                         alignment: center; horizontal-stretch: 1; min-width: 0px;
-                        MarqueeText { active: playing && !window-hidden && lyrics-motion; text: has-now ? now.title : @tr("Çalan yok"); font-size: tight ? Theme.fs-secondary : Theme.fs-body; font-weight: 700; text-color: Theme.text-primary; }
+                        MarqueeText { active: playing && !window-hidden && lyr-moves; text: has-now ? now.title : @tr("Çalan yok"); font-size: tight ? Theme.fs-secondary : Theme.fs-body; font-weight: 700; text-color: Theme.text-primary; }
                         ArtistLink { text: has-now ? now.artist : "—"; key: now.key; font-size: tight ? Theme.fs-meta : Theme.fs-meta; }
                     }
                     IconButton {
@@ -5644,6 +5731,37 @@ export component AppWindow inherits Window {
                                 Rectangle {
                                     border-radius: Theme.r-md; background: Theme.surface-1;
                                     VerticalLayout {
+                                        padding: 18px; padding-top: 14px; padding-bottom: 14px; spacing: 12px;
+                                        HorizontalLayout {
+                                            spacing: 16px;
+                                            VerticalLayout {
+                                                horizontal-stretch: 1; min-width: 0px; alignment: center; spacing: 3px;
+                                                Text { text: @tr("Animasyonlar"); font-size: Theme.fs-body; font-weight: 700; color: Theme.text-primary; overflow: elide; }
+                                                Text { text: @tr("Bilgisayarın zorlanıyorsa tek tuşla kapat. Aşağıdaki seçimlerin saklanır."); font-size: Theme.fs-meta; color: Theme.text-secondary; wrap: word-wrap; }
+                                            }
+                                            HorizontalLayout {
+                                                spacing: 6px; alignment: end;
+                                                PillButton { pill-height: Theme.ctl-chip; text: @tr("Açık"); active: Anim.on; clicked => { Anim.on = true; root.settings-changed(); } }
+                                                PillButton { pill-height: Theme.ctl-chip; text: @tr("Kapalı (düşük işlemci)"); active: !Anim.on; clicked => { Anim.on = false; root.settings-changed(); } }
+                                            }
+                                        }
+                                        HorizontalLayout {
+                                            spacing: 8px; alignment: start;
+                                            PillButton { pill-height: Theme.ctl-chip; text: @tr("Renk geçişi"); enabled: Anim.on; active: Anim.color; clicked => { Anim.color = !Anim.color; root.settings-changed(); } }
+                                            PillButton { pill-height: Theme.ctl-chip; text: @tr("Liste kaydırma"); enabled: Anim.on; active: Anim.scroll; clicked => { Anim.scroll = !Anim.scroll; root.settings-changed(); } }
+                                            PillButton { pill-height: Theme.ctl-chip; text: @tr("Menü ışığı"); enabled: Anim.on; active: Anim.nav; clicked => { Anim.nav = !Anim.nav; root.settings-changed(); } }
+                                        }
+                                        HorizontalLayout {
+                                            spacing: 8px; alignment: start;
+                                            PillButton { pill-height: Theme.ctl-chip; text: @tr("Sayfa ve düğmeler"); enabled: Anim.on; active: Anim.page; clicked => { Anim.page = !Anim.page; root.settings-changed(); } }
+                                            PillButton { pill-height: Theme.ctl-chip; text: @tr("Söz ekranı"); enabled: Anim.on; active: lyrics-motion; clicked => { lyrics-motion = !lyrics-motion; root.settings-changed(); } }
+                                            PillButton { pill-height: Theme.ctl-chip; text: @tr("Arka plan"); enabled: Anim.on; active: bg-motion; clicked => { bg-motion = !bg-motion; root.settings-changed(); } }
+                                        }
+                                    }
+                                }
+                                Rectangle {
+                                    border-radius: Theme.r-md; background: Theme.surface-1;
+                                    VerticalLayout {
                                         padding: 16px; spacing: 12px;
                                         Text { text: @tr("Vurgu rengi"); font-size: Theme.fs-body; font-weight: 700; color: Theme.text-primary; }
                                         Text { text: @tr("Otomatik: çalan şarkının kapağından alınır. Ya da sabit bir renk seç."); font-size: Theme.fs-meta; color: Theme.text-muted; }
@@ -5795,12 +5913,6 @@ export component AppWindow inherits Window {
                                         }
                                         HorizontalLayout {
                                             spacing: 8px; alignment: start;
-                                            Text { text: @tr("Hareket"); width: 110px; vertical-alignment: center; font-size: Theme.fs-secondary; color: Theme.text-secondary; }
-                                            PillButton { pill-height: Theme.ctl-chip; text: @tr("Süzülsün"); active: bg-motion; enabled: bg-style != 2; clicked => { bg-motion = true; root.settings-changed(); } }
-                                            PillButton { pill-height: Theme.ctl-chip; text: @tr("Durgun"); active: !bg-motion; enabled: bg-style != 2; clicked => { bg-motion = false; root.settings-changed(); } }
-                                        }
-                                        HorizontalLayout {
-                                            spacing: 8px; alignment: start;
                                             Text { text: @tr("Kumlanma"); width: 110px; vertical-alignment: center; font-size: Theme.fs-secondary; color: Theme.text-secondary; }
                                             PillButton { pill-height: Theme.ctl-chip; text: @tr("Açık"); active: bg-grain; clicked => { bg-grain = true; root.settings-changed(); } }
                                             PillButton { pill-height: Theme.ctl-chip; text: @tr("Kapalı"); active: !bg-grain; clicked => { bg-grain = false; root.settings-changed(); } }
@@ -5857,12 +5969,6 @@ export component AppWindow inherits Window {
                                         pill-height: Theme.ctl-chip; text: name; active: lyrics-translate == i;
                                         clicked => { lyrics-translate = i; root.lyrics-style-changed(); }
                                     }
-                                }
-                                SettingRow {
-                                    title: @tr("Söz zemini");
-                                    note: @tr("Söz ekranında kapak arka planının hareketi.");
-                                    PillButton { pill-height: Theme.ctl-chip; text: @tr("Hareketli"); active: lyrics-motion; clicked => { lyrics-motion = true; root.lyrics-style-changed(); } }
-                                    PillButton { pill-height: Theme.ctl-chip; text: @tr("Durgun"); active: !lyrics-motion; clicked => { lyrics-motion = false; root.lyrics-style-changed(); } }
                                 }
                                 SettingRow {
                                     title: @tr("Düet satırları");
@@ -6567,7 +6673,7 @@ export component AppWindow inherits Window {
             property <duration> lit: 480ms;
             property <duration> total: Math.max(2800ms, first + gap * (words.length - 1) + lit + 600ms);
             property <float> a: 0;
-            animate a { duration: 760ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+            animate a { duration: Anim.ui(760ms); easing: cubic-bezier(0.22, 1, 0.36, 1); }
             Timer { interval: 120ms; running: intro.a == 0; triggered => { intro.a = 1; } }
             Timer {
                 interval: 40ms; running: true;
@@ -6610,7 +6716,7 @@ export component AppWindow inherits Window {
             for k in steps: Rectangle {
                 border-radius: 2px;
                 background: k + 1 < welcome-step ? #FFFFFF59 : k + 1 == welcome-step ? Theme.text-primary : #FFFFFF14;
-                animate background { duration: 300ms; }
+                animate background { duration: Anim.ui(300ms); }
             }
         }
 
@@ -6631,14 +6737,14 @@ export component AppWindow inherits Window {
                 width: cs; height: cs; border-radius: 22px; clip: true;
                 transform-rotation: (Math.mod(i, 5) - 2) * 4deg;
                 opacity: on ? 0.24 : 0;
-                animate opacity { duration: 900ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+                animate opacity { duration: Anim.ui(900ms); easing: cubic-bezier(0.22, 1, 0.36, 1); }
                 if g.has-art: Image { width: parent.width; height: parent.height; source: g.art; image-fit: cover; }
             }
         }
         if welcome-step == 1: VerticalLayout {
             x: pad; y: 56px + (1 - self.a) * 12px; width: parent.width - pad * 2; height: parent.height - 56px - 92px;
             // Adım açılınca hafifçe yükselip belirir
-            property <float> a: 0; init => { self.a = 1; } animate a { duration: 320ms; easing: ease-out; } opacity: self.a;
+            property <float> a: 0; init => { self.a = 1; } animate a { duration: Anim.ui(320ms); easing: ease-out; } opacity: self.a;
             spacing: 18px;
             HorizontalLayout {
                 VerticalLayout {
@@ -6666,7 +6772,7 @@ export component AppWindow inherits Window {
                     background: @linear-gradient(135deg, tint.with-alpha(g.selected ? 0.30 : wg-ta.has-hover ? 0.18 : 0.10) 0%, #FFFFFF08 70%);
                     border-width: g.selected ? 2px : 1px;
                     border-color: g.selected ? Theme.text-primary.with-alpha(0.85) : Theme.border;
-                    animate background, border-color { duration: 160ms; }
+                    animate background, border-color { duration: Anim.ui(160ms); }
                     wg-ta := TouchArea { mouse-cursor: pointer; clicked => { root.taste-toggle-genre(g.id); } }
                     Text {
                         x: 16px; y: 16px; width: parent.width - 56px;
@@ -6683,7 +6789,7 @@ export component AppWindow inherits Window {
                             width: parent.width; height: parent.height;
                             source: g.art; image-fit: cover;
                             opacity: g.has-art ? (g.selected ? 1 : 0.85) : 0;
-                            animate opacity { duration: 450ms; easing: ease-out; }
+                            animate opacity { duration: Anim.ui(450ms); easing: ease-out; }
                         }
                     }
                     Rectangle {
@@ -6700,7 +6806,7 @@ export component AppWindow inherits Window {
         if welcome-step == 2: VerticalLayout {
             x: pad; y: 56px + (1 - self.a) * 12px; width: parent.width - pad * 2; height: parent.height - 56px - 92px;
             // Adım açılınca hafifçe yükselip belirir
-            property <float> a: 0; init => { self.a = 1; } animate a { duration: 320ms; easing: ease-out; } opacity: self.a;
+            property <float> a: 0; init => { self.a = 1; } animate a { duration: Anim.ui(320ms); easing: ease-out; } opacity: self.a;
             spacing: 18px;
             VerticalLayout {
                 spacing: 6px;
@@ -6747,7 +6853,7 @@ export component AppWindow inherits Window {
         if welcome-step == 3 && !sync-logged-in: VerticalLayout {
             x: 0; y: 56px + (1 - self.a) * 12px; width: parent.width; height: parent.height - 56px - 92px;
             // Adım açılınca hafifçe yükselip belirir
-            property <float> a: 0; init => { self.a = 1; } animate a { duration: 320ms; easing: ease-out; } opacity: self.a;
+            property <float> a: 0; init => { self.a = 1; } animate a { duration: Anim.ui(320ms); easing: ease-out; } opacity: self.a;
             alignment: center;
             HorizontalLayout {
                 alignment: center;
@@ -6896,7 +7002,7 @@ export component AppWindow inherits Window {
         if tour-step == 0: Rectangle {
             property <float> a: 0;
             init => { self.a = 1; }
-            animate a { duration: 900ms; easing: ease-out; }
+            animate a { duration: Anim.ui(900ms); easing: ease-out; }
             Timer { interval: 3200ms; running: true; triggered => { tour.next(); } }
             TouchArea { clicked => { tour.next(); } }
             VerticalLayout {
@@ -6934,7 +7040,7 @@ export component AppWindow inherits Window {
             for k in n: Rectangle {
                 border-radius: 2px;
                 background: k + 1 < tour-step ? #FFFFFF59 : k + 1 == tour-step ? Theme.text-primary : #FFFFFF14;
-                animate background { duration: 300ms; }
+                animate background { duration: Anim.ui(300ms); }
             }
         }
         if tour-step <= n: IconButton {
@@ -6947,7 +7053,7 @@ export component AppWindow inherits Window {
         for card[i] in tour-cards: Rectangle {
             x: 0; y: 0; width: parent.width; height: parent.height;
             if i + 1 == tour-step: VerticalLayout {
-                property <float> a: 0; init => { self.a = 1; } animate a { duration: 420ms; easing: ease-out; }
+                property <float> a: 0; init => { self.a = 1; } animate a { duration: Anim.ui(420ms); easing: ease-out; }
                 opacity: self.a;
                 y: 56px + (1 - self.a) * 18px; height: parent.height - 56px - 92px;
                 alignment: center; spacing: 22px;
@@ -6988,7 +7094,7 @@ export component AppWindow inherits Window {
         if tour-step == n + 1: Rectangle {
             property <float> a: 0;
             init => { self.a = 1; }
-            animate a { duration: 600ms; easing: ease-out; }
+            animate a { duration: Anim.ui(600ms); easing: ease-out; }
             Timer { interval: 1500ms; running: true; triggered => { tour-open = false; root.tour-closed(false); } }
             Text {
                 text: @tr("Keyfini çıkar.");
@@ -7163,7 +7269,7 @@ export component AppWindow inherits Window {
                     Rectangle {
                         x: 0; height: 6px; border-radius: 3px; background: Theme.accent;
                         property <float> f: update-state == 2 ? 1 : update-progress;
-                        animate f { duration: 250ms; }
+                        animate f { duration: Anim.ui(250ms); }
                         width: parent.width * self.f;
                     }
                 }
@@ -7315,7 +7421,7 @@ export component AppWindow inherits Window {
                 if t-total > 0: Rectangle {
                     x: 0; height: parent.height; border-radius: 2px; background: Theme.accent;
                     width: parent.width * Math.min(t-done, t-total) / t-total;
-                    animate width { duration: 300ms; easing: ease-out; }
+                    animate width { duration: Anim.ui(300ms); easing: ease-out; }
                 }
                 // Toplam bilinmiyorsa kayan şerit
                 if t-total <= 0: Rectangle {
@@ -7368,6 +7474,9 @@ export component MiniWindow inherits Window {
     in property <int> lyric-seq;
 
     // Satır değişiminde yumuşak geçiş (hareket kapalı / oyun modunda anında)
+    property <color> accent-t: Theme.accent-to;
+    animate accent-t { duration: Anim.hue(600ms); easing: ease-in-out; }
+    changed accent-t => { Theme.accent = self.accent-t; }
     property <float> lyr-op: 1.0;
     property <length> lyr-dy: 0px;
     changed lyric-seq => {

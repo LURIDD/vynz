@@ -1,4 +1,4 @@
-import { Theme, Icons, Icon } from "theme.slint";
+import { Theme, Anim, Icons, Icon } from "theme.slint";
 
 export global Fmt {
     public pure function time(seconds: float) -> string {
@@ -188,7 +188,7 @@ export component ArtistLink inherits Rectangle {
         text: root.text; font-size: root.font-size; font-weight: root.font-weight;
         color: ta.has-hover && root.text != "" ? root.hover-color : root.text-color;
         overflow: root.elide ? TextOverflow.elide : TextOverflow.clip;
-        animate color { duration: 120ms; }
+        animate color { duration: LyricFx.d(120ms); }
     }
     ta := TouchArea {
         x: 0; width: t.width; height: root.height;
@@ -311,7 +311,7 @@ export component KaraokeWord inherits Rectangle {
     // Saydamlık `opacity` ile değil degrade renklerinde: `opacity` ayrı katman açıyor, iç içe
     // ölçeklenen satır + kelimede (1.045x · 1.04x) Skia o katmanı kaydırıp kutu gibi kesiyordu.
     property <float> glow-k: root.current ? 1 : 0;
-    animate glow-k { duration: root.current ? 220ms : 1200ms; easing: ease-in-out; }
+    animate glow-k { duration: LyricFx.d(root.current ? 220ms : 1200ms); easing: ease-in-out; }
     glow := Rectangle {
         width: Math.max(root.width, root.height) + root.size * 0.9;
         height: self.width;
@@ -601,7 +601,7 @@ export component EqBars inherits Rectangle {
     height: 14px;
     Timer {
         interval: 260ms;
-        running: root.running && !Motion.paused;
+        running: root.running && !Motion.paused && Anim.on;
         triggered => { root.tick += 1; }
     }
     for i in 3: Rectangle {
@@ -617,6 +617,24 @@ export component EqBars inherits Rectangle {
     }
 }
 
+// Menüde seçili satırın arkasındaki ışık: seçim değişince yeni satıra kayar. Görünmezken (başka bir
+// menü grubundan gelirken) kaymaz, doğrudan yerinde belirir.
+export component NavLight inherits Rectangle {
+    in property <bool> shown;
+    in property <length> to;
+    property <length> pos;
+    border-radius: Theme.r-sm;
+    background: Theme.surface-2;
+    opacity: root.shown ? 1 : 0;
+    y: root.pos;
+    init => { root.pos = root.to; }
+    // Gizlenirken yerinde sönsün: konum yalnız görünürken izlenir.
+    changed to => { if (root.shown) { root.pos = root.to; } }
+    changed shown => { if (root.shown) { root.pos = root.to; } }
+    animate opacity { duration: Anim.menu(140ms); }
+    animate pos { duration: root.opacity > 0.05 ? Anim.menu(240ms) : 0ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+}
+
 export component NavButton inherits Rectangle {
     in property <string> icon;
     in property <string> label;
@@ -624,11 +642,13 @@ export component NavButton inherits Rectangle {
     in property <bool> active;
     in property <bool> dot;
     in property <bool> compact;
+    // Seçim zeminini düğme değil, arkasındaki NavLight çizer.
+    in property <bool> lit-behind;
     callback clicked;
 
     height: 36px;
     border-radius: Theme.r-sm;
-    background: active ? Theme.surface-2 : ta.has-hover ? Theme.surface-1 : transparent;
+    background: active ? (lit-behind ? transparent : Theme.surface-2) : ta.has-hover ? Theme.surface-1 : transparent;
     animate background { duration: Theme.micro; }
 
     ta := TouchArea { clicked => { root.clicked(); } mouse-cursor: pointer; }
@@ -693,7 +713,7 @@ export component TipLayer inherits Rectangle {
         drop-shadow-color: #00000080;
         opacity: 0;
         init => { self.opacity = 1; }
-        animate opacity { duration: 120ms; }
+        animate opacity { duration: Anim.ui(120ms); }
         // Asılı kalan ipuçları: düğme sönünce ya da yerinden kalkınca (söz ekranında "Duraklat",
         // indirme bitince "Hepsi indirildi") hover bitmediği için ipucu ekranda kalıyordu.
         Timer {
@@ -772,6 +792,48 @@ export component IconButton inherits Rectangle {
     }
 }
 
+// Liste içi arama kutusu: Beğendiklerim, İndirilenler ve kendi listelerin. Ctrl+F odaklar (`focus-req` artar),
+// Esc önce yazıyı siler, boşken kutudan çıkar.
+export component ListFilter inherits Rectangle {
+    in-out property <string> text;
+    in property <int> focus-req;
+    // Üstte menü açıkken Esc önce menüyü kapatır, aramaya dokunmaz.
+    in property <bool> covered;
+    callback edited(string);
+    callback focus-changed(bool);
+    height: 36px; border-radius: 18px;
+    background: input.has-focus ? Theme.surface-2 : Theme.surface-1;
+    border-width: 1px; border-color: input.has-focus ? Theme.accent.with-alpha(0.6) : Theme.border;
+    changed focus-req => { input.focus(); input.select-all(); }
+    HorizontalLayout {
+        padding-left: 12px; padding-right: 10px; spacing: 8px;
+        Icon { y: 10px; width: 15px; height: 15px; commands: Icons.search; stroke: Theme.text-muted; }
+        Rectangle {
+            horizontal-stretch: 1; min-width: 0px;
+            input := TextInput {
+                x: 0; y: 0; width: parent.width; height: parent.height;
+                vertical-alignment: center; single-line: true;
+                font-size: Theme.fs-secondary; color: Theme.text-primary;
+                text <=> root.text;
+                changed has-focus => { root.focus-changed(self.has-focus); }
+                edited => { root.edited(self.text); }
+                key-pressed(e) => {
+                    if (e.text == Key.Escape && self.text != "" && !root.covered) { root.text = ""; root.edited(""); return accept; }
+                    return reject;
+                }
+            }
+            if root.text == "": Text {
+                x: 0; width: parent.width; height: parent.height; vertical-alignment: center;
+                text: @tr("Liste içinde ara…"); font-size: Theme.fs-secondary; color: Theme.text-muted; overflow: elide;
+            }
+        }
+        if root.text != "": IconButton { tip: @tr("Filtreyi temizle");
+            y: 5px; width: 24px; height: 24px; icon: Icons.x;
+            clicked => { root.text = ""; root.edited(""); input.focus(); }
+        }
+    }
+}
+
 // Geri oku: okun görünen sol kenarı içerik çizgisine (başlıkla aynı x) otursun diye düğme
 // 15 px dışa taşar; düzende o kadar dar yer kaplar.
 export component BackButton inherits Rectangle {
@@ -816,7 +878,7 @@ export component Ring inherits Rectangle {
     in property <length> thickness: 2px;
     in property <color> tint: Theme.accent;
     property <float> f: Math.clamp(progress, 0, 0.999);
-    animate f { duration: 300ms; }
+    animate f { duration: Anim.ui(300ms); }
     property <float> r: (self.width - thickness) / 2px;
     property <float> c: self.width / 2px;
     Rectangle {
@@ -1481,7 +1543,7 @@ export component CoverBg inherits Rectangle {
         // görünürlük dış kapta, opaklık görüntüde: ikisi aynı öğedeyse Slint ayrı doku ayırtır
         if root.has-a: Rectangle {
             property <float> mix: !root.slot-b ? 1 : 0;
-            animate mix { duration: 700ms; easing: ease-in-out; }
+            animate mix { duration: Anim.hue(700ms); easing: ease-in-out; }
             visible: self.mix > 0.005;
             Image {
                 x: base.bx; y: base.by; width: base.bw; height: base.bh;
@@ -1492,7 +1554,7 @@ export component CoverBg inherits Rectangle {
         // görünürlük dış kapta, opaklık görüntüde: ikisi aynı öğedeyse Slint ayrı doku ayırtır
         if root.has-b: Rectangle {
             property <float> mix: root.slot-b ? 1 : 0;
-            animate mix { duration: 700ms; easing: ease-in-out; }
+            animate mix { duration: Anim.hue(700ms); easing: ease-in-out; }
             visible: self.mix > 0.005;
             Image {
                 x: base.bx; y: base.by; width: base.bw; height: base.bh;
@@ -1519,7 +1581,7 @@ export component CoverBg inherits Rectangle {
         // görünürlük dış kapta, opaklık görüntüde: ikisi aynı öğedeyse Slint ayrı doku ayırtır
         if root.has2-a: Rectangle {
             property <float> mix: !root.slot2-b ? 1 : 0;
-            animate mix { duration: 700ms; easing: ease-in-out; }
+            animate mix { duration: Anim.hue(700ms); easing: ease-in-out; }
             visible: self.mix > 0.005;
             Image {
                 x: liq.lx; y: liq.ly; width: liq.s2; height: liq.s2;
@@ -1531,7 +1593,7 @@ export component CoverBg inherits Rectangle {
         // görünürlük dış kapta, opaklık görüntüde: ikisi aynı öğedeyse Slint ayrı doku ayırtır
         if root.has2-b: Rectangle {
             property <float> mix: root.slot2-b ? 1 : 0;
-            animate mix { duration: 700ms; easing: ease-in-out; }
+            animate mix { duration: Anim.hue(700ms); easing: ease-in-out; }
             visible: self.mix > 0.005;
             Image {
                 x: liq.lx; y: liq.ly; width: liq.s2; height: liq.s2;
@@ -1578,7 +1640,7 @@ export component HaloGlow inherits Rectangle {
     property <color> glow: hsv(root.tint.to-hsv().hue,
         root.tint-s < 0.08 ? root.tint-s : Math.clamp(root.tint-s, 0.35, 0.8),
         Math.clamp(root.tint-v, root.tint-s < 0.08 ? 0.55 : 0.6, 0.85));
-    animate glow { duration: 700ms; easing: ease-in-out; }
+    animate glow { duration: Anim.hue(700ms); easing: ease-in-out; }
     property <float> pulse: root.beat;
     animate pulse { duration: 34ms; }
     property <float> breath: 1.0 + 0.03 * (1 - Math.cos((root.t * 45.0) * 1deg));
@@ -1605,7 +1667,7 @@ export component HaloGlow inherits Rectangle {
         // görünürlük dış kapta, opaklık görüntüde: ikisi aynı öğedeyse Slint ayrı doku ayırtır
         if root.has-a && !root.use-tint: Rectangle {
             property <float> mix: !root.slot-b ? 1 : 0;
-            animate mix { duration: 700ms; easing: ease-in-out; }
+            animate mix { duration: Anim.hue(700ms); easing: ease-in-out; }
             visible: self.mix > 0.005;
             Image {
                 width: halo-box.width; height: halo-box.height;
@@ -1616,7 +1678,7 @@ export component HaloGlow inherits Rectangle {
         // görünürlük dış kapta, opaklık görüntüde: ikisi aynı öğedeyse Slint ayrı doku ayırtır
         if root.has-b && !root.use-tint: Rectangle {
             property <float> mix: root.slot-b ? 1 : 0;
-            animate mix { duration: 700ms; easing: ease-in-out; }
+            animate mix { duration: Anim.hue(700ms); easing: ease-in-out; }
             visible: self.mix > 0.005;
             Image {
                 width: halo-box.width; height: halo-box.height;
@@ -1680,16 +1742,16 @@ export component IntroWord inherits Rectangle {
     in property <length> size: 40px;
     in property <length> spacing: 0px;
     property <float> blur: root.state == 0 ? 1.0 : 0.0;
-    animate blur { duration: 440ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+    animate blur { duration: Anim.ui(440ms); easing: cubic-bezier(0.22, 1, 0.36, 1); }
     property <length> lift: root.state == 0 ? 12px : root.state == 1 ? -3px : 0px;
-    animate lift { duration: 440ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+    animate lift { duration: Anim.ui(440ms); easing: cubic-bezier(0.22, 1, 0.36, 1); }
     width: probe.preferred-width;
     height: probe.preferred-height;
     opacity: root.state == 0 ? 0.14 : root.state == 1 ? 1.0 : 0.84;
-    animate opacity { duration: 440ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+    animate opacity { duration: Anim.ui(440ms); easing: cubic-bezier(0.22, 1, 0.36, 1); }
     transform-scale: root.state == 0 ? 0.97 : root.state == 1 ? 1.03 : 1.0;
     transform-origin: { x: self.width / 2, y: self.height * 0.8 };
-    animate transform-scale { duration: 440ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+    animate transform-scale { duration: Anim.ui(440ms); easing: cubic-bezier(0.22, 1, 0.36, 1); }
     glow := Rectangle {
         width: Math.max(root.width, root.height) + root.size * 1.2;
         height: self.width;
@@ -1697,7 +1759,7 @@ export component IntroWord inherits Rectangle {
         y: (root.height - self.height) / 2 + root.lift;
         // saydamlık degradede (bkz. KaraokeWord): `opacity` ölçeklenen öğede katmanı kaydırıyor
         property <float> k: root.state == 1 ? 1.0 : 0.0;
-        animate k { duration: 360ms; easing: ease-out; }
+        animate k { duration: Anim.ui(360ms); easing: ease-out; }
         visible: self.k > 0.003;
         background: @radial-gradient(circle, Colors.white.with-alpha(0.188 * self.k) 0%, Colors.white.with-alpha(0.071 * self.k) 35%, #ffffff00 62%);
     }

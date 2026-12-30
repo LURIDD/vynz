@@ -1327,9 +1327,21 @@ fun DetailScreen(
     var listMenuOpen by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
+    // Liste içi arama: yazarken büyük başlık gizlenir, sonuçlar klavyenin üstünde kalır.
+    val findable = !artist && !album && !page?.tracks.isNullOrEmpty()
+    var find by rememberSaveable(id) { mutableStateOf("") }
+    var findFocused by remember(id) { mutableStateOf(false) }
+    val finding = findable && (findFocused || find.isNotEmpty())
+    // Uzun listede her çizimde yeniden aranmasın.
+    val found = remember(page?.tracks, find, findable) { findInList(page?.tracks.orEmpty(), if (findable) find else "") }
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    androidx.activity.compose.BackHandler(enabled = finding) {
+        find = ""
+        focusManager.clearFocus()
+    }
     Box(Modifier.fillMaxSize()) {
         LazyColumn(state = list, contentPadding = PaddingValues(bottom = pad.calculateBottomPadding()), modifier = Modifier.fillMaxSize()) {
-            item {
+            if (!finding) item {
                 // Yüklenen sayfada boş gelen alan, karttan gelen değeri silmesin.
                 val thumb = page?.thumb?.ifEmpty { null } ?: card.thumb
                 val title = page?.title?.ifEmpty { null } ?: card.title
@@ -1351,7 +1363,7 @@ fun DetailScreen(
                     if (page.tracks.isEmpty() && local) item {
                         Hint(stringResource(if (card.kind == "liked") R.string.library_empty_liked_hint else R.string.library_empty_list_hint))
                     }
-                    if (page.tracks.isNotEmpty()) {
+                    if (page.tracks.isNotEmpty() && !finding) {
                         item {
                             Row(
                                 Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 8.dp),
@@ -1410,8 +1422,15 @@ fun DetailScreen(
                     }
                     if (artist && page.tracks.isNotEmpty()) item { SectionTitle(stringResource(R.string.search_songs)) }
                     // Sanatçı sayfasında 50 şarkı albümleri çok aşağı iter: önce ilk 10 gösterilir.
-                    val shown = if (artist && !expanded) page.tracks.take(ARTIST_PREVIEW) else page.tracks
-                    itemsIndexed(shown, key = { i, t -> "$i-${t.id}" }) { i, t ->
+                    val shown = if (artist && !expanded) found.take(ARTIST_PREVIEW) else found
+                    if (findable) item(key = "find") {
+                        // Aramada geri düğmesinin sağına oturur.
+                        val place = if (finding) Modifier.statusBarsPadding().padding(start = 52.dp, end = 16.dp, bottom = 6.dp)
+                        else Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                        LibrarySearchField(find, place, R.string.library_find_in_list, onFocus = { findFocused = it }) { find = it }
+                    }
+                    if (finding && shown.isEmpty()) item { Hint(stringResource(R.string.library_no_match, find.trim())) }
+                    items(shown, key = { (i, t) -> "$i-${t.id}" }) { (i, t) ->
                         // Albümde albüm adı her satırda tekrar etmesin.
                         val row = if (album) t.copy(album = "") else t
                         val onLong = if (card.kind == "saved") ({ actions.menuIn(t, card.key) }) else ({ actions.menu(t, null) })

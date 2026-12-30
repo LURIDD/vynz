@@ -309,12 +309,6 @@ msgstr "Renomear"
 msgid "Sil"
 msgstr "Excluir"
 
-msgid "Liste içinde ara…"
-msgstr "Buscar na playlist…"
-
-msgid "Filtreyi temizle"
-msgstr "Limpar filtro"
-
 msgid "Satır üzerine gel: ↑/↓ sırala · × çıkar"
 msgstr "Passe o mouse na linha: ↑/↓ reordenar · × remover"
 
@@ -370,6 +364,9 @@ msgstr "Importar"
 
 msgid "Kitaplık'ta ara…"
 msgstr "Pesquisar na Biblioteca…"
+
+msgid "Filtreyi temizle"
+msgstr "Limpar filtro"
 
 msgid "Kaydedilenler"
 msgstr "Salvos"
@@ -1044,6 +1041,33 @@ msgstr "Idioma da interface. Sistema: segue o idioma do computador (inglês, se 
 msgid "Sistem"
 msgstr "Sistema"
 
+msgid "Animasyonlar"
+msgstr "Animações"
+
+msgid "Bilgisayarın zorlanıyorsa tek tuşla kapat. Aşağıdaki seçimlerin saklanır."
+msgstr "Se o computador estiver lento, desative tudo de uma vez. Suas escolhas abaixo são mantidas."
+
+msgid "Kapalı (düşük işlemci)"
+msgstr "Desligadas (menos CPU)"
+
+msgid "Renk geçişi"
+msgstr "Transição de cor"
+
+msgid "Liste kaydırma"
+msgstr "Rolagem de listas"
+
+msgid "Menü ışığı"
+msgstr "Destaque do menu"
+
+msgid "Sayfa ve düğmeler"
+msgstr "Páginas e botões"
+
+msgid "Söz ekranı"
+msgstr "Tela de letras"
+
+msgid "Arka plan"
+msgstr "Fundo"
+
 msgid "Vurgu rengi"
 msgstr "Cor de destaque"
 
@@ -1113,12 +1137,6 @@ msgstr "Intensidade"
 msgid "Canlı"
 msgstr "Vivo"
 
-msgid "Hareket"
-msgstr "Movimento"
-
-msgid "Süzülsün"
-msgstr "Flutuar"
-
 msgid "Kumlanma"
 msgstr "Granulado"
 
@@ -1145,12 +1163,6 @@ msgstr "Alinhamento horizontal das linhas da letra."
 
 msgid "Yabancı dildeki şarkı sözlerinin altına isteğe bağlı çeviri satırı ekler."
 msgstr "Adiciona uma linha opcional de tradução abaixo de letras em outros idiomas."
-
-msgid "Söz zemini"
-msgstr "Fundo das letras"
-
-msgid "Söz ekranında kapak arka planının hareketi."
-msgstr "Movimento do fundo da capa na tela de letras."
 
 msgid "Düet satırları"
 msgstr "Linhas de dueto"
@@ -1505,6 +1517,9 @@ msgstr "Abrir janela principal"
 
 msgid "Senkrona dön"
 msgstr "Voltar à sincronia"
+
+msgid "Liste içinde ara…"
+msgstr "Buscar na playlist…"
 
 msgid "Hepsi indirildi"
 msgstr "Tudo baixado"

@@ -3,6 +3,7 @@
 
 pub mod innertube;
 pub mod listens;
+pub mod listfind;
 pub mod lyrics;
 pub mod model;
 pub mod quick;

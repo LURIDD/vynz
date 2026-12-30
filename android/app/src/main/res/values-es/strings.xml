@@ -410,6 +410,7 @@
     <string name="library_filter_saved">Guardados</string>
     <string name="library_filter_artists">Artistas</string>
     <string name="library_search">Buscar en Biblioteca</string>
+    <string name="library_find_in_list">Buscar en la lista</string>
     <string name="library_sort_custom">Orden personalizado</string>
     <string name="library_sort_count">Más canciones</string>
     <string name="library_sort_name">Nombre</string>

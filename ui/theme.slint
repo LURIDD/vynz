@@ -1,7 +1,23 @@
 // Tasarım belirteçleri: design/tokens-v2.json ile eşleşir.
 
+// Animasyon anahtarları (Ayarlar > Görünüm > Animasyonlar). `on` hepsini birden kapatır; tek tek seçimler durur.
+// Yeni bir animasyon eklerken süreyi bu işlevlerden biriyle ver, sabit süre yazma.
+export global Anim {
+    in-out property <bool> on: true;
+    in-out property <bool> color: true;   // şarkı değişince renk ve arka plan geçişi
+    in-out property <bool> scroll: true;  // Sıradaki listesi ve raf kaydırma
+    in-out property <bool> nav: true;     // menüde seçim ışığının kayması
+    in-out property <bool> page: true;    // sayfa, pencere ve düğme geçişleri
+    public pure function hue(ms: duration) -> duration { return on && color ? ms : 0ms; }
+    public pure function list(ms: duration) -> duration { return on && scroll ? ms : 0ms; }
+    public pure function menu(ms: duration) -> duration { return on && nav ? ms : 0ms; }
+    public pure function ui(ms: duration) -> duration { return on && page ? ms : 0ms; }
+}
+
 export global Theme {
-    // Vurgu rengi çalan kapaktan türetilir (Rust: art.rs), varsayılan nötr.
+    // Vurgu rengi çalan kapaktan türetilir (Rust: art.rs), varsayılan nötr. Rust `accent-to`yu verir;
+    // pencere `accent`i ona yumuşakça götürür (genel bileşenlerde `animate` yok).
+    in-out property <color> accent-to: #E4E6EB;
     in-out property <color> accent: #E4E6EB;
     out property <color> accent-soft: accent.with-alpha(0.16);
     out property <color> blob1: accent.with-alpha(0.20);
@@ -68,9 +84,9 @@ export global Theme {
     out property <length> player-offset: 16px;
     out property <length> player-clearance: player-height + player-offset + 24px;
 
-    out property <duration> micro: 140ms;
-    out property <duration> card: 160ms;
-    out property <duration> drawer-dur: 190ms;
+    out property <duration> micro: Anim.ui(140ms);
+    out property <duration> card: Anim.ui(160ms);
+    out property <duration> drawer-dur: Anim.ui(190ms);
 
     out property <string> display: "Plus Jakarta Sans";
     out property <string> sans: "Manrope";
