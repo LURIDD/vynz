@@ -5,7 +5,7 @@ import "fonts/InstrumentSerif-Regular.ttf";
 import "fonts/InstrumentSerif-Italic.ttf";
 
 import { Theme, Anim, Icons, Icon } from "theme.slint";
-import { IntroWord, BackButton, ListFilter, HistDay, Track, Shelf, ImportRow, PlaylistInfo, PlaylistCover, TasteGenre, LyricFx, LyricWord, LyricRow, LyricLine, LyricStyle, KaraokeWord, SoftText, GapDots, MiniEq, SyncReturnPill, Ambience, CoverBg, HaloGlow, Motion, MarqueeText, ArtistStat, Status, Sources, SourceBadge, Fmt, Cover, EqBars, NavButton, NavLight, IconButton, TipLayer, PillButton, ActionButton, DownloadButton, DlBadge, ConfirmPill, Scrubber, TrackCard, TrackRow, ImportLine, Tile, MenuItem, CardUi, CardTile, MoodTile, PagerArrow, ArtistLink, Nav, EqSlider, DlItem, Dl } from "parts.slint";
+import { IntroWord, BackButton, ListFilter, HistDay, Track, Shelf, ImportRow, PlaylistInfo, PlaylistCover, TasteGenre, LyricFx, LyricWord, LyricRow, LyricLine, LyricStyle, KaraokeWord, SoftText, GapDots, MiniEq, SyncReturnPill, Ambience, CoverBg, HaloGlow, Motion, MarqueeText, ArtistStat, Status, Sources, SourceBadge, Fmt, Cover, EqBars, NavButton, NavLight, OpenFx, IconButton, TipLayer, PillButton, ActionButton, DownloadButton, DlBadge, ConfirmPill, Scrubber, TrackCard, TrackRow, ImportLine, Tile, MenuItem, CardUi, CardTile, MoodTile, PagerArrow, ArtistLink, Nav, EqSlider, DlItem, Dl } from "parts.slint";
 export { Nav, Dl }
 
 export struct YtLibPlaylist {
@@ -627,7 +627,13 @@ export component AppWindow inherits Window {
     out property <length> artist-h: artist-flick.height;
     out property <length> queue-y: -qflick.content-y;
     out property <length> queue-h: qflick.height;
-    changed sheet => { root.art-viewport-changed(); }
+    // Ekranda görünen üst sayfa: kapanış sönmesi bitene kadar son sayfa (kapaklar da o zaman bırakılır)
+    property <string> sheet-last;
+    out property <string> sheet-shown: sheet != "" ? sheet : sheet-layer.opacity > 0.002 ? sheet-last : "";
+    changed sheet-shown => { root.art-viewport-changed(); }
+    changed sheet => { if (sheet != "") { sheet-last = sheet; } root.art-viewport-changed(); }
+    out property <bool> drawer-shown: drawer-open || queue-drawer.opacity > 0.002;
+    changed drawer-shown => { root.art-viewport-changed(); }
     changed drawer-open => { root.art-viewport-changed(); }
     changed artist-expanded => { root.art-viewport-changed(); }
 
@@ -802,6 +808,9 @@ export component AppWindow inherits Window {
     in-out property <bool> pl-pick-open: false;
     in-out property <bool> pl-pick-new: false;
     in-out property <int> del-pl-index: -1;
+    // Onay kapanırken de görünür kalan son liste adı
+    property <string> del-pl-name; property <int> del-pl-count;
+    changed del-pl-index => { if (del-pl-index >= 0 && del-pl-index < playlists.length) { del-pl-name = playlists[del-pl-index].name; del-pl-count = playlists[del-pl-index].count; } }
     callback create-playlist-with-track(string);
     callback add-to-playlist(int);
     callback remove-from-playlist(int);
@@ -1013,8 +1022,9 @@ export component AppWindow inherits Window {
     changed lyrics-duet => { LyricFx.duet-lines = lyrics-duet; }
     changed playing => { root.amb-check(); }
     callback tastes-closed();
-    changed tastes-open => { root.amb-check(); root.art-viewport-changed(); if (!tastes-open) { root.tastes-closed(); } }
-    changed tastes-step => { root.amb-check(); }
+    changed tastes-open => { if (tastes-open) { tastes-last = tastes-step; } root.amb-check(); root.art-viewport-changed(); if (!tastes-open) { root.tastes-closed(); } }
+    property <int> tastes-last;
+    changed tastes-step => { root.amb-check(); if (tastes-open) { tastes-last = tastes-step; } }
     changed window-hidden => { root.viz-check(); root.amb-check(); }
     // Palet yoksa vurgu renginden türet
     out property <color> amb1: has-amb ? amb-c1 : Theme.accent;
@@ -1200,14 +1210,17 @@ export component AppWindow inherits Window {
         if (root.pl-input-focus) { root.pl-input-focus = false; keys.focus(); }
         if (list-filter != "") { list-filter = ""; root.filter-list(""); }
         flick.content-y = 0; root.view-changed(view); root.art-viewport-changed();
-        page-in.hold = Anim.on && Anim.page;
-        // Başlangıç değerleri burada okunmalı: ilk çizimden önce sayaç dolarsa Slint değişimi hiç görmez
-        // ve sayfa animasyonsuz gelir.
-        if (page-in.hold) { page-in.from = flick.opacity; page-in.from-y = flick.rise; }
+        root.page-enter();
         // Sonuçtan başka sayfaya geçince odak aramada kalırsa F/boşluk/L kısayolları aramaya yazılıyordu.
         if (view != "search" && search-input.has-focus) { keys.focus(); }
     }
     callback view-changed(string);
+    function page-enter() {
+        page-in.hold = Anim.on && Anim.page;
+        // Başlangıç değerleri burada okunmalı: ilk çizimden önce sayaç dolarsa Slint değişimi hiç görmez
+        // ve sayfa animasyonsuz gelir.
+        if (page-in.hold) { page-in.from = flick.opacity; page-in.from-y = flick.rise; }
+    }
 
     // Profil
     in property <string> prof-total;
@@ -1252,6 +1265,7 @@ export component AppWindow inherits Window {
     in-out property <string> sheet;
     in property <int> sheet-gen;
     changed sheet-gen => {
+        sheet-layer.enter();
         if (sheet == "collection") { coll-flick.content-y = 0; }
         if (sheet == "browse") { browse-flick.content-y = 0; }
         if (sheet == "artist") { artist-flick.content-y = 0; }
@@ -2827,16 +2841,22 @@ export component AppWindow inherits Window {
     // ---------- Üst sayfa (ruh hâli, liste, albüm, sanatçı): ana sayfanın önüne açılır ----------
     // Alttaki sayfa ve kaydırma konumu yerinde kalır; geri/Esc üst sayfayı kapatır.
     sheet-layer := Rectangle {
-        property <length> slide: sheet != "" ? 0 : 24px;
-        animate slide, opacity { duration: Anim.ui(180ms); easing: ease-out; }
+        // `hold`: açıkken başka sayfaya geçilince bir kare gizlenir, sonra yeni sayfa belirir
+        property <bool> hold; property <float> from; property <length> from-x;
+        property <length> slide: sheet != "" && !self.hold ? 0 : self.hold ? 14px : 24px;
+        animate slide, opacity { duration: sheet-layer.hold ? 0ms : Anim.ui(180ms); easing: ease-out; }
+        Timer { interval: 16ms; running: sheet-layer.hold; triggered => { sheet-layer.hold = false; } }
+        function enter() {
+            if (self.opacity > 0.9 && Anim.on && Anim.page) { self.hold = true; self.from = self.opacity; self.from-x = self.slide; }
+        }
         x: sidebar-w + self.slide; y: 60px;
         width: root.width - sidebar-w; height: root.height - 60px;
-        opacity: sheet != "" ? 1 : 0;
-        visible: self.opacity > 0;
+        opacity: sheet != "" && !self.hold ? 1 : 0;
+        visible: self.opacity > 0 || self.hold;
         if sheet != "": TouchArea { }
 
         coll-flick := Flickable {
-            visible: sheet == "collection";
+            visible: sheet-shown == "collection";
             content-width: self.width;
             content-height: coll-body.preferred-height;
             changed content-y => { root.art-viewport-changed(); }
@@ -2920,7 +2940,7 @@ export component AppWindow inherits Window {
             }
         }
         browse-flick := Flickable {
-            visible: sheet == "browse";
+            visible: sheet-shown == "browse";
             content-width: self.width;
             content-height: browse-body.preferred-height;
             changed content-y => { root.art-viewport-changed(); }
@@ -2959,7 +2979,7 @@ export component AppWindow inherits Window {
             }
         }
         artist-flick := Flickable {
-            visible: sheet == "artist";
+            visible: sheet-shown == "artist";
             content-width: self.width;
             content-height: artist-body.preferred-height;
             changed content-y => { root.art-viewport-changed(); }
@@ -3274,7 +3294,7 @@ export component AppWindow inherits Window {
         // Animasyon 0..1 katsayılarında; pencere boyutu değişince panel kaymadan yerleşir
         property <float> open-t: lyrics-open ? 1 : 0;
         property <float> full-t: (lyrics-open) ? 1 : 0;
-        animate open-t, full-t, opacity { duration: LyricFx.d(260ms); easing: cubic-bezier(0.22, 1, 0.36, 1); }
+        animate open-t, full-t, opacity { duration: Anim.ui(260ms); easing: cubic-bezier(0.22, 1, 0.36, 1); }
         property <length> full-h: edge ? root.height : root.height - 24px;
         property <length> base-h: root.height - Theme.player-clearance - 4px;
         property <length> open-y: edge ? 0px : 12px;
@@ -3490,8 +3510,6 @@ export component AppWindow inherits Window {
                         // A16C & B5A&5C: 4.0 sn geri sayım (100 ms adımla 40 → 0)
                         property <int> sync-ticks: 40;
                         property <string> track-key: now.key;
-                        // B4B: düz metin manuel kaydırma bayrağı
-                        property <bool> plain-manual: false;
                         // A16A: son tıklanan satırın vurgu dalgası
                         property <int> ripple-idx: -1;
                         // B6C: uzun sarmada çapraz geçişle atlama
@@ -3514,7 +3532,6 @@ export component AppWindow inherits Window {
                         changed track-key => {
                             self.manual = false;
                             self.sync-ticks = 40;
-                            self.plain-manual = false;
                             self.ripple-idx = -1;
                         }
 
@@ -3744,18 +3761,13 @@ export component AppWindow inherits Window {
                             clicked => { lyr.wake(); lview.manual = false; lview.sync-ticks = 40; }
                         }
 
-                        // B4B: Senkronsuz (düz metin) sözlerde süreye orantılı yavaş kayan düz metin
+                        // Zamanlı olmayan (düz metin) sözler
                         if lyric-state == 3: plain-flick := Flickable {
                             content-height: plain.preferred-height + 80px;
-                            property <length> auto-y: (LyricFx.plain-auto-scroll && !lview.plain-manual && duration > 0 && plain.preferred-height > lview.height)
-                                ? -Math.clamp(position / duration, 0, 1) * Math.max(0px, plain.preferred-height - lview.height + 40px)
-                                : self.content-y;
-                            changed auto-y => {
-                                if (LyricFx.plain-auto-scroll && !lview.plain-manual && playing && duration > 0) {
-                                    self.content-y = self.auto-y;
-                                }
-                            }
-                            flicked => { lview.plain-manual = true; lyr.wake(); }
+                            // Zamanı olmayan sözde yer bilinmez: kendiliğinden kaymaz, yeni şarkıda başa döner.
+                            property <string> song: now.key;
+                            changed song => { self.content-y = 0; }
+                            flicked => { lyr.wake(); }
                             plain := VerticalLayout {
                                 spacing: 12px; alignment: start;
                                 padding-left: lview.gp; padding-right: lview.gp;
@@ -4049,7 +4061,7 @@ export component AppWindow inherits Window {
                                     ArtistLink { text: has-now ? now.artist : ""; key: now.key; font-size: Theme.fs-body; text-color: #F5F6F8dd; }
                                 }
                                 if has-now: IconButton { tip: liked ? @tr("Beğenmekten vazgeç") : @tr("Beğen");
-                                    y: 4px; icon: Icons.heart;
+                                    y: 4px; pop: true; icon: Icons.heart;
                                     tint: liked ? #FB7185 : Theme.text-secondary;
                                     filled: liked;
                                     opacity: lyr.chrome-op;
@@ -4089,8 +4101,7 @@ export component AppWindow inherits Window {
                                     IconButton { tip: shuffle-on ? @tr("Karıştırmayı kapat") : @tr("Karıştır"); y: 3px; width: 32px; height: 32px; icon: Icons.shuffle; dot: shuffle-on; enabled: has-now; tint: shuffle-on ? Theme.accent : Theme.text-secondary; clicked => { lyr.wake(); root.toggle-shuffle(); } }
                                     Rectangle {
                                         width: 32px; height: 32px; y: 3px;
-                                        IconButton { tip: repeat-mode == 0 ? @tr("Tekrarla") : repeat-mode == 1 ? @tr("Tekrar: tümü") : @tr("Tekrar: bu şarkı"); width: 32px; height: 32px; icon: Icons.repeat; dot: repeat-mode > 0; enabled: has-now; tint: repeat-mode > 0 ? Theme.accent : Theme.text-secondary; clicked => { lyr.wake(); root.cycle-repeat(); } }
-                                        if repeat-mode == 2: Text { x: 21px; y: 2px; text: "1"; font-size: Theme.fs-caption; font-weight: 800; color: Theme.accent; }
+                                        IconButton { tip: repeat-mode == 0 ? @tr("Tekrarla") : repeat-mode == 1 ? @tr("Tekrar: tümü") : @tr("Tekrar: bu şarkı"); width: 32px; height: 32px; icon: repeat-mode == 2 ? Icons.repeat-one : Icons.repeat; dot: repeat-mode > 0; enabled: has-now; tint: repeat-mode > 0 ? Theme.accent : Theme.text-secondary; clicked => { lyr.wake(); root.cycle-repeat(); } }
                                     }
                                 }
                                 HorizontalLayout {
@@ -4248,9 +4259,11 @@ export component AppWindow inherits Window {
                 }
 
                 // B13A: Söz satırı sağ tık bağlam menüsü ("Satırı kopyala" + "Alıntı kartı")
-                if lyr.lctx-open: Rectangle {
+                fx-lctx := OpenFx { open: lyr.lctx-open; in-ms: 120ms; out-ms: 90ms; }
+                if fx-lctx.alive: Rectangle {
                     x: Math.clamp(lyr.lctx-x, 12px, parent.width - self.width - 12px);
-                    y: Math.clamp(lyr.lctx-y, 48px, parent.height - self.height - 12px);
+                    y: (Math.clamp(lyr.lctx-y, 48px, parent.height - self.height - 12px)) + (1 - fx-lctx.t) * -6px;
+                    opacity: fx-lctx.t;
                     width: 210px; height: lctx-col.preferred-height;
                     border-radius: Theme.r-md;
                     background: Theme.floating;
@@ -4279,18 +4292,21 @@ export component AppWindow inherits Window {
                             }
                         }
                     }
+                    if !lyr.lctx-open: TouchArea { }
                 }
 
                 // B13A: Alıntı Kartı önizleme penceresi (Görseli kopyala + Kaydet…)
-                if lyr.quote-open: Rectangle {
+                fx-quote := OpenFx { open: lyr.quote-open; }
+                if fx-quote.alive: Rectangle {
                     x: 0; y: 0; width: parent.width; height: parent.height;
-                    background: #09090dcc;
-                    TouchArea { clicked => { lyr.quote-open = false; } }
+                    background: #09090d.with-alpha(0.8 * fx-quote.t);
+                    if lyr.quote-open: TouchArea { clicked => { lyr.quote-open = false; } }
                     Rectangle {
                         width: Math.min(440px, parent.width - 48px);
                         height: qm-col.preferred-height;
                         x: (parent.width - self.width) / 2;
-                        y: (parent.height - self.height) / 2;
+                        y: (parent.height - self.height) / 2 + (1 - fx-quote.t) * 14px;
+                        opacity: fx-quote.t;
                         border-radius: Theme.r-xl;
                         background: Theme.floating;
                         border-width: 1px; border-color: #ffffff1f;
@@ -4359,12 +4375,16 @@ export component AppWindow inherits Window {
                                 }
                             }
                         }
+                        if !(lyr.quote-open): TouchArea { }
                     }
                 }
 
                 // Stil menüsü
-                if lyr.menu: Rectangle {
-                    x: parent.width - self.width - lyr.right-pad; y: lyr.top-y + 44px;
+                fx-lmenu := OpenFx { open: lyr.menu; in-ms: 120ms; out-ms: 90ms; }
+                if fx-lmenu.alive: Rectangle {
+                    x: parent.width - self.width - lyr.right-pad;
+                    y: (lyr.top-y + 44px) + (1 - fx-lmenu.t) * -6px;
+                    opacity: fx-lmenu.t;
                     width: 300px; height: smenu.preferred-height;
                     border-radius: Theme.r-lg; background: Theme.floating;
                     drop-shadow-blur: 30px; drop-shadow-offset-y: 12px; drop-shadow-color: #000000b0;
@@ -4413,6 +4433,7 @@ export component AppWindow inherits Window {
                             PillButton { pill-height: Theme.ctl-chip; text: @tr("Durgun"); enabled: Anim.on; active: !lyrics-motion; clicked => { lyrics-motion = false; root.lyrics-style-changed(); } }
                         }
                     }
+                    if !lyr.menu: TouchArea { }
                 }
             }
         }
@@ -4482,7 +4503,7 @@ export component AppWindow inherits Window {
 
             Rectangle {
                 height: 112px;
-                NavLight { height: 36px; shown: view == "home" || view == "library" || view == "history"; to: view == "history" ? 76px : view == "library" ? 38px : 0px; }
+                NavLight { height: 36px; shown: !settings-open && (view == "home" || view == "library" || view == "history"); to: view == "history" ? 76px : view == "library" ? 38px : 0px; }
                 VerticalLayout {
                     spacing: 2px;
                     NavButton { icon: Icons.home; label: @tr("Ana Sayfa"); compact: compact; lit-behind: true; active: view == "home"; clicked => { root.go("home"); } }
@@ -4522,7 +4543,7 @@ export component AppWindow inherits Window {
                 NavLight {
                     property <int> before: dl-count > 0 || dl-active.length > 0 ? 2 : 1;
                     x: 0; width: parent.width; height: compact ? 36px : 44px;
-                    shown: view == "liked" || view == "downloads" || (view == "playlist" && pl-col.sel-pl == current-playlist);
+                    shown: !settings-open && (view == "liked" || view == "downloads" || (view == "playlist" && pl-col.sel-pl == current-playlist));
                     to: (self.height + 2px) * (view == "playlist" ? self.before + pl-col.sel-row : view == "downloads" ? 1 : 0);
                 }
                 pl-col := VerticalLayout {
@@ -4608,7 +4629,14 @@ export component AppWindow inherits Window {
                         animate background { duration: Theme.micro; }
                         pli-ta := TouchArea {
                             mouse-cursor: pointer;
-                            clicked => { root.open-playlist(p.idx); root.go("playlist"); }
+                            clicked => {
+                                // Başka bir listeden geliniyorsa sayfa aynı kalır: başa dön ve geçişi elle başlat
+                                if (view == "playlist" && current-playlist != p.idx) {
+                                    if (list-filter != "") { list-filter = ""; }
+                                    flick.content-y = 0; root.page-enter();
+                                }
+                                root.open-playlist(p.idx); root.go("playlist");
+                            }
                         }
                         HorizontalLayout {
                             padding-left: compact ? 8px : 8px;
@@ -4898,7 +4926,7 @@ export component AppWindow inherits Window {
             }
             IconButton { tip: liked ? @tr("Beğenmekten vazgeç") : @tr("Beğen");
                 y: (Theme.player-height - self.height) / 2;
-                icon: Icons.heart; tint: liked ? Theme.accent : Theme.text-secondary; filled: liked;
+                pop: true; icon: Icons.heart; tint: liked ? Theme.accent : Theme.text-secondary; filled: liked;
                 enabled: has-now;
                 clicked => { root.toggle-like(); }
             }
@@ -4915,8 +4943,7 @@ export component AppWindow inherits Window {
                 IconButton { tip: @tr("Sonraki"); icon: Icons.skip-forward; y: 3px; enabled: has-now; clicked => { root.next(); } }
                 Rectangle {
                     width: 34px; height: 34px; y: 3px;
-                    IconButton { tip: repeat-mode == 0 ? @tr("Tekrarla") : repeat-mode == 1 ? @tr("Tekrar: tümü") : @tr("Tekrar: bu şarkı"); icon: Icons.repeat; dot: repeat-mode > 0; enabled: has-now; tint: repeat-mode > 0 ? Theme.accent : Theme.text-secondary; clicked => { root.cycle-repeat(); } }
-                    if repeat-mode == 2: Text { x: 23px; y: 2px; text: "1"; font-size: Theme.fs-caption; font-weight: 800; color: Theme.accent; }
+                    IconButton { tip: repeat-mode == 0 ? @tr("Tekrarla") : repeat-mode == 1 ? @tr("Tekrar: tümü") : @tr("Tekrar: bu şarkı"); icon: repeat-mode == 2 ? Icons.repeat-one : Icons.repeat; dot: repeat-mode > 0; enabled: has-now; tint: repeat-mode > 0 ? Theme.accent : Theme.text-secondary; clicked => { root.cycle-repeat(); } }
                 }
             }
             HorizontalLayout {
@@ -5009,7 +5036,7 @@ export component AppWindow inherits Window {
                         tip: liked ? @tr("Beğenmekten vazgeç") : @tr("Beğen");
                         size: tight ? 30px : 34px;
                         y: (Theme.player-height - self.height) / 2;
-                        icon: Icons.heart; tint: liked ? Theme.accent : Theme.text-secondary; filled: liked;
+                        pop: true; icon: Icons.heart; tint: liked ? Theme.accent : Theme.text-secondary; filled: liked;
                         enabled: has-now;
                         clicked => { root.toggle-like(); }
                     }
@@ -5028,8 +5055,7 @@ export component AppWindow inherits Window {
                     IconButton { tip: @tr("Sonraki"); size: tight ? 32px : 34px; icon: Icons.skip-forward; y: 3px; enabled: has-now; clicked => { root.next(); } }
                     Rectangle {
                         width: tight ? 32px : 34px; height: self.width; y: 3px;
-                        IconButton { tip: repeat-mode == 0 ? @tr("Tekrarla") : repeat-mode == 1 ? @tr("Tekrar: tümü") : @tr("Tekrar: bu şarkı"); size: parent.width; icon: Icons.repeat; dot: repeat-mode > 0; enabled: has-now; tint: repeat-mode > 0 ? Theme.accent : Theme.text-secondary; clicked => { root.cycle-repeat(); } }
-                        if repeat-mode == 2: Text { x: parent.width - 11px; y: 2px; text: "1"; font-size: Theme.fs-caption; font-weight: 800; color: Theme.accent; }
+                        IconButton { tip: repeat-mode == 0 ? @tr("Tekrarla") : repeat-mode == 1 ? @tr("Tekrar: tümü") : @tr("Tekrar: bu şarkı"); size: parent.width; icon: repeat-mode == 2 ? Icons.repeat-one : Icons.repeat; dot: repeat-mode > 0; enabled: has-now; tint: repeat-mode > 0 ? Theme.accent : Theme.text-secondary; clicked => { root.cycle-repeat(); } }
                     }
                 }
                 HorizontalLayout {
@@ -5106,11 +5132,13 @@ export component AppWindow inherits Window {
 
     // ---------- Dar oynatıcı çubuğu "…" menüsü ----------
     if player-more-pop: TouchArea { clicked => { player-more-pop = false; } }
-    if player-more-pop: Rectangle {
+    fx-more := OpenFx { open: player-more-pop; in-ms: 150ms; out-ms: 100ms; }
+    if fx-more.alive: Rectangle {
         width: 224px;
         height: pm-col.preferred-height;
         x: Math.max(16px, root.width - self.width - 28px);
-        y: root.height - Theme.player-offset - Theme.player-height - self.height - 10px;
+        y: (root.height - Theme.player-offset - Theme.player-height - self.height - 10px) + (1 - fx-more.t) * 8px;
+        opacity: fx-more.t;
         border-radius: Theme.r-md;
         background: Theme.floating;
         border-width: 1px; border-color: Theme.border;
@@ -5139,15 +5167,18 @@ export component AppWindow inherits Window {
                 clicked => { player-more-pop = false; sleep-pop = true; eq-pop = false; }
             }
         }
+        if !player-more-pop: TouchArea { }
     }
 
     // ---------- Hızlı ekolayzır paneli (alt çubuğun üstünde) ----------
     if eq-pop: TouchArea { clicked => { eq-pop = false; } }
-    if eq-pop: Rectangle {
+    fx-eq := OpenFx { open: eq-pop; in-ms: 150ms; out-ms: 100ms; }
+    if fx-eq.alive: Rectangle {
         width: Math.min(540px, root.width - 32px);
         height: eqp.preferred-height;
         x: Math.max(16px, root.width - self.width - 28px);
-        y: root.height - Theme.player-offset - Theme.player-height - self.height - 10px;
+        y: (root.height - Theme.player-offset - Theme.player-height - self.height - 10px) + (1 - fx-eq.t) * 8px;
+        opacity: fx-eq.t;
         border-radius: Theme.r-lg;
         background: Theme.floating;
         border-width: 1px; border-color: Theme.border;
@@ -5190,15 +5221,18 @@ export component AppWindow inherits Window {
                 }
             }
         }
+        if !eq-pop: TouchArea { }
     }
 
     // ---------- Uyku zamanlayıcısı paneli ----------
     if sleep-pop: TouchArea { clicked => { sleep-pop = false; } }
-    if sleep-pop: Rectangle {
+    fx-sleep := OpenFx { open: sleep-pop; in-ms: 150ms; out-ms: 100ms; }
+    if fx-sleep.alive: Rectangle {
         width: Math.min(380px, root.width - 32px);
         height: slp.preferred-height;
         x: Math.max(16px, root.width - self.width - 28px);
-        y: root.height - Theme.player-offset - Theme.player-height - self.height - 10px;
+        y: (root.height - Theme.player-offset - Theme.player-height - self.height - 10px) + (1 - fx-sleep.t) * 8px;
+        opacity: fx-sleep.t;
         border-radius: Theme.r-lg;
         background: Theme.floating;
         border-width: 1px; border-color: Theme.border;
@@ -5229,6 +5263,7 @@ export component AppWindow inherits Window {
                 if sleep-on: PillButton { pill-height: Theme.ctl-chip; text: @tr("Kapat"); clicked => { sleep-left = 0; sleep-eot = false; } }
             }
         }
+        if !sleep-pop: TouchArea { }
     }
 
     // ---------- Windows entegre pencere kontrolleri (küçült / büyüt / kapat) ----------
@@ -5281,13 +5316,15 @@ export component AppWindow inherits Window {
     }
 
     // ---------- Liste silme onayı ----------
-    if del-pl-index >= 0 && del-pl-index < playlists.length: Rectangle {
+    fx-del := OpenFx { open: del-pl-index >= 0 && del-pl-index < playlists.length; }
+    if fx-del.alive: Rectangle {
         x: 0; y: 0; width: root.width; height: root.height;
-        background: #00000088;
-        TouchArea { clicked => { del-pl-index = -1; } }
+        background: #000000.with-alpha(0.53 * fx-del.t);
+        if del-pl-index >= 0 && del-pl-index < playlists.length: TouchArea { clicked => { del-pl-index = -1; } }
         Rectangle {
             width: Math.min(400px, root.width - 40px); height: dpl-col.preferred-height;
-            x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+            x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2 + (1 - fx-del.t) * 14px;
+            opacity: fx-del.t;
             border-radius: Theme.r-lg; background: Theme.floating;
             drop-shadow-blur: 40px; drop-shadow-color: #000000bb;
             TouchArea { }
@@ -5295,7 +5332,7 @@ export component AppWindow inherits Window {
                 padding: 22px; spacing: 12px;
                 Text { text: @tr("Liste silinsin mi?"); font-family: Theme.display; font-size: Theme.fs-section; font-weight: 800; color: Theme.text-primary; }
                 Text {
-                    text: @tr("“{}” ({} şarkı) kütüphaneden kaldırılacak. Fikrini değiştirirsen hemen ardından çıkan “Geri al” ile geri getirebilirsin.", playlists[del-pl-index].name, playlists[del-pl-index].count);
+                    text: @tr("“{}” ({} şarkı) kütüphaneden kaldırılacak. Fikrini değiştirirsen hemen ardından çıkan “Geri al” ile geri getirebilirsin.", del-pl-index >= 0 ? playlists[del-pl-index].name : del-pl-name, del-pl-index >= 0 ? playlists[del-pl-index].count : del-pl-count);
                     font-size: Theme.fs-secondary; color: Theme.text-secondary; wrap: word-wrap;
                 }
                 HorizontalLayout {
@@ -5312,19 +5349,22 @@ export component AppWindow inherits Window {
                     }
                 }
             }
+            if !(del-pl-index >= 0 && del-pl-index < playlists.length): TouchArea { }
         }
     }
 
     // ---------- Ayarlar (Discord tarzı tam kaplama pencere) ----------
-    if settings-open: Rectangle {
+    fx-settings := OpenFx { open: settings-open; }
+    if fx-settings.alive: Rectangle {
         x: 0; y: 0; width: root.width; height: root.height;
-        background: #000000a8;
-        TouchArea { clicked => { settings-open = false; } }
+        background: #000000.with-alpha(0.66 * fx-settings.t);
+        if settings-open: TouchArea { clicked => { settings-open = false; } }
         Rectangle {
             width: Math.min(1020px, root.width - 44px);
             height: Math.min(720px, root.height - 44px);
             x: (parent.width - self.width) / 2;
-            y: (parent.height - self.height) / 2;
+            y: (parent.height - self.height) / 2 + (1 - fx-settings.t) * 14px;
+            opacity: fx-settings.t;
             border-radius: Theme.r-lg;
             background: Theme.floating;
             border-width: 1px;
@@ -5351,38 +5391,48 @@ export component AppWindow inherits Window {
                             color: Theme.text-muted;
                         }
                         Rectangle { height: 6px; }
-                        for cat in [
-                            { id: 0, label: @tr("Hesap & Yedek") },
-                            { id: 1, label: @tr("Bağlantılar") },
-                            { id: 2, label: @tr("Çalma & Ses") },
-                            { id: 3, label: @tr("Görünüm") },
-                            { id: 4, label: @tr("Sözler") },
-                            { id: 6, label: @tr("Önbellek & Ağ") },
-                            { id: 5, label: @tr("Gelişmiş") },
-                            { id: 7, label: @tr("Hakkında") },
-                        ]: Rectangle {
-                            height: 36px;
-                            border-radius: Theme.r-sm;
-                            background: settings-tab == cat.id
-                                ? Theme.accent.with-alpha(0.18)
-                                : scat-ta.has-hover ? Theme.surface-1 : transparent;
-                            scat-ta := TouchArea {
-                                mouse-cursor: pointer;
-                                clicked => { settings-tab = cat.id; }
+                        Rectangle {
+                            height: 8 * 36px + 7 * 4px;
+                            NavLight {
+                                x: 0; width: parent.width; height: 36px;
+                                background: Theme.accent.with-alpha(0.18);
+                                shown: true;
+                                // 5 (Gelişmiş) ile 6 (Önbellek) listede yer değiştirmiş
+                                to: (settings-tab == 5 ? 6 : settings-tab == 6 ? 5 : settings-tab) * 40px;
+                                Rectangle { x: 12px; y: 10px; width: 3px; height: 16px; border-radius: 2px; background: Theme.accent; }
                             }
-                            HorizontalLayout {
-                                padding-left: 12px; padding-right: 12px; spacing: 10px;
-                                Rectangle {
-                                    width: 3px; height: 16px; y: 10px; border-radius: 2px;
-                                    background: settings-tab == cat.id ? Theme.accent : transparent;
-                                }
-                                Text {
-                                    text: cat.label;
-                                    font-size: Theme.fs-body;
-                                    font-weight: settings-tab == cat.id ? 700 : 500;
-                                    color: settings-tab == cat.id ? Theme.text-primary : Theme.text-secondary;
-                                    vertical-alignment: center;
-                                    overflow: elide;
+                            VerticalLayout {
+                                spacing: 4px;
+                                for cat in [
+                                    { id: 0, label: @tr("Hesap & Yedek") },
+                                    { id: 1, label: @tr("Bağlantılar") },
+                                    { id: 2, label: @tr("Çalma & Ses") },
+                                    { id: 3, label: @tr("Görünüm") },
+                                    { id: 4, label: @tr("Sözler") },
+                                    { id: 6, label: @tr("Önbellek & Ağ") },
+                                    { id: 5, label: @tr("Gelişmiş") },
+                                    { id: 7, label: @tr("Hakkında") },
+                                ]: Rectangle {
+                                    height: 36px;
+                                    border-radius: Theme.r-sm;
+                                    background: settings-tab != cat.id && scat-ta.has-hover ? Theme.surface-1 : transparent;
+                                    animate background { duration: Theme.micro; }
+                                    scat-ta := TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => { settings-tab = cat.id; }
+                                    }
+                                    HorizontalLayout {
+                                        padding-left: 12px; padding-right: 12px; spacing: 10px;
+                                        Rectangle { width: 3px; }
+                                        Text {
+                                            text: cat.label;
+                                            font-size: Theme.fs-body;
+                                            font-weight: settings-tab == cat.id ? 700 : 500;
+                                            color: settings-tab == cat.id ? Theme.text-primary : Theme.text-secondary;
+                                            vertical-alignment: center;
+                                            overflow: elide;
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -5439,14 +5489,25 @@ export component AppWindow inherits Window {
                     }
                     Rectangle { height: 1px; background: Theme.border; }
 
-                    Flickable {
+                    settings-flick := Flickable {
                         vertical-stretch: 1;
+                        // Sekme değişince yeni içerik baştan ve kısa bir belirmeyle gelir (sayfa geçişiyle aynı kalıp)
+                        property <int> tab: settings-tab;
+                        property <bool> hold; property <float> from;
+                        changed tab => {
+                            self.content-y = 0;
+                            self.hold = Anim.on && Anim.page;
+                            if (self.hold) { self.from = settings-body.opacity; }
+                        }
+                        Timer { interval: 16ms; running: settings-flick.hold; triggered => { settings-flick.hold = false; } }
                         // Kaydırılan sözler/notlar sarıldığında tercih edilen yükseklik eksik hesaplanabiliyor;
                         // gövde en az görünür alan kadar olsun, satırlar yukarıdan dizilsin ki son satır kırpılmasın.
                         content-height: max(settings-body.preferred-height, self.height);
                         settings-body := VerticalLayout {
                             width: parent.width;
                             height: max(self.preferred-height, parent.height);
+                            opacity: settings-flick.hold ? 0 : 1;
+                            animate opacity { duration: settings-flick.hold ? 0ms : Anim.ui(160ms); easing: ease-out; }
                             alignment: start;
                             padding: 24px; padding-left: 28px; padding-right: 28px;
                             spacing: 12px;
@@ -6078,19 +6139,22 @@ export component AppWindow inherits Window {
                     }
                 }
             }
+            if !(settings-open): TouchArea { }
         }
     }
 
     // ---------- İsteğe bağlı ilk açılış bulut girişi ----------
-    if welcome-login-open: Rectangle {
+    fx-wlogin := OpenFx { open: welcome-login-open; }
+    if fx-wlogin.alive: Rectangle {
         x: 0; y: 0; width: root.width; height: root.height;
-        background: #00000099;
-        TouchArea { clicked => { welcome-login-open = false; root.welcome-login-dismiss(); } }
+        background: #000000.with-alpha(0.6 * fx-wlogin.t);
+        if welcome-login-open: TouchArea { clicked => { welcome-login-open = false; root.welcome-login-dismiss(); } }
         Rectangle {
             width: Math.min(460px, root.width - 40px);
             height: wlog-col.preferred-height;
             x: (parent.width - self.width) / 2;
-            y: (parent.height - self.height) / 2;
+            y: (parent.height - self.height) / 2 + (1 - fx-wlogin.t) * 14px;
+            opacity: fx-wlogin.t;
             border-radius: Theme.r-lg;
             background: Theme.floating;
             border-width: 1px;
@@ -6156,17 +6220,20 @@ export component AppWindow inherits Window {
                     }
                 }
             }
+            if !(welcome-login-open): TouchArea { }
         }
     }
 
     // ---------- YouTube Music listelerini seç ve aktar ----------
-    if yt-pl-open: Rectangle {
+    fx-ytpl := OpenFx { open: yt-pl-open; }
+    if fx-ytpl.alive: Rectangle {
         x: 0; y: 0; width: root.width; height: root.height;
-        background: #00000088;
-        TouchArea { clicked => { yt-pl-open = false; } }
+        background: #000000.with-alpha(0.53 * fx-ytpl.t);
+        if yt-pl-open: TouchArea { clicked => { yt-pl-open = false; } }
         Rectangle {
             width: 480px; height: Math.min(ytpl-col.preferred-height, root.height - 80px);
-            x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+            x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2 + (1 - fx-ytpl.t) * 14px;
+            opacity: fx-ytpl.t;
             border-radius: Theme.r-lg; background: Theme.floating;
             drop-shadow-blur: 40px; drop-shadow-color: #000000bb;
             clip: true;
@@ -6212,18 +6279,26 @@ export component AppWindow inherits Window {
                     }
                 }
             }
+            if !(yt-pl-open): TouchArea { }
         }
     }
 
 
     // ---------- Listeye ekle (görsel seçici) ----------
-    if pl-pick-open: Rectangle {
+    fx-pick := OpenFx {
+        open: pl-pick-open;
+        property <bool> is-open: pl-pick-open;
+        // Yazı kutusu kapanış sürerken yaşar: odak hemen kısayollara dönsün
+        changed is-open => { if (!self.is-open && root.pl-input-focus) { root.pl-input-focus = false; keys.focus(); } }
+    }
+    if fx-pick.alive: Rectangle {
         x: 0; y: 0; width: root.width; height: root.height;
-        background: #00000088;
-        TouchArea { clicked => { pl-pick-open = false; } }
+        background: #000000.with-alpha(0.53 * fx-pick.t);
+        if pl-pick-open: TouchArea { clicked => { pl-pick-open = false; } }
         Rectangle {
             width: 440px; height: Math.min(ppk-col.preferred-height, root.height - 80px);
-            x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+            x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2 + (1 - fx-pick.t) * 14px;
+            opacity: fx-pick.t;
             border-radius: Theme.r-lg; background: Theme.floating;
             border-width: 1px; border-color: Theme.border;
             drop-shadow-blur: 40px; drop-shadow-color: #000000bb;
@@ -6329,21 +6404,26 @@ export component AppWindow inherits Window {
                     PillButton { pill-height: Theme.ctl-chip; text: @tr("Kapat"); clicked => { pl-pick-open = false; } }
                 }
             }
+            if !(pl-pick-open): TouchArea { }
         }
     }
 
     // ---------- Yeni liste oluşturma penceresi ----------
-    if create-pl-open: Rectangle {
+    fx-create := OpenFx { open: create-pl-open; }
+    if fx-create.alive: Rectangle {
         x: 0; y: 0; width: root.width; height: root.height;
-        background: #00000088;
-        TouchArea { clicked => { create-pl-open = false; } }
+        background: #000000.with-alpha(0.53 * fx-create.t);
+        if create-pl-open: TouchArea { clicked => { create-pl-open = false; } }
         Rectangle {
             width: 440px; height: cpl-col.preferred-height;
-            x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+            x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2 + (1 - fx-create.t) * 14px;
+            opacity: fx-create.t;
             border-radius: Theme.r-lg; background: Theme.floating;
             border-width: 1px; border-color: Theme.border;
             drop-shadow-blur: 40px; drop-shadow-color: #000000bb;
             TouchArea { }
+            property <bool> opened: create-pl-open;
+            changed opened => { if (self.opened) { cpl-in.focus(); } else if (cpl-in.has-focus) { keys.focus(); } }
             cpl-col := VerticalLayout {
                 padding: 22px; spacing: 14px;
                 // Kapak önizlemesi: adın baş harfi (mobildeki pencereyle aynı dil).
@@ -6376,7 +6456,7 @@ export component AppWindow inherits Window {
                         init => { self.focus(); }
                         changed has-focus => { root.pl-input-focus = self.has-focus; }
                         accepted => {
-                            if (cpl-err == "") {
+                            if (cpl-err == "" && create-pl-open) {
                                 root.create-playlist(create-pl-name);
                                 create-pl-open = false;
                                 keys.focus();
@@ -6401,26 +6481,30 @@ export component AppWindow inherits Window {
                     }
                 }
             }
+            if !(create-pl-open): TouchArea { }
         }
     }
 
     // ---------- Zevkler & Görünüm (ilk açılış & Ayarlar) ----------
-    if tastes-open: Rectangle {
+    fx-tastes := OpenFx { open: tastes-open; }
+    if fx-tastes.alive: Rectangle {
         x: 0; y: 0; width: root.width; height: root.height;
-        background: #000000aa;
-        TouchArea { }
-        Rectangle {
+        background: #000000.with-alpha(0.67 * fx-tastes.t);
+        if tastes-open: TouchArea { }
+        tastes-card := Rectangle {
             width: Math.min(860px, root.width - 80px);
-            height: tastes-step == 1 ? Math.min(580px, root.height - 60px) : Math.min(640px, root.height - 80px);
+            property <int> step: tastes-open ? tastes-step : tastes-last;
+            height: self.step == 1 ? Math.min(580px, root.height - 60px) : Math.min(640px, root.height - 80px);
             x: (parent.width - self.width) / 2;
-            y: (parent.height - self.height) / 2;
+            y: (parent.height - self.height) / 2 + (1 - fx-tastes.t) * 14px;
+            opacity: fx-tastes.t;
             border-radius: Theme.r-xl;
             background: Theme.floating;
             border-width: 1px; border-color: Theme.border;
             drop-shadow-blur: 60px; drop-shadow-color: #000000cc;
             TouchArea { }
 
-            if tastes-step == 0: VerticalLayout {
+            if tastes-card.step == 0: VerticalLayout {
                 padding: 28px; spacing: 16px;
                 HorizontalLayout {
                     alignment: space-between;
@@ -6548,7 +6632,7 @@ export component AppWindow inherits Window {
             }
 
             // İkinci adım: Görünümünü seç
-            if tastes-step == 1: VerticalLayout {
+            if tastes-card.step == 1: VerticalLayout {
                 padding: 28px; spacing: 20px;
                 HorizontalLayout {
                     alignment: space-between;
@@ -6635,6 +6719,7 @@ export component AppWindow inherits Window {
                     }
                 }
             }
+            if !(tastes-open): TouchArea { }
         }
     }
 
@@ -6724,8 +6809,8 @@ export component AppWindow inherits Window {
         if welcome-step == 1: tbg := Rectangle {
             property <float> ph: 0;
             animate ph { duration: 7000ms; easing: ease-in-out; }
-            init => { self.ph = 1; }
-            Timer { interval: 7000ms; running: true; triggered => { tbg.ph = tbg.ph > 0.5 ? 0 : 1; } }
+            init => { if (Anim.on && Anim.page) { self.ph = 1; } }
+            Timer { interval: 7000ms; running: Anim.on && Anim.page; triggered => { tbg.ph = tbg.ph > 0.5 ? 0 : 1; } }
             for g[i] in taste-genres: Rectangle {
                 property <length> cs: root.width < 900px ? 120px : 168px;
                 property <float> px: [0.84, 0.06, 0.62, 0.92, 0.22, 0.72, 0.02, 0.46, 0.88, 0.32, 0.12, 0.66, 0.96, 0.40][Math.mod(i, 14)];
@@ -6990,7 +7075,7 @@ export component AppWindow inherits Window {
         // Arkada yavaşça soluyan vurgu ışığı
         Rectangle {
             property <float> breathe: 0;
-            init => { self.breathe = 1; }
+            init => { if (Anim.on && Anim.page) { self.breathe = 1; } }
             animate breathe { duration: 2600ms; easing: ease-in-out; iteration-count: -1; direction: alternate; }
             width: Math.min(root.width, root.height) * 0.9; height: self.width;
             x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2 - 40px;
@@ -7123,15 +7208,17 @@ export component AppWindow inherits Window {
     }
 
     // ---------- Yenilikler penceresi ----------
-    if news-open: Rectangle {
+    fx-news := OpenFx { open: news-open; }
+    if fx-news.alive: Rectangle {
         x: 0; y: 0; width: root.width; height: root.height;
-        background: #000000aa;
-        TouchArea { clicked => { news-open = false; root.news-closed(); } }
+        background: #000000.with-alpha(0.67 * fx-news.t);
+        if news-open: TouchArea { clicked => { news-open = false; root.news-closed(); } }
         Rectangle {
             width: Math.min(560px, root.width - 48px);
             height: news-col.preferred-height;
             x: (parent.width - self.width) / 2;
-            y: (parent.height - self.height) / 2;
+            y: (parent.height - self.height) / 2 + (1 - fx-news.t) * 14px;
+            opacity: fx-news.t;
             border-radius: Theme.r-xl;
             background: Theme.floating;
             border-width: 1px; border-color: Theme.border;
@@ -7232,17 +7319,20 @@ export component AppWindow inherits Window {
                     }
                 }
             }
+            if !(news-open): TouchArea { }
         }
     }
 
     // ---------- Güncelleme penceresi ----------
+    fx-update := OpenFx { open: update-state > 0; }
     if update-state > 0: Rectangle {
         x: 0; y: 0; width: root.width; height: root.height;
-        background: #000000a0;
+        background: #000000.with-alpha(0.63 * fx-update.t);
         TouchArea { }
         Rectangle {
             width: 420px; height: ucol.preferred-height;
-            x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+            x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2 + (1 - fx-update.t) * 14px;
+            opacity: fx-update.t;
             border-radius: Theme.r-lg; background: Theme.floating;
             border-width: 1px; border-color: Theme.border;
             drop-shadow-blur: 60px; drop-shadow-offset-y: 20px; drop-shadow-color: #000000c0;
@@ -7309,11 +7399,13 @@ export component AppWindow inherits Window {
         clicked => { artist-pick-open = false; }
         pointer-event(e) => { if (e.button == PointerEventButton.right && e.kind == PointerEventKind.down) { artist-pick-open = false; } }
     }
-    if artist-pick-open: Rectangle {
+    fx-apick := OpenFx { open: artist-pick-open; in-ms: 120ms; out-ms: 90ms; }
+    if fx-apick.alive: Rectangle {
         width: 240px;
         height: apcol.preferred-height;
         x: Math.max(8px, Math.min(artist-pick-x - 12px, root.width - self.width - 8px));
-        y: artist-pick-y + self.height + 8px > root.height ? Math.max(8px, artist-pick-y - self.height - 20px) : artist-pick-y;
+        y: (artist-pick-y + self.height + 8px > root.height ? Math.max(8px, artist-pick-y - self.height - 20px) : artist-pick-y) + (1 - fx-apick.t) * -6px;
+        opacity: fx-apick.t;
         border-radius: Theme.r-md;
         background: Theme.floating;
         drop-shadow-blur: 30px; drop-shadow-offset-y: 12px; drop-shadow-color: #000000b0;
@@ -7323,6 +7415,7 @@ export component AppWindow inherits Window {
             Text { text: @tr("Sanatçıya git"); font-size: Theme.fs-meta; font-weight: 700; color: Theme.text-muted; height: 26px; vertical-alignment: center; x: 10px; width: 220px; }
             for name[i] in artist-pick-names: MenuItem { icon: Icons.user; text: name; clicked => { artist-pick-open = false; root.artist-pick(i); } }
         }
+        if !artist-pick-open: TouchArea { }
     }
 
     // ---------- Sağ tık menüsü ----------
@@ -7331,11 +7424,13 @@ export component AppWindow inherits Window {
         clicked => { menu-open = false; menu-pl-open = false; }
         pointer-event(e) => { if (e.button == PointerEventButton.right && e.kind == PointerEventKind.down) { menu-open = false; menu-pl-open = false; } }
     }
-    if menu-open: Rectangle {
+    fx-menu := OpenFx { open: menu-open; in-ms: 120ms; out-ms: 90ms; }
+    if fx-menu.alive: Rectangle {
         width: 230px;
         height: mcol.preferred-height;
         x: Math.min(menu-x, root.width - self.width - 8px);
-        y: Math.min(menu-y, root.height - self.height - 8px);
+        y: (Math.min(menu-y, root.height - self.height - 8px)) + (1 - fx-menu.t) * -6px;
+        opacity: fx-menu.t;
         border-radius: Theme.r-md;
         background: Theme.floating;
         drop-shadow-blur: 30px; drop-shadow-offset-y: 12px; drop-shadow-color: #000000b0;
@@ -7367,6 +7462,7 @@ export component AppWindow inherits Window {
                 }
             }
         }
+        if !menu-open: TouchArea { }
     }
     }
     if is-windows && !fullscreen: ResizeGrips {
@@ -7375,36 +7471,58 @@ export component AppWindow inherits Window {
     }
     // ---------- Bildirim ----------
     // En sonda: Ayarlar, giriş ve diğer açılır pencerelerin üstünde görünsün.
-    if toast != "": Rectangle {
-        y: root.height - Theme.player-clearance - 12px;
+    // Rust yazıyı birden siler: sönerken son metin ve düğme yerinde kalsın.
+    fx-toast := OpenFx {
+        open: toast != ""; in-ms: 200ms; out-ms: 150ms;
+        property <string> msg; property <bool> undo; property <string> action;
+        property <string> now-msg: toast; property <bool> now-undo: toast-undo; property <string> now-action: toast-action;
+        changed now-msg => { if (toast != "") { self.msg = toast; self.undo = toast-undo; self.action = toast-action; } }
+        changed now-undo => { if (toast != "") { self.undo = toast-undo; } }
+        changed now-action => { if (toast != "") { self.action = toast-action; } }
+    }
+    if fx-toast.alive: Rectangle {
+        property <string> msg: toast != "" ? toast : fx-toast.msg;
+        property <bool> undo: toast != "" ? toast-undo : fx-toast.undo;
+        property <string> action: toast != "" ? toast-action : fx-toast.action;
+        opacity: fx-toast.t;
+        y: root.height - Theme.player-clearance - 12px + (1 - fx-toast.t) * 14px;
         x: (root.width - self.width) / 2;
         width: Math.min(trow.preferred-width, root.width - 32px); height: 36px;
         border-radius: 18px; background: Theme.surface-3;
         drop-shadow-blur: 18px; drop-shadow-offset-y: 6px; drop-shadow-color: #00000080;
         trow := HorizontalLayout {
-            padding-left: 16px; padding-right: (toast-undo || toast-action != "") ? 4px : 16px; spacing: 12px;
-            Text { text: toast; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; font-size: Theme.fs-secondary; font-weight: 600; color: Theme.text-primary; }
-            if toast-undo || toast-action != "": Rectangle {
+            padding-left: 16px; padding-right: (undo || action != "") ? 4px : 16px; spacing: 12px;
+            Text { text: msg; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; font-size: Theme.fs-secondary; font-weight: 600; color: Theme.text-primary; }
+            if undo || action != "": Rectangle {
                 width: ut.preferred-width + 24px; height: 28px; y: 4px; border-radius: 14px;
                 background: ut-ta.has-hover ? Theme.accent.with-alpha(0.28) : Theme.accent.with-alpha(0.16);
                 animate background { duration: Theme.micro; }
-                ut-ta := TouchArea { mouse-cursor: pointer; clicked => { root.undo(); } }
-                ut := Text { text: toast-undo ? @tr("Geri al") : toast-action; font-size: Theme.fs-meta; font-weight: 700; color: Theme.accent; }
+                ut-ta := TouchArea { enabled: toast != ""; mouse-cursor: pointer; clicked => { root.undo(); } }
+                ut := Text { text: undo ? @tr("Geri al") : action; font-size: Theme.fs-meta; font-weight: 700; color: Theme.accent; }
             }
         }
     }
 
     // ---------- Süren işlem (sağ alt) ----------
     // Bağlantıdan liste aktarımı da başka sayfaya geçilince burada izlenir.
-    if task-active || (import-busy && view != "import"): Rectangle {
+    fx-task := OpenFx {
+        open: task-active || (import-busy && view != "import");
         property <bool> imp: !task-active;
+        property <bool> last-imp; // kapanırken başlık değişmesin
+        property <bool> is-open: self.open;
+        changed imp => { if (self.open) { self.last-imp = self.imp; } }
+        changed is-open => { if (self.open) { self.last-imp = self.imp; } }
+    }
+    if fx-task.alive: Rectangle {
+        property <bool> imp: fx-task.open ? !task-active : fx-task.last-imp;
+        opacity: fx-task.t;
         property <string> t-title: imp ? @tr("Liste aktarılıyor") : task-title;
         property <string> t-detail: imp ? (import-total > 0 ? @tr("Eşleştiriliyor: {} / {}", import-done, import-total) : @tr("Liste okunuyor…")) : task-detail;
         property <int> t-done: imp ? import-done : task-done;
         property <int> t-total: imp ? import-total : task-total;
         width: Math.min(300px, root.width - 32px); height: 66px;
         x: root.width - self.width - 20px;
-        y: root.height - Theme.player-clearance - 12px - self.height - 14px;
+        y: root.height - Theme.player-clearance - 12px - self.height - 14px + (1 - fx-task.t) * 14px;
         border-radius: Theme.r-md; background: Theme.floating;
         border-width: 1px; border-color: Theme.border;
         drop-shadow-blur: 18px; drop-shadow-offset-y: 6px; drop-shadow-color: #00000080;
@@ -7427,7 +7545,7 @@ export component AppWindow inherits Window {
                 if t-total <= 0: Rectangle {
                     height: parent.height; border-radius: 2px; background: Theme.accent;
                     width: parent.width * 0.3;
-                    x: (mod(animation-tick(), 1400ms) / 1400ms) * (parent.width * 1.3) - self.width;
+                    x: Anim.on ? (mod(animation-tick(), 1400ms) / 1400ms) * (parent.width * 1.3) - self.width : parent.width * 0.35;
                 }
             }
         }
@@ -7477,12 +7595,20 @@ export component MiniWindow inherits Window {
     property <color> accent-t: Theme.accent-to;
     animate accent-t { duration: Anim.hue(600ms); easing: ease-in-out; }
     changed accent-t => { Theme.accent = self.accent-t; }
+    // `lyr-hold`: başlangıç değerleri anında konur, bir kare sonra yumuşakça yerine döner.
+    property <bool> lyr-hold;
+    property <float> lyr-from; property <length> lyr-from-y;
     property <float> lyr-op: 1.0;
     property <length> lyr-dy: 0px;
+    animate lyr-op { duration: root.motion && !root.lyr-hold ? 220ms : 0ms; easing: ease-out; }
+    animate lyr-dy { duration: root.motion && !root.lyr-hold ? 220ms : 0ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
     changed lyric-seq => {
         if (root.motion) {
+            root.lyr-hold = true;
             root.lyr-op = 0.25;
             root.lyr-dy = 4px;
+            // Okunmayan değişimi Slint görmez, geçiş hiç başlamaz.
+            root.lyr-from = root.lyr-op; root.lyr-from-y = root.lyr-dy;
             lyr-fade-tmr.running = true;
             lyr-fade-tmr.restart();
         } else {
@@ -7495,6 +7621,7 @@ export component MiniWindow inherits Window {
         running: false;
         triggered => {
             self.running = false;
+            root.lyr-hold = false;
             root.lyr-op = 1.0;
             root.lyr-dy = 0px;
         }
@@ -7546,7 +7673,7 @@ export component MiniWindow inherits Window {
                     IconButton { tip: @tr("Önceki"); icon: Icons.skip-back; enabled: root.has-now; clicked => { root.prev(); } }
                     IconButton { tip: root.playing ? @tr("Duraklat") : @tr("Çal"); icon: root.playing ? Icons.pause : Icons.play; primary: true; size: 32px; enabled: root.has-now; clicked => { root.toggle(); } }
                     IconButton { tip: @tr("Sonraki"); icon: Icons.skip-forward; enabled: root.has-now; clicked => { root.next(); } }
-                    IconButton { tip: root.liked ? @tr("Beğenmekten vazgeç") : @tr("Beğen"); icon: Icons.heart; tint: root.liked ? Theme.accent : Theme.text-secondary; filled: root.liked; enabled: root.has-now; clicked => { root.like(); } }
+                    IconButton { tip: root.liked ? @tr("Beğenmekten vazgeç") : @tr("Beğen"); pop: true; icon: Icons.heart; tint: root.liked ? Theme.accent : Theme.text-secondary; filled: root.liked; enabled: root.has-now; clicked => { root.like(); } }
                 }
             }
             VerticalLayout {
@@ -7591,8 +7718,6 @@ export component MiniWindow inherits Window {
                 height: Math.max(0px, parent.height - (root.lyric-unison ? 18px : 8px));
                 clip: true;
                 opacity: root.lyr-op;
-                animate opacity { duration: root.motion ? 220ms : 0ms; easing: ease-out; }
-                animate y { duration: root.motion ? 220ms : 0ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
 
                 VerticalLayout {
                     spacing: 2px;

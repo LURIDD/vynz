@@ -104,7 +104,6 @@ export global LyricFx {
     in-out property <bool> track-crossfade: true;    // B2C şarkı değişiminde kapak çapraz geçiş + kademeli sözler
     in-out property <bool> loading-fx: true;         // B3A&3C iskelet parıltı + kapak nefes
     in-out property <bool> empty-center-fallback: true; // B4A 5 sn sonra ortalanan kapak düzeni
-    in-out property <bool> plain-auto-scroll: true;  // B4B senkronsuz sözlerde süreye orantılı kayma
     in-out property <bool> seek-crossfade: true;     // B6C uzun sarmada çapraz geçişle atlama
     in-out property <bool> pause-fx: true;           // B7C duraklatmada 0.945x kapak + devamda parlama dalgası
     in-out property <bool> ambience-eq: true;        // B8A & B17B atmosfer akışı + enstrümantal arada mini ekolayzır
@@ -188,7 +187,7 @@ export component ArtistLink inherits Rectangle {
         text: root.text; font-size: root.font-size; font-weight: root.font-weight;
         color: ta.has-hover && root.text != "" ? root.hover-color : root.text-color;
         overflow: root.elide ? TextOverflow.elide : TextOverflow.clip;
-        animate color { duration: LyricFx.d(120ms); }
+        animate color { duration: Anim.ui(120ms); }
     }
     ta := TouchArea {
         x: 0; width: t.width; height: root.height;
@@ -617,22 +616,36 @@ export component EqBars inherits Rectangle {
     }
 }
 
+// Pencere, menü ve bildirimlerin açılıp kapanması. `if` ile kurulan öğe koşul düşünce anında silinir;
+// `alive` onu kapanış bitene kadar yaşatır, `t` 0..1 arası belirme oranıdır (opaklık ve kayma).
+// Kullanan taraf kapanırken tıklamayı kesmeli: `if !açık: TouchArea { }`.
+export component OpenFx inherits Rectangle {
+    in property <bool> open;
+    in property <duration> in-ms: 200ms;
+    in property <duration> out-ms: 130ms;
+    out property <float> t: root.open ? 1 : 0;
+    out property <bool> alive: root.open || root.t > 0.002;
+    width: 0px; height: 0px;
+    animate t { duration: root.open ? Anim.ui(root.in-ms) : Anim.ui(root.out-ms); easing: cubic-bezier(0.22, 1, 0.36, 1); }
+}
+
 // Menüde seçili satırın arkasındaki ışık: seçim değişince yeni satıra kayar. Görünmezken (başka bir
 // menü grubundan gelirken) kaymaz, doğrudan yerinde belirir.
 export component NavLight inherits Rectangle {
     in property <bool> shown;
     in property <length> to;
     property <length> pos;
+    property <bool> ready; // ilk kuruluşta 0'dan kaymasın
     border-radius: Theme.r-sm;
     background: Theme.surface-2;
     opacity: root.shown ? 1 : 0;
     y: root.pos;
     init => { root.pos = root.to; }
     // Gizlenirken yerinde sönsün: konum yalnız görünürken izlenir.
-    changed to => { if (root.shown) { root.pos = root.to; } }
+    changed to => { if (root.shown) { root.ready = true; root.pos = root.to; } }
     changed shown => { if (root.shown) { root.pos = root.to; } }
     animate opacity { duration: Anim.menu(140ms); }
-    animate pos { duration: root.opacity > 0.05 ? Anim.menu(240ms) : 0ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
+    animate pos { duration: root.ready && root.opacity > 0.05 ? Anim.menu(240ms) : 0ms; easing: cubic-bezier(0.22, 1, 0.36, 1); }
 }
 
 export component NavButton inherits Rectangle {
@@ -744,6 +757,10 @@ export component IconButton inherits Rectangle {
     in property <length> size: primary ? 40px : 34px;
     // C M5: sağ üst simge çubuğu mikro etkileşimi (parlama + hafif yükselme + hızlı ipucu)
     in property <bool> micro: false;
+    // Beğeni: basınca (yalnız `filled` değilken, yani beğenirken) simge bir kez atar
+    in property <bool> pop: false;
+    property <bool> beating;
+    property <float> beat: root.beating ? 1.25 : 1;
     callback clicked;
 
     width: root.size;
@@ -751,13 +768,19 @@ export component IconButton inherits Rectangle {
     border-radius: self.width / 2;
     opacity: enabled ? 1 : 0.35;
     background: primary ? (ta.has-hover && enabled ? #FFFFFF : Theme.text-primary) : (ta.has-hover && enabled ? (root.micro && LyricFx.topbar-micro ? #ffffff22 : Theme.surface-2) : transparent);
-    transform-scale: root.micro && LyricFx.topbar-micro && ta.pressed && enabled ? 0.92 : 1.0;
-    animate background, transform-scale { duration: LyricFx.d(Theme.micro); easing: ease-out; }
+    transform-scale: ta.pressed && enabled && Anim.on && Anim.page ? 0.92 : 1.0;
+    animate background, transform-scale { duration: Theme.micro; easing: ease-out; }
+    animate beat { duration: root.beating ? Anim.ui(110ms) : Anim.ui(190ms); easing: ease-out; }
+    beat-tmr := Timer { interval: 110ms; running: false; triggered => { self.running = false; root.beating = false; } }
 
     ta := TouchArea {
         enabled: root.enabled;
         mouse-cursor: pointer;
-        clicked => { Tip.text = ""; root.clicked(); }
+        clicked => {
+            Tip.text = "";
+            if (root.pop && !root.filled && Anim.on && Anim.page) { root.beating = true; beat-tmr.running = true; }
+            root.clicked();
+        }
         changed has-hover => {
             if !self.has-hover && Tip.text == root.tip { Tip.text = ""; }
             if !self.has-hover && Tip.spent-text == root.tip { Tip.spent-text = ""; }
@@ -782,7 +805,8 @@ export component IconButton inherits Rectangle {
     }
     Icon {
         y: (root.height - self.height) / 2 + (root.micro && LyricFx.topbar-micro && ta.has-hover && root.enabled ? -1.5px : 0px);
-        animate y { duration: LyricFx.d(160ms); easing: ease-out; }
+        animate y { duration: Anim.ui(160ms); easing: ease-out; }
+        transform-scale: root.beat;
         commands: root.icon;
         // Çal/duraklat yalnız dolguyla çizilir: çizgili sivri tepe kopuk bir nokta bırakıyordu.
         stroke: root.primary && (root.icon == Icons.play || root.icon == Icons.pause) ? transparent : root.primary ? Theme.on-primary : (ta.has-hover && !root.filled ? Theme.text-primary : root.tint);
@@ -946,7 +970,7 @@ export component ActionButton inherits Rectangle {
         commands: root.icon;
         stroke: root.primary ? Theme.on-primary : ta.has-hover && root.enabled ? Theme.text-primary : Theme.text-secondary;
         stroke-width: root.primary ? 1.8px : 1.6px;
-        transform-rotation: root.busy ? Math.mod(animation-tick() / 1ms, 1000) * 0.36deg : 0deg;
+        transform-rotation: root.busy && Anim.on ? Math.mod(animation-tick() / 1ms, 1000) * 0.36deg : 0deg;
     }
     if root.progress >= 0: Ring { width: 100%; height: 100%; progress: root.progress; }
 }
@@ -1334,6 +1358,7 @@ export component MenuItem inherits Rectangle {
     height: 36px;
     border-radius: 8px;
     background: ta.has-hover ? Theme.surface-2 : transparent;
+    animate background { duration: Anim.ui(90ms); easing: ease-out; }
     ta := TouchArea { clicked => { root.clicked(); } mouse-cursor: pointer; }
     HorizontalLayout {
         padding-left: 10px; padding-right: 12px; spacing: 10px;

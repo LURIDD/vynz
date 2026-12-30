@@ -483,3 +483,19 @@ Kaynak: başka bir Claude oturumundaki ölçüm; kod değiştirilmedi. Kullanıc
 
 ## Sürüm notu dilleri (20 Ara 2026, kullanıcı kararı)
 - Sürüm notları bundan sonra yalnız Türkçe (`notes/vX.Y.Z.md`) ve İngilizce (`notes/en/`) yazılır; `notes/pt_BR/` yeni sürümler için yazılmaz. Uygulama Portekizce not bulamazsa İngilizceyi gösterir (`updater::localized_for`). Portekizce arayüz çevirisi kalır.
+
+### Y31. Animasyon 1. paket ve düzeltmeler (31 Ara 2026, dal surum-073, 0.7.3)
+Ortak liste: iki bağımsız inceleme (Claude alt ajanı + Gemini), `~/.ajanlar/devir/vynz-animasyon/ORTAK-LISTE.md`.
+- `OpenFx` (parts.slint): `if` ile kurulan pencere/menü/bildirim koşul düşünce anında siliniyordu; `alive` kapanış bitene kadar yaşatır, `t` opaklık ve kaymayı verir. Kapanırken kart tıklama almaz (`if !açık: TouchArea {}`), dışarısı serbesttir.
+- Pencereler 14 px + sönme 200/130 ms, menüler 6 px 120/90 ms, çubuk kutuları 8 px 150/100 ms, bildirim ve işlem kartı 14 px. Güncelleme penceresinin yalnız açılışı var.
+- Ayarlar: kayan seçim ışığı, sekme değişince başa dönüp belirme.
+- Bütün simge düğmelerinde basma tepkisi; kalp yalnız tıklayıp beğenirken atar.
+- Düzeltildi: üst sayfa kapanışı boş sönüyordu (`sheet-shown`, kapaklar ve afiş sönme bitince bırakılır); üst sayfadan üst sayfaya ve listeden listeye geçiş; `IconButton`/`ArtistLink`/söz paneli yanlış anahtardaydı; kapalıyken süren hareketler; mini söz geçişi; Ayarlar açıkken menüde iki ışık.
+- Bırakılanlar (2. paket): kapak geçişleri, ekolayzır sürgüleri (model her seferinde yeniden kuruluyor), kitaplık kartları, profil, iskelet, Sıradaki'nde satır kayması.
+
+### F27. Zamansız söz kendiliğinden kayıyordu, "tek şarkı" simgesindeki 1 oka yapışıyordu (31 Ara 2026, kullanıcının arkadaşı bildirdi, düzeltildi)
+- Zamanı olmayan sözde sayfa süreye oranla kayıyordu (B4B). Sözün yeri bilinmediğinden yanlış yeri gösteriyordu; kaldırıldı, yeni şarkıda başa döner.
+- "1" ayrı yazı olarak simgenin köşesine biniyordu; simgenin içine çizilen `repeat-one` oldu. Android'de ikisi de yok.
+
+### F28. Doğrudan seçilen şarkıda arka plan ani değişiyordu (31 Ara 2026, kullanıcı bildirdi, düzeltildi)
+"Sonraki"de yeni şarkının zemini önceden hazırdır; doğrudan seçilende değildir. Hazır değilken eski zemin hemen siliniyor, yenisi geçişsiz kuruluyordu. Artık eski zemin ve renk yenisi gelene kadar kalır; 5 sn'de gelmezse (`clear_stale_bg`) boşa döner.

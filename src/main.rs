@@ -1123,10 +1123,11 @@ fn sync_visible_art(ui: &AppWindow) {
         return;
     }
     let view = ui.get_view();
-    let sheet = ui.get_sheet();
-    let drawer = ui.get_drawer_open();
+    // Kapanış geçişi süren sayfa ve çekmece hâlâ görünür: kapakları sönme bitince bırakılır.
+    let sheet = ui.get_sheet_shown();
+    let drawer = ui.get_drawer_shown();
     let tastes = ui.get_tastes_open();
-    let main_visible = sheet.is_empty();
+    let main_visible = ui.get_sheet().is_empty();
 
     let fy = ui.get_flick_y();
     let fh = ui.get_flick_h().max(600.0);
@@ -1689,6 +1690,9 @@ fn apply_art(ui: &AppWindow, key: String, a: art::Art) {
                 ui.set_has_blur2(true);
             }
             if a.blur.is_empty() {
+                // Zemin üretilemedi: önceki şarkınınki kalmasın
+                ui.set_has_blur(false);
+                ui.set_has_blur2(false);
                 set_ambience(ui, None);
             } else {
                 set_ambience(ui, Some(pal));
@@ -2205,6 +2209,27 @@ fn request_big(st: &mut State, t: &TrackInfo) {
     }
 }
 
+thread_local! {
+    /// Yeni şarkının zemini gelmezse öncekini kaldıran sayaç.
+    static STALE_BG: Timer = Timer::default();
+}
+
+/// Çalan şarkının kapağı gelmedi (yok ya da ağ hatası): önceki şarkıdan kalan zemini ve rengi bırak.
+fn clear_stale_bg(ui: &AppWindow, key: &str) {
+    if !ui.get_has_now() || ui.get_now().key != key {
+        return;
+    }
+    if !BLURS.with(|b| b.borrow().contains_key(key)) {
+        ui.set_has_blur(false);
+        ui.set_has_blur2(false);
+        set_ambience(ui, None);
+    }
+    let known = ACCENTS.with(|a| a.borrow().contains_key(key)) || ARTS.with(|a| a.borrow().contains_key(key));
+    if !known {
+        set_cover_accent(ui, NEUTRAL);
+    }
+}
+
 fn set_now_ui(ui: &AppWindow, t: &TrackInfo, i: usize) {
     // "Bu şarkıyı tekrarla" şarkıya bağlı: başka şarkıya geçilince kapanır.
     let prev = ui.get_now().key.to_string();
@@ -2259,26 +2284,43 @@ fn set_now_ui(ui: &AppWindow, t: &TrackInfo, i: usize) {
     update_viz(ui);
     let accent = ACCENTS
         .with(|a| a.borrow().get(&t.key()).copied())
-        .or_else(|| ARTS.with(|a| a.borrow().get(&t.key()).map(|(_, c)| *c)))
-        .unwrap_or(NEUTRAL);
-    set_cover_accent(ui, accent);
+        .or_else(|| ARTS.with(|a| a.borrow().get(&t.key()).map(|(_, c)| *c)));
+    if let Some(c) = accent {
+        set_cover_accent(ui, c);
+    }
     update_next_accent(ui);
-    match BLURS.with(|b| b.borrow().get(&t.key()).cloned()) {
-        Some(b) => {
-            set_now_blur(ui, b);
-            ui.set_has_blur(true);
-        }
-        None => ui.set_has_blur(false),
+    // Doğrudan seçilen şarkının zemini henüz hazır olmayabilir ("Sonraki"de önceden hazırlanır): eskisi
+    // yenisi gelene kadar kalır ki araya boşluk girmeden yumuşak geçilsin. Gelmezse `clear_stale_bg`.
+    let blur = BLURS.with(|b| b.borrow().get(&t.key()).cloned());
+    let palette = PALETTES.with(|m| m.borrow().get(&t.key()).copied());
+    let ready = blur.is_some() && accent.is_some();
+    if let Some(b) = blur {
+        set_now_blur(ui, b);
+        ui.set_has_blur(true);
     }
-    let blur2 = BLUR2S.with(|b| b.borrow().get(&t.key()).cloned());
-    match &blur2 {
-        Some(b) => {
-            ui.set_now_blur2(b.clone());
-            ui.set_has_blur2(true);
-        }
-        None => ui.set_has_blur2(false),
+    if let Some(b) = BLUR2S.with(|b| b.borrow().get(&t.key()).cloned()) {
+        ui.set_now_blur2(b);
+        ui.set_has_blur2(true);
     }
-    set_ambience(ui, PALETTES.with(|m| m.borrow().get(&t.key()).copied()));
+    if palette.is_some() {
+        set_ambience(ui, palette);
+    }
+    STALE_BG.with(|timer| {
+        timer.stop();
+        if ready {
+            return;
+        }
+        if t.thumb.is_empty() {
+            clear_stale_bg(ui, &t.key());
+            return;
+        }
+        let (weak, key) = (ui.as_weak(), t.key());
+        timer.start(TimerMode::SingleShot, Duration::from_secs(5), move || {
+            if let Some(ui) = weak.upgrade() {
+                clear_stale_bg(&ui, &key);
+            }
+        });
+    });
     schedule_visible_art(ui);
     request_lyrics(ui, t);
     render_lyrics(ui);
@@ -5690,7 +5732,25 @@ fn close_sheets(ui: &AppWindow) {
 }
 
 /// Sanatçı sayfası kapanınca afişi (~2.4 MB RGBA) bellekten at.
+/// Sayfa kapanış geçişi sürerken yerinde kalır; o arada yeni sanatçı açılırsa dokunulmaz.
 fn drop_banner(ui: &AppWindow) {
+    // Geç gelen afiş iş parçacığı kapanmış sayfaya yazmasın.
+    with_state(|st| st.banner_key.clear());
+    let a = ui.global::<Anim>();
+    if !a.get_on() || !a.get_page() {
+        drop_banner_now(ui);
+        return;
+    }
+    let weak = ui.as_weak();
+    Timer::single_shot(Duration::from_millis(240), move || {
+        let Some(ui) = weak.upgrade() else { return };
+        if !with_state(|st| st.sheets.iter().any(|s| s == "artist")) {
+            drop_banner_now(&ui);
+        }
+    });
+}
+
+fn drop_banner_now(ui: &AppWindow) {
     ui.set_has_banner(false);
     ui.set_artist_banner(Image::default());
     // Geç gelen afiş iş parçacığı kapanmış sayfaya yazmasın.
