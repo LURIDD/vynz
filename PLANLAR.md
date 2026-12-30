@@ -509,4 +509,4 @@ Ortak liste: iki bağımsız inceleme (Claude alt ajanı + Gemini), `~/.ajanlar/
 - **Sıra:** önce paylaşım kartı (kapak + şarkı + kod), sonra okuyucu.
 
 ### F29. Şarkı adı yalnız sözü olmayan şarkının söz ekranında seçilebiliyordu (31 Ara 2026, kullanıcı bildirdi, düzeltildi)
-Ana sayfadaki büyük başlık da seçilip Ctrl+C ile kopyalanır (`hero-input`). Platform farkı yok: 0.6.0'da yalnız söz ekranına eklenmişti. İki başlıkta da yanıp sönen yazı imleci kaldırıldı (`text-cursor-width: 0px`), seçim odak gidince ya da şarkı değişince silinir.
+Ana sayfadaki büyük başlık da seçilip Ctrl+C ile kopyalanır (`hero-input`). Platform farkı yok: 0.6.0'da yalnız söz ekranına eklenmişti. İki başlıkta da yanıp sönen yazı imleci kaldırıldı (`text-cursor-width: 0px` yetmedi, ince çizgi kalıyor; seçim alanı saydam yazılı, görünen yazı üstünde ayrı `Text`), seçim odak gidince ya da şarkı değişince silinir.

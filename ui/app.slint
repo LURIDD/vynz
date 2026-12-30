@@ -1621,30 +1621,31 @@ export component AppWindow inherits Window {
                             }
                         }
                         hero-title := Rectangle {
-                            property <bool> fits: hero-text.preferred-width <= self.width;
+                            property <bool> whole: hero-text.preferred-width <= self.width || hero-input.has-focus;
                             height: hero-text.preferred-height; min-width: 0px; clip: true;
+                            // Şarkının adı seçilip kopyalanabilir. Seçim alanı altta ve neredeyse saydam yazılıdır (tam saydamsa
+                            // Slint seçim rengini de çizmez): imleç rengini
+                            // yazıdan alır, `text-cursor-width: 0px` ise yine ince bir çizgi bırakıyordu.
+                            hero-input := TextInput {
+                                property <string> song: now.key;
+                                x: 0; width: Math.max(parent.width, hero-text.preferred-width); height: parent.height;
+                                visible: has-now;
+                                text: now.title;
+                                read-only: true; single-line: true; wrap: no-wrap;
+                                font-family: Theme.display; font-size: root.h-hero; font-weight: 800;
+                                letter-spacing: tight ? -1.2px : -2.4px; color: hero-title.whole ? Theme.text-primary.with-alpha(0.01) : transparent;
+                                selection-background-color: Theme.accent.with-alpha(0.45);
+                                selection-foreground-color: Theme.text-primary.with-alpha(0.01);
+                                changed has-focus => { if (!self.has-focus) { self.clear-selection(); } }
+                                changed song => { self.clear-selection(); }
+                            }
+                            // Sığmayan ad seçilene kadar "…" ile kısalır; Ctrl+A tamamını alır.
                             hero-text := Text {
-                                width: parent.width; height: parent.height;
-                                visible: !has-now || (!hero-title.fits && !hero-input.has-focus);
+                                x: 0; width: hero-title.whole ? hero-input.width : parent.width; height: parent.height;
                                 text: has-now ? now.title : has-mix ? @tr("Senin için karışım hazır") : @tr("Ne dinlemek istersin?");
                                 font-family: Theme.display; font-size: root.h-hero; font-weight: 800;
                                 letter-spacing: tight ? -1.2px : -2.4px; color: Theme.text-primary;
                                 overflow: elide;
-                            }
-                            // Şarkının adı seçilip kopyalanabilir. Sığmayan ad seçilene kadar "…" ile kısalır; Ctrl+A tamamını alır.
-                            hero-input := TextInput {
-                                property <string> song: now.key;
-                                x: 0; width: Math.max(parent.width, self.preferred-width); height: parent.height;
-                                visible: has-now;
-                                opacity: hero-title.fits || self.has-focus ? 1 : 0;
-                                text: now.title;
-                                read-only: true; single-line: true; wrap: no-wrap; text-cursor-width: 0px;
-                                font-family: Theme.display; font-size: root.h-hero; font-weight: 800;
-                                letter-spacing: tight ? -1.2px : -2.4px; color: Theme.text-primary;
-                                selection-background-color: Theme.accent.with-alpha(0.45);
-                                selection-foreground-color: Theme.text-primary;
-                                changed has-focus => { if (!self.has-focus) { self.clear-selection(); } }
-                                changed song => { self.clear-selection(); }
                             }
                         }
                         HorizontalLayout {
@@ -4059,18 +4060,28 @@ export component AppWindow inherits Window {
                                     HorizontalLayout {
                                         spacing: 8px; alignment: start;
                                         // Sözü olmayan şarkının adı seçilip kopyalanabilir; sözler varken kayan başlık kalır.
-                                        if lyr.is-empty: TextInput {
+                                        // Seçim alanı saydam yazılı, görünen yazı üstünde: yanıp sönen imleç böylece görünmez.
+                                        if lyr.is-empty: Rectangle {
                                             horizontal-stretch: 1;
-                                            text: now.title;
-                                            // Yalnız okunur: yazı alanı gibi yanıp sönen imleç görünmesin
-                                            read-only: true; single-line: false; wrap: word-wrap; text-cursor-width: 0px;
-                                            property <string> song: now.key;
-                                            changed has-focus => { if (!self.has-focus) { self.clear-selection(); } }
-                                            changed song => { self.clear-selection(); }
-                                            font-family: Theme.display; font-size: Theme.fs-section; font-weight: 800; letter-spacing: -0.6px;
-                                            color: Theme.text-primary;
-                                            selection-background-color: Theme.accent.with-alpha(0.45);
-                                            selection-foreground-color: Theme.text-primary;
+                                            VerticalLayout {
+                                                TextInput {
+                                                    property <string> song: now.key;
+                                                    text: now.title;
+                                                    read-only: true; single-line: false; wrap: word-wrap;
+                                                    font-family: Theme.display; font-size: Theme.fs-section; font-weight: 800; letter-spacing: -0.6px;
+                                                    color: Theme.text-primary.with-alpha(0.01);
+                                                    selection-background-color: Theme.accent.with-alpha(0.45);
+                                                    selection-foreground-color: Theme.text-primary.with-alpha(0.01);
+                                                    changed has-focus => { if (!self.has-focus) { self.clear-selection(); } }
+                                                    changed song => { self.clear-selection(); }
+                                                }
+                                            }
+                                            Text {
+                                                x: 0; y: 0; width: parent.width; height: parent.height;
+                                                text: now.title; wrap: word-wrap;
+                                                font-family: Theme.display; font-size: Theme.fs-section; font-weight: 800; letter-spacing: -0.6px;
+                                                color: Theme.text-primary;
+                                            }
                                         }
                                         if !lyr.is-empty: MarqueeText {
                                             horizontal-stretch: 1;
