@@ -1548,7 +1548,9 @@ export component CoverBg inherits Rectangle {
     property <float> pulse: root.beat;
     animate pulse { duration: 34ms; }
     property <float> eff-level: Math.min(1, root.level + root.pulse * 0.15);
-    property <color> veil: Theme.canvas.mix(root.c1, 0.85);
+    property <color> c1-soft: root.c1;
+    animate c1-soft { duration: Anim.hue(700ms); easing: ease-in-out; }
+    property <color> veil: Theme.canvas.mix(root.c1-soft, 0.85);
     clip: true;
 
     // Taban katman: bulanık kapak (A/B çapraz solma)
@@ -1565,11 +1567,13 @@ export component CoverBg inherits Rectangle {
         property <length> bh: root.height * 1.18;
         property <length> bx: (root.width - self.bw) / 2 + root.width * 0.04 * Math.sin((root.t * 7.5) * 1deg);
         property <length> by: (root.height - self.bh) / 2 + root.height * 0.04 * Math.cos((root.t * 6.0) * 1deg);
+        // Katman hep kurulu durur: `if` ile ilk kez kurulurken doğrudan tam görünür doğuyor, renk zıplıyordu.
+        // Sıra önemli: `mix` hep okunmalı, okunmayan değişimi Slint canlandırmaz.
         // görünürlük dış kapta, opaklık görüntüde: ikisi aynı öğedeyse Slint ayrı doku ayırtır
-        if root.has-a: Rectangle {
+        Rectangle {
             property <float> mix: !root.slot-b ? 1 : 0;
             animate mix { duration: Anim.hue(700ms); easing: ease-in-out; }
-            visible: self.mix > 0.005;
+            visible: self.mix > 0.005 && root.has-a;
             Image {
                 x: base.bx; y: base.by; width: base.bw; height: base.bh;
                 source: root.blur-a; image-fit: cover;
@@ -1577,10 +1581,10 @@ export component CoverBg inherits Rectangle {
             }
         }
         // görünürlük dış kapta, opaklık görüntüde: ikisi aynı öğedeyse Slint ayrı doku ayırtır
-        if root.has-b: Rectangle {
+        Rectangle {
             property <float> mix: root.slot-b ? 1 : 0;
             animate mix { duration: Anim.hue(700ms); easing: ease-in-out; }
-            visible: self.mix > 0.005;
+            visible: self.mix > 0.005 && root.has-b;
             Image {
                 x: base.bx; y: base.by; width: base.bw; height: base.bh;
                 source: root.blur-b; image-fit: cover;
@@ -1604,10 +1608,10 @@ export component CoverBg inherits Rectangle {
         property <length> lx: (root.width - self.s2) / 2 - root.width * 0.05 * Math.sin((root.t * 5.2 + 45) * 1deg);
         property <length> ly: (root.height - self.s2) / 2 - root.height * 0.05 * Math.cos((root.t * 6.8 + 90) * 1deg);
         // görünürlük dış kapta, opaklık görüntüde: ikisi aynı öğedeyse Slint ayrı doku ayırtır
-        if root.has2-a: Rectangle {
+        Rectangle {
             property <float> mix: !root.slot2-b ? 1 : 0;
             animate mix { duration: Anim.hue(700ms); easing: ease-in-out; }
-            visible: self.mix > 0.005;
+            visible: self.mix > 0.005 && root.has2-a;
             Image {
                 x: liq.lx; y: liq.ly; width: liq.s2; height: liq.s2;
                 source: root.blur2-a; image-fit: cover;
@@ -1616,10 +1620,10 @@ export component CoverBg inherits Rectangle {
             }
         }
         // görünürlük dış kapta, opaklık görüntüde: ikisi aynı öğedeyse Slint ayrı doku ayırtır
-        if root.has2-b: Rectangle {
+        Rectangle {
             property <float> mix: root.slot2-b ? 1 : 0;
             animate mix { duration: Anim.hue(700ms); easing: ease-in-out; }
-            visible: self.mix > 0.005;
+            visible: self.mix > 0.005 && root.has2-b;
             Image {
                 x: liq.lx; y: liq.ly; width: liq.s2; height: liq.s2;
                 source: root.blur2-b; image-fit: cover;
@@ -1690,10 +1694,10 @@ export component HaloGlow inherits Rectangle {
                 root.glow.with-alpha(0.045) 42%, root.glow.with-alpha(0.015) 46%, root.glow.with-alpha(0) 50%);
         }
         // görünürlük dış kapta, opaklık görüntüde: ikisi aynı öğedeyse Slint ayrı doku ayırtır
-        if root.has-a && !root.use-tint: Rectangle {
+        if !root.use-tint: Rectangle {
             property <float> mix: !root.slot-b ? 1 : 0;
             animate mix { duration: Anim.hue(700ms); easing: ease-in-out; }
-            visible: self.mix > 0.005;
+            visible: self.mix > 0.005 && root.has-a;
             Image {
                 width: halo-box.width; height: halo-box.height;
                 source: root.blur2-a; image-fit: cover;
@@ -1701,10 +1705,10 @@ export component HaloGlow inherits Rectangle {
             }
         }
         // görünürlük dış kapta, opaklık görüntüde: ikisi aynı öğedeyse Slint ayrı doku ayırtır
-        if root.has-b && !root.use-tint: Rectangle {
+        if !root.use-tint: Rectangle {
             property <float> mix: root.slot-b ? 1 : 0;
             animate mix { duration: Anim.hue(700ms); easing: ease-in-out; }
-            visible: self.mix > 0.005;
+            visible: self.mix > 0.005 && root.has-b;
             Image {
                 width: halo-box.width; height: halo-box.height;
                 source: root.blur2-b; image-fit: cover;

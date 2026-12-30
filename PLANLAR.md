@@ -498,4 +498,12 @@ Ortak liste: iki bağımsız inceleme (Claude alt ajanı + Gemini), `~/.ajanlar/
 - "1" ayrı yazı olarak simgenin köşesine biniyordu; simgenin içine çizilen `repeat-one` oldu. Android'de ikisi de yok.
 
 ### F28. Doğrudan seçilen şarkıda arka plan ani değişiyordu (31 Ara 2026, kullanıcı bildirdi, düzeltildi)
-"Sonraki"de yeni şarkının zemini önceden hazırdır; doğrudan seçilende değildir. Hazır değilken eski zemin hemen siliniyor, yenisi geçişsiz kuruluyordu. Artık eski zemin ve renk yenisi gelene kadar kalır; 5 sn'de gelmezse (`clear_stale_bg`) boşa döner.
+"Sonraki"de yeni şarkının zemini önceden hazırdır; doğrudan seçilende değildir. Hazır değilken eski zemin hemen siliniyor, yenisi geçişsiz kuruluyordu. Artık eski zemin ve renk yenisi gelene kadar kalır; 5 sn'de gelmezse (`clear_stale_bg`) boşa döner. Ayrıca `CoverBg`/`HaloGlow` katmanları ilk kullanımda `if` ile tam görünür doğuyor, renk tek karede zıplıyordu; katmanlar artık hep kurulu.
+
+### Y32. Vynz kodu: uygulamaya özel, taranabilir şarkı kodu (31 Ara 2026, FİKİR, kullanıcı önerdi)
+Örnek: Spotify Code (yanında logo, farklı boyda çubuklar; kolyeye bile basılıyor). Vynz'e özgü bir çizim, yalnız Vynz okur.
+- **İçerik:** YouTube kimliği 11 karakter, yaklaşık 66 bit; hata düzeltmeyle çubuklara sığdırmak kodu uzatır. Kısa kod için sunucuda "kod → şarkı/albüm/liste" tablosu gerekir (vynz.space zaten var). Sunucusuz seçenek: uzun kod, çevrimdışı da çalışır.
+- **Okuma:** Android'de kamera izni ve kendi okuyucumuz (şimdi kamera izni yok). Masaüstünde ekran görüntüsünden/dosyadan okuma.
+- **Vynz'i olmayan:** kamerası bu kodu tanımaz. Paylaşım kartında yanında küçük bir QR ya da bağlantı dursun.
+- **Çizim:** Spotify'ınkinin kopyası olmasın; Vynz logosundan türesin. Patent durumu araştırılmadı, başlamadan bakılacak.
+- **Sıra:** önce paylaşım kartı (kapak + şarkı + kod), sonra okuyucu.
