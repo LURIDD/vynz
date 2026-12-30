@@ -113,11 +113,10 @@ pub fn login_url(provider: &str, nonce: &str) -> String {
 }
 
 pub fn agent() -> ureq::Agent {
-    ureq::Agent::config_builder()
+    crate::net::agent(ureq::Agent::config_builder()
         .timeout_global(Some(Duration::from_secs(15)))
         .http_status_as_error(false)
-        .build()
-        .into()
+        .build())
 }
 
 fn bearer(token: &str) -> String {

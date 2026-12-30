@@ -129,7 +129,7 @@ fn spotify_fetch_more(id: &str, token: &str, start_offset: usize) -> Result<(Vec
             "https://api-partner.spotify.com/pathfinder/v1/query?operationName=fetchPlaylist&variables={}&extensions={ext_enc}",
             url_encode_query(&vars)
         );
-        let resp = ureq::get(&url)
+        let resp = vynz_core::net::files().get(&url)
             .header("Authorization", &format!("Bearer {token}"))
             .header("User-Agent", "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0")
             .header("Accept", "application/json")
@@ -212,7 +212,7 @@ fn spotify_fetch_more(id: &str, token: &str, start_offset: usize) -> Result<(Vec
 
 fn spotify(kind: &str, id: &str) -> Result<(String, Vec<Wanted>, bool, Option<String>), String> {
     let url = format!("https://open.spotify.com/embed/{kind}/{id}");
-    let mut resp = ureq::get(&url)
+    let mut resp = vynz_core::net::files().get(&url)
         .header("User-Agent", "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0")
         .call()
         .map_err(|e| tr!("Spotify sayfası açılamadı: {}", e))?;

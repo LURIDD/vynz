@@ -68,11 +68,10 @@ fn unix_now() -> u64 {
 impl Client {
     /// `hl` arayüz dili (ör. "tr"), `gl` ülke (ör. "TR").
     pub fn new(hl: &str, gl: &str) -> Self {
-        let agent = ureq::Agent::config_builder()
+        let agent = crate::net::agent(ureq::Agent::config_builder()
             .timeout_global(Some(Duration::from_secs(15)))
             .http_status_as_error(false)
-            .build()
-            .into();
+            .build());
         Self { agent, hl: hl.to_string(), gl: gl.to_string(), visitor: Mutex::new(None), cookie: Mutex::new(None) }
     }
 

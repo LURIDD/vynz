@@ -181,7 +181,7 @@ fn save_cover(t: &TrackInfo) {
     if t.thumb.is_empty() {
         return;
     }
-    if let Ok(mut r) = ureq::get(&t.thumb).call() {
+    if let Ok(mut r) = vynz_core::net::files().get(&t.thumb).call() {
         if let Ok(bytes) = r.body_mut().read_to_vec() {
             let _ = std::fs::write(cover_path(&t.key()), bytes);
         }
@@ -212,7 +212,7 @@ fn fetch(job: &Job, progress: impl Fn(f32), cancelled: &dyn Fn() -> bool) -> Res
             }
         }
         let end = offset + CHUNK - 1;
-        let mut resp = ureq::get(&job.url)
+        let mut resp = vynz_core::net::files().get(&job.url)
             .header("Range", &format!("bytes={offset}-{end}"))
             .call()
             .map_err(|e| e.to_string())?;

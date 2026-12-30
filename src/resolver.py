@@ -16,6 +16,7 @@ import sys
 import threading
 import time
 import urllib.parse
+import urllib.request
 
 # Windows'ta boru kodlaması yerel kod sayfasıdır (cp1252, cp1254...); Arapça/Türkçe sorgular bozulmasın.
 for _s in (sys.stdin, sys.stdout):
@@ -28,6 +29,10 @@ for _s in (sys.stdin, sys.stdout):
 _overlay = os.environ.get("VYNZ_PYOVERLAY")
 if _overlay and os.path.isdir(_overlay):
     sys.path.insert(0, _overlay)
+
+# Vynz'in yerel aracısı (core/src/net.rs, F13). Sistemde vekil sunucu ayarlıysa ona dokunulmaz.
+if os.environ.get("VYNZ_RELAY", "").startswith("http") and not urllib.request.getproxies():
+    os.environ["HTTPS_PROXY"] = os.environ["VYNZ_RELAY"]
 
 import yt_dlp  # noqa: E402
 

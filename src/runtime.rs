@@ -360,12 +360,11 @@ fn bootstrap() -> Result<Runtime, String> {
 /// Yavaş ya da DPI'ın yavaşlattığı bağlantıda da tamamlanabilsin: toplam süre sınırı yok,
 /// bağlantı ve yanıt için ayrı sınır, gövde için cömert sınır; 3 deneme.
 fn http_get_bytes(url: &str) -> Result<Vec<u8>, String> {
-    let agent = ureq::Agent::config_builder()
+    let agent = vynz_core::net::agent(ureq::Agent::config_builder()
         .timeout_connect(Some(Duration::from_secs(20)))
         .timeout_recv_response(Some(Duration::from_secs(30)))
         .timeout_recv_body(Some(Duration::from_secs(20 * 60)))
-        .build()
-        .new_agent();
+        .build());
     let mut last = String::new();
     for attempt in 0..3 {
         if attempt > 0 {

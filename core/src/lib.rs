@@ -6,6 +6,7 @@ pub mod listens;
 pub mod listfind;
 pub mod lyrics;
 pub mod model;
+pub mod net;
 pub mod quick;
 pub mod recommend;
 pub mod song;

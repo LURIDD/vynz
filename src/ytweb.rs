@@ -83,6 +83,9 @@ fn spawn(h: &mut Helper) -> Result<(), String> {
     let dir_s = dir.to_string_lossy().into_owned();
     let mut cmd = Command::new(deno);
     crate::runtime::hide_window(&mut cmd);
+    if let Some(p) = vynz_core::net::relay() {
+        cmd.env("HTTPS_PROXY", p);
+    }
     cmd.args(["run", "--quiet", "--no-prompt", "--no-config", "--no-lock", "--no-npm", "--no-remote"])
         .arg("--allow-net")
         .arg(format!("--allow-read={dir_s}"))
@@ -192,11 +195,10 @@ pub fn shutdown() {
 }
 
 fn agent() -> ureq::Agent {
-    ureq::Agent::config_builder()
+    vynz_core::net::agent(ureq::Agent::config_builder()
         .timeout_global(Some(Duration::from_secs(15)))
         .http_status_as_error(false)
-        .build()
-        .into()
+        .build())
 }
 
 /// Güncel oynatıcı kimliği (iframe_api içinden), bir saat önbellekli.

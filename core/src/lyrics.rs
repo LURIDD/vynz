@@ -737,12 +737,11 @@ fn demote_to_plain(mut ly: Lyrics) -> Lyrics {
 // ---------------------------------------------------------------- HTTP Yardımcıları
 
 fn http_agent(timeout: Duration, status_as_error: bool) -> ureq::Agent {
-    ureq::Agent::config_builder()
+    crate::net::agent(ureq::Agent::config_builder()
         .timeout_global(Some(timeout))
         .timeout_connect(Some(timeout.min(Duration::from_secs(3))))
         .http_status_as_error(status_as_error)
-        .build()
-        .into()
+        .build())
 }
 
 fn is_transient_status(code: u16) -> bool {

@@ -110,7 +110,7 @@ impl Fetcher {
                 }
             }
             let end = offset + CHUNK - 1;
-            let mut resp = ureq::get(&job.url)
+            let mut resp = vynz_core::net::files().get(&job.url)
                 .header("Range", &format!("bytes={offset}-{end}"))
                 .call()
                 .map_err(|e| e.to_string())?;

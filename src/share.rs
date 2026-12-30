@@ -210,11 +210,10 @@ pub fn nonce(url: &str) -> Option<String> {
 /// Bağlantı Vynz'de açıldı: paylaşım sayfası bunu görünce sekmesini kapatır. Arka planda, sessiz.
 pub fn confirm_opened(n: String) {
     std::thread::spawn(move || {
-        let agent: ureq::Agent = ureq::Agent::config_builder()
+        let agent: ureq::Agent = vynz_core::net::agent(ureq::Agent::config_builder()
             .timeout_global(Some(std::time::Duration::from_secs(8)))
             .http_status_as_error(false)
-            .build()
-            .into();
+            .build());
         let _ = agent.post(&format!("{}/api/opened/{n}", base())).send_empty();
     });
 }

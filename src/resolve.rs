@@ -343,6 +343,9 @@ impl Resolver {
         if let Some(deno) = &rt.deno {
             cmd.env("VYNZ_DENO", deno);
         }
+        if let Some(p) = vynz_core::net::relay() {
+            cmd.env("VYNZ_RELAY", p);
+        }
         if let Some(bin) = &rt.bin_dir {
             let mut paths = vec![bin.clone()];
             if let Some(cur) = std::env::var_os("PATH") {

@@ -103,7 +103,7 @@ fn fetch(key: &str, url: &str) -> Result<Vec<u8>, String> {
             std::fs::read(crate::downloads::cover_path(key)).map_err(|e| e.to_string())?
         }
         Err(_) => {
-            let mut resp = ureq::get(url).call().map_err(|e| e.to_string())?;
+            let mut resp = vynz_core::net::files().get(url).call().map_err(|e| e.to_string())?;
             let b = resp
                 .body_mut()
                 .with_config()
@@ -402,10 +402,9 @@ pub fn import_playlist_cover(src: &std::path::Path) -> Result<String, String> {
 
 /// Uzak bağlantıdaki liste kapağını indirip `playlist-covers` altına kaydeder.
 pub fn import_playlist_cover_url(url: &str) -> Result<String, String> {
-    let agent: ureq::Agent = ureq::Agent::config_builder()
+    let agent: ureq::Agent = vynz_core::net::agent(ureq::Agent::config_builder()
         .timeout_global(Some(std::time::Duration::from_secs(10)))
-        .build()
-        .into();
+        .build());
     let mut resp = agent.get(url).call().map_err(|e| format!("kapak indirilemedi: {e}"))?;
     let bytes = resp
         .body_mut()

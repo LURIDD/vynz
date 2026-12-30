@@ -235,7 +235,12 @@ Bu belge, kullanıcının (LURID) bildirdiği 12 geliştirme/sorun maddesini, te
 - **Durum:** 0.4.3'teki gömülü Python ile çözülmüş olmalı (VM'de temiz kurulumda doğrulandı); kullanıcının 0.4.3 ile denemesi bekleniyor.
 
 ### F13. GoodbyeDPI açıkken şarkı geçişi ve kapaklar (issue #4, 27 Kas 2026)
-- **Durum:** Kayıt dosyaları (`vynz.log`, `resolver.log`) bekleniyor.
+- **Durum:** DÜZELTİLDİ (30 Ara 2026, dal `surum-072-animasyon`, yayınlanmadı).
+- **Neden:** GoodbyeDPI Türkiye paketinin varsayılanı (`-5 --set-ttl 5`) her TLS bağlantısının önüne sahte bir ClientHello koyar ve 5 durak sonra ölmesini bekler. Sahte paket sunucuya varırsa el sıkışma bozulur. Windows sanal makinesinde yayındaki sürüm: 40 sn'de 0 kapak, şarkı açılmadı.
+- **Doğrulanmadı:** arkadaşın hattında YouTube sunucularının 5 durak ya da daha yakında olması (bizim evden 6-8 ölçüldü). Sanal makinenin kullanıcı kipi ağı sahte paketi her zaman ulaştırıyor olabilir.
+- **Düzeltme:** el sıkışma kayıtlarının ilk baytı ayrı TCP paketinde gider; GoodbyeDPI tanımaz. `core/src/net.rs`: `agent()`/`files()` (bütün `ureq` istekleri) ve `relay()` (yalnız Windows; mpv, Python yardımcısı ve deno için yerel CONNECT aracısı). Yalnız ilk paketi bölmek yetmiyor, TLS 1.2'nin sonraki el sıkışma paketi de bölünmeli.
+- **Sınama:** aynı makinede `-5 --set-ttl 5` ile yeni sürüm 61 kapak indirdi, şarkı ~3 sn'de başladı. `VYNZ_RELAY=0/1` aracıyı kapatır/her sistemde açar.
+- **Kullanıcı için ara çözüm:** GoodbyeDPI'ı yalnız `-5` ya da `-9` ile çalıştırmak (`--set-ttl` olmadan).
 
 ### Y9. Düğme ipuçları ve belirgin karıştırma (issue #4, 27 Kas 2026)
 - **Durum:** YAPILDI (27 Kas): 42 simge düğmeye 0,5 sn bekleyince çıkan ipucu (tek katman, pencere kenarında kırpılmaz); karıştır/tekrar açıkken altta nokta; karıştırınca "Sıradaki N şarkı karıştırıldı", ikinci tıkta "özgün sıraya dönüldü" bildirimi (ikinci tık bilerek geri alır).

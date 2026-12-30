@@ -65,18 +65,16 @@ pub fn is_newer(candidate: &str, current: &str) -> bool {
 
 /// Büyük paket indirmesi: toplam süre sınırı yok, yalnız bağlantı ve yanıt bekleme sınırı.
 fn download_agent() -> ureq::Agent {
-    ureq::Agent::config_builder()
+    vynz_core::net::agent(ureq::Agent::config_builder()
         .timeout_connect(Some(std::time::Duration::from_secs(15)))
         .timeout_recv_response(Some(std::time::Duration::from_secs(30)))
-        .build()
-        .into()
+        .build())
 }
 
 fn agent() -> ureq::Agent {
-    ureq::Agent::config_builder()
+    vynz_core::net::agent(ureq::Agent::config_builder()
         .timeout_global(Some(std::time::Duration::from_secs(20)))
-        .build()
-        .into()
+        .build())
 }
 
 /// Son sürümü sor; yeniyse ve bu platform için paket varsa döner.

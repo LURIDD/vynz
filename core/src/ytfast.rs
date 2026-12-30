@@ -150,11 +150,10 @@ pub fn video_id(page_url: &str) -> Option<String> {
 }
 
 fn agent_with_timeout(timeout: Duration) -> ureq::Agent {
-    ureq::Agent::config_builder()
+    crate::net::agent(ureq::Agent::config_builder()
         .timeout_global(Some(timeout))
         .http_status_as_error(false)
-        .build()
-        .into()
+        .build())
 }
 
 fn agent() -> ureq::Agent {

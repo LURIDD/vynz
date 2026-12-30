@@ -93,6 +93,10 @@ fn loadfile(mpv: &Mpv, url: &str, mode: &str, title: &str, start: f64) -> libmpv
     if start > 0.5 {
         opts.push_str(&format!(",start={start:.2}")); // kaldığı yerden
     }
+    // Yalnız https: yerel aracı düz http taşımaz.
+    if let Some(p) = vynz_core::net::relay().filter(|_| url.starts_with("https://")) {
+        opts.push_str(&format!(",http-proxy={p}"));
+    }
     match mpv.command("loadfile", &[url, mode, "-1", &opts]) {
         // mpv 0.38'den eskisinde (Ubuntu 24.04: 0.37) sıra numarası yok, üçüncü değer seçeneklerdir;
         // yeni biçim "geçersiz parametre" (-4) ile reddedilir ve hiçbir şey yüklenmez.
@@ -146,7 +150,8 @@ fn make(readahead: u32, ao: &Option<String>, name: &str) -> Result<Inst, String>
         i.set_property("ytdl", "yes")?;
         i.set_property("ytdl-format", "bestaudio/best")?;
         // Yedek yolda kullanıcının yt-dlp ayar dosyası (indirme ayarları) okunmasın.
-        i.set_property("ytdl-raw-options", "ignore-config=")?;
+        let raw = vynz_core::net::relay().map(|p| format!("ignore-config=,proxy=[{p}]"));
+        i.set_property("ytdl-raw-options", raw.as_deref().unwrap_or("ignore-config="))?;
         i.set_property("audio-client-name", audio_name().as_str())?;
         i.set_property("cache", "yes")?;
         i.set_property("cache-secs", readahead_value(readahead))?;
