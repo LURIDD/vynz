@@ -1620,11 +1620,32 @@ export component AppWindow inherits Window {
                                 font-size: Theme.fs-meta; font-weight: 700; color: Theme.accent;
                             }
                         }
-                        Text {
-                            text: has-now ? now.title : has-mix ? @tr("Senin için karışım hazır") : @tr("Ne dinlemek istersin?");
-                            font-family: Theme.display; font-size: root.h-hero; font-weight: 800;
-                            letter-spacing: tight ? -1.2px : -2.4px; color: Theme.text-primary;
-                            overflow: elide;
+                        hero-title := Rectangle {
+                            property <bool> fits: hero-text.preferred-width <= self.width;
+                            height: hero-text.preferred-height; min-width: 0px; clip: true;
+                            hero-text := Text {
+                                width: parent.width; height: parent.height;
+                                visible: !has-now || (!hero-title.fits && !hero-input.has-focus);
+                                text: has-now ? now.title : has-mix ? @tr("Senin için karışım hazır") : @tr("Ne dinlemek istersin?");
+                                font-family: Theme.display; font-size: root.h-hero; font-weight: 800;
+                                letter-spacing: tight ? -1.2px : -2.4px; color: Theme.text-primary;
+                                overflow: elide;
+                            }
+                            // Şarkının adı seçilip kopyalanabilir. Sığmayan ad seçilene kadar "…" ile kısalır; Ctrl+A tamamını alır.
+                            hero-input := TextInput {
+                                property <string> song: now.key;
+                                x: 0; width: Math.max(parent.width, self.preferred-width); height: parent.height;
+                                visible: has-now;
+                                opacity: hero-title.fits || self.has-focus ? 1 : 0;
+                                text: now.title;
+                                read-only: true; single-line: true; wrap: no-wrap; text-cursor-width: 0px;
+                                font-family: Theme.display; font-size: root.h-hero; font-weight: 800;
+                                letter-spacing: tight ? -1.2px : -2.4px; color: Theme.text-primary;
+                                selection-background-color: Theme.accent.with-alpha(0.45);
+                                selection-foreground-color: Theme.text-primary;
+                                changed has-focus => { if (!self.has-focus) { self.clear-selection(); } }
+                                changed song => { self.clear-selection(); }
+                            }
                         }
                         HorizontalLayout {
                             spacing: 8px; alignment: start;
@@ -4041,7 +4062,11 @@ export component AppWindow inherits Window {
                                         if lyr.is-empty: TextInput {
                                             horizontal-stretch: 1;
                                             text: now.title;
-                                            read-only: true; single-line: false; wrap: word-wrap;
+                                            // Yalnız okunur: yazı alanı gibi yanıp sönen imleç görünmesin
+                                            read-only: true; single-line: false; wrap: word-wrap; text-cursor-width: 0px;
+                                            property <string> song: now.key;
+                                            changed has-focus => { if (!self.has-focus) { self.clear-selection(); } }
+                                            changed song => { self.clear-selection(); }
                                             font-family: Theme.display; font-size: Theme.fs-section; font-weight: 800; letter-spacing: -0.6px;
                                             color: Theme.text-primary;
                                             selection-background-color: Theme.accent.with-alpha(0.45);

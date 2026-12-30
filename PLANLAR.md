@@ -507,3 +507,6 @@ Ortak liste: iki bağımsız inceleme (Claude alt ajanı + Gemini), `~/.ajanlar/
 - **Vynz'i olmayan:** kamerası bu kodu tanımaz. Paylaşım kartında yanında küçük bir QR ya da bağlantı dursun.
 - **Çizim:** Spotify'ınkinin kopyası olmasın; Vynz logosundan türesin. Patent durumu araştırılmadı, başlamadan bakılacak.
 - **Sıra:** önce paylaşım kartı (kapak + şarkı + kod), sonra okuyucu.
+
+### F29. Şarkı adı yalnız sözü olmayan şarkının söz ekranında seçilebiliyordu (31 Ara 2026, kullanıcı bildirdi, düzeltildi)
+Ana sayfadaki büyük başlık da seçilip Ctrl+C ile kopyalanır (`hero-input`). Platform farkı yok: 0.6.0'da yalnız söz ekranına eklenmişti. İki başlıkta da yanıp sönen yazı imleci kaldırıldı (`text-cursor-width: 0px`), seçim odak gidince ya da şarkı değişince silinir.
