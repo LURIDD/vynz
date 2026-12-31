@@ -4059,32 +4059,9 @@ export component AppWindow inherits Window {
                                     horizontal-stretch: 1; spacing: 2px;
                                     HorizontalLayout {
                                         spacing: 8px; alignment: start;
-                                        // Sözü olmayan şarkının adı seçilip kopyalanabilir; sözler varken kayan başlık kalır.
-                                        // Seçim alanı saydam yazılı, görünen yazı üstünde: yanıp sönen imleç böylece görünmez.
-                                        if lyr.is-empty: Rectangle {
-                                            horizontal-stretch: 1;
-                                            VerticalLayout {
-                                                TextInput {
-                                                    property <string> song: now.key;
-                                                    text: now.title;
-                                                    read-only: true; single-line: false; wrap: word-wrap;
-                                                    font-family: Theme.display; font-size: Theme.fs-section; font-weight: 800; letter-spacing: -0.6px;
-                                                    color: Theme.text-primary.with-alpha(0.01);
-                                                    selection-background-color: Theme.accent.with-alpha(0.45);
-                                                    selection-foreground-color: Theme.text-primary.with-alpha(0.01);
-                                                    changed has-focus => { if (!self.has-focus) { self.clear-selection(); } }
-                                                    changed song => { self.clear-selection(); }
-                                                }
-                                            }
-                                            Text {
-                                                x: 0; y: 0; width: parent.width; height: parent.height;
-                                                text: now.title; wrap: word-wrap;
-                                                font-family: Theme.display; font-size: Theme.fs-section; font-weight: 800; letter-spacing: -0.6px;
-                                                color: Theme.text-primary;
-                                            }
-                                        }
-                                        if !lyr.is-empty: MarqueeText {
-                                            horizontal-stretch: 1;
+                                        // Şarkının adı seçilip kopyalanabilir; uzunsa kayar, tıklayınca durur.
+                                        MarqueeText {
+                                            horizontal-stretch: 1; selectable: has-now;
                                             active: playing && !window-hidden && lyr-moves; text: has-now ? now.title : @tr("Çalan yok");
                                             font-family: Theme.display; font-size: Theme.fs-section; font-weight: 800; letter-spacing: -0.6px;
                                             text-color: Theme.text-primary;

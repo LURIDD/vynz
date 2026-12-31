@@ -1815,8 +1815,11 @@ export component MarqueeText inherits Rectangle {
     in property <color> text-color: Theme.text-primary;
     in property <TextHorizontalAlignment> horizontal-alignment: left;
     in property <bool> active: false;
+    // Yazı seçilip kopyalanabilir; seçim sürerken kayma durur.
+    in property <bool> selectable: false;
+    property <bool> held: false;
     property <length> full: probe.preferred-width;
-    property <bool> moving: root.active && !Motion.paused && root.width > 0px && root.full > root.width + 1px;
+    property <bool> moving: root.active && !root.held && !Motion.paused && root.width > 0px && root.full > root.width + 1px;
     property <bool> rtl: root.moving && Motion.rtl(root.text);
     property <bool> scrolling: false;
     property <length> gap: 56px;
@@ -1846,8 +1849,21 @@ export component MarqueeText inherits Rectangle {
         text: root.text; font-family: root.font-family; font-size: root.font-size;
         font-weight: root.font-weight; letter-spacing: root.letter-spacing;
     }
+    // Altta seçim alanı, üstte görünen yazı: yanıp sönen imleç böyle görünmez (tam saydam olursa Slint
+    // seçim rengini de çizmez).
+    if root.selectable: TextInput {
+        x: 0; width: Math.max(root.width, root.full); height: root.height;
+        text: root.text; font-family: root.font-family; font-size: root.font-size;
+        font-weight: root.font-weight; letter-spacing: root.letter-spacing;
+        read-only: true; single-line: true; wrap: no-wrap;
+        color: self.has-focus ? root.text-color.with-alpha(0.01) : transparent;
+        selection-background-color: Theme.accent.with-alpha(0.45);
+        selection-foreground-color: root.text-color.with-alpha(0.01);
+        changed has-focus => { root.held = self.has-focus; if (!self.has-focus) { self.clear-selection(); } }
+        changed text => { self.clear-selection(); self.clear-focus(); }
+    }
     if !root.moving: Text {
-        width: parent.width;
+        x: 0; width: root.held ? Math.max(root.width, root.full) : parent.width;
         text: root.text; font-family: root.font-family; font-size: root.font-size;
         font-weight: root.font-weight; letter-spacing: root.letter-spacing;
         color: root.text-color; overflow: elide; horizontal-alignment: root.horizontal-alignment;
