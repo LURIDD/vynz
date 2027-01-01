@@ -693,6 +693,9 @@ msgstr "Create or import with +"
 msgid "Kitaplık'ta {} liste daha"
 msgstr "{} more in Library"
 
+msgid "Güncelleme hazır"
+msgstr "Update ready"
+
 msgid "Mini oynatıcı"
 msgstr "Mini player"
 
@@ -1236,11 +1239,20 @@ msgstr "Equalizer in the player bar"
 msgid "Ekolayzır düğmesini alttaki çubukta her zaman gösterir. Kapalıyken Ayarlar → Çalma & Ses'ten açılır; ekolayzır açıksa düğme yine görünür."
 msgstr "Always shows the equalizer button in the bottom bar. When off, open it from Settings → Playback & Audio; the button still shows while the equalizer is on."
 
-msgid "Yeni sürüm çıkınca açılışta kendiliğinden indirilip kurulur, uygulama yeniden açılır."
-msgstr "When a new version is out, it's downloaded and installed at startup and the app restarts."
+msgid "Vynz {} kuruldu, yeniden başlatınca geçerli olur."
+msgstr "Vynz {} is installed and takes effect after a restart."
+
+msgid "Vynz {} arka planda indiriliyor… %{}"
+msgstr "Downloading Vynz {} in the background… {}%"
+
+msgid "Yeni sürüm arka planda indirilir, müzik kesilmez. Yeniden başlatınca geçerli olur."
+msgstr "New versions download in the background without stopping your music. They take effect after a restart."
 
 msgid "Yenilikleri göster"
 msgstr "Show what's new"
+
+msgid "Yeniden başlat"
+msgstr "Restart"
 
 msgid "Denetleniyor…"
 msgstr "Checking…"
@@ -1449,14 +1461,23 @@ msgstr "Downloading… {}%"
 msgid "Doğrulanıyor ve kuruluyor…"
 msgstr "Verifying and installing…"
 
+msgid "Yeniden başlatınca şarkı kaldığı yerden sürer."
+msgstr "After the restart, the song continues where it left off."
+
+msgid "Yeni sürüm yeniden başlatınca geçerli olur."
+msgstr "The new version takes effect after a restart."
+
 msgid "Bu sürümü atla"
 msgstr "Skip this version"
 
 msgid "GitHub'da aç"
 msgstr "Open on GitHub"
 
-msgid "Şimdi değil"
-msgstr "Not now"
+msgid "Arka planda sürsün"
+msgstr "Continue in background"
+
+msgid "Sonra"
+msgstr "Later"
 
 msgid "Sanatçıya git"
 msgstr "Go to artist"
@@ -2019,8 +2040,8 @@ msgstr "Vynz is up to date ({})"
 msgid "Güncelleme denetlenemedi (bağlantı?)"
 msgstr "Couldn't check for updates (connection?)"
 
-msgid "Güncelleme kuruldu; bir sonraki açılışta geçerli olur"
-msgstr "Update installed; it takes effect next time you open Vynz"
+msgid "Vynz {} hazır; bir sonraki açılışta geçerli olur"
+msgstr "Vynz {} is ready; it takes effect next time you open Vynz"
 
 msgid "Çözücü ortamı arka planda hazırlanıyor…"
 msgstr "Setting up the resolver environment in the background…"

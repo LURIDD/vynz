@@ -693,6 +693,9 @@ msgstr "Crie ou importe com +"
 msgid "Kitaplık'ta {} liste daha"
 msgstr "Mais {} na Biblioteca"
 
+msgid "Güncelleme hazır"
+msgstr "Atualização pronta"
+
 msgid "Mini oynatıcı"
 msgstr "Miniplayer"
 
@@ -1236,11 +1239,20 @@ msgstr "Equalizador na barra do player"
 msgid "Ekolayzır düğmesini alttaki çubukta her zaman gösterir. Kapalıyken Ayarlar → Çalma & Ses'ten açılır; ekolayzır açıksa düğme yine görünür."
 msgstr "Sempre mostra o botão do equalizador na barra inferior. Quando desligado, abra em Configurações → Reprodução & Áudio; o botão continua visível enquanto o equalizador estiver ligado."
 
-msgid "Yeni sürüm çıkınca açılışta kendiliğinden indirilip kurulur, uygulama yeniden açılır."
-msgstr "Quando sai uma nova versão, ela é baixada e instalada ao abrir, e o app reinicia."
+msgid "Vynz {} kuruldu, yeniden başlatınca geçerli olur."
+msgstr "O Vynz {} foi instalado e vale depois de reiniciar."
+
+msgid "Vynz {} arka planda indiriliyor… %{}"
+msgstr "Baixando o Vynz {} em segundo plano… {}%"
+
+msgid "Yeni sürüm arka planda indirilir, müzik kesilmez. Yeniden başlatınca geçerli olur."
+msgstr "As novas versões são baixadas em segundo plano, sem parar a música. Valem depois de reiniciar."
 
 msgid "Yenilikleri göster"
 msgstr "Ver novidades"
+
+msgid "Yeniden başlat"
+msgstr "Reiniciar"
 
 msgid "Denetleniyor…"
 msgstr "Verificando…"
@@ -1449,14 +1461,23 @@ msgstr "Baixando… {}%"
 msgid "Doğrulanıyor ve kuruluyor…"
 msgstr "Verificando e instalando…"
 
+msgid "Yeniden başlatınca şarkı kaldığı yerden sürer."
+msgstr "Depois de reiniciar, a música continua de onde parou."
+
+msgid "Yeni sürüm yeniden başlatınca geçerli olur."
+msgstr "A nova versão vale depois de reiniciar."
+
 msgid "Bu sürümü atla"
 msgstr "Pular esta versão"
 
 msgid "GitHub'da aç"
 msgstr "Abrir no GitHub"
 
-msgid "Şimdi değil"
-msgstr "Agora não"
+msgid "Arka planda sürsün"
+msgstr "Continuar em segundo plano"
+
+msgid "Sonra"
+msgstr "Depois"
 
 msgid "Sanatçıya git"
 msgstr "Ir para o artista"
@@ -2019,8 +2040,8 @@ msgstr "O Vynz está atualizado ({})"
 msgid "Güncelleme denetlenemedi (bağlantı?)"
 msgstr "Não foi possível verificar atualizações (conexão?)"
 
-msgid "Güncelleme kuruldu; bir sonraki açılışta geçerli olur"
-msgstr "Atualização instalada; vale a partir da próxima vez que abrir o Vynz"
+msgid "Vynz {} hazır; bir sonraki açılışta geçerli olur"
+msgstr "Vynz {} está pronto; vale na próxima vez que você abrir o Vynz"
 
 msgid "Çözücü ortamı arka planda hazırlanıyor…"
 msgstr "Preparando o ambiente do resolvedor em segundo plano…"

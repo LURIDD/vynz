@@ -760,7 +760,11 @@ export component AppWindow inherits Window {
     // Arayüz dili: 0 sistem, 1 Türkçe, 2 English, 3 Português (BR)
     in-out property <int> lang-index: 0;
     in property <string> app-version;
-    in property <int> update-state: 0;
+    // 0 kapalı, 1 indiriliyor, 2 hazır (yeniden başlatma bekliyor), 3 hata, 4 yeniden başlatılıyor
+    in-out property <int> update-state: 0;
+    // Pencere kapalıyken arka planda indiriliyor / yeni sürüm kuruldu, yeniden başlatma bekliyor
+    in property <bool> update-busy;
+    in property <bool> update-ready;
     in property <string> update-version;
     in property <string> update-notes;
     in property <float> update-progress;
@@ -769,6 +773,7 @@ export component AppWindow inherits Window {
     callback update-later();
     callback update-skip();
     callback update-retry();
+    callback update-restart();
     callback update-open-page();
     callback check-updates();
     in property <string> cache-usage: "…";
@@ -4706,6 +4711,8 @@ export component AppWindow inherits Window {
             Rectangle { height: 1px; background: Theme.border; }
             Rectangle { height: 6px; }
 
+            // Yeni sürüm kuruldu: müziği kesmeden bekler, tıklayınca pencere açılır
+            if update-ready: NavButton { icon: Icons.download; label: @tr("Güncelleme hazır"); compact: compact; active: true; clicked => { sidebar-peek = false; update-state = 2; } }
             // Alta sabitlenmiş Profil + Ayarlar
             Rectangle {
                 height: 112px;
@@ -6107,9 +6114,12 @@ export component AppWindow inherits Window {
                                 alignment: start;
                                 SettingRow {
                                     title: "Vynz " + app-version;
-                                    note: @tr("Yeni sürüm çıkınca açılışta kendiliğinden indirilip kurulur, uygulama yeniden açılır.");
+                                    note: update-ready ? @tr("Vynz {} kuruldu, yeniden başlatınca geçerli olur.", update-version)
+                                        : update-busy ? @tr("Vynz {} arka planda indiriliyor… %{}", update-version, Math.round(update-progress * 100))
+                                        : @tr("Yeni sürüm arka planda indirilir, müzik kesilmez. Yeniden başlatınca geçerli olur.");
                                     PillButton { pill-height: Theme.ctl-chip; text: @tr("Yenilikleri göster"); clicked => { news-open = true; } }
-                                    PillButton { pill-height: Theme.ctl-chip; text: update-checking ? @tr("Denetleniyor…") : @tr("Güncellemeleri denetle"); enabled: !update-checking; clicked => { root.check-updates(); } }
+                                    if update-ready: PillButton { pill-height: Theme.ctl-chip; text: @tr("Yeniden başlat"); primary: true; clicked => { root.update-restart(); } }
+                                    if !update-ready: PillButton { pill-height: Theme.ctl-chip; text: update-checking ? @tr("Denetleniyor…") : @tr("Güncellemeleri denetle"); enabled: !update-checking; clicked => { root.check-updates(); } }
                                     PillButton { pill-height: Theme.ctl-chip; text: @tr("Otomatik"); active: auto-update; clicked => { auto-update = true; root.settings-changed(); } }
                                     PillButton { pill-height: Theme.ctl-chip; text: @tr("Elle"); active: !auto-update; clicked => { auto-update = false; root.settings-changed(); } }
                                 }
@@ -7361,17 +7371,17 @@ export component AppWindow inherits Window {
                     VerticalLayout {
                         alignment: center; spacing: 2px; horizontal-stretch: 1;
                         Text {
-                            text: update-state == 2 ? @tr("Yeniden başlatılıyor…") : update-state == 3 ? @tr("Güncelleme kurulamadı") : @tr("Vynz güncelleniyor");
+                            text: update-state == 4 ? @tr("Yeniden başlatılıyor…") : update-state == 2 ? @tr("Güncelleme hazır") : update-state == 3 ? @tr("Güncelleme kurulamadı") : @tr("Vynz güncelleniyor");
                             font-family: Theme.display; font-size: Theme.fs-lead; font-weight: 800; color: Theme.text-primary;
                         }
                         Text { text: app-version + "  →  " + update-version; font-family: Theme.mono; font-size: Theme.fs-meta; color: Theme.text-secondary; }
                     }
                 }
-                if update-state == 1 || update-state == 2: Rectangle {
+                if update-state == 1 || update-state == 4: Rectangle {
                     height: 6px; border-radius: 3px; background: Theme.surface-3;
                     Rectangle {
                         x: 0; height: 6px; border-radius: 3px; background: Theme.accent;
-                        property <float> f: update-state == 2 ? 1 : update-progress;
+                        property <float> f: update-state == 4 ? 1 : update-progress;
                         animate f { duration: Anim.ui(250ms); }
                         width: parent.width * self.f;
                     }
@@ -7380,8 +7390,12 @@ export component AppWindow inherits Window {
                     text: update-progress < 0.9 ? @tr("İndiriliyor… %{}", Math.round(update-progress * 100)) : @tr("Doğrulanıyor ve kuruluyor…");
                     font-size: Theme.fs-meta; color: Theme.text-muted;
                 }
+                if update-state == 2: Text {
+                    text: playing ? @tr("Yeniden başlatınca şarkı kaldığı yerden sürer.") : @tr("Yeni sürüm yeniden başlatınca geçerli olur.");
+                    font-size: Theme.fs-meta; color: Theme.text-muted; wrap: word-wrap;
+                }
                 if update-state == 3: Text { text: update-error; font-size: Theme.fs-meta; color: #FF8A80; wrap: word-wrap; }
-                if update-notes != "" && update-state != 2: Rectangle {
+                if update-notes != "" && update-state != 4: Rectangle {
                     border-radius: Theme.r-sm; background: Theme.surface-1;
                     height: Math.min(nt.preferred-height + 20px, 150px);
                     clip: true;
@@ -7401,7 +7415,13 @@ export component AppWindow inherits Window {
                     PillButton { pill-height: Theme.ctl-chip; text: @tr("Bu sürümü atla"); clicked => { root.update-skip(); } }
                     if update-state == 3: PillButton { pill-height: Theme.ctl-chip; text: @tr("GitHub'da aç"); clicked => { root.update-open-page(); } }
                     if update-state == 3: PillButton { pill-height: Theme.ctl-chip; text: @tr("Yeniden dene"); primary: true; clicked => { root.update-retry(); } }
-                    PillButton { pill-height: Theme.ctl-chip; text: update-state == 3 ? @tr("Kapat") : @tr("Şimdi değil"); clicked => { root.update-later(); } }
+                    PillButton { pill-height: Theme.ctl-chip; text: update-state == 3 ? @tr("Kapat") : @tr("Vazgeç"); clicked => { root.update-later(); } }
+                    if update-state == 1: PillButton { pill-height: Theme.ctl-chip; text: @tr("Arka planda sürsün"); primary: true; clicked => { update-state = 0; } }
+                }
+                if update-state == 2: HorizontalLayout {
+                    spacing: 8px; alignment: end;
+                    PillButton { pill-height: Theme.ctl-chip; text: @tr("Sonra"); clicked => { update-state = 0; } }
+                    PillButton { pill-height: Theme.ctl-chip; text: @tr("Yeniden başlat"); primary: true; clicked => { root.update-restart(); } }
                 }
             }
         }

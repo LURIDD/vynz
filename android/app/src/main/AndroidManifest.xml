@@ -58,5 +58,14 @@
             android:name=".DownloadResumeJob"
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <!-- Uygulama içi güncelleme: kurulum sonucu ve kurulumdan sonra "aç" bildirimi. -->
+        <receiver
+            android:name=".UpdateReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

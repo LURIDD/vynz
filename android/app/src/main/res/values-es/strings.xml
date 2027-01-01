@@ -264,8 +264,18 @@
     <string name="update_banner_title">Nueva versión: v%s</string>
     <string name="update_banner_action">Ver</string>
     <string name="update_banner_dismiss">Cerrar aviso de actualización</string>
-    <string name="update_settings_title">Nueva versión disponible: v%s</string>
     <string name="update_settings_subtitle">Toca para abrir la página de la versión</string>
+    <string name="update_downloading">Descargando v%1$s · %2$d %%</string>
+    <string name="update_ready">v%s lista para instalar</string>
+    <string name="update_ready_note">Al instalar, Vynz se cierra y la música se detiene</string>
+    <string name="update_installing">Instalando v%s…</string>
+    <string name="update_failed">No se pudo instalar la actualización</string>
+    <string name="update_download_note">Toca para descargar (unos 14 MB)</string>
+    <string name="update_action_download">Descargar</string>
+    <string name="update_action_install">Instalar</string>
+    <string name="update_notif_channel">Actualizaciones</string>
+    <string name="update_done_title">Vynz %s instalado</string>
+    <string name="update_done_text">Toca para abrir</string>
 
     <!-- Plurales -->
     <plurals name="song_count">

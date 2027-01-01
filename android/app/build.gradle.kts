@@ -51,6 +51,8 @@ val buildRust = tasks.register<BuildRust>("buildRust") {
     kotlinOut.set(layout.buildDirectory.dir("rust/kotlin"))
 }
 
+val updateCheck = project.findProperty("vynzUpdateCheck")?.toString()?.toBooleanStrictOrNull() ?: true
+
 android {
     namespace = "space.vynz.app"
     // Compose BOM 2026.12 en az 37.1 istiyor; targetSdk ayrı kalır.
@@ -65,7 +67,6 @@ android {
         versionCode = 6
         versionName = "0.4.2"
         ndk { abiFilters += devAbis }
-        val updateCheck = project.findProperty("vynzUpdateCheck")?.toString()?.toBooleanStrictOrNull() ?: true
         buildConfigField("boolean", "UPDATE_CHECK", updateCheck.toString())
     }
 
@@ -106,6 +107,8 @@ android {
 
 androidComponents {
     onVariants { variant ->
+        // Paket kurma izni yalnız kendini güncelleyen derlemede.
+        if (updateCheck) variant.sources.manifests.addStaticManifestFile("src/update/AndroidManifest.xml")
         variant.sources.jniLibs?.addGeneratedSourceDirectory(buildRust, BuildRust::jniOut)
         variant.sources.kotlin?.addGeneratedSourceDirectory(buildRust, BuildRust::kotlinOut)
     }

@@ -312,6 +312,7 @@ fun SettingsScreen(list: LazyListState, actions: Actions, pad: PaddingValues, on
     val disArtists by Dislikes.artists.collectAsState()
     val appLang by AppLocale.tag.collectAsState()
     val update by UpdateChecker.available.collectAsState()
+    val updateStage by UpdateInstaller.stage.collectAsState()
     val totalDisliked = disTracks.size + disArtists.size
     val systemLabel = stringResource(R.string.lang_system)
     val appLangOptions = remember(systemLabel) { listOf("" to systemLabel) + AppLocale.SUPPORTED }
@@ -395,7 +396,7 @@ fun SettingsScreen(list: LazyListState, actions: Actions, pad: PaddingValues, on
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .clickable(role = Role.Button) { UpdateChecker.openReleasePage(context, u.url) }
+                            .clickable(enabled = updateAction(context, u, updateStage) != null, role = Role.Button) { UpdateInstaller.act(context, u) }
                             .padding(horizontal = 16.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -403,19 +404,21 @@ fun SettingsScreen(list: LazyListState, actions: Actions, pad: PaddingValues, on
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
                             Text(
-                                stringResource(R.string.update_settings_title, u.version),
+                                updateTitle(context, u, updateStage),
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                            Text(
-                                stringResource(R.string.update_settings_subtitle),
-                                fontSize = 12.sp,
-                                color = VynzColors.TextMuted,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                            updateNote(context, u, updateStage)?.let { note ->
+                                Text(
+                                    note,
+                                    fontSize = 12.sp,
+                                    color = VynzColors.TextMuted,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                         }
                     }
                 }

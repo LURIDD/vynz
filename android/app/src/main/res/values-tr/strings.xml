@@ -264,8 +264,18 @@
     <string name="update_banner_title">Yeni sürüm: v%s</string>
     <string name="update_banner_action">İncele</string>
     <string name="update_banner_dismiss">Sürüm bildirimini kapat</string>
-    <string name="update_settings_title">Yeni sürüm var: v%s</string>
     <string name="update_settings_subtitle">Sürüm sayfasını açmak için dokun</string>
+    <string name="update_downloading">v%1$s indiriliyor · %%%2$d</string>
+    <string name="update_ready">v%s kurulmaya hazır</string>
+    <string name="update_ready_note">Kurulurken Vynz kapanır, müzik durur</string>
+    <string name="update_installing">v%s kuruluyor…</string>
+    <string name="update_failed">Güncelleme kurulamadı</string>
+    <string name="update_download_note">İndirmek için dokun (yaklaşık 14 MB)</string>
+    <string name="update_action_download">İndir</string>
+    <string name="update_action_install">Kur</string>
+    <string name="update_notif_channel">Güncellemeler</string>
+    <string name="update_done_title">Vynz %s kuruldu</string>
+    <string name="update_done_text">Açmak için dokun</string>
 
     <!-- Çoğul metinler -->
     <plurals name="song_count">

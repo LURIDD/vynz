@@ -8139,13 +8139,25 @@ fn mark_news_seen() {
 
 // ---------- Güncelleme ----------
 
-/// Son sürümü denetle; yenisi varsa (atlanmamışsa) hemen indirip kurmaya başla.
-/// `manual`: Ayarlar'dan istendi (sonuç ne olursa bildir, atlanan sürümü de göster).
+/// Son sürümü denetle; yenisi varsa (atlanmamışsa) indirip kurmaya başla.
+/// `manual`: Ayarlar'dan istendi (pencereyi göster, sonuç ne olursa bildir, atlanan sürümü de kur).
+/// Açılıştaki denetim sessizdir: her şey arka planda olur, müzik kesilmez.
 fn check_update(ui: &AppWindow, manual: bool) {
     if updater::is_dev_build() {
         if manual {
             toast(ui, &tr!("Geliştirici derlemesi: kendini güncellemez (cargo build ile güncelle)"));
         }
+        return;
+    }
+    if ui.get_update_ready() {
+        // Yeni sürüm zaten yerinde; ikinci kez indirme.
+        if manual {
+            ui.set_update_state(UPD_READY);
+        }
+        return;
+    }
+    if manual && updater::BUSY.load(Ordering::SeqCst) && !updater::CANCEL.load(Ordering::Relaxed) {
+        ui.set_update_state(UPD_DOWNLOADING); // arka planda sürüyor: penceresini aç
         return;
     }
     if manual {
@@ -8158,7 +8170,7 @@ fn check_update(ui: &AppWindow, manual: bool) {
         let _ = weak.upgrade_in_event_loop(move |ui| {
             ui.set_update_checking(false);
             match res {
-                Ok(Some(u)) if manual || u.version != skip => start_update(&ui, u),
+                Ok(Some(u)) if manual || u.version != skip => start_update(&ui, u, manual),
                 Ok(_) => {
                     if manual {
                         toast(&ui, &tr!("Vynz güncel ({})", updater::current()));
@@ -8175,7 +8187,15 @@ fn check_update(ui: &AppWindow, manual: bool) {
     });
 }
 
-fn start_update(ui: &AppWindow, u: updater::Update) {
+// app.slint `update-state` değerleri (0: pencere kapalı)
+const UPD_DOWNLOADING: i32 = 1;
+const UPD_READY: i32 = 2;
+const UPD_FAILED: i32 = 3;
+const UPD_RESTARTING: i32 = 4;
+
+/// `show`: ilerleme penceresini aç. Sonuç her durumda kullanıcının onayını bekler; uygulama
+/// kendiliğinden yeniden başlamaz.
+fn start_update(ui: &AppWindow, u: updater::Update, show: bool) {
     if updater::BUSY.swap(true, Ordering::SeqCst) {
         return; // önceki kurulum (iptal edilmiş olsa da) henüz bitmedi
     }
@@ -8183,7 +8203,10 @@ fn start_update(ui: &AppWindow, u: updater::Update) {
     ui.set_update_notes(u.notes.as_str().into());
     ui.set_update_progress(0.0);
     ui.set_update_error("".into());
-    ui.set_update_state(1);
+    ui.set_update_busy(true);
+    if show {
+        ui.set_update_state(UPD_DOWNLOADING);
+    }
     updater::CANCEL.store(false, Ordering::Relaxed);
     with_state(|st| st.pending_update = Some(u.clone()));
     let weak = ui.as_weak();
@@ -8193,33 +8216,41 @@ fn start_update(ui: &AppWindow, u: updater::Update) {
             let _ = w.upgrade_in_event_loop(move |ui| ui.set_update_progress(p));
         });
         updater::BUSY.store(false, Ordering::SeqCst);
-        let _ = weak.upgrade_in_event_loop(move |ui| match res {
-            // Kurulum bitti ama kullanıcı bu arada vazgeçtiyse yeniden başlatma; yeni sürüm sonraki açılışta.
-            Ok(()) if updater::CANCEL.load(Ordering::Relaxed) => {
-                ui.set_update_state(0);
-                toast(&ui, &tr!("Güncelleme kuruldu; bir sonraki açılışta geçerli olur"));
-            }
-            Ok(()) => {
-                ui.set_update_state(2);
-                // Kısa bir an "yeniden başlatılıyor" görünsün, sonra kapan ve yenisini aç.
-                let weak = ui.as_weak();
-                Timer::single_shot(Duration::from_millis(1200), move || {
-                    if weak.upgrade().is_some() {
-                        updater::RESTART.store(true, Ordering::Relaxed);
-                        let _ = slint::quit_event_loop();
+        let _ = weak.upgrade_in_event_loop(move |ui| {
+            ui.set_update_busy(false);
+            let open = ui.get_update_state() == UPD_DOWNLOADING;
+            match res {
+                Ok(()) => {
+                    ui.set_update_ready(true);
+                    if open {
+                        ui.set_update_state(UPD_READY);
+                    } else {
+                        toast(&ui, &tr!("Vynz {} hazır; bir sonraki açılışta geçerli olur", u.version));
                     }
-                });
-            }
-            Err(e) if updater::CANCEL.load(Ordering::Relaxed) => {
-                let _ = e;
-                ui.set_update_state(0);
-            }
-            Err(e) => {
-                eprintln!("güncelleme kurulamadı: {e}");
-                ui.set_update_error(e.into());
-                ui.set_update_state(3);
+                }
+                Err(_) if updater::CANCEL.load(Ordering::Relaxed) => ui.set_update_state(0),
+                Err(e) => {
+                    eprintln!("güncelleme kurulamadı: {e}");
+                    ui.set_update_error(e.into());
+                    if open {
+                        ui.set_update_state(UPD_FAILED);
+                    } else if show {
+                        toast(&ui, &tr!("Güncelleme kurulamadı"));
+                    }
+                }
             }
         });
+    });
+}
+
+/// Kurulu yeni sürüme geç. Müzik çalıyorsa yeni süreç kaldığı yerden sürdürür.
+fn restart_for_update(ui: &AppWindow) {
+    ui.set_update_state(UPD_RESTARTING);
+    updater::RESUME.store(ui.get_playing(), Ordering::Relaxed);
+    // "Yeniden başlatılıyor" bir an görünsün.
+    Timer::single_shot(Duration::from_millis(400), || {
+        updater::RESTART.store(true, Ordering::Relaxed);
+        let _ = slint::quit_event_loop();
     });
 }
 
@@ -8414,8 +8445,6 @@ impl QuoteJob {
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Güncellemeden sonra yeniden açıldıysak eski süreç kapanana kadar bekle (MPRIS adı vb.).
     updater::wait_for_parent();
-    updater::cleanup_old();
-    std::thread::spawn(updater::sync_uninstall_entry);
     // Zaten açıksa onu öne getir ve çık (güncelleme yeniden açılışı eski süreci yukarıda bekler)
     // `vynz --quit`: çalışan kopyayı (tepside/minide olsa da) düzgünce kapat; oturum kaydedilir.
     if std::env::args().any(|a| a == "--quit") {
@@ -8436,6 +8465,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             return Ok(());
         }
     }
+    // Tek kopya biziz: güncelleme arka planda kurulduysa eski kopya bir süre daha çalışabilir;
+    // onun dosyalarına (python, .old) ikinci bir açılış dokunmasın diye buradan sonra.
+    updater::cleanup_old();
+    std::thread::spawn(updater::sync_uninstall_entry);
     std::thread::spawn(share::register_handler);
     lyrics::prune_cache_bg();
     // Y14: kasayı pencere kurulurken arka planda ısıt; çözücünün ilk başlatılması (ana iş parçacığında
@@ -9205,7 +9238,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         move || {
             let Some(ui) = weak.upgrade() else { return };
             if let Some(u) = with_state(|st| st.pending_update.clone()) {
-                start_update(&ui, u);
+                start_update(&ui, u, true);
+            }
+        }
+    });
+    ui.on_update_restart({
+        let weak = weak.clone();
+        move || {
+            if let Some(ui) = weak.upgrade() {
+                restart_for_update(&ui);
             }
         }
     });
@@ -10890,6 +10931,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     load_home(&ui);
     if std::env::var_os("VYNZ_UPDATED").is_some() {
         toast(&ui, &tr!("Vynz {} sürümüne güncellendi", updater::current()));
+        if updater::resume_after_update() && ui.get_has_now() && !ui.get_playing() {
+            ui.invoke_toggle_play();
+        }
     }
     if ui.get_auto_update() && !updater::is_dev_build() {
         // Açılışı yavaşlatmasın: biraz sonra, arka planda.

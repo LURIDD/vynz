@@ -52,13 +52,18 @@ data class ReleaseEntry(
     val tagName: String,
     val htmlUrl: String,
     val draft: Boolean,
-    val prerelease: Boolean,
+    val apk: ApkAsset? = null,
 )
+
+/** Sürüme ekli APK: yalnız GitHub'ın bildirdiği SHA-256 özeti varsa uygulama içinden kurulur. */
+data class ApkAsset(val url: String, val sha256: String)
 
 /** Kullanıcıya bildirilecek yeni Android sürümü. */
 data class UpdateInfo(
     val version: String,
     val url: String,
+    /** Yoksa güncelleme yalnız sürüm sayfasından yapılabilir. */
+    val apk: ApkAsset? = null,
 )
 
 internal const val ANDROID_TAG_PREFIX = "android-v"
@@ -97,14 +102,16 @@ fun isNewerVersion(candidate: String, current: String): Boolean {
 
 /**
  * Sürüm listesinden `android-v` önekli, taslak olmayan en yeni sürümü seçer.
- * Ön sürümler yalnız kendisi de ön sürüm kullananlara bildirilir.
+ * Ön sürümler (`-beta.1` gibi) yalnız kendisi de ön sürüm kullananlara bildirilir. Ölçüt sürüm
+ * adıdır, GitHub'ın "pre-release" işareti değil: Android sürümleri masaüstünün `releases/latest`
+ * denetimine karışmasın diye hep o işaretle yayımlanıyor.
  */
 fun findLatestAndroidUpdate(releases: List<ReleaseEntry>, currentVersion: String): UpdateInfo? {
     val allowPre = parseVersion(currentVersion)?.preRelease == true
     var bestVer: SemVer? = null
     var bestInfo: UpdateInfo? = null
     for (r in releases) {
-        if (r.draft || (r.prerelease && !allowPre)) continue
+        if (r.draft) continue
         val verStr = parseAndroidTag(r.tagName) ?: continue
         val ver = parseVersion(verStr) ?: continue
         if (ver.preRelease && !allowPre) continue
@@ -113,10 +120,18 @@ fun findLatestAndroidUpdate(releases: List<ReleaseEntry>, currentVersion: String
             bestVer = ver
             val safeUrl = r.htmlUrl.takeIf { it.startsWith(REPO_RELEASES_BASE) }
                 ?: "${REPO_RELEASES_BASE}tag/${r.tagName.trim()}"
-            bestInfo = UpdateInfo(verStr, safeUrl)
+            bestInfo = UpdateInfo(verStr, safeUrl, r.apk)
         }
     }
     return bestInfo
+}
+
+/** GitHub sürüm eki → APK; ad, adres ve özet beklenen biçimde değilse null (saf işlev). */
+fun parseApkAsset(name: String, url: String, digest: String): ApkAsset? {
+    if (!name.endsWith(".apk") || !url.startsWith("${REPO_RELEASES_BASE}download/")) return null
+    val sha = digest.removePrefix("sha256:").lowercase()
+    if (!digest.startsWith("sha256:") || !Regex("[0-9a-f]{64}").matches(sha)) return null
+    return ApkAsset(url, sha)
 }
 
 /**
@@ -130,6 +145,8 @@ object UpdateChecker {
     private const val KEY_LAST_CHECK = "last_check_ms"
     private const val KEY_VERSION = "cached_version"
     private const val KEY_URL = "cached_url"
+    private const val KEY_APK_URL = "cached_apk_url"
+    private const val KEY_APK_SHA = "cached_apk_sha256"
     private const val KEY_DISMISSED = "dismissed_version"
     private const val API_URL = "https://api.github.com/repos/LURIDD/vynz/releases?per_page=30"
     private const val CHECK_INTERVAL_MS = 24L * 60 * 60 * 1000
@@ -154,14 +171,21 @@ object UpdateChecker {
         val cachedVer = prefs.getString(KEY_VERSION, "").orEmpty()
         val cachedUrl = prefs.getString(KEY_URL, "").orEmpty()
         if (cachedVer.isNotEmpty() && cachedUrl.isNotEmpty() && isNewerVersion(cachedVer, BuildConfig.VERSION_NAME)) {
-            _available.value = UpdateInfo(cachedVer, cachedUrl)
+            val apkUrl = prefs.getString(KEY_APK_URL, "").orEmpty()
+            val apkSha = prefs.getString(KEY_APK_SHA, "").orEmpty()
+            val apk = if (apkUrl.isNotEmpty() && apkSha.isNotEmpty()) ApkAsset(apkUrl, apkSha) else null
+            val info = UpdateInfo(cachedVer, cachedUrl, apk)
+            _available.value = info
+            UpdateInstaller.prepare(app, info)
+        } else {
+            UpdateInstaller.cleanUp(app)
         }
         val last = prefs.getLong(KEY_LAST_CHECK, 0L)
         if (System.currentTimeMillis() - last < CHECK_INTERVAL_MS) return
         scope.launch {
             // Açılış çizimini geciktirmemek için kısa bekleme.
             delay(STARTUP_DELAY_MS)
-            fetchAndStore(prefs)
+            fetchAndStore(app, prefs)
         }
     }
 
@@ -180,7 +204,7 @@ object UpdateChecker {
         }
     }
 
-    private fun fetchAndStore(prefs: android.content.SharedPreferences) {
+    private fun fetchAndStore(app: Context, prefs: android.content.SharedPreferences) {
         runCatching {
             val conn = (URL(API_URL).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 10_000
@@ -200,7 +224,7 @@ object UpdateChecker {
                             tagName = o.optString("tag_name"),
                             htmlUrl = o.optString("html_url"),
                             draft = o.optBoolean("draft", false),
-                            prerelease = o.optBoolean("prerelease", false),
+                            apk = apkOf(o.optJSONArray("assets")),
                         ),
                     )
                 }
@@ -210,12 +234,23 @@ object UpdateChecker {
                     .putLong(KEY_LAST_CHECK, System.currentTimeMillis())
                     .putString(KEY_VERSION, found?.version.orEmpty())
                     .putString(KEY_URL, found?.url.orEmpty())
+                    .putString(KEY_APK_URL, found?.apk?.url.orEmpty())
+                    .putString(KEY_APK_SHA, found?.apk?.sha256.orEmpty())
                     .apply()
+                if (found != null) UpdateInstaller.prepare(app, found)
             } finally {
                 conn.disconnect()
             }
         }.onFailure { e ->
             if (BuildConfig.DEBUG) Log.d(TAG, "sürüm denetimi sessizce atlandı: ${e.message}")
         }
+    }
+
+    private fun apkOf(assets: JSONArray?): ApkAsset? {
+        for (i in 0 until (assets?.length() ?: 0)) {
+            val a = assets?.optJSONObject(i) ?: continue
+            parseApkAsset(a.optString("name"), a.optString("browser_download_url"), a.optString("digest"))?.let { return it }
+        }
+        return null
     }
 }

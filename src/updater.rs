@@ -1,6 +1,7 @@
-// Kendini güncelleme (Discord benzeri): açılışta GitHub'daki son sürüme bakılır; yenisi
-// varsa küçük bir pencerede indirilir, SHA256SUMS ile doğrulanır, ikili yerinde
-// değiştirilir ve uygulama yeniden açılır (oturum kaldığı yerden sürer).
+// Kendini güncelleme: açılışta GitHub'daki son sürüme bakılır; yenisi varsa arka planda
+// indirilir, SHA256SUMS ile doğrulanır ve ikili yerinde değiştirilir. Çalan müziğe
+// dokunulmaz: uygulama kendiliğinden yeniden açılmaz, yeni sürüm kullanıcı "Yeniden başlat"
+// deyince ya da bir sonraki açılışta geçerli olur.
 //
 // - Kaynak: https://api.github.com/repos/LURIDD/vynz/releases/latest (ön sürümler hariç).
 //   Test için VYNZ_UPDATE_URL aynı biçimde bir JSON adresi verebilir (file:// değil, http).
@@ -417,11 +418,14 @@ pub fn relaunch() {
     let Ok(exe) = std::env::current_exe() else { return };
     // Linux'ta yerine taşınan dosyadan sonra /proc/self/exe " (deleted)" ekler.
     let exe = PathBuf::from(exe.to_string_lossy().trim_end_matches(" (deleted)"));
-    let args: Vec<String> = std::env::args().skip(1).filter(|a| !a.starts_with("--wait-pid")).collect();
+    // Paylaşım bağlantısı yeniden verilmez: oturum kaldığı yerden sürsün, bağlantı ikinci kez açılmasın.
+    let args: Vec<String> =
+        std::env::args().skip(1).filter(|a| !a.starts_with("--wait-pid") && crate::share::parse(a).is_none()).collect();
     let _ = std::process::Command::new(exe)
         .args(args)
         .arg(format!("--wait-pid={}", std::process::id()))
         .env("VYNZ_UPDATED", "1")
+        .env(RESUME_ENV, if RESUME.load(Ordering::Relaxed) { "1" } else { "0" })
         .spawn();
 }
 
@@ -454,6 +458,14 @@ pub static CANCEL: AtomicBool = AtomicBool::new(false);
 pub static BUSY: AtomicBool = AtomicBool::new(false);
 /// Kapanışta yeniden başlat.
 pub static RESTART: AtomicBool = AtomicBool::new(false);
+/// Yeniden başlatılırken müzik çalıyordu: yeni süreç kaldığı yerden çalmaya devam etsin.
+pub static RESUME: AtomicBool = AtomicBool::new(false);
+const RESUME_ENV: &str = "VYNZ_RESUME";
+
+/// Güncelleme için yeniden başlatıldık ve o sırada müzik çalıyordu.
+pub fn resume_after_update() -> bool {
+    std::env::var(RESUME_ENV).is_ok_and(|v| v == "1")
+}
 
 #[cfg(test)]
 mod tests {

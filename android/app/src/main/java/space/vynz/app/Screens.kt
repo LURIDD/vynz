@@ -630,6 +630,9 @@ private fun UpdateBanner(info: UpdateInfo) {
     val context = LocalContext.current
     val accent = LocalAccent.current.color
     val shape = RoundedCornerShape(14.dp)
+    val stage by UpdateInstaller.stage.collectAsState()
+    val note = if (stage == UpdateStage.Ready) updateNote(context, info, stage) else null
+    val action = updateAction(context, info, stage)
     Row(
         Modifier
             .fillMaxWidth()
@@ -637,30 +640,36 @@ private fun UpdateBanner(info: UpdateInfo) {
             .clip(shape)
             .background(accent.copy(alpha = 0.14f))
             .border(1.dp, accent.copy(alpha = 0.32f), shape)
-            .clickable(role = Role.Button) { UpdateChecker.openReleasePage(context, info.url) }
+            .clickable(enabled = action != null, role = Role.Button) { UpdateInstaller.act(context, info) }
             .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(painterResource(R.drawable.ic_info), contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
         Spacer(Modifier.width(8.dp))
-        Text(
-            stringResource(R.string.update_banner_title, info.version),
-            fontSize = 13.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = VynzColors.Text,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        Spacer(Modifier.width(8.dp))
-        Text(
-            stringResource(R.string.update_banner_action),
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Bold,
-            color = accent,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        Column(Modifier.weight(1f)) {
+            Text(
+                updateTitle(context, info, stage),
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = VynzColors.Text,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (note != null) {
+                Text(note, fontSize = 11.sp, color = VynzColors.TextMuted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        if (action != null) {
+            Spacer(Modifier.width(8.dp))
+            Text(
+                action,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                color = accent,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
         Box(
             Modifier
                 .size(48.dp)
