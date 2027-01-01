@@ -77,6 +77,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.activity.compose.LocalActivity
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
@@ -1370,7 +1371,7 @@ fun DetailScreen(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                BigPill(R.drawable.ic_play, stringResource(R.string.library_play_all), primary = true, modifier = Modifier.weight(1f)) { actions.play(page.tracks, -1, false) }
+                                BigPill(R.drawable.ic_play, stringResource(R.string.action_play), primary = true, modifier = Modifier.weight(1f)) { actions.play(page.tracks, -1, false) }
                                 BigPill(R.drawable.ic_shuffle, stringResource(R.string.action_shuffle), modifier = Modifier.weight(1f)) { actions.play(page.tracks, 0, true) }
                                 if (artist) {
                                     // Masaüstündeki "Radyo": sanatçının ilk şarkısından radyo.
@@ -1530,14 +1531,25 @@ private fun BigPill(icon: Int, label: String, modifier: Modifier = Modifier, pri
             .clip(shape)
             .background(if (primary) VynzColors.Text else VynzColors.Surface2)
             .border(1.dp, if (primary) Color.Transparent else Color(0x1FFFFFFF), shape)
-            .clickable(role = Role.Button, onClick = onClick),
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 4.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val c = if (primary) VynzColors.OnPrimary else VynzColors.Text
         Icon(painterResource(icon), contentDescription = null, tint = c, modifier = Modifier.size(16.dp))
         Spacer(Modifier.width(7.dp))
-        Text(label, fontFamily = VynzFonts.Display, fontSize = 14.sp, fontWeight = if (primary) FontWeight.Bold else FontWeight.SemiBold, color = c, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        // Dar ekranda ve uzun yazılı dillerde kesilmek yerine biraz küçülür.
+        androidx.compose.material3.Text(
+            label,
+            fontFamily = VynzFonts.Display,
+            fontSize = 14.sp,
+            fontWeight = if (primary) FontWeight.Bold else FontWeight.SemiBold,
+            color = c,
+            maxLines = 1,
+            softWrap = false,
+            autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = 14.sp, stepSize = 0.5.sp),
+        )
     }
 }
 
