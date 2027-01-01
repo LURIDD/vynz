@@ -235,7 +235,7 @@ Bu belge, kullanıcının (LURID) bildirdiği 12 geliştirme/sorun maddesini, te
 - **Durum:** 0.4.3'teki gömülü Python ile çözülmüş olmalı (VM'de temiz kurulumda doğrulandı); kullanıcının 0.4.3 ile denemesi bekleniyor.
 
 ### F13. GoodbyeDPI açıkken şarkı geçişi ve kapaklar (issue #4, 27 Kas 2026)
-- **Durum:** DÜZELTİLDİ (30 Ara 2026, dal `surum-072-animasyon`, yayınlanmadı).
+- **Durum:** DÜZELTİLDİ, 0.7.2'de (1 Oca 2027). Yayın paketiyle Windows sanal makinesinde, `-5 --set-ttl 5` açıkken: 0.7.1 0 kapak ve açılmayan şarkı, 0.7.2 54 kapak ve 2,2 sn'de ses.
 - **Neden:** GoodbyeDPI Türkiye paketinin varsayılanı (`-5 --set-ttl 5`) her TLS bağlantısının önüne sahte bir ClientHello koyar ve 5 durak sonra ölmesini bekler. Sahte paket sunucuya varırsa el sıkışma bozulur. Windows sanal makinesinde yayındaki sürüm: 40 sn'de 0 kapak, şarkı açılmadı.
 - **Doğrulanmadı:** arkadaşın hattında YouTube sunucularının 5 durak ya da daha yakında olması (bizim evden 6-8 ölçüldü). Sanal makinenin kullanıcı kipi ağı sahte paketi her zaman ulaştırıyor olabilir.
 - **Düzeltme:** el sıkışma kayıtlarının ilk baytı ayrı TCP paketinde gider; GoodbyeDPI tanımaz. `core/src/net.rs`: `agent()`/`files()` (bütün `ureq` istekleri) ve `relay()` (yalnız Windows; mpv, Python yardımcısı ve deno için yerel CONNECT aracısı). Yalnız ilk paketi bölmek yetmiyor, TLS 1.2'nin sonraki el sıkışma paketi de bölünmeli.
@@ -518,6 +518,7 @@ Menü yukarı çekilip tam açılınca hiçbir seçenek basılmıyordu. Yalnız 
 - **Neden:** `ModalBottomSheet` üst boşluğunu kendi konumundan hesaplıyor (material3 1.5.0, `SheetWindowInsets`); boy ile konum birbirini değiştiriyor, sayfa hareket ediyor sayılıp dokunuşları sürükleme diye yutuyor.
 - **Çözüm:** `Modifier.belowStatusBar()` (Components.kt): boşluk dışarıda ve sabit. Altı alt sayfanın hepsinde. Yeni `ModalBottomSheet` eklenirse bu da eklenmeli.
 - **Deneme:** 1090–1200 arası yedi yükseklikte ilk dokunuş çalıştı; çalan şarkı menüsü, uyku zamanlayıcısı ve sıra sayfası bakıldı. Telefonda denenmedi.
+- **Ayrı, açık:** uygulama yeni açılmışken menü takılarak geliyorsa, o sırada yapılan hızlı yukarı çekme dokunma sayılıp seçenek seçiliyor ya da menü kapanıyor. 0.4.1 ve 0.4.2'de aynı (Android 16 emülatörü, 150 ms çekme); telefonda görülmedi.
 
 ### Y33. Xiaomi 17/18 Pro arka ekranında Vynz (1 Oca 2027, kullanıcı bildirdi, ARAŞTIRILDI)
 Xiaomi'nin arka ekran uygulaması (`com.xiaomi.subscreencenter`) müzik kartını paket adına göre bir izin listesinden gösteriyor; topluluk modülleri (SubWhitelist, REAREye, HyperCeiler) root ile bu listeye ekleme yapıyor. Vynz `MediaSession` ve kapağı zaten veriyor; buna rağmen listede olmayan uygulama çıkmıyor. Herkese açık geliştirici belgesi bulunamadı.
