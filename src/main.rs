@@ -39,6 +39,7 @@ mod sync;
 mod tray;
 mod updater;
 mod viz;
+mod winaccent;
 mod ytfast;
 mod ytweb;
 
@@ -7587,6 +7588,8 @@ fn load_settings_ui(ui: &AppWindow, s: &Settings) {
     ui.set_eq_preset(s.eq_preset);
     ui.set_eq_gains(ModelRc::new(VecModel::from(s.eq_gains.to_vec())));
     ui.set_theme_accent(s.theme_accent);
+    ui.set_windows_accent(s.windows_accent);
+    winaccent::set_enabled(s.windows_accent);
     ui.set_theme_backdrop(s.theme_backdrop);
     ui.set_auto_update(s.auto_update);
     ui.set_halo_color(s.halo_color.clamp(0, 1));
@@ -7654,6 +7657,10 @@ fn apply_theme(ui: &AppWindow, s: &Settings) {
 /// Kapaktan gelen vurgu: sabit vurgu seçiliyse yalnız saklanır.
 fn set_cover_accent(ui: &AppWindow, c: Color) {
     COVER_ACCENT.with(|x| x.set(Some(c)));
+    // NEUTRAL: the cover is not loaded yet; keep the old Windows color instead of flashing gray.
+    if c != NEUTRAL {
+        winaccent::set_color((c.red(), c.green(), c.blue()));
+    }
     if ui.get_theme_accent() == 0 {
         ui.global::<Theme>().set_accent_to(c);
     }
@@ -7685,6 +7692,7 @@ fn apply_settings(ui: &AppWindow) {
         crossfade_secs: settings::CROSSFADE_SECS[ui.get_crossfade_index().clamp(0, 4) as usize],
         eq_on: ui.get_eq_on(),
         theme_accent: ui.get_theme_accent(),
+        windows_accent: ui.get_windows_accent(),
         theme_backdrop: ui.get_theme_backdrop(),
         auto_update: ui.get_auto_update(),
         bg_style: ui.get_bg_style().clamp(0, 4),
@@ -7711,6 +7719,7 @@ fn apply_settings(ui: &AppWindow) {
         st.player.send(Cmd::Eq(s.eq_on.then_some(s.eq_gains)));
         st.player.send(Cmd::Crossfade(s.crossfade_secs as f64));
         discord::set_enabled(s.discord_rpc);
+        winaccent::set_enabled(s.windows_accent);
         if !s.prefetch && st.appended.is_some() {
             st.player.send(Cmd::ClearNext);
             st.appended = None;
@@ -11000,6 +11009,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if let Some((w, _t, _m)) = MINI.with(|m| m.borrow_mut().take()) {
         let _ = w.hide();
     }
+    winaccent::shutdown(); // bring back the user's own Windows colors
     save_session(&ui);
     // Ses düzeyi bir dahaki açılışta aynı gelsin.
     with_state(|st| {

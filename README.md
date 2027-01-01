@@ -29,6 +29,8 @@ Appearance → Language). Translations live in [`lang/`](lang/README.md).*
 - **İndirilenler:** Şarkıları ya da listelerin tamamını indirip internet
   olmadan dinleme.
 - **Görünüm:** Kapaktan otomatik ya da sabit vurgu rengi, beş koyu zemin.
+  *On Windows, the system accent color can optionally follow the current song's cover
+  (based on [Lux](https://github.com/YCHstudio/Lux)).*
 - **Kendini güncelleme:** Yeni sürüm çıkınca açılışta küçük bir pencerede
   indirilir, doğrulanır ve uygulama yeniden açılır; GitHub'dan elle indirmek
   gerekmez.
@@ -179,6 +181,9 @@ aşamasında; şimdiki sürümler imzasızdır)*.
 - **[qualitq](https://github.com/qualitq)** — Fikir danışmanı ve Windows testleri
 
 ## Lisans
+
+*The Windows accent color feature (`src/winaccent.rs`) is based on
+[Lux](https://github.com/YCHstudio/Lux) by YCHstudio.*
 
 Kod [MIT](LICENSE) lisanslıdır. `ui/fonts` içindeki yazı tipleri
 [SIL Open Font License 1.1](ui/fonts/OFL.txt) ile dağıtılır.
