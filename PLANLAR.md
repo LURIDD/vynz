@@ -489,6 +489,7 @@ Menü yukarı çekilip tam açılınca hiçbir seçenek basılmıyordu. Yalnız 
 - **Neden:** `ModalBottomSheet` üst boşluğunu kendi konumundan hesaplıyor (material3 1.5.0, `SheetWindowInsets`); boy ile konum birbirini değiştiriyor, sayfa hareket ediyor sayılıp dokunuşları sürükleme diye yutuyor.
 - **Çözüm:** `Modifier.belowStatusBar()` (Components.kt): boşluk dışarıda ve sabit. Altı alt sayfanın hepsinde. Yeni `ModalBottomSheet` eklenirse bu da eklenmeli.
 - **Deneme:** 1090–1200 arası yedi yükseklikte ilk dokunuş çalıştı; çalan şarkı menüsü, uyku zamanlayıcısı ve sıra sayfası bakıldı. Telefonda denenmedi.
+- **Ayrı, açık:** uygulama yeni açılmışken menü takılarak geliyorsa, o sırada yapılan hızlı yukarı çekme dokunma sayılıp seçenek seçiliyor ya da menü kapanıyor. 0.4.1 ve 0.4.2'de aynı (Android 16 emülatörü, 150 ms çekme); telefonda görülmedi.
 
 ### Y33. Xiaomi 17/18 Pro arka ekranında Vynz (1 Oca 2027, kullanıcı bildirdi, ARAŞTIRILDI)
 Xiaomi'nin arka ekran uygulaması (`com.xiaomi.subscreencenter`) müzik kartını paket adına göre bir izin listesinden gösteriyor; topluluk modülleri (SubWhitelist, REAREye, HyperCeiler) root ile bu listeye ekleme yapıyor. Vynz `MediaSession` ve kapağı zaten veriyor; buna rağmen listede olmayan uygulama çıkmıyor. Herkese açık geliştirici belgesi bulunamadı.
