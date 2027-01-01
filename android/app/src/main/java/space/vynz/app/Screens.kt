@@ -1474,7 +1474,7 @@ fun DetailScreen(
     }
     if (listMenuOpen && savedList != null) {
         val isPinned = savedList.name in pinned
-        ModalBottomSheet(onDismissRequest = { listMenuOpen = false }, containerColor = VynzColors.Floating) {
+        ModalBottomSheet(onDismissRequest = { listMenuOpen = false }, modifier = Modifier.belowStatusBar(), containerColor = VynzColors.Floating) {
             Column(Modifier.navigationBarsPadding().padding(bottom = 8.dp)) {
                 Text(savedList.name, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
                 HorizontalDivider(color = VynzColors.Border)

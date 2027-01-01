@@ -692,6 +692,7 @@ fun QueueSheet(
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
+        modifier = Modifier.belowStatusBar(),
         sheetState = state,
         containerColor = accent.sheetColor(),
         scrimColor = Color.Black.copy(alpha = 0.48f),

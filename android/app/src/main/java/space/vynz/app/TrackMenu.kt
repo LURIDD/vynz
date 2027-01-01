@@ -80,6 +80,7 @@ fun TrackMenu(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
+        modifier = Modifier.belowStatusBar(),
         sheetState = sheetState,
         containerColor = accent.sheetColor(),
     ) {

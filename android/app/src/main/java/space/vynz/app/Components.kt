@@ -16,12 +16,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
@@ -658,3 +663,11 @@ fun clock(secs: Float): String {
     }
 }
 
+/**
+ * Alt sayfa (ModalBottomSheet) durum çubuğunun altına girmesin. Material'da sayfanın üst boşluğu
+ * kendi konumundan hesaplanıyor: boyu tam çubuğun kenarına denk gelirse konum ile boy birbirini
+ * değiştirip duruyor, sayfa "hareket ediyor" sayıldığı için de bütün dokunuşlar yutuluyordu.
+ * Boşluk dışarıda ve sabit olunca bu döngü kurulamıyor.
+ */
+@Composable
+fun Modifier.belowStatusBar(): Modifier = windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))

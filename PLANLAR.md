@@ -483,3 +483,15 @@ Kaynak: başka bir Claude oturumundaki ölçüm; kod değiştirilmedi. Kullanıc
 
 ## Sürüm notu dilleri (20 Ara 2026, kullanıcı kararı)
 - Sürüm notları bundan sonra yalnız Türkçe (`notes/vX.Y.Z.md`) ve İngilizce (`notes/en/`) yazılır; `notes/pt_BR/` yeni sürümler için yazılmaz. Uygulama Portekizce not bulamazsa İngilizceyi gösterir (`updater::localized_for`). Portekizce arayüz çevirisi kalır.
+
+### F30. Android: şarkı menüsünde bütün dokunuşlar boşa gidiyordu (1 Oca 2027, kullanıcı bildirdi, düzeltildi)
+Menü yukarı çekilip tam açılınca hiçbir seçenek basılmıyordu. Yalnız menünün tepesi durum çubuğunun kenarına denk gelen ekran/menü boylarında olur (Waydroid'de 540x1120, 220 dpi; 0.4.0'da 4 dokunuştan 0'ı çalıştı).
+- **Neden:** `ModalBottomSheet` üst boşluğunu kendi konumundan hesaplıyor (material3 1.5.0, `SheetWindowInsets`); boy ile konum birbirini değiştiriyor, sayfa hareket ediyor sayılıp dokunuşları sürükleme diye yutuyor.
+- **Çözüm:** `Modifier.belowStatusBar()` (Components.kt): boşluk dışarıda ve sabit. Altı alt sayfanın hepsinde. Yeni `ModalBottomSheet` eklenirse bu da eklenmeli.
+- **Deneme:** 1090–1200 arası yedi yükseklikte ilk dokunuş çalıştı; çalan şarkı menüsü, uyku zamanlayıcısı ve sıra sayfası bakıldı. Telefonda denenmedi.
+
+### Y33. Xiaomi 17/18 Pro arka ekranında Vynz (1 Oca 2027, kullanıcı bildirdi, ARAŞTIRILDI)
+Xiaomi'nin arka ekran uygulaması (`com.xiaomi.subscreencenter`) müzik kartını paket adına göre bir izin listesinden gösteriyor; topluluk modülleri (SubWhitelist, REAREye, HyperCeiler) root ile bu listeye ekleme yapıyor. Vynz `MediaSession` ve kapağı zaten veriyor; buna rağmen listede olmayan uygulama çıkmıyor. Herkese açık geliştirici belgesi bulunamadı.
+- **Xiaomi'ye başvuru:** genel adres developer@xiaomi.com; arka ekran için resmî başvuru yolu yazılı değil.
+- **Köksüz ara çözüm:** Shizuku isteyen arka ekran uygulamaları (TergoUI, Backdisplay; MIT, 18 Pro Max destekli deniyor). Vynz ile denenmedi.
+- **Kendi arka ekran görünümümüz:** Shizuku ile mümkün görünüyor, Xiaomi'nin uygulaması ekranı geri alıyor; cihaz olmadan yazılmaz.
