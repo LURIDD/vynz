@@ -15,7 +15,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::listens::Listen;
 use crate::model::{norm_artist, Section, Source, TrackInfo};
-use crate::song::{credited_artists, song_id};
+use crate::song::{possible_artists, song_id, ArtistBook};
 use crate::sync::Dislikes;
 
 /// Sinyallerin yarı ömrü (gün): eski dinlemeler daha az sayılır.
@@ -35,6 +35,9 @@ const MIX_PATTERN: [Tier; 20] = {
     use Tier::{Core as C, Edge as E, New as N};
     [C, N, C, E, N, C, C, N, E, C, N, E, C, N, C, E, N, C, E, N]
 };
+
+/// Sevilen ama son günlerde açılmamış şarkıların rafı.
+pub const LISTEN_AGAIN: &str = "Yeniden dinle";
 
 /// Bu puanın altındaki sanatçı sevilen değil, yalnız tanışılmış sayılır.
 const CORE_ARTIST: f32 = 1.2;
@@ -187,14 +190,95 @@ impl Profile {
     }
 }
 
-/// Güne göre değişen kararlı sıra: aynı gün aynı sonuç, ertesi gün başka (FNV-1a).
-fn day_order(t: &TrackInfo, day: u64) -> u64 {
+/// Gün içinde sabit, günden güne değişen sözde rastgele sayı. FNV-1a: sürümden sürüme aynı
+/// sonucu verir (std hasher garanti etmez).
+pub(crate) fn day_hash(key: &str, day: u64) -> u64 {
     let mut h: u64 = 0xcbf2_9ce4_8422_2325 ^ day.wrapping_mul(0x9E37_79B9_7F4A_7C15);
-    for b in t.key().bytes() {
+    for b in key.bytes() {
         h ^= b as u64;
         h = h.wrapping_mul(0x0100_0000_01b3);
     }
+    h
+}
+
+/// Güne göre değişen kararlı sıra: aynı gün aynı sonuç, ertesi gün başka.
+fn day_order(t: &TrackInfo, day: u64) -> u64 {
+    let h = day_hash(&t.key(), day);
     h ^ (h >> 29)
+}
+
+/// Ağırlıklı günlük sıra: ağırlığı büyük olan daha sık öne gelir, ama her gün aynısı değil.
+pub(crate) fn weighted_day_order(list: Vec<(f32, TrackInfo)>, day: u64) -> Vec<TrackInfo> {
+    let mut v: Vec<(f64, TrackInfo)> = list
+        .into_iter()
+        .map(|(w, t)| {
+            // Karıştırma (splitmix64 sonu): benzer anahtarlar ve ardışık günler birbirine yapışmasın.
+            let mut h = day_hash(&t.key(), day);
+            h = (h ^ (h >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+            h = (h ^ (h >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+            h ^= h >> 31;
+            let u = ((h >> 11) as f64 + 1.0) / (1u64 << 53) as f64;
+            (-u.ln() / (w as f64).max(0.01), t)
+        })
+        .collect();
+    v.sort_by(|a, b| a.0.total_cmp(&b.0));
+    v.into_iter().map(|x| x.1).collect()
+}
+
+/// "Yeniden dinle" rafının uzunluğu.
+const AGAIN_LEN: usize = 12;
+
+/// "Yeniden dinle": sevilen ama son iki günde çalınmamış şarkılar. Yarısı son iki haftadan,
+/// yarısı daha eskiden; her gün başka seçim, her sanatçıdan bir şarkı.
+pub fn listen_again_at(p: &Profile, at: u64) -> Vec<TrackInfo> {
+    const DAY: u64 = 86400;
+    struct Stat {
+        track: TrackInfo,
+        last: u64,
+        done: u32,
+        /// En son dinlemesi atlama mıydı?
+        dropped: bool,
+    }
+    let liked: HashSet<String> = p.likes.iter().map(song_id).collect();
+    let mut songs: HashMap<String, Stat> = HashMap::new();
+    for l in &p.listens {
+        let e = songs.entry(song_id(&l.track)).or_insert(Stat { track: l.track.clone(), last: 0, done: 0, dropped: false });
+        if l.ts >= e.last {
+            e.last = l.ts;
+            e.dropped = l.skipped();
+        }
+        if l.fraction() >= 0.5 {
+            e.done += 1;
+        }
+    }
+    let (mut near, mut far) = (Vec::new(), Vec::new());
+    for (id, s) in songs {
+        let fond = liked.contains(&id);
+        if s.last + 2 * DAY > at || s.dropped || p.is_disliked(&s.track) || s.done < if fond { 1 } else { 2 } {
+            continue;
+        }
+        let w = (s.done as f32).ln_1p() + if fond { 0.5 } else { 0.0 };
+        if s.last + 14 * DAY > at { near.push((w, s.track)) } else { far.push((w, s.track)) }
+    }
+    let book = ArtistBook::new(p.listens.iter().map(|l| &l.track).chain(&p.likes));
+    let mut lists = [weighted_day_order(near, at / DAY).into_iter(), weighted_day_order(far, at / DAY).into_iter()];
+    let mut used: HashSet<String> = HashSet::new();
+    let mut out = Vec::new();
+    let mut turn = 0;
+    let mut dry = 0;
+    while out.len() < AGAIN_LEN && dry < 2 {
+        let next = lists[turn % 2].find(|t| !book.artists(t).iter().any(|a| used.contains(a)));
+        turn += 1;
+        match next {
+            Some(t) => {
+                used.extend(book.artists(&t));
+                out.push(t);
+                dry = 0;
+            }
+            None => dry += 1,
+        }
+    }
+    out
 }
 
 fn rotate(mut list: Vec<TrackInfo>, day: u64) -> Vec<TrackInfo> {
@@ -337,44 +421,50 @@ pub fn is_junk(t: &TrackInfo) -> bool {
 
 /// Üç katmanı MIX_PATTERN sırasıyla harmanla. Katman biterse yeri en yakın katmandan dolar:
 /// karışım kısa kalmaz. Yeni sanatçıdan en çok 1, diğerlerinden en çok 2 şarkı.
-fn blend_tiers(ranked: &[(Tier, TrackInfo)], n: usize) -> Vec<TrackInfo> {
+fn blend_tiers(ranked: &[(Tier, TrackInfo)], n: usize, book: &ArtistBook) -> Vec<TrackInfo> {
+    let names: Vec<Vec<String>> = ranked.iter().map(|(_, t)| book.artists(t)).collect();
     let mut used: HashSet<usize> = HashSet::new();
     let mut count: HashMap<String, usize> = HashMap::new();
     let mut out: Vec<TrackInfo> = Vec::with_capacity(n);
+    let mut last: Vec<String> = Vec::new();
     for k in 0..n {
         let order = match MIX_PATTERN[k % MIX_PATTERN.len()] {
             Tier::Core => [Tier::Core, Tier::Edge, Tier::New],
             Tier::Edge => [Tier::Edge, Tier::Core, Tier::New],
             Tier::New => [Tier::New, Tier::Edge, Tier::Core],
         };
-        let last = out.last().map(TrackInfo::artist_id);
         let find = |avoid_last: bool| {
             order.iter().find_map(|tier| {
-                ranked.iter().enumerate().position(|(i, (t, track))| {
-                    let aid = track.artist_id();
+                ranked.iter().enumerate().position(|(i, (t, _))| {
                     let cap = if *tier == Tier::New { 1 } else { 2 };
-                    t == tier && !used.contains(&i) && count.get(&aid).copied().unwrap_or(0) < cap && !(avoid_last && last.as_ref() == Some(&aid))
+                    t == tier
+                        && !used.contains(&i)
+                        && names[i].iter().all(|a| count.get(a).copied().unwrap_or(0) < cap && !(avoid_last && last.contains(a)))
                 })
             })
         };
         let Some(i) = find(true).or_else(|| find(false)) else { break };
         used.insert(i);
-        let t = ranked[i].1.clone();
-        *count.entry(t.artist_id()).or_insert(0) += 1;
-        out.push(t);
+        for a in &names[i] {
+            *count.entry(a.clone()).or_insert(0) += 1;
+        }
+        last = names[i].clone();
+        out.push(ranked[i].1.clone());
     }
     out
 }
 
-pub fn diversify(list: Vec<(f32, TrackInfo)>, per_artist: usize, n: usize) -> Vec<TrackInfo> {
+fn diversify(list: Vec<(f32, TrackInfo)>, per_artist: usize, n: usize, book: &ArtistBook) -> Vec<TrackInfo> {
     let mut count: HashMap<String, usize> = HashMap::new();
     let mut out = Vec::new();
     for (_, t) in list {
-        let c = count.entry(t.artist_id()).or_insert(0);
-        if *c >= per_artist {
+        let names = book.artists(&t);
+        if names.iter().any(|a| count.get(a).copied().unwrap_or(0) >= per_artist) {
             continue;
         }
-        *c += 1;
+        for a in names {
+            *count.entry(a).or_insert(0) += 1;
+        }
         out.push(t);
         if out.len() >= n {
             break;
@@ -407,7 +497,8 @@ pub fn build_with_blocked(
     let seed_keys: HashSet<String> = seeds.iter().map(|s| song_id(&s.0)).collect();
     let heard: HashSet<String> = p.listens.iter().filter(|l| !l.skipped()).map(|l| song_id(&l.track)).chain(p.likes.iter().map(song_id)).collect();
     // Konuk olarak dinlenen sanatçı da tanınır; yeni keşif sayılmaz.
-    let met_artists: HashSet<String> = p.listens.iter().map(|l| &l.track).chain(&p.likes).chain(&p.boosted_tracks).flat_map(credited_artists).collect();
+    let book = ArtistBook::new(p.listens.iter().map(|l| &l.track).chain(&p.likes).chain(&p.boosted_tracks).chain(radios.values().flatten()));
+    let met_artists: HashSet<String> = p.listens.iter().map(|l| &l.track).chain(&p.likes).chain(&p.boosted_tracks).flat_map(possible_artists).collect();
     let known_artists: HashSet<&String> = artist_score.iter().filter(|(_, s)| **s > 0.0).map(|(a, _)| a).collect();
 
     // Aday havuzu
@@ -464,7 +555,7 @@ pub fn build_with_blocked(
     let tiered: Vec<(Tier, TrackInfo)> = ranked
         .iter()
         .map(|(_, t)| {
-            let tier = if !credited_artists(t).iter().any(|a| met_artists.contains(a)) {
+            let tier = if !possible_artists(t).iter().any(|a| met_artists.contains(a)) {
                 Tier::New
             } else if heard.contains(&song_id(t)) && artist_score.get(&t.artist_id()).is_some_and(|s| *s >= CORE_ARTIST) {
                 Tier::Core
@@ -474,7 +565,7 @@ pub fn build_with_blocked(
             (tier, t.clone())
         })
         .collect();
-    let mix = blend_tiers(&tiered, MIX_LEN);
+    let mix = blend_tiers(&tiered, MIX_LEN, &book);
     let mix_keys: HashSet<String> = mix.iter().map(song_id).collect();
     if !mix.is_empty() {
         // Geçmiş henüz yoksa tohumlar YouTube Music'in sana özel önerilerinden gelir.
@@ -488,16 +579,31 @@ pub fn build_with_blocked(
         out.push(Section { style: 0, cards: Vec::new(), title: "Kaldığın yerden".into(), items: recent, ..Default::default() });
     }
 
-    // "<Sanatçı> ve benzerleri": en sevilen iki sanatçının radyosu
-    for (seed, _) in seeds.iter().take(2) {
+    // Yeniden dinle: sevdiğin ama son günlerde açmadığın şarkılar.
+    let again = listen_again_at(p, at);
+    if again.len() >= 4 {
+        out.push(Section { style: 0, cards: Vec::new(), title: LISTEN_AGAIN.into(), items: again, ..Default::default() });
+    }
+
+    // "<Sanatçı> ve benzerleri": bu ay dinlenen tohumlardan her gün başka ikisi. Hep ilk iki
+    // tohum olursa bu raflar Hızlı erişim ile aynı şarkılara dayanır.
+    let lately: HashSet<String> = p.listens.iter().filter(|l| l.ts >= since(30 * 86400) && !l.skipped()).map(|l| l.track.artist_id()).collect();
+    let mut hosts: Vec<&TrackInfo> = seeds.iter().map(|s| &s.0).filter(|t| radios.contains_key(&t.key())).collect();
+    hosts.sort_by_key(|t| (!lately.contains(&t.artist_id()), day_order(t, at / 86400)));
+    for seed in hosts.into_iter().take(2) {
         let Some(list) = radios.get(&seed.key()) else { continue };
+        // Bu raf keşif içindir: önce dinlenmemişler, bilinenler yalnız boş kalan yere.
+        let (known, unheard): (Vec<&TrackInfo>, Vec<&TrackInfo>) = list.iter().partition(|t| heard.contains(&song_id(t)));
         let items = diversify(
-            list.iter()
+            unheard
+                .into_iter()
+                .chain(known)
                 .map(|t| (0.0, t.clone()))
                 .filter(|(_, t)| !skipped.contains(&song_id(t)) && !disliked_tracks.contains(&song_id(t)) && !disliked_artists.contains(&t.artist_id()) && !is_junk(t))
                 .collect(),
             2,
             14,
+            &book,
         );
         if items.len() >= 4 && !p.is_empty() {
             let name = seed.artist.split(',').next().unwrap_or("").trim().to_string();
@@ -509,14 +615,15 @@ pub fn build_with_blocked(
     // tohumun ortak önerdikleri; yetmezse tek tohumlu en yüksek puanlılarla tamamla.
     let unknown: Vec<(f32, TrackInfo)> = ranked
         .iter()
-        .filter(|(_, t)| !credited_artists(t).iter().any(|a| met_artists.contains(a)) && !mix_keys.contains(&song_id(t)))
+        .filter(|(_, t)| !possible_artists(t).iter().any(|a| met_artists.contains(a)) && !mix_keys.contains(&song_id(t)))
         .cloned()
         .collect();
     let (strong, weak): (Vec<_>, Vec<_>) = unknown.into_iter().partition(|(_, t)| !multi_seed || hits.get(&song_id(t)).copied().unwrap_or(0) >= 2);
-    let mut discover = diversify(strong, 1, 16);
+    let mut discover = diversify(strong, 1, 16, &book);
     if discover.len() < 10 {
-        let have: HashSet<String> = discover.iter().map(|t| t.artist_id()).collect();
-        let extra = diversify(weak.into_iter().filter(|(_, t)| !have.contains(&t.artist_id())).collect(), 1, 16 - discover.len());
+        let have: HashSet<String> = discover.iter().flat_map(|t| book.artists(t)).collect();
+        let weak = weak.into_iter().filter(|(_, t)| !book.artists(t).iter().any(|a| have.contains(a))).collect();
+        let extra = diversify(weak, 1, 16 - discover.len(), &book);
         discover.extend(extra);
     }
     if discover.len() >= 4 {
@@ -590,6 +697,24 @@ mod tests {
         assert!(!mix.iter().any(|t| matches!(t.id.as_str(), "bad" | "seed" | "dis1" | "dis2")));
         assert!(mix.iter().filter(|t| t.artist == "R").count() <= 2);
         assert_eq!(mix.first().map(|t| t.id.as_str()), Some("r1"));
+    }
+
+    #[test]
+    fn listen_again_skips_last_two_days_and_dropped_songs() {
+        const DAY: u64 = 86400;
+        let at = 1_800_000_000;
+        let mut p = Profile::default();
+        for i in 0..10u64 {
+            for k in 0..2 {
+                p.listens.push(listen_at(tr(&format!("s{i}"), &format!("A{i}")), 200.0, at - (i * 3 + k) * DAY - 60));
+            }
+        }
+        p.listens.sort_by_key(|l| l.ts);
+        p.listens.push(listen_at(tr("s5", "A5"), 4.0, at - 3 * DAY));
+        let ids: Vec<String> = listen_again_at(&p, at).into_iter().map(|t| t.id).collect();
+        assert!(!ids.contains(&"s0".to_string()) && !ids.contains(&"s5".to_string()));
+        assert_eq!(ids.len(), 8);
+        assert_eq!(ids, listen_again_at(&p, at + 60).into_iter().map(|t| t.id).collect::<Vec<_>>());
     }
 
     #[test]

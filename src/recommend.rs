@@ -4,7 +4,7 @@ use std::collections::{HashMap, HashSet};
 
 use crate::history::History;
 use crate::model::{Section, TrackInfo};
-pub use vynz_core::recommend::{genre_query, GENRES};
+pub use vynz_core::recommend::{genre_query, GENRES, LISTEN_AGAIN};
 #[cfg(test)]
 pub use vynz_core::recommend::{is_junk, MAX_SEEDS};
 
@@ -59,6 +59,11 @@ pub fn build_with_blocked(
     blocked_artists: &HashSet<String>,
 ) -> Vec<Section> {
     vynz_core::recommend::build_with_blocked(&to_profile(h), seeds, radios, blocked_artists)
+}
+
+/// "Yeniden dinle" rafı (kurallar core/src/recommend.rs).
+pub fn listen_again(h: &History) -> Vec<TrackInfo> {
+    vynz_core::recommend::listen_again_at(&to_profile(h), vynz_core::recommend::now_unix())
 }
 
 /// Hızlı erişim kutucukları (kurallar core/src/quick.rs). Izgara önbellekte saklanır ve

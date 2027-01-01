@@ -520,6 +520,16 @@ Menü yukarı çekilip tam açılınca hiçbir seçenek basılmıyordu. Yalnız 
 - **Deneme:** 1090–1200 arası yedi yükseklikte ilk dokunuş çalıştı; çalan şarkı menüsü, uyku zamanlayıcısı ve sıra sayfası bakıldı. Telefonda denenmedi.
 - **Ayrı, açık:** uygulama yeni açılmışken menü takılarak geliyorsa, o sırada yapılan hızlı yukarı çekme dokunma sayılıp seçenek seçiliyor ya da menü kapanıyor. 0.4.1 ve 0.4.2'de aynı (Android 16 emülatörü, 150 ms çekme); telefonda görülmedi.
 
+### F31. Ana sayfa hep birbirine benziyordu (2 Oca 2027, kullanıcı bildirdi; dal `anasayfa-1`, yayın yok)
+- **Hızlı erişim:** favoriler yalnız toplam puana göre sıralanıyordu; kutudan çalmak puanı artırıp şarkıyı kutuya yapıştırıyordu. Şimdi en sevilen 12 şarkıdan her gün ağırlıklı seçim, son 36 saatte çalınana 0,35 çarpanı. Tek eski atlama artık 7 gün yasak değil (iki atlama ya da son 24 saat).
+- **"Zevkine göre çalma listeleri":** sanatçı ADINI YouTube'da aratıyordu. Yerine "Yeniden dinle": iki gündür çalınmamış, sevilen 12 şarkı; yarısı son iki hafta, yarısı daha eski. Geçmiş azken seçilen türlerin listeleri gösterilir.
+- **Benzerleri rafları:** her gün başka iki tohum, önce dinlenmemişler.
+- **"A ve B" sanatçıları:** `ArtistBook` yalnız kanıtla ayırır. Düz bölme "mor ve ötesi"ni bozar.
+- **Geriye oynatma (tek kullanıcı, 18 gün, ilk üç kutu):** farklı şarkı 17 → 27, ertesi güne kalan %49 → %20. Çeşitliliği gösterir, daha iyi öneri olduğunu göstermez.
+- **Başarı ölçütü:** ana sayfa raflarından açılanlarda erken atlama (başlangıç kabaca %37, 107 dinleme); raf adları `src`'de, yeni raf `again`.
+- **Hesaplı YT Music ana sayfası bir kez okundu:** "Yeniden dinleyin"deki 9 şarkının 7'si yerel kayıtta vardı; hesaba bağımlı kaynak gerekmedi. Adlandırılmış ruh hâli karışımları ise bizde yok.
+- **Açık:** "Yeniden dinle" Android'de gösterilmiyor; hızlı erişim ve sanatçı ayırma ortak çekirdekten gelir, Android'de denenmedi.
+
 ### Y33. Xiaomi 17/18 Pro arka ekranında Vynz (1 Oca 2027, kullanıcı bildirdi, ARAŞTIRILDI)
 Xiaomi'nin arka ekran uygulaması (`com.xiaomi.subscreencenter`) müzik kartını paket adına göre bir izin listesinden gösteriyor; topluluk modülleri (SubWhitelist, REAREye, HyperCeiler) root ile bu listeye ekleme yapıyor. Vynz `MediaSession` ve kapağı zaten veriyor; buna rağmen listede olmayan uygulama çıkmıyor. Herkese açık geliştirici belgesi bulunamadı.
 - **Xiaomi'ye başvuru:** genel adres developer@xiaomi.com; arka ekran için resmî başvuru yolu yazılı değil.

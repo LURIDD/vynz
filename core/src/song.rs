@@ -1,6 +1,8 @@
 // Şarkı kimliği: aynı kaydın farklı yüklemeleri (klip, albüm, "Topic") tek şarkı sayılır.
 // Farklı kayıtlar (remix, canlı, akustik, cover, hızlandırılmış) ayrı kalır.
 
+use std::collections::{HashMap, HashSet};
+
 use crate::model::{norm_artist, TrackInfo};
 
 /// Farklı bir kayıt olduğunu gösteren ekler: başlıkta kalır, kimliği ayırır.
@@ -124,23 +126,88 @@ pub fn song_id(t: &TrackInfo) -> String {
     if lead.is_empty() || title.is_empty() {
         return t.key();
     }
-    format!("{lead}\t{title}")
+    // "A ve B" ile "A, B" aynı şarkının iki yazımı: kimliğe yalnız ilk ad girer.
+    let first = joint_parts(t.artist.split(',').next().unwrap_or("")).into_iter().next().unwrap_or(lead);
+    format!("{first}\t{title}")
 }
 
-/// Parçada adı geçen bütün sanatçılar (asıl sanatçı başta), sadeleştirilmiş.
-/// " & " ayrılmaz: "Simon & Garfunkel" tek addır.
-pub fn credited_artists(t: &TrackInfo) -> Vec<String> {
-    let mut s = t.artist.clone();
+/// Virgül ve "feat." ile ayrılmış adlar, yazıldığı gibi.
+fn raw_credits(artist: &str) -> Vec<String> {
+    let mut s = artist.to_string();
     for sep in [" feat. ", " ft. ", " Feat. ", " Ft. "] {
         s = s.replace(sep, ",");
     }
+    s.split(',').map(str::to_string).collect()
+}
+
+/// Parçada adı geçen bütün sanatçılar (asıl sanatçı başta), sadeleştirilmiş.
+/// " & " ve " ve " burada ayrılmaz ("Simon & Garfunkel" tek addır); kanıtla ayırma: `ArtistBook`.
+pub fn credited_artists(t: &TrackInfo) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
-    for a in s.split(',').map(norm_artist) {
+    for a in raw_credits(&t.artist).iter().map(|a| norm_artist(a)) {
         if !a.is_empty() && !out.contains(&a) {
             out.push(a);
         }
     }
     out
+}
+
+/// YouTube Music'in iki sanatçıyı tek ad gibi yazarken kullandığı bağlaçlar (arayüz diline göre).
+const JOINT: &[&str] = &[" ve ", " & ", " e "];
+
+fn joint_parts(name: &str) -> Vec<String> {
+    let mut s = name.to_string();
+    for sep in JOINT {
+        s = s.replace(sep, "\n");
+    }
+    s.split('\n').map(norm_artist).filter(|a| !a.is_empty()).collect()
+}
+
+/// Parçada geçebilecek bütün adlar, "ve" ile yazılanlar da kanıt aranmadan bölünmüş. Yalnız
+/// "bu sanatçı daha önce dinlendi mi?" sorusu için: kaynaklar aynı ikiliyi iki türlü yazıyor.
+pub fn possible_artists(t: &TrackInfo) -> Vec<String> {
+    raw_credits(&t.artist).iter().flat_map(|a| joint_parts(a)).collect()
+}
+
+/// Birlikte yazılan sanatçıları ayırır: "KoruSe ve mzmff" iki kişi, "mor ve ötesi" tek gruptur.
+/// Ad yalnız kanıt varsa bölünür: parçalardan biri başka bir şarkıda ötekiler olmadan geçiyorsa.
+#[derive(Default)]
+pub struct ArtistBook {
+    /// Sanatçı -> adının geçtiği künyeler (her künye, parçalarına ayrılmış adlar).
+    credits: HashMap<String, Vec<HashSet<String>>>,
+}
+
+impl ArtistBook {
+    pub fn new<'a>(tracks: impl IntoIterator<Item = &'a TrackInfo>) -> Self {
+        let mut seen = HashSet::new();
+        let mut credits: HashMap<String, Vec<HashSet<String>>> = HashMap::new();
+        for t in tracks {
+            if !seen.insert(t.artist.as_str()) {
+                continue;
+            }
+            let names: HashSet<String> = raw_credits(&t.artist).iter().flat_map(|a| joint_parts(a)).collect();
+            for n in &names {
+                credits.entry(n.clone()).or_default().push(names.clone());
+            }
+        }
+        Self { credits }
+    }
+
+    /// Parçada adı geçen bütün sanatçılar (asıl sanatçı başta).
+    pub fn artists(&self, t: &TrackInfo) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        for raw in raw_credits(&t.artist) {
+            let parts = joint_parts(&raw);
+            let apart = parts.len() > 1
+                && parts.iter().any(|p| self.credits.get(p).is_some_and(|sets| sets.iter().any(|s| parts.iter().any(|q| !s.contains(q)))));
+            for a in if apart { parts } else { vec![norm_artist(&raw)] } {
+                if !a.is_empty() && !out.contains(&a) {
+                    out.push(a);
+                }
+            }
+        }
+        out
+    }
 }
 
 #[cfg(test)]
@@ -195,6 +262,29 @@ mod tests {
         assert_ne!(id("", "A"), id("", ""));
         assert_ne!(id("(Official Video)", "A"), id("[Audio]", "A"));
         assert_ne!(id("夜に駆ける", "YOASOBI"), id("群青", "YOASOBI"));
+    }
+
+    #[test]
+    fn joint_names_split_only_with_evidence() {
+        let t = |artist: &str| TrackInfo { artist: artist.into(), title: "x".into(), id: artist.into(), ..blank() };
+        let list = [t("KoruSe ve mzmff"), t("mzmff ve baitiki"), t("mor ve ötesi"), t("mor, ötesi"), t("Simon & Garfunkel"), t("ALRT ve Liam Elliott"), t("ALRT")];
+        let b = ArtistBook::new(&list);
+        assert_eq!(b.artists(&list[0]), ["koruse", "mzmff"]);
+        assert_eq!(b.artists(&list[1]), ["mzmff", "baitiki"]);
+        assert_eq!(b.artists(&list[2]).len(), 1);
+        assert_eq!(b.artists(&list[4]).len(), 1);
+        assert_eq!(b.artists(&list[5]), ["alrt", "liam elliott"]);
+    }
+
+    #[test]
+    fn joint_and_comma_spellings_are_the_same_song() {
+        assert_eq!(id("Seven Nation Army", "Gaullin ve Julian Perretta"), id("Seven Nation Army", "Gaullin, Julian Perretta"));
+        assert_eq!(id("Yaz Yaz Yaz", "mor ve ötesi"), id("Yaz Yaz Yaz", "mor, ötesi"));
+        assert_ne!(id("Creep", "Radiohead"), id("Creep", "TLC"));
+    }
+
+    fn blank() -> TrackInfo {
+        TrackInfo { source: Source::Ytm, id: String::new(), title: String::new(), artist: String::new(), album: String::new(), duration: 200.0, thumb: String::new(), url: None }
     }
 
     #[test]

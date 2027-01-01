@@ -3,7 +3,7 @@
 // Amaç: tek dokunuşla "şimdi açsam sarar" dedirten şarkılar; geçmişin kopyası değil (Kaldığın yer
 // kartı ve Geçmiş sayfası o işi görür), saf keşif de değil (kişisel karışımlar ve raflar var).
 //
-// İlk sayfa (6): 3 son 30 günün en çok tamamlananı, 2 özlenen favori (beğenilmiş ya da en az 3 kez
+// İlk sayfa (6): 3 güncel favori (son 30 günün en sevilen 12 şarkısından her gün başka üçü), 2 özlenen favori (beğenilmiş ya da en az 3 kez
 // sonuna kadar dinlenmiş, 14+ gündür çalınmamış), 1 güvenilir öneri (kişisel karışımın başı).
 // Kalan kutular: önce yine tanıdık şarkılar, son çeyrek "yeni" işaretli keşif.
 // Aynı sanatçıdan ilk sayfada 1, toplamda 2 şarkı.
@@ -16,7 +16,7 @@ use std::collections::{HashMap, HashSet};
 use serde::{Deserialize, Serialize};
 
 use crate::model::{Section, TrackInfo};
-use crate::recommend::Profile;
+use crate::recommend::{day_hash, weighted_day_order, Profile};
 
 /// Izgaranın yeniden kurulma aralığı (saat).
 pub const QUICK_REFRESH_HOURS: u64 = 4;
@@ -53,19 +53,18 @@ struct Pools {
     fresh_ok: bool,
 }
 
-/// Gün içinde sabit, günden güne değişen sözde rastgele sıra (özlenen favoriler dönsün diye).
-fn day_hash(key: &str, day: u64) -> u64 {
-    // FNV-1a: sürümden sürüme aynı sonucu verir (std hasher garanti etmez).
-    let mut h: u64 = 0xcbf2_9ce4_8422_2325 ^ day.wrapping_mul(0x9e37_79b9_7f4a_7c15);
-    for b in key.bytes() {
-        h ^= b as u64;
-        h = h.wrapping_mul(0x0100_0000_01b3);
-    }
-    h
-}
+/// Her gün içinden seçim yapılan favori havuzu.
+const FAVORITE_POOL: usize = 12;
 
 fn pools(p: &Profile, personal: &[Section], fallback: &[Section], at: u64) -> Pools {
-    let skipped = p.recently_skipped_at(7, at);
+    // Son 7 günde iki kez atlanan ya da son bir gün içinde atlanan dinlenir; tek eski atlama yasak değil.
+    let mut skips: HashMap<String, (u32, u64)> = HashMap::new();
+    for l in p.listens.iter().filter(|l| l.ts >= at.saturating_sub(7 * DAY) && l.skipped()) {
+        let e = skips.entry(l.track.key()).or_default();
+        e.0 += 1;
+        e.1 = e.1.max(l.ts);
+    }
+    let skipped: HashSet<String> = skips.into_iter().filter(|(_, (n, last))| *n >= 2 || *last + DAY > at).map(|(k, _)| k).collect();
     let just_played = p.played_since_at(3, at);
     let liked: HashSet<String> = p.likes.iter().map(|t| t.key()).collect();
     let boosted: HashSet<String> = p.boosted_tracks.iter().map(|t| t.key()).collect();
@@ -101,10 +100,15 @@ fn pools(p: &Profile, personal: &[Section], fallback: &[Section], at: u64) -> Po
         .map(|s| {
             let k = s.track.key();
             let bonus = if boosted.contains(&k) { 1.5 } else { 0.0 } + if liked.contains(&k) { 1.0 } else { 0.0 };
-            (s.recent + bonus, s.track.clone())
+            // Az önce çalınan bir süre geri dursun: kutudan çalmak şarkıyı kutuya yapıştırmasın.
+            let tired = if s.last + 36 * 3600 > at { 0.35 } else { 1.0 };
+            ((s.recent + bonus) * tired, s.track.clone())
         })
         .collect();
-    favorites.sort_by(|a, b| b.0.total_cmp(&a.0));
+    favorites.sort_by(|a, b| b.0.total_cmp(&a.0).then_with(|| a.1.key().cmp(&b.1.key())));
+    // En sevilenler arasından her gün başka üçü öne gelir: çok sevilen daha sık, ama her gün değil.
+    let rest = favorites.split_off(favorites.len().min(FAVORITE_POOL));
+    let favorites: Vec<TrackInfo> = weighted_day_order(favorites, at / DAY).into_iter().chain(rest.into_iter().map(|x| x.1)).collect();
 
     // Özlenen favoriler: beğenilmiş ya da en az 3 kez tamamlanmış, 14+ gündür (ya da hiç) çalınmamış.
     let day = at / DAY;
@@ -152,7 +156,7 @@ fn pools(p: &Profile, personal: &[Section], fallback: &[Section], at: u64) -> Po
     }
 
     Pools {
-        favorites: favorites.into_iter().map(|x| x.1).collect(),
+        favorites,
         missed: missed.into_iter().map(|x| x.2).collect(),
         suggested,
         discover,
@@ -311,6 +315,36 @@ mod tests {
 
     fn shelf(items: Vec<TrackInfo>) -> Section {
         Section { title: "mix".into(), items, ..Default::default() }
+    }
+
+    #[test]
+    fn most_played_song_leads_often_but_not_every_day() {
+        let mut days = 0;
+        for d in 0..30 {
+            let at = NOW + d * DAY;
+            let mut p = Profile::default();
+            for i in 0..15 {
+                for k in 0..if i == 0 { 12 } else { 4 } {
+                    p.listens.push(done(tr(&format!("s{i}"), &format!("A{i}")), at - (3 + k) * DAY));
+                }
+            }
+            let g = build_quick(&p, &[], &[], 8, at);
+            days += g.iter().take(3).any(|q| q.track.id == "s0") as u32;
+        }
+        assert!((6..=24).contains(&days), "30 günün {days} günü");
+    }
+
+    #[test]
+    fn one_old_skip_does_not_ban_a_favorite() {
+        let mut p = Profile::default();
+        for k in 0..3 {
+            p.listens.push(done(tr("a", "A"), NOW - (6 + k) * DAY));
+        }
+        let skip = |ts| Listen { ts, track: tr("a", "A"), played: 4.0, extra: Default::default() };
+        p.listens.push(skip(NOW - 3 * DAY));
+        assert!(build_quick(&p, &[], &[], 6, NOW).iter().any(|q| q.track.id == "a"));
+        p.listens.push(skip(NOW - 2 * DAY));
+        assert!(!build_quick(&p, &[], &[], 6, NOW).iter().any(|q| q.track.id == "a"));
     }
 
     #[test]

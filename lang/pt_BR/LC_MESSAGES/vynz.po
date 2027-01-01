@@ -2253,6 +2253,9 @@ msgstr "Mix de hoje"
 msgid "Senin için karışım"
 msgstr "Seu mix"
 
+msgid "Yeniden dinle"
+msgstr "Ouça de novo"
+
 msgid "Kaldığın yerden"
 msgstr "Continue de onde parou"
 

@@ -5221,8 +5221,13 @@ fn compose_raw(st: &State, h: &HomeData) -> Vec<Section> {
     if personalized {
         // 3. Çünkü X dinliyorsun (odak bandı)
         spotlight(&mut out, &mut seen, similar.first().cloned().or_else(|| mix_sec.clone()));
-        // 4. Zevkine göre çalma listeleri (topluluk listeleri, sanatçılarından ve türlerinden)
-        if let Some(pl) = find_title(p, TASTE_PLAYLISTS) {
+        // 4. Yeniden dinle; geçmiş azken seçilen türlerin çalma listeleri
+        if let Some(a) = find_title(p, recommend::LISTEN_AGAIN) {
+            let items = dedup(a.items, &mut seen, 4);
+            if items.len() >= 4 {
+                out.push(Section { title: a.title, items, cards: Vec::new(), style: 0, ..Default::default() });
+            }
+        } else if let Some(pl) = find_title(p, TASTE_PLAYLISTS) {
             out.push(pl);
         }
         // 5. İkinci sevilen sanatçının benzerleri
@@ -5473,17 +5478,12 @@ fn load_home_with(ui: &AppWindow, from_cache: bool) {
         }
         let expected = seeds.len() + ytm_picks.len();
         drop(tx);
-        // Zevkine göre topluluk listeleri: en güçlü 3 tohumun sanatçısı + 2 seçili tür.
+        // Topluluk listeleri yalnız seçili türlerden, "Yeniden dinle" kurulacak kadar geçmiş yokken.
+        // Sanatçı adıyla aramak o adı taşıyan rastgele kullanıcı listelerini getiriyordu.
         let (ptx, prx) = mpsc::channel();
         let mut queries: Vec<String> = Vec::new();
-        if !history_snapshot.is_empty() || !taste_genres.is_empty() || !effective_taste_tracks.is_empty() {
-            for (s, _) in seeds.iter().take(3) {
-                let a = s.artist.split(',').next().unwrap_or("").trim();
-                if !a.is_empty() && !queries.iter().any(|q| q.eq_ignore_ascii_case(a)) {
-                    queries.push(a.to_string());
-                }
-            }
-            for gid in taste_genres.iter().take(2) {
+        if recommend::listen_again(&history_snapshot).len() < 4 {
+            for gid in taste_genres.iter().take(3) {
                 if let Some((_, name, _)) = recommend::GENRES.iter().find(|(g, _, _)| g == gid) {
                     queries.push(tr!("{} karışım", name));
                 }
@@ -7838,6 +7838,7 @@ fn shelf_src(s: &Section) -> &'static str {
         _ if s.title == YTM_TASTE => "ytm",
         _ if s.title.starts_with("Çünkü ") || s.title.ends_with(" ve benzerleri") => "similar",
         _ if s.title == "Kaldığın yerden" => "recent",
+        _ if s.title == recommend::LISTEN_AGAIN => "again",
         _ => "shelf",
     }
 }

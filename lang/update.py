@@ -15,7 +15,7 @@ EXTRA = [
     "Bugün için karışım", "Senin için karışım", "Kaldığın yerden", "Yeni keşifler",
     "En çok dinlediklerin", "Beğendiklerin", "Hızlı erişim", "Sana özel", "YouTube Music zevkinden",
     "Trend şarkılar", "Ruh hâli ve türler", "Yeni albümler", "Türkiye'de popüler sanatçılar",
-    "Keşfet · Türkiye'de trend", "Zevkine göre çalma listeleri",
+    "Keşfet · Türkiye'de trend", "Zevkine göre çalma listeleri", "Yeniden dinle",
     "Albümler", "Sanatçılar", "Listeler",
     # src/resolver.py sanatçı sayfası rafları
     "Single ve EP'ler", "Benzer sanatçılar",
