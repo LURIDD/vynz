@@ -512,3 +512,15 @@ Ortak liste: iki bağımsız inceleme (Claude alt ajanı + Gemini), `~/.ajanlar/
 Ana sayfadaki büyük başlık da seçilip Ctrl+C ile kopyalanır (`hero-input`). Platform farkı yok: 0.6.0'da yalnız söz ekranına eklenmişti. İki başlıkta da yanıp sönen yazı imleci kaldırıldı (`text-cursor-width: 0px` yetmedi, ince çizgi kalıyor; seçim alanı saydam yazılı, görünen yazı üstünde ayrı `Text`), seçim odak gidince ya da şarkı değişince silinir.
 Söz ekranında sözü OLAN şarkının kayan başlığı da seçilebilir (`MarqueeText.selectable`); tıklayınca kayma durur, şarkı değişince seçim kalkar.
 Sözü olmayan şarkıdaki ayrı, alt satıra inen başlık kaldırıldı (ikinci satırı kesiliyordu); iki durumda da aynı `MarqueeText`.
+
+### F30. Android: şarkı menüsünde bütün dokunuşlar boşa gidiyordu (1 Oca 2027, kullanıcı bildirdi, düzeltildi)
+Menü yukarı çekilip tam açılınca hiçbir seçenek basılmıyordu. Yalnız menünün tepesi durum çubuğunun kenarına denk gelen ekran/menü boylarında olur (Waydroid'de 540x1120, 220 dpi; 0.4.0'da 4 dokunuştan 0'ı çalıştı).
+- **Neden:** `ModalBottomSheet` üst boşluğunu kendi konumundan hesaplıyor (material3 1.5.0, `SheetWindowInsets`); boy ile konum birbirini değiştiriyor, sayfa hareket ediyor sayılıp dokunuşları sürükleme diye yutuyor.
+- **Çözüm:** `Modifier.belowStatusBar()` (Components.kt): boşluk dışarıda ve sabit. Altı alt sayfanın hepsinde. Yeni `ModalBottomSheet` eklenirse bu da eklenmeli.
+- **Deneme:** 1090–1200 arası yedi yükseklikte ilk dokunuş çalıştı; çalan şarkı menüsü, uyku zamanlayıcısı ve sıra sayfası bakıldı. Telefonda denenmedi.
+
+### Y33. Xiaomi 17/18 Pro arka ekranında Vynz (1 Oca 2027, kullanıcı bildirdi, ARAŞTIRILDI)
+Xiaomi'nin arka ekran uygulaması (`com.xiaomi.subscreencenter`) müzik kartını paket adına göre bir izin listesinden gösteriyor; topluluk modülleri (SubWhitelist, REAREye, HyperCeiler) root ile bu listeye ekleme yapıyor. Vynz `MediaSession` ve kapağı zaten veriyor; buna rağmen listede olmayan uygulama çıkmıyor. Herkese açık geliştirici belgesi bulunamadı.
+- **Xiaomi'ye başvuru:** genel adres developer@xiaomi.com; arka ekran için resmî başvuru yolu yazılı değil.
+- **Köksüz ara çözüm:** Shizuku isteyen arka ekran uygulamaları (TergoUI, Backdisplay; MIT, 18 Pro Max destekli deniyor). Vynz ile denenmedi.
+- **Kendi arka ekran görünümümüz:** Shizuku ile mümkün görünüyor, Xiaomi'nin uygulaması ekranı geri alıyor; cihaz olmadan yazılmaz.

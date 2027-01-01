@@ -577,7 +577,7 @@ private fun ListMenu(l: SavedList, pinned: Boolean, visible: List<String>, onDis
     var confirm by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
     // Diyalog açılınca alt sayfa kapanır (eskiden diyaloğun arkasında açık kalıyordu).
-    if (!renaming && !confirm) ModalBottomSheet(onDismissRequest = onDismiss, containerColor = VynzColors.Floating) {
+    if (!renaming && !confirm) ModalBottomSheet(onDismissRequest = onDismiss, modifier = Modifier.belowStatusBar(), containerColor = VynzColors.Floating) {
         Column(Modifier.navigationBarsPadding().padding(bottom = 8.dp)) {
             Text(l.name, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
             HorizontalDivider(color = VynzColors.Border)
@@ -626,7 +626,7 @@ fun AddToListSheet(t: Track, onDismiss: () -> Unit) {
     val lists by Playlists.lists.collectAsState()
     val likes by Library.likes.collectAsState()
     var creating by remember { mutableStateOf(false) }
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = VynzColors.Floating) {
+    ModalBottomSheet(onDismissRequest = onDismiss, modifier = Modifier.belowStatusBar(), containerColor = VynzColors.Floating) {
         LazyColumn(Modifier.navigationBarsPadding().padding(bottom = 8.dp)) {
             item {
                 Text(stringResource(R.string.library_add_to_list), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))

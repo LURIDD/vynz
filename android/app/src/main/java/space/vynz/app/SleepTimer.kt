@@ -206,7 +206,7 @@ fun SleepTimerSheet(onDismiss: () -> Unit) {
     val sleep by SleepTimer.state.collectAsState()
     val accent = LocalAccent.current.color
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, containerColor = VynzColors.Floating) {
+    ModalBottomSheet(onDismissRequest = onDismiss, modifier = Modifier.belowStatusBar(), sheetState = sheetState, containerColor = VynzColors.Floating) {
         Column(Modifier.navigationBarsPadding().padding(bottom = 12.dp)) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp),
