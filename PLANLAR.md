@@ -530,6 +530,9 @@ Menü yukarı çekilip tam açılınca hiçbir seçenek basılmıyordu. Yalnız 
 - **Hesaplı YT Music ana sayfası bir kez okundu:** "Yeniden dinleyin"deki 9 şarkının 7'si yerel kayıtta vardı; hesaba bağımlı kaynak gerekmedi. Adlandırılmış ruh hâli karışımları ise bizde yok.
 - **Açık:** "Yeniden dinle" Android'de gösterilmiyor; hızlı erişim ve sanatçı ayırma ortak çekirdekten gelir, Android'de denenmedi.
 
+### F32. Fareyle basılı tutup sayfa kaydırma kaldırıldı (2 Oca 2027, kullanıcı isteği, 0.7.3)
+Bilerek eklenmemişti: Slint `Flickable` varsayılanı. Sıradaki listesinde satır taşımayı, ekolayzırda sürgüyü bozmuştu. Bütün `Flickable`larda `mouse-drag-pan-enabled: false`; dokunmatik ekran ve tekerlek etkilenmez. Yeni `Flickable` eklenirse bu satır da eklenmeli.
+
 ### Y33. Xiaomi 17/18 Pro arka ekranında Vynz (1 Oca 2027, kullanıcı bildirdi, ARAŞTIRILDI)
 Xiaomi'nin arka ekran uygulaması (`com.xiaomi.subscreencenter`) müzik kartını paket adına göre bir izin listesinden gösteriyor; topluluk modülleri (SubWhitelist, REAREye, HyperCeiler) root ile bu listeye ekleme yapıyor. Vynz `MediaSession` ve kapağı zaten veriyor; buna rağmen listede olmayan uygulama çıkmıyor. Herkese açık geliştirici belgesi bulunamadı.
 - **Xiaomi'ye başvuru:** genel adres developer@xiaomi.com; arka ekran için resmî başvuru yolu yazılı değil.

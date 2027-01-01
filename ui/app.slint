@@ -1568,7 +1568,9 @@ export component AppWindow inherits Window {
             interval: 16ms; running: self.hold;
             triggered => { self.hold = false; }
         }
+        // Fareyle basılı sürükleme hiçbir sayfayı kaydırmaz (Slint'te varsayılan açık); parmak ve tekerlek çalışır.
         flick := Flickable {
+            mouse-drag-pan-enabled: false;
             property <length> rise: page-in.hold ? 10px : 0px;
             animate rise { duration: page-in.hold ? 0ms : Anim.ui(200ms); easing: ease-out; }
             x: 0; y: 60px + self.rise; width: parent.width; height: parent.height - 60px;
@@ -2883,6 +2885,7 @@ export component AppWindow inherits Window {
         if sheet != "": TouchArea { }
 
         coll-flick := Flickable {
+            mouse-drag-pan-enabled: false;
             visible: sheet-shown == "collection";
             content-width: self.width;
             content-height: coll-body.preferred-height;
@@ -2967,6 +2970,7 @@ export component AppWindow inherits Window {
             }
         }
         browse-flick := Flickable {
+            mouse-drag-pan-enabled: false;
             visible: sheet-shown == "browse";
             content-width: self.width;
             content-height: browse-body.preferred-height;
@@ -3006,6 +3010,7 @@ export component AppWindow inherits Window {
             }
         }
         artist-flick := Flickable {
+            mouse-drag-pan-enabled: false;
             visible: sheet-shown == "artist";
             content-width: self.width;
             content-height: artist-body.preferred-height;
@@ -3790,6 +3795,7 @@ export component AppWindow inherits Window {
 
                         // Zamanlı olmayan (düz metin) sözler
                         if lyric-state == 3: plain-flick := Flickable {
+                            mouse-drag-pan-enabled: false;
                             content-height: plain.preferred-height + 80px;
                             // Zamanı olmayan sözde yer bilinmez: kendiliğinden kaymaz, yeni şarkıda başa döner.
                             property <string> song: now.key;
@@ -4556,6 +4562,7 @@ export component AppWindow inherits Window {
             if compact: NavButton { icon: Icons.plus; label: @tr("Yeni liste"); compact: true; clicked => { create-pl-name = ""; create-pl-open = true; } }
 
             Flickable {
+                mouse-drag-pan-enabled: false;
                 vertical-stretch: 1;
                 content-height: pl-col.preferred-height;
                 NavLight {
@@ -5510,6 +5517,7 @@ export component AppWindow inherits Window {
                     Rectangle { height: 1px; background: Theme.border; }
 
                     settings-flick := Flickable {
+                        mouse-drag-pan-enabled: false;
                         vertical-stretch: 1;
                         // Sekme değişince yeni içerik baştan ve kısa bir belirmeyle gelir (sayfa geçişiyle aynı kalıp)
                         property <int> tab: settings-tab;
@@ -6268,6 +6276,7 @@ export component AppWindow inherits Window {
                 if yt-pl-loading: Text { text: @tr("Listeler yükleniyor…"); font-size: Theme.fs-secondary; color: Theme.text-muted; }
                 if !yt-pl-loading && yt-pl-items.length == 0: Text { text: @tr("Aktarılacak liste bulunamadı."); font-size: Theme.fs-secondary; color: Theme.text-muted; }
                 if !yt-pl-loading && yt-pl-items.length > 0: Flickable {
+                    mouse-drag-pan-enabled: false;
                     height: Math.min(ytpl-list.preferred-height, root.height - 260px);
                     content-height: ytpl-list.preferred-height;
                     ytpl-list := VerticalLayout {
@@ -6380,6 +6389,7 @@ export component AppWindow inherits Window {
                 Rectangle {
                     height: Math.min(ppk-list.preferred-height, root.height - 300px);
                 Flickable {
+                    mouse-drag-pan-enabled: false;
                     x: -8px; width: parent.width + 16px; height: parent.height;
                     content-height: ppk-list.preferred-height;
                     ppk-list := VerticalLayout {
@@ -6604,6 +6614,7 @@ export component AppWindow inherits Window {
                 }
 
                 Flickable {
+                    mouse-drag-pan-enabled: false;
                     vertical-stretch: 1;
                     content-height: ts-list.preferred-height;
                     ts-list := VerticalLayout {
@@ -7269,6 +7280,7 @@ export component AppWindow inherits Window {
                 }
 
                 news-flick := Flickable {
+                    mouse-drag-pan-enabled: false;
                     height: Math.min(news-list.preferred-height, Math.max(120px, root.height * 0.8 - 200px));
                     content-width: self.width;
                     // preferred-height alt satıra kayan metinleri eksik sayıyor, sona kaydırılamıyordu:
@@ -7401,6 +7413,7 @@ export component AppWindow inherits Window {
                     clip: true;
                     // Uzun notlar güncelleme sürerken de kaydırılarak okunabilsin.
                     nf := Flickable {
+                        mouse-drag-pan-enabled: false;
                         x: 12px; y: 10px; width: parent.width - 24px; height: parent.height - 20px;
                         content-width: self.width;
                         content-height: nt.preferred-height;
