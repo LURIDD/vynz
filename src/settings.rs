@@ -93,6 +93,8 @@ pub struct Settings {
     pub eq_preset: i32,
     /// ACCENTS indeksi (0 = kapaktan)
     pub theme_accent: i32,
+    /// Windows accent color follows the current song's cover (Lux; off by default)
+    pub windows_accent: bool,
     /// BACKDROPS indeksi
     pub theme_backdrop: i32,
     /// Açılışta güncelleme denetimi
@@ -182,6 +184,7 @@ impl Default for Settings {
             eq_gains: [0.0; 10],
             eq_preset: 0,
             theme_accent: 0,
+            windows_accent: false,
             theme_backdrop: 0,
             auto_update: true,
             skip_version: String::new(),
@@ -313,5 +316,6 @@ mod tests {
         assert!(!s.lyrics_motion);
         assert!(s.lyrics_duet, "düet satırları varsayılan açık");
         assert!(!s.mini_lyrics, "mini söz kipi varsayılan kapalı");
+        assert!(!s.windows_accent, "Windows colors must not change unless the user asks");
     }
 }

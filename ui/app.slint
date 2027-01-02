@@ -749,6 +749,7 @@ export component AppWindow inherits Window {
     }
     // Görünüm
     in-out property <int> theme-accent: 0;
+    in-out property <bool> windows-accent: false;
     in-out property <int> theme-backdrop: 0;
     // Güncelleme: 0 yok, 1 indiriliyor, 2 yeniden başlatılıyor, 3 hata
     in-out property <bool> auto-update: true;
@@ -5867,6 +5868,12 @@ export component AppWindow inherits Window {
                                             }
                                         }
                                     }
+                                }
+                                if is-windows: SettingRow {
+                                    title: @tr("Windows rengini şarkıya uydur");
+                                    note: @tr("Görev çubuğu, Başlat ve pencere kenarları çalan şarkının kapak rengini alır. Kapatınca ya da Vynz'den çıkınca kendi renklerin geri gelir. Lux (YCHstudio) mantığıyla.");
+                                    PillButton { pill-height: Theme.ctl-chip; text: @tr("Açık"); active: windows-accent; clicked => { windows-accent = true; root.settings-changed(); } }
+                                    PillButton { pill-height: Theme.ctl-chip; text: @tr("Kapalı"); active: !windows-accent; clicked => { windows-accent = false; root.settings-changed(); } }
                                 }
                                 Rectangle {
                                     border-radius: Theme.r-md; background: Theme.surface-1;

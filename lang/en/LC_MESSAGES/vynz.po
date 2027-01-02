@@ -1074,6 +1074,12 @@ msgstr "Background"
 msgid "Vurgu rengi"
 msgstr "Accent color"
 
+msgid "Windows rengini şarkıya uydur"
+msgstr "Match Windows color to the song"
+
+msgid "Görev çubuğu, Başlat ve pencere kenarları çalan şarkının kapak rengini alır. Kapatınca ya da Vynz'den çıkınca kendi renklerin geri gelir. Lux (YCHstudio) mantığıyla."
+msgstr "The taskbar, Start and window borders take the color of the current song's cover. Your own colors come back when you turn this off or quit Vynz. Based on Lux (YCHstudio)."
+
 msgid "Otomatik: çalan şarkının kapağından alınır. Ya da sabit bir renk seç."
 msgstr "Automatic: taken from the current song's cover. Or pick a fixed color."
 
